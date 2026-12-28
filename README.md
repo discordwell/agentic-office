@@ -190,7 +190,7 @@ import vitest, fast-check, yauzl and saxes, which the package names as optional 
 
 `agentic-office/calls` reads and changes a file that a program holds as bytes. It writes nothing to disk and starts no
 process, and any number of calls may run at once. The format is found from the bytes, and `format` in the answer says
-it: `"word"` or `"deck"`. `Line`, `Edit`, `Change` and `Facts` differ by it over a common part.
+it: `"word"`, `"deck"` or `"pdf"`. `Line`, `Edit`, `Change` and `Facts` differ by it over a common part.
 
 ##### Word files
 
@@ -286,6 +286,77 @@ Lines are edited as in a Word file. Where a program has data and no line, it giv
 one it is like. `{ move: line, after: line }` moves a slide, a box, a row or a paragraph.
 
 With `onlyAsked`, as it is unless a call says otherwise, no box, column, row or text size changes that no edit names.
+
+##### PDFs
+
+The types below stand. Until a version serves them, a PDF is answered with the code `format_not_served`.
+
+```js
+const file = await readFile("mooring.pdf");
+const pdf = await read(file);
+if (!pdf.ok || pdf.format !== "pdf") throw new Error("no PDF");
+
+const of = (part) => pdf.lines.filter((l) => l.part === part);
+of("pages")[0]; // { line: "g4xrar", page: 1, width: 595, height: 842, turn: 0, holds: "words", … }
+of("words")[0]; // { line: "b66hmv", page: 1, box: [72, 64, 210, 18], text: "# Mooring licence", … }
+of("fields")[0]; // { field: "boat.name", kind: "text", label: "Boat", value: null, required: true, fixed: null, … }
+of("marks")[0]; // { line: "k2wd9f", kind: "highlight", on: "two days", words: "Three?", author: "Karl Wren", … }
+pdf.facts.signatures; // [{ by: "Harbour Office", intact: true, addedSince: false, … }]
+pdf.facts.may; // { fill: true, mark: true, words: false, pages: false }
+```
+
+Every line has a `page`, from 1, and a `box`, `[x, y, width, height]` in points from the top left corner of the page as a
+viewer shows it, so a click on a drawn page needs only its scale. `read(file, { page: 3 })` gives the lines of one page.
+
+A field is filled by its name. A choice takes its value or the word it shows, a checkbox `true` or `false`, and `null`
+empties a field:
+
+```js
+const author = "Ann Teal";
+await change(file, [{ field: "boat.name", value: "Heron" }, { field: "insured", value: true }], { author });
+```
+
+A mark lies on the page and can be moved, changed and taken off again: a note, a highlight, a stamp, and also words, a
+tick or a picture put where a person clicked. The page's own size and typeface are taken where none is given:
+
+```js
+await change(
+  file,
+  [
+    { mark: "note", page: 1, at: [500, 120], words: "Which berth?" },
+    { mark: "highlight", page: 1, on: "two days", words: "Three?" },
+    { page: 2, at: [90, 402], text: "4 May 2027" },
+    { page: 2, at: [76, 431], tick: "cross" },
+    { page: 2, at: [320, 640], picture: await readFile("signature.png"), width: 140 },
+    { line: of("marks")[0].line, box: [72, 300, 180, 40] },
+    { answer: of("marks")[0].line, words: "Yes, three." },
+  ],
+  { author },
+);
+```
+
+`{ back: line, from: earlier }` puts a mark back as another state of the file has it.
+
+`pages` is the list of all pages the file has from then on. A page that is not in it goes:
+
+```js
+await change(file, [{ pages: [2, { page: 1, turn: 90 }, { from: await readFile("map.pdf") }, { blank: true }] }], { author });
+```
+
+A printed line is changed on its own place, in the page's typeface: `{ line, text }`, `{ after: line, text }` and
+`{ remove: line }`. `{ running: "Page 1", pages: [1, 2, 3], at: "bottom centre", numbered: true }` prints a line on many
+pages.
+
+Words are blacked out for good: what is under the black is taken out of the file, and so are its copies in the
+properties, the attached files and the text a search finds. Where that cannot be shown, the call is refused:
+
+```js
+await change(file, [{ blackOut: "Karl Wren" }, { blackOut: [[72, 300, 180, 14]], page: 2 }], { author });
+```
+
+A signed file takes what its signatures allow, written after the signed bytes, which stay as they were. An edit that would
+break a signature is refused, unless the call has `breakSignature: true`. `written` in the answer says how the file was
+written: `"whole"`, with nothing left in it of what was replaced, or `"added"`, with the given bytes first.
 
 ### What else it uses
 

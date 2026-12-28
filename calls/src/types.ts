@@ -1,11 +1,13 @@
 // What a program that calls ao gives and gets: a file's bytes, its lines and facts, edits by line, and what each edit
-// changed, all plain data. What holds for every format and Word's own stand here, a deck's own in deck/types.ts.
+// changed, all plain data. What holds for every format and Word's own stand here, a deck's own in deck/types.ts,
+// a PDF's in pdf/types.ts.
 
 import type { RevisionKind } from "@agentic-office/contracts";
 import type { DeckChange, DeckEdit, DeckFacts, DeckLine, DeckReading } from "./deck/types.ts";
+import type { PdfChange, PdfChanged, PdfEdit, PdfFacts, PdfLine, PdfReading } from "./pdf/types.ts";
 
 /** Found from the bytes, whatever the file is called. */
-export type Format = "word" | "deck";
+export type Format = "word" | "deck" | "pdf";
 
 /** What each line has, whatever the format. */
 export interface LineBase {
@@ -31,14 +33,14 @@ export interface ChangeBase {
   /** No edit named this line: the change follows from another one, as the number in a reference does. */
   readonly followed?: true;
 }
-/** Left, top, width and height in points, from the top left corner of the slide. */
+/** Left, top, width and height in points, from the top left corner of the slide or page. */
 export type Box = readonly [x: number, y: number, width: number, height: number];
 
-export type Line = WordLine | DeckLine;
-export type Facts = WordFacts | DeckFacts;
-export type Reading = WordReading | DeckReading;
-export type Edit = WordEdit | DeckEdit;
-export type Change = WordChange | DeckChange;
+export type Line = WordLine | DeckLine | PdfLine;
+export type Facts = WordFacts | DeckFacts | PdfFacts;
+export type Reading = WordReading | DeckReading | PdfReading;
+export type Edit = WordEdit | DeckEdit | PdfEdit;
+export type Change = WordChange | DeckChange | PdfChange;
 
 /** Where a line stands in the document. */
 export type Part = "body" | "header" | "footer" | "footnotes" | "endnotes";
@@ -124,20 +126,24 @@ export interface ReadOptions {
   readonly part?: Line["part"];
   /** Of a deck: only the lines of this slide, by its number from 1. */
   readonly slide?: number;
+  /** Of a PDF: only the lines of this page, by its number from 1. */
+  readonly page?: number;
   /** Only the lines whose text holds these words, in small or capital letters. */
   readonly find?: string;
 }
 
 export interface ChangeOptions {
-  /** Whose name the tracked changes carry. */
+  /** Whose name the tracked changes carry, and the marks put on a PDF. */
   readonly author: string;
   /** Whether the edits are tracked. Left out, they are where the file tracks changes. */
   readonly tracked?: boolean;
   /** True: an edit that cannot be made refuses them all. False: the others are written, and it is in `refused`. */
   readonly allOrNothing?: boolean;
+  /** Of a PDF: true lets an edit break the file's signatures. Left out, such an edit is refused. */
+  readonly breakSignature?: boolean;
   /** False: what ao does for an agent beside its edits is done too, such as keeping a caption with its table. */
   readonly onlyAsked?: boolean;
-  /** The date the tracked changes carry; now where it is left out. */
+  /** The date they carry; now where it is left out. */
   readonly now?: Date;
 }
 
@@ -176,7 +182,7 @@ export interface Refused {
 }
 
 /** `format`: found from the bytes given. */
-export type Changed = ChangedAs<"word", WordChange> | ChangedAs<"deck", DeckChange>;
+export type Changed = ChangedAs<"word", WordChange> | ChangedAs<"deck", DeckChange> | PdfChanged;
 
 export interface ChangedAs<F extends Format, C extends ChangeBase> {
   readonly ok: true;
