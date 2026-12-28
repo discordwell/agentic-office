@@ -182,7 +182,7 @@ export function writeDrawings(plan: PartPlan, drawings: Drawings): void {
 }
 
 /** The drawing the sheet's charts go in: the one it has, else a new one its part names. */
-function drawingOf(plan: PartPlan, part: PartName, { used, drawings }: ChartRoom): NonNullable<ReturnType<Drawings["get"]>> {
+export function drawingOf(plan: PartPlan, part: PartName, { used, drawings }: Pick<ChartRoom, "used" | "drawings">): NonNullable<ReturnType<Drawings["get"]>> {
   const held = drawings.get(part);
   if (held !== undefined) return held;
   const standing = relOfType(relationshipsOf(plan.doc, part), "drawing")?.part ?? null;

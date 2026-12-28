@@ -581,8 +581,9 @@ changes of both sides is worked out again; any other keeps the value that its si
 sides stands as `prefer` says, and `clashes` has its three texts. A change that the file cannot take, as one inside a
 PivotTable, is left out and told by a note, `not_brought`.
 
-`join` brings values, formulas, rows, columns and sheets. Looks, widths, merged cells, rules, tables, names, charts and
-comments of `now` stay as they are, and what `theirs` has otherwise is in `differs`.
+Looks, widths, merged cells, filters, rules, comments, links, tables, names, charts and the sheets' own settings come over
+as cells do, each to where its cells are now. A look is brought by its properties, so a cell that one side made bold and
+the other yellow is both. Whatever `join` brought is taken back by joining the other way round, all of it or by `only`.
 
 ##### Decks compared and joined
 

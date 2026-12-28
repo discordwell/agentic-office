@@ -1,6 +1,6 @@
 // join for workbooks: what somebody made of a file, put onto another version of it.
 import { savePackage, unreadPart } from "@agentic-office/service/core";
-import { joinBooks as joined, type JoinClash, type LeftOut, type Spot } from "@agentic-office/service/core/book-join";
+import { joinBooks as joined, type JoinClash, type LeftOut, type Spot, type ThingClash } from "@agentic-office/service/core/book-join";
 import { diffBooks, thingsOf } from "@agentic-office/service/core/book-pairs";
 import type { WorkbookModel } from "@agentic-office/service/core/sml";
 import type { JoinOptions, Note, Refused, Versions } from "../types.ts";
@@ -11,6 +11,7 @@ import { calculator } from "../book/calculator.ts";
 import { addressOf, cellLine, colsText, orderLine, rowLine, rowsText } from "./lines.ts";
 import type { BookChange, BookClash, BookJoined } from "../book/types.ts";
 import { cellKey } from "@agentic-office/service/ao/xlsx";
+import { formatA1, quoteSheet } from "@agentic-office/types";
 
 /** The most the formulas may take that read changes of both sides. */
 const DEADLINE_MS = 10_000;
@@ -37,8 +38,22 @@ function textAt(m: WorkbookModel, at: Spot | null, of: JoinClash["of"]): string 
 const WHY: Readonly<Record<string, string>> = {
   kept_cell: "it belongs to an array, a data table or a PivotTable, which no single cell of is written",
   formula_unread: "its formula is one that ao does not write",
+  over_another: "another one of its kind stands on these cells",
+  name_taken: "the file has another thing of its name",
+  read_by_formulas: "formulas of the file name the table",
+  filled_by_query: "a query fills the table",
   kept_part_refers: "something in the file that ao does not rewrite, as a PivotTable, stands on these cells",
 };
+
+/** Where a thing beside the cells is in the file made, by the line its change has: "rules:Hires!D2:D5". */
+function placeOf(m: WorkbookModel, c: ThingClash, change: BookChange): { readonly line: string; readonly sheet: string | null; readonly cells: string | null } {
+  const s = m.sheets.find((x) => x.key === c.sheet);
+  const cells = c.over.length === 0 ? change.cells : c.over.map((a) => formatA1(a, null)).join(" ");
+  if (s === undefined || change.sheet === null) return { line: change.line, sheet: null, cells: null };
+  if (change.part === "sheets") return { line: s.name, sheet: s.name, cells: null };
+  const [, kind = "", at = ""] = /^([a-z]+:)?.*?(![^!]*)?$/u.exec(change.line) ?? [];
+  return { line: `${kind}${quoteSheet(s.name)}${change.cells === null ? at : `!${cells}`}`, sheet: s.name, cells: change.cells === null ? null : cells };
+}
 
 function leftOut(theirs: WorkbookModel, l: LeftOut, change: BookChange | undefined): Note {
   const at = l.at === null ? null : addressAt(theirs, l.at);
@@ -72,6 +87,7 @@ export async function joinWorkbooks({ base, theirs, now }: Versions, { prefer = 
   }
   const { model } = made.book;
   const d = diffBooks(n.model, model);
+  const byNow = new Map(made.clashes.some((c) => c.of === "thing") ? toldOf(made.meanwhile).map((x) => [x.item, x.change]) : []);
   return {
     ok: true,
     format: "workbook",
@@ -79,6 +95,10 @@ export async function joinWorkbooks({ base, theirs, now }: Versions, { prefer = 
     changes: changesOf(d),
     moved: movedOf(d),
     clashes: made.clashes.flatMap((c): BookClash[] => {
+      if (c.of === "thing") {
+        const [its, own] = [byItem.get(c.item), byNow.get(c.its)];
+        return its === undefined || own === undefined ? [] : [{ id: its.id, part: its.part, ...placeOf(model, c, its), base: its.was, theirs: its.now, now: own.now, stands: c.stands }];
+      }
       const at = c.made === null ? (c.theirs === null ? addressAt(b.model, c.base ?? { sheet: 0 as never, row: 0, col: 0 }) : addressAt(t.model, c.theirs)) : addressAt(model, c.made);
       const change = byItem.get(c.item);
       if (at === null || change === undefined) return [];

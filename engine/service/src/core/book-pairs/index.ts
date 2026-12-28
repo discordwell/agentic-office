@@ -10,4 +10,4 @@ export { orderBoth, sortedBy, type SortedBy } from "./order.ts";
 export { mapSheets, UNMOVED_SHEET, type AxisMap, type SheetMap } from "./sheet-map.ts";
 export { pairSheets } from "./sheets.ts";
 export { inputSign, numberSign, signOf, textSign } from "./signs.ts";
-export { thingsOf, type BookThings, type LineDiff, type LookDiff, type LostKind, type ThingsDiff } from "./things.ts";
+export { thingsOf, type Both, type BookThings, type LineDiff, type LookDiff, type LostKind, type ThingsDiff } from "./things.ts";

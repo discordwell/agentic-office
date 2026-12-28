@@ -1,0 +1,276 @@
+// The parts a sheet has of its own, taken from `theirs`: its charts, each with its frame over the cells where those stand
+// in the file made and its series reading them there, and its tables.
+import type { Area, PartName } from "@agentic-office/types";
+import type { PartPlan } from "../deck-write/parts.ts";
+import { nextPartName, relationshipsOf, XML_DECLARATION } from "../opc/index.ts";
+import type { HolderBook } from "../refs/index.ts";
+import { descendantsNamed } from "../refs/parts/xml.ts";
+import { formulaSites } from "../refs/parts/table-columns.ts";
+import { areaText, attrAt, attrSplice, childNamed, childrenNamed, listSplices, localOf, removal, sqrefAreas, textOf, textSplice, tokensOf } from "../refs/sheet-xml.ts";
+import { grownSplices, notGrown } from "../sheet-ops/table-grown.ts";
+import { drawingOf, writeDrawings, type Drawings } from "../sheet-write/charts.ts";
+import { relElement } from "../sheet-write/rows.ts";
+import type { ChartModel, SheetModel, TableModel } from "../sml/index.ts";
+import { SML } from "../sml/strict.ts";
+import { relId } from "../sml/xml.ts";
+import { attribute, elementRange, resolvePrefix, spliceXml, textContent, type XmlSplice, type XmlTokens } from "../xml/index.ts";
+import { asksOf, isOne, ledAreas, meets, union, type KindOf, type Onto } from "./asks.ts";
+import type { Carrier } from "./carry.ts";
+import { filledFormula, ledFormula, united, type Routes } from "./formulas.ts";
+import { grafted } from "./graft.ts";
+import type { Looks } from "./ink.ts";
+
+export type FrameWhy = "over_another" | "name_taken" | "read_by_formulas" | "filled_by_query";
+export interface FrameOutcome {
+  readonly clashed: (item: string, its: string, over: readonly Area[]) => "now" | "theirs";
+  readonly left: (item: string, why: FrameWhy, over: readonly Area[]) => void;
+}
+
+const CHARTS: KindOf<ChartModel> = { name: "charts", alone: false, changes: (t) => t.charts, all: (s) => s.charts, areas: (c) => (c.at === null ? [] : [c.at]) };
+const TABLES: KindOf<TableModel> = { name: "tables", alone: true, changes: (t) => t.tables, all: (s) => s.tables, areas: (t) => [t.range] };
+const holds = (a: Area, b: Area): boolean => a.top <= b.top && a.left <= b.left && a.bottom >= b.bottom && a.right >= b.right;
+const RELS = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+
+export class Frames {
+  readonly #plan: PartPlan;
+  readonly #book: HolderBook;
+  readonly #theirs: HolderBook;
+  readonly #carrier: Carrier;
+  readonly #looks: Looks;
+  readonly #used: string[];
+  readonly #drawings: Drawings = new Map();
+  /** By a sheet's part: the relationships of its new tables, and its table elements that go. */
+  readonly #tabled = new Map<PartName, { readonly rids: string[]; readonly gone: number[] }>();
+  #tableId: number;
+
+  constructor(plan: PartPlan, book: HolderBook, theirs: HolderBook, carrier: Carrier, looks: Looks, used: string[]) {
+    [this.#plan, this.#book, this.#theirs, this.#carrier, this.#looks, this.#used] = [plan, book, theirs, carrier, looks, used];
+    this.#tableId = Math.max(0, ...book.model.sheets.flatMap((s) => s.tables.map((t) => Number(attribute(tokensOf(book.doc, t.part), tokensOf(book.doc, t.part).root, "id") ?? 0))));
+  }
+
+  bring(o: Onto, outcome: FrameOutcome): void {
+    const made = this.#book.model.sheets.find((s) => s.key === o.key);
+    if (made?.part == null) return;
+    this.#charts(o, made, made.part, outcome);
+    this.#tables(o, made, made.part, outcome);
+  }
+
+  /** What each sheet's new frames and tables are named by, once all are there. */
+  finish(): void {
+    writeDrawings(this.#plan, this.#drawings);
+    for (const [part, { rids, gone }] of this.#tabled) {
+      const t = this.#plan.tokens(part);
+      const list = childNamed(t, t.root, "tableParts");
+      const count = (list === undefined ? 0 : childrenNamed(t, list, "tablePart").length) - gone.length + rids.length;
+      const splices =
+        count === 0 && list !== undefined
+          ? [removal(t, list)]
+          : [
+              ...gone.map((el) => removal(t, el)),
+              ...(rids.length > 0 ? listSplices(t, "tableParts", rids.map((rid) => relElement(t, "tablePart", rid)).join(""), ["extLst"], count) : list === undefined ? [] : [attrSplice(t, list, "count", String(count))]),
+            ];
+      for (const s of splices) this.#plan.splice(part, s);
+    }
+  }
+
+  #tablesOf(sheet: PartName): { readonly rids: string[]; readonly gone: number[] } {
+    const had = this.#tabled.get(sheet) ?? { rids: [], gone: [] };
+    this.#tabled.set(sheet, had);
+    return had;
+  }
+
+  // Charts.
+
+  #charts(o: Onto, made: SheetModel, part: PartName, outcome: FrameOutcome): void {
+    const standing = (c: ChartModel): ChartModel | undefined => made.charts.find((x) => x.part === c.part);
+    for (const a of asksOf(CHARTS, o)) {
+      const at = a.cut.flatMap((c) => standing(c) ?? [])[0];
+      if (a.grew !== null) {
+        if (at !== undefined && a.put !== null && a.its === null) this.#spread(at, a.put, o);
+        continue;
+      }
+      const over = ledAreas(o.routes.theirs, o.sheet.key, a.put?.at == null ? [] : [a.put.at]);
+      if (a.put === null && at === undefined) continue;
+      const said = a.put === null ? "" : this.#says(a.put, o.routes.theirs, o.sheet);
+      const isThere = a.put !== null && made.charts.some((c) => (at === undefined || c === at) && this.#says(c, null, made) === said);
+      if (isThere) continue;
+      if (a.its !== null && outcome.clashed(a.item, a.its, over.length > 0 ? over : at?.at == null ? [] : [at.at]) === "now") continue;
+      if (at !== undefined) this.#takeOut(at, a.put, o);
+      else if (a.put !== null) {
+        const d = drawingOf(this.#plan, part, { used: this.#used, drawings: this.#drawings });
+        d.frames.push(this.#frame(a.put, o, d.name, d.top + d.frames.length + 1));
+      }
+    }
+  }
+
+  /** What a chart shows, with the cells it reads where they stand in the file made. */
+  #says(c: ChartModel, routes: Routes | null, on: SheetModel): string {
+    const led = (f: string | null): string | null => (f === null || routes === null ? f : (ledFormula(f, on.key, routes)?.text ?? f))?.replaceAll("$", "") ?? null;
+    return JSON.stringify([c.kind, c.plots, led(c.title), c.series.map((s) => [led(s.name), led(s.categories), led(s.values)])]);
+  }
+
+  /** A chart that stands over what its series read on both sides. */
+  #spread(at: ChartModel, its: ChartModel, o: Onto): void {
+    const [t, from] = [this.#plan.tokens(at.part), tokensOf(this.#theirs.doc, its.part)];
+    const [mine, others] = [descendantsNamed(t, "f"), descendantsNamed(from, "f")];
+    if (mine.length !== others.length) return;
+    for (const [k, f] of mine.entries()) {
+      const had = textOf(t, f);
+      const [led, still] = [ledFormula(textContent(from, others[k] ?? 0), o.sheet.key, o.routes.theirs), had === null ? null : ledFormula(had.text, o.key, o.routes.made)];
+      const both = led === null || still === null ? null : united(still, led);
+      if (had !== null && both !== null && both !== had.text) this.#plan.splice(at.part, textSplice(had, both));
+    }
+  }
+
+  /** The frame of a chart that stands goes, or has the other's in its place. */
+  #takeOut(at: ChartModel, put: ChartModel | null, o: Onto): void {
+    const t = this.#plan.tokens(at.drawing);
+    const anchor = anchorOf(t, at.rid);
+    if (anchor === undefined) return;
+    const id = Number(attrAt(t, descendantsNamed(t, "cNvPr", anchor)[0] ?? anchor, "id")?.value ?? 2);
+    this.#plan.splice(at.drawing, put === null ? removal(t, anchor) : { ...elementRange(t, anchor), text: this.#frame(put, o, at.drawing, id) });
+    this.#plan.unrelate(at.drawing, at.rid);
+  }
+
+  #frame(c: ChartModel, o: Onto, drawing: PartName, id: number): string {
+    const t = tokensOf(this.#theirs.doc, c.drawing);
+    const anchor = anchorOf(t, c.rid);
+    if (anchor === undefined) return "";
+    const { theirs } = o.routes;
+    const rels = relationshipsOf(this.#theirs.doc, c.drawing);
+    const line = (corner: number, axis: "row" | "col"): number => Number(textContent(t, childNamed(t, corner, axis) ?? corner).trim());
+    const corners = childrenNamed(t, anchor, "from").concat(childrenNamed(t, anchor, "to"));
+    const [from, to] = [corners[0], corners.at(-1)];
+    const lines = new Map<number, string>();
+    if (from !== undefined && to !== undefined) {
+      const area = { top: line(from, "row") + 1, left: line(from, "col") + 1, bottom: line(to, "row") + 1, right: line(to, "col") + 1 };
+      const [led] = ledAreas(theirs, o.sheet.key, [area]);
+      if (led !== undefined)
+        for (const [corner, row, col] of [[from, led.top, led.left], [to, led.bottom, led.right]] as const) {
+          if (corner === from && corner === to && row !== led.top) continue;
+          lines.set(childNamed(t, corner, "row") ?? -1, String(row - 1));
+          lines.set(childNamed(t, corner, "col") ?? -1, String(col - 1));
+        }
+      // One corner and a size hold it: the corner is the first cell's.
+      if (led !== undefined && corners.length === 1) {
+        lines.set(childNamed(t, from, "row") ?? -1, String(led.top - 1));
+        lines.set(childNamed(t, from, "col") ?? -1, String(led.left - 1));
+      }
+    }
+    const kept = new Map<string, string>();
+    let ids = id;
+    return grafted(t, anchor, {
+      prefix: null,
+      attr: (el, name, value) => {
+        const colon = name.indexOf(":");
+        if (localOf(t, el) === "cNvPr" && name === "id") return String(ids++);
+        if (colon < 0 || resolvePrefix(t, el, name.slice(0, colon)) !== RELS) return value;
+        const r = rels.find((x) => x.id === value);
+        if (r === undefined) return value;
+        const own = kept.get(value) ?? this.#plan.relate(drawing, r.type, r.part === null || r.external ? { url: r.target } : { part: this.#carrier.part(r.part, (p) => this.#reading(p, o)) });
+        kept.set(value, own);
+        return own;
+      },
+      text: (el, text) => lines.get(el) ?? text,
+    });
+  }
+
+  /** A chart's part with what its series read where that stands in the file made. */
+  #reading(part: PartName, o: Onto): string | null {
+    const source = this.#carrier.source(part);
+    if (source === null) return null;
+    const t = tokensOf(this.#theirs.doc, part);
+    const splices = descendantsNamed(t, "f").flatMap((f): XmlSplice[] => {
+      const body = textOf(t, f);
+      const led = body === null || body.text.trim() === "" ? null : ledFormula(body.text, o.sheet.key, o.routes.theirs);
+      return body === null || led === null || led.text === body.text ? [] : [textSplice(body, led.text)];
+    });
+    return spliceXml(source, splices);
+  }
+
+  // Tables.
+
+  #tables(o: Onto, made: SheetModel, part: PartName, outcome: FrameOutcome): void {
+    const { model } = this.#book;
+    const isRead = (t: TableModel): boolean => {
+      const name = new RegExp(`(?<![\\p{L}\\p{N}_.\\\\])${t.name.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")}(?![\\p{L}\\p{N}_.(])`, "iu");
+      return formulaSites(model).some((s) => s.table !== t.name && name.test(s.text));
+    };
+    const heading = (row: number, col: number): string => { const c = made.cells.get(row, col); return c?.input.kind === "text" ? c.input.s : c?.cached?.kind === "text" ? c.cached.s : c?.cached?.kind === "number" ? String(c.cached.n) : ""; };
+    for (const a of asksOf(TABLES, o)) {
+      const at = a.cut.flatMap((c) => made.tables.find((x) => x.name === c.name) ?? [])[0];
+      const [area] = ledAreas(o.routes.theirs, o.sheet.key, a.put === null ? [] : [a.put.range]);
+      if (a.put === null && at === undefined) continue;
+      const over = area === undefined ? (at === undefined ? [] : [at.range]) : [area];
+      if (a.grew !== null || (a.put !== null && at !== undefined && a.put.name === at.name)) {
+        if (area === undefined || at === undefined) continue;
+        const range = { ...(a.grew === "theirs" || (a.grew === null && a.its === null) ? area : union(at.range, area)), sheet: made.key };
+        if (isOne(range, at.range)) continue;
+        const columns = Array.from({ length: range.right - range.left + 1 }, (_, k) => heading(range.top, range.left + k));
+        const isWider = range.right > at.range.right;
+        if (range.top !== at.range.top || range.left !== at.range.left || (!holds(at.range, range) && notGrown(made, at, at.totals ? { ...range, bottom: at.range.bottom } : range) !== null) || range.right < at.range.right || (isWider && columns.some((c, k) => c.trim() === "" || columns.indexOf(c) !== k))) outcome.left(a.item, "over_another", over);
+        else for (const s of grownSplices(this.#plan.tokens(at.part), at, range, isWider ? columns : at.columns.map((c) => c.name))) this.#plan.splice(at.part, s);
+        continue;
+      }
+      if (a.its !== null && (a.put === null || a.cut.length > 0) && outcome.clashed(a.item, a.its, over) === "now") continue;
+      if (at !== undefined && isRead(at)) {
+        outcome.left(a.item, "read_by_formulas", over);
+        continue;
+      }
+      if (a.put !== null) {
+        const { put } = a;
+        if (area === undefined) continue;
+        const taken = model.names.some((n) => n.name.toLowerCase() === put.name.toLowerCase()) || model.sheets.some((s) => s.tables.some((t) => t !== at && t.name.toLowerCase() === put.name.toLowerCase()));
+        const isStanding = made.tables.some((t) => t.name === put.name && isOne(t.range, area));
+        if (isStanding) continue;
+        const why = put.query !== null ? "filled_by_query" : taken ? "name_taken" : this.#isOver(made, at, area, put) || put.columns.some((c, k) => put.header && heading(area.top, area.left + k) !== c.name) ? "over_another" : null;
+        if (why !== null) {
+          outcome.left(a.item, why, over);
+          continue;
+        }
+        this.#table(put, o, area, part);
+      }
+      if (at !== undefined) this.#dropTable(at, part);
+    }
+  }
+
+  #isOver(made: SheetModel, own: TableModel | undefined, area: Area, put: TableModel): boolean {
+    return area.right - area.left + 1 !== put.columns.length || made.tables.some((t) => t !== own && meets(t.range, area)) || made.merges.some((m) => meets(m, area)) || (made.autoFilter !== null && meets(made.autoFilter, area));
+  }
+
+  #table(put: TableModel, o: Onto, area: Area, sheet: PartName): void {
+    const t = tokensOf(this.#theirs.doc, put.part);
+    const { theirs } = o.routes;
+    const text = grafted(t, t.root, {
+      prefix: "",
+      attr: (el, name, value) => {
+        if (el === t.root && name === "id") return String(++this.#tableId);
+        if (name === "ref") return el === t.root ? areaText(area) : (ledAreas(theirs, o.sheet.key, sqrefAreas(value) ?? []).map(areaText).join(" ") || value);
+        if (/dxfId$/iu.test(name)) return String(this.#looks.rule(Number(value)) ?? "") || null;
+        return value;
+      },
+      text: (el, f) => (/Formula$/u.test(localOf(t, el)) ? (filledFormula(f, o.sheet.key, put.range.top + 1, area.top + 1, theirs) ?? f) : f),
+    });
+    const part = nextPartName(this.#plan.doc, "/xl/tables/", "table", "xml", this.#used);
+    this.#used.push(part);
+    this.#plan.add(part, `${XML_DECLARATION}${text.replace(/^<table/u, `<table xmlns="${SML}"`)}`, "application/vnd.openxmlformats-officedocument.spreadsheetml.table+xml");
+    this.#tablesOf(sheet).rids.push(this.#plan.relate(sheet, `${RELS}/table`, { part }));
+  }
+
+  #dropTable(at: TableModel, sheet: PartName): void {
+    const t = this.#plan.tokens(sheet);
+    const list = childNamed(t, t.root, "tableParts");
+    const rel = relationshipsOf(this.#plan.doc, sheet).find((r) => r.part === at.part);
+    const own = list === undefined ? undefined : childrenNamed(t, list, "tablePart").find((el) => relId(t, el) === rel?.id);
+    if (rel === undefined || own === undefined) return;
+    this.#plan.unrelate(sheet, rel.id);
+    this.#tablesOf(sheet).gone.push(own);
+  }
+}
+
+/** The anchor of a drawing that holds the frame of the chart `rid`. */
+function anchorOf(t: XmlTokens, rid: string): number | undefined {
+  let el = descendantsNamed(t, "chart").find((c) => relId(t, c) === rid);
+  while (el !== undefined && t.parent[el] !== t.root) el = t.parent[el] ?? undefined;
+  return el;
+}

@@ -33,6 +33,16 @@ export class Looks {
     };
   }
 
+  /** The entry equal to `cell` of this workbook with the properties `parts` that `xf` has in the other. */
+  onto(cell: XfIndex, xf: XfIndex, parts: readonly string[]): XfIndex {
+    return parts.length === 0 ? cell : this.writer.importedParts(cell, this.#from, xf, parts, this.#inked);
+  }
+
+  /** The index here of a colour rule's look of the other. */
+  rule(dxf: number): number | null {
+    return this.writer.importedDxf(this.#from, dxf, this.#inked);
+  }
+
   /** The entry of this workbook for the look `xf` is in the other. */
   of(xf: XfIndex): XfIndex {
     const had = this.#made.get(xf) ?? this.#byLook.get(lookOf(this.#theirs, xf));

@@ -12,7 +12,7 @@ import type { SheetMap } from "./sheet-map.ts";
 import { textSign } from "./signs.ts";
 
 /** One thing in both files, null where it is not in one of them; `grew`: only its cells are more or fewer, with their lines. */
-interface Both<T> {
+export interface Both<T> {
   readonly old: T | null;
   readonly now: T | null;
   readonly grew?: true;
@@ -48,12 +48,25 @@ export interface ThingsDiff {
   readonly charts: readonly Both<ChartModel>[];
   /** How it shows and prints: whether it is hidden, its panes, its pages. */
   readonly shown: Both<SheetModel> | null;
+  /** What each thing of the older sheet that the newer has too is there, changed or not. */
+  readonly stands: ReadonlyMap<unknown, unknown>;
 }
 
 /** An area where it stands in the newer sheet; null where none of it is there. */
 function areaNow(map: SheetMap, a: Area): Area | null {
   const [rows, cols] = [a.top === 1 && a.bottom === MAX_ROWS ? ([1, MAX_ROWS] as const) : linesNow(map.rows, a.top, a.bottom), a.left === 1 && a.right === MAX_COLS ? ([1, MAX_COLS] as const) : linesNow(map.cols, a.left, a.right)];
   return rows === null || cols === null ? null : { top: rows[0], bottom: rows[1], left: cols[0], right: cols[1] };
+}
+/** The area without the lines at its ends that are gone, one past the last line of a sheet too, on whose place nothing stands. */
+function within(a: Area, rows: readonly number[], cols: readonly number[]): Area {
+  if (rows.length + cols.length === 0) return a;
+  const [r, c] = [new Set(rows), new Set(cols)];
+  let { top, left, bottom, right } = a;
+  while (bottom > top && r.has(bottom)) bottom--;
+  while (top < bottom && r.has(top)) top++;
+  while (right > left && c.has(right)) right--;
+  while (left < right && c.has(left)) left++;
+  return { top, left, bottom, right };
 }
 const isArea = (a: Area | null, b: Area): boolean => a !== null && a.top === b.top && a.bottom === b.bottom && a.left === b.left && a.right === b.right;
 
@@ -68,6 +81,7 @@ class Things {
   readonly #reader: FormulaReader;
   /** Another program wrote the newer file. */
   readonly #isAnew: boolean;
+  readonly #stands = new Map<unknown, unknown>();
 
   constructor(d: BookDiff, s: SheetDiff, reader: FormulaReader, isAnew: boolean) {
     this.#isAnew = isAnew;
@@ -79,8 +93,9 @@ class Things {
 
   /** "same", or "grew" where the areas are the same but for lines new or gone at their ends; else "other". */
   #areas(old: readonly Area[], now: readonly Area[]): "same" | "grew" | "other" {
-    const there = areasText(old.map((a) => areaNow(this.#s.map, a))) === areasText(now);
-    const back = areasText(now.map((a) => areaNow(this.#back, a))) === areasText(old);
+    const { map, rowsRemoved, colsRemoved, rowsAdded, colsAdded } = this.#s;
+    const there = areasText(old.map((a) => areaNow(map, within(a, rowsRemoved, colsRemoved)))) === areasText(now);
+    const back = areasText(now.map((a) => areaNow(this.#back, within(a, rowsAdded, colsAdded)))) === areasText(old);
     return there && back ? "same" : there || back ? "grew" : "other";
   }
 
@@ -96,6 +111,7 @@ class Things {
       if (same === undefined) left.push(a);
       else {
         free.delete(same);
+        this.#stands.set(a, same);
         if (this.#areas(areas(a), areas(same)) === "grew") out.push({ old: a, now: same, grew: true });
       }
     }
@@ -107,12 +123,12 @@ class Things {
       const [first] = areas(a);
       const is = first === undefined ? null : areaNow(this.#s.map, first);
       const here = (is === null ? [] : (starting.get(corner(is)) ?? [])).filter((b) => free.has(b) && this.#areas(areas(a), areas(b)) !== "other");
-      const grew = here.find((b) => says(a) === says(b));
-      const b = grew ?? here[0] ?? words.get(says(a))?.find((x) => free.has(x));
+      const b = here.find((x) => says(a) === says(x)) ?? here[0] ?? words.get(says(a))?.find((x) => free.has(x));
       if (b === undefined) rest.push(a);
       else {
         free.delete(b);
-        out.push(grew === undefined ? { old: a, now: b } : { old: a, now: b, grew: true });
+        this.#stands.set(a, b);
+        out.push(says(a) === says(b) && this.#areas(areas(a), areas(b)) === "grew" ? { old: a, now: b, grew: true } : { old: a, now: b });
       }
     }
     // One whose every cell is gone went with them.
@@ -186,8 +202,28 @@ class Things {
     return { widths, heights: heights.sort((a, b) => a.now - b.now), hidden: { rows: rows.sort((a, b) => a.now - b.now), cols } };
   }
 
-  #formula(old: string, now: string): boolean {
-    return old === now || this.#reader.sameness(old, this.#s.old.key, now, this.#s.now.key) !== "other";
+  /** Whether formulas are the ones they were: "grew" where one only reads lines more or fewer at an end of what it read. */
+  #formulas(pairs: readonly (readonly [string, string])[]): Sameness {
+    let all: Sameness = "same";
+    for (const [old, now] of pairs) {
+      const is = old === now ? "same" : this.#reader.sameness(old, this.#s.old.key, now, this.#s.now.key);
+      if (is === "other") return "other";
+      if (is !== "same") all = "grew";
+    }
+    return all;
+  }
+
+  /** The things that differ, by what `sameness` finds the two of each to be: one that only grew followed its lines. */
+  #differing<T>(all: readonly Both<T>[], stood: readonly T[], sameness: (old: T, now: T) => Sameness): Both<T>[] {
+    const told = new Map<unknown, Both<T>>(all.flatMap((c) => (c.old === null ? [] : [[c.old, c] as const])));
+    const kept = stood.flatMap((old): Both<T>[] => {
+      const c = told.get(old);
+      const now = this.#stands.get(old) as T | undefined;
+      if (now === undefined) return c === undefined ? [] : [c];
+      const is = sameness(old, now);
+      return is === "other" ? [{ old, now }] : is === "grew" || c?.grew === true ? [{ old, now, grew: true }] : [];
+    });
+    return [...kept, ...all.filter((c) => c.old === null)];
   }
 
   #notes(): ThingsDiff["notes"] {
@@ -223,32 +259,34 @@ class Things {
       ...this.#sizes(),
       merges: this.#paired(old.merges, now.merges, (m) => [m], () => ""),
       filter: one<Area>(isFilterOfTable(old, old.autoFilter), isFilterOfTable(now, now.autoFilter), (a) => [a]),
-      colours: this.#paired(old.conditional, now.conditional, (c) => c.at, coloursSay).filter((c) => c.grew === true || !this.#isSameColours(c)),
-      lists: this.#paired(old.validations, now.validations, (v) => v.at, (v) => `${v.type} ${v.listValues?.join() ?? ""}`).filter((v) => v.grew === true || !this.#isSameList(v)),
+      colours: this.#differing(this.#paired(old.conditional, now.conditional, (c) => c.at, coloursSay), old.conditional, (a, b) => this.#colours(a, b)),
+      lists: this.#differing(this.#paired(old.validations, now.validations, (v) => v.at, (v) => `${v.type} ${v.listValues?.join() ?? ""}`), old.validations, (a, b) => this.#lists(a, b)),
       notes: this.#notes(),
       links: this.#paired(old.hyperlinks, now.hyperlinks, (h) => [h.at], linkSays).filter((l) => l.grew === true || l.old === null || l.now === null || linkSays(l.old) !== linkSays(l.now)),
       tables: this.#paired(old.tables, now.tables, (t) => [t.range], (t) => t.name.toLowerCase()).filter((t) => t.grew === true || t.old === null || t.now === null || t.old.name !== t.now.name || this.#areas([t.old.range], [t.now.range]) === "other"),
       charts: this.#charts(),
       shown: showsAs(old) === showsAs(now) ? null : { old, now },
+      stands: this.#stands,
     };
   }
 
-  #isSameColours({ old, now }: Both<ConditionalFormat>): boolean {
-    if (old === null || now === null) return false;
+  #colours(old: ConditionalFormat, now: ConditionalFormat): Sameness {
     // Excel has a kind of its own for "not blank", which another program writes as the formula that Excel keeps beside it.
     const isSameRule = (r: ConditionalFormat["rules"][number], s: ConditionalFormat["rules"][number]): boolean =>
-      r.fills === s.fills && r.formulas.length === s.formulas.length && r.formulas.every((f, j) => this.#formula(f, s.formulas[j] ?? "")) &&
+      r.fills === s.fills && r.formulas.length === s.formulas.length &&
       (r.formulas.length > 0 && (r.type === "expression" || s.type === "expression") ? lookWords(r.words) === lookWords(s.words) : r.type === s.type && r.operator === s.operator && lookWords(r.words) === lookWords(s.words));
-    return this.#areas(old.at, now.at) !== "other" && old.rules.length === now.rules.length && old.rules.every((r, k) => { const is = now.rules[k]; return is !== undefined && isSameRule(r, is); });
+    if (this.#areas(old.at, now.at) === "other" || old.rules.length !== now.rules.length || !old.rules.every((r, k) => { const is = now.rules[k]; return is !== undefined && isSameRule(r, is); })) return "other";
+    return this.#formulas(old.rules.flatMap((r, k) => r.formulas.map((f, j) => [f, now.rules[k]?.formulas[j] ?? ""] as const)));
   }
 
-  #isSameList({ old, now }: Both<Validation>): boolean {
-    if (old === null || now === null || old.type !== now.type || this.#areas(old.at, now.at) === "other") return false;
-    if (old.listValues !== null) return old.listValues.join() === now.listValues?.join();
+  #lists(old: Validation, now: Validation): Sameness {
+    if (old.type !== now.type || this.#areas(old.at, now.at) === "other") return "other";
+    if (old.listValues !== null) return old.listValues.join() === now.listValues?.join() ? "same" : "other";
     // Only a rule for figures, days or lengths compares, and only one between two of them has a second.
     const compares = !/^(?:any|list|custom)$/u.test(old.type);
     const by = (v: Validation): string => v.operator ?? "between";
-    return this.#formula(old.formula1, now.formula1) && (!compares || (by(old) === by(now) && (!/etween$/u.test(by(old)) || this.#formula(old.formula2 ?? "", now.formula2 ?? ""))));
+    if (compares && by(old) !== by(now)) return "other";
+    return this.#formulas([[old.formula1, now.formula1], ...(compares && /etween$/u.test(by(old)) ? [[old.formula2 ?? "", now.formula2 ?? ""] as const] : [])]);
   }
 
   #charts(): Both<ChartModel>[] {
@@ -256,9 +294,14 @@ class Things {
     const free = new Set(now.charts);
     const out: Both<ChartModel>[] = [];
     type Series = ChartModel["series"][number];
-    const isSeries = (x: Series, y: Series): boolean => this.#formula(x.values ?? "", y.values ?? "") && this.#formula(x.categories ?? "", y.categories ?? "") && this.#formula(x.name ?? "", y.name ?? "");
+    const series = (x: Series, y: Series): Sameness => this.#formulas([[x.values ?? "", y.values ?? ""], [x.categories ?? "", y.categories ?? ""], [x.name ?? "", y.name ?? ""]]);
     // One program draws the bars first and another the areas: the same series in another order are the same chart.
-    const reads = (a: ChartModel, b: ChartModel): boolean => a.series.length === b.series.length && a.series.every((x) => b.series.some((y) => isSeries(x, y)));
+    const reading = (a: ChartModel, b: ChartModel): Sameness => {
+      if (a.series.length !== b.series.length) return "other";
+      const found = a.series.map((x) => { const all = b.series.map((y) => series(x, y)); return all.includes("same") ? "same" : all.includes("grew") ? "grew" : "other"; });
+      return found.includes("other") ? "other" : found.includes("grew") ? "grew" : "same";
+    };
+    const reads = (a: ChartModel, b: ChartModel): boolean => reading(a, b) !== "other";
     // A title that the chart takes from a cell or from its series is written out by some programs.
     const isTitle = (a: string | null, b: string | null): boolean => a === b || ((a === null || b === null || a.includes("!") || b.includes("!")) && this.#isAnew);
     const isSame = (a: ChartModel, b: ChartModel): boolean => a.kind === b.kind && isTitle(a.title, b.title) && reads(a, b);
@@ -267,16 +310,19 @@ class Things {
       if (b === undefined) out.push({ old: a, now: null });
       else {
         free.delete(b);
+        this.#stands.set(a, b);
         if (!isSame(a, b)) out.push({ old: a, now: b });
+        else if (reading(a, b) === "grew") out.push({ old: a, now: b, grew: true });
       }
     }
     return [...out, ...[...free].map((x) => ({ old: null, now: x }))];
   }
 }
 
+type Sameness = "same" | "grew" | "other";
 const isFilled = (c: CellModel | undefined): boolean => c !== undefined && (c.input.kind !== "empty" || c.cached !== null);
 
-const NOTHING: ThingsDiff = { looks: [], widths: [], heights: [], hidden: { rows: [], cols: [] }, merges: [], filter: null, colours: [], lists: [], notes: [], links: [], tables: [], charts: [], shown: null };
+const NOTHING: ThingsDiff = { looks: [], widths: [], heights: [], hidden: { rows: [], cols: [] }, merges: [], filter: null, colours: [], lists: [], notes: [], links: [], tables: [], charts: [], shown: null, stands: new Map() };
 
 /** How near two widths are that two programs give the same column, in characters and as a share. */
 const NEAR = 0.35;
