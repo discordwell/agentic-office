@@ -7,7 +7,7 @@ import { attributesOf, localName, TOKEN, type XmlSplice } from "../xml/index.ts"
 import { first, opened, placed, type Item } from "./source.ts";
 
 /** CT_SectPr's elements in schema order (17.6.17). */
-const SECT_ORDER = [
+export const SECT_ORDER: readonly string[] = [
   "headerReference", "footerReference", "footnotePr", "endnotePr", "type", "pgSz", "pgMar", "paperSrc", "pgBorders",
   "lnNumType", "pgNumType", "cols", "formProt", "vAlign", "noEndnote", "titlePg", "textDirection", "bidi", "rtlGutter",
   "docGrid", "printerSettings", "sectPrChange",

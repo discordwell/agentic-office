@@ -31,7 +31,7 @@ import {
 import { boxForms, boxWords, plainParts } from "./box-words.ts";
 import { headingOf, listOf, sectionFacts } from "./describe.ts";
 import { storyLock } from "./lock.ts";
-import type { HeldText, StoryView, ViewBlock, ViewBody, ViewSource, ViewText } from "./model.ts";
+import type { CountedItem, HeldText, StoryView, ViewBlock, ViewBody, ViewSource, ViewText } from "./model.ts";
 import { pendingOf, present, type Presented, type RawPending } from "./present.ts";
 import { rowDeleted, viewTable, type CellContext, type TableHost } from "./table-view.ts";
 
@@ -42,6 +42,7 @@ export function storyEditability(scope: StoryScope): Editability {
 
 class Flattener implements TableHost {
   readonly blocks: ViewBlock[] = [];
+  readonly counted = new Map<number, CountedItem>();
   private ordinal = 0;
   private heading: { readonly under: string; readonly ordinal: number } | null = null;
   private carried: RawPending[] = [];
@@ -183,6 +184,14 @@ class Flattener implements TableHost {
     this.setBody(at, { ...body, pending });
   }
 
+  /** Counts a paragraph in its list. */
+  private countedIn(p: WPara, pStyle: string | null): ViewText["list"] {
+    const item = listOf(this.wdoc, this.counter, p, pStyle);
+    if (item === null) return null;
+    this.counted.set(p.at, item);
+    return { listId: item.listId, level: item.level, label: item.label };
+  }
+
   private paragraph(p: WPara, path: BlockPath, cell: CellContext | null): number[] {
     this.endLook(p);
     const pres = present(p.pieces, this.wdoc);
@@ -196,7 +205,7 @@ class Flattener implements TableHost {
     const ordinal = this.nextOrdinal(cell);
     const pStyle = p.styleId ?? this.wdoc.sheet.defaultParagraph;
     const level = cell === null ? headingOf(this.wdoc.sheet, p, pStyle) : null;
-    const list = joinsNext(p) ? null : listOf(this.wdoc, this.counter, p, pStyle);
+    const list = joinsNext(p) ? null : this.countedIn(p, pStyle);
     if (level !== null) {
       const label = list?.label ?? null;
       this.heading = { under: label === null ? pres.text : `${label} ${pres.text}`, ordinal };
@@ -295,7 +304,7 @@ class Flattener implements TableHost {
         if (deletedWhole(b, pres)) continue;
         const list = joinsNext(b)
           ? null
-          : listOf(this.wdoc, this.counter, b, b.styleId ?? this.wdoc.sheet.defaultParagraph);
+          : this.countedIn(b, b.styleId ?? this.wdoc.sheet.defaultParagraph);
         held.push({ para: b, text: pres.text, label: list?.label ?? null });
       }
     }
@@ -450,6 +459,7 @@ export function flattenStory(story: Story, wdoc: WDoc): StoryView {
     scope: story.scope,
     part: story.part,
     blocks: lock === null ? f.blocks : f.blocks.map((b) => ({ ...b, editable: closed })),
+    counted: f.counted,
     total: f.total,
     editable: lock === null ? storyEditability(story.scope) : closed,
     lock,

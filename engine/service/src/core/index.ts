@@ -34,5 +34,6 @@ export { otherScript, paperOfLanguage } from "./starters/paper.ts";
 export { pptxStarter } from "./starters/pptx.ts";
 export { docxLike } from "./starters/like.ts";
 export { pptxLike, type MadeLikeDeck } from "./starters/deck-like.ts";
+export { cutDocument, type Asked, type CutOutcome, type CutPlace } from "./cut/cut.ts";
 export { joinDocuments, type Behind, type JoinFile, type JoinOutcome } from "./join/index.ts";
 export { xlsxStarter } from "./starters/xlsx.ts";

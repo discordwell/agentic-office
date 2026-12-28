@@ -6,6 +6,7 @@ export { storyEditability } from "./flatten.ts";
 export { applyParts, editabilityOf, viewParts } from "./policy.ts";
 export {
   pathKey,
+  type CountedItem,
   type DocView,
   type StoryView,
   type ViewBlock,

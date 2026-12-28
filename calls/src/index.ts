@@ -2,6 +2,7 @@
 // data out. Nothing is written to disk, printed or started. Calls share the files opened last, which no answer shows.
 export { plain } from "@agentic-office/contracts/marks";
 export { change, read } from "./by-format.ts";
+export { cut } from "./cut/cut.ts";
 export { forget } from "./open.ts";
 export type * from "./types.ts";
 export type * from "./book/types.ts";

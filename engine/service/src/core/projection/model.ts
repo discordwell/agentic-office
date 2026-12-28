@@ -39,6 +39,13 @@ export interface ViewText {
   /** The paragraphs deleted whole whose changes and comments it lists (flatten.ts), a deleted row's cells' too. */
   readonly gone?: readonly WPara[];
 }
+/** A paragraph that a list numbers, whether or not a block shows it: its label, and what its level and those above count. */
+export interface CountedItem {
+  readonly listId: number;
+  readonly level: number;
+  readonly label: string | null;
+  readonly counts: readonly number[];
+}
 /** A paragraph a block content control holds, which the view shows only as the control's one block. */
 export interface HeldText {
   readonly para: WPara;
@@ -124,6 +131,8 @@ export interface StoryView {
   readonly scope: StoryScope;
   readonly part: PartName;
   readonly blocks: readonly ViewBlock[];
+  /** By element: every paragraph a list numbers, in the order it counts them. */
+  readonly counted: ReadonlyMap<number, CountedItem>;
   /** The highest ordinal, which is the story's block count as windows and the outline count it. */
   readonly total: number;
   readonly editable: Editability;
