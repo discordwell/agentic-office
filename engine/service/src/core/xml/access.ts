@@ -38,7 +38,7 @@ export function prefixOf(qname: string): string {
   return colon === -1 ? "" : qname.slice(0, colon);
 }
 
-/** The attributes of a start or empty tag, in source order. */
+/** The attributes of a start or empty tag, in source order; none of a text, whatever it says. */
 export function attributesOf(t: XmlTokens, i: number): readonly XmlAttribute[] {
   const s = t.source;
   const end = t.start[i + 1] ?? s.length;
@@ -51,7 +51,10 @@ export function attributesOf(t: XmlTokens, i: number): readonly XmlAttribute[] {
     const nameStart = p;
     while (p < end && !isSpace(s.charCodeAt(p)) && s.charCodeAt(p) !== 0x3d) p++;
     const name = s.slice(nameStart, p);
-    p = s.indexOf("=", p) + 1;
+    const equals = s.indexOf("=", p);
+    // A text has no attributes: read on from here, it would be the rest of the file, and from its end again the beginning.
+    if (equals < 0 || equals >= end) return out;
+    p = equals + 1;
     while (isSpace(s.charCodeAt(p))) p++;
     const quote = s.charAt(p);
     const valueStart = p + 1;
