@@ -759,9 +759,10 @@ goes on with the names in it. What a program that writes the whole file anew did
 `written_anew`, names it.
 
 `join` puts what `theirs` did to `base` onto `now`, and leaves every other part of `now` as it is, byte for byte. Where
-both changed one line at different words, both stand; at the same words `now` stands, or `theirs` with
-`prefer: "theirs"`; and words that one side wrote in a line that the other took out stand in any case. `clashes` has the
-texts of all three.
+both changed one line, both changes stand if they are clearly apart: at least three words that nobody changed are between
+them, and no digit. Nearer to each other they are one clash, from the first changed word to the last: `now` stands there,
+or `theirs` with `prefer: "theirs"`. So no sum, day or number comes out that neither of them wrote. Words that one side
+wrote in what the other took out stand in any case. `clashes` has the texts of all three.
 
 Tracked changes in `theirs` come over under their own authors. What it did directly is tracked where `now` tracks
 changes, or as `tracked` says. Word keeps no tracked change of some things, as a link, a comment, a style or the paper,
@@ -864,7 +865,8 @@ one.differs.map((c) => c.slide); // [3, 7], the slides the person's program has 
 
 Of a PDF, a form that a person has half filled and a script has filled in elsewhere has both, two people's marks both stand,
 and one mark that one moved and the other worded otherwise is moved and has the new words. A field, a mark or a line that
-both changed, each its own way, is a clash. Only the pages that differ are read. An older copy may still have words that
+both changed, each its own way, is a clash; a printed line and a field of several lines have both changes where they are
+clearly apart. Only the pages that differ are read. An older copy may still have words that
 were blacked out since: `join(files, { author, never: { words: ["Karl Wren"] } })` lets nothing of `theirs` over that
 says them.
 

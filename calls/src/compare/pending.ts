@@ -14,7 +14,14 @@ interface Rev {
   readonly words: string;
 }
 
-const holdsRevisions = (n: Named): boolean => /<w:(?:ins|del|moveFrom|moveTo|cellIns|cellDel|cellMerge|numberingChange|\w+Change)\b/u.test(n.t.source);
+const REVISED = /<w:(?:ins|del|moveFrom|moveTo|cellIns|cellDel|cellMerge|numberingChange|\w+Change)\b/u;
+const revised = new WeakMap<Named, boolean>();
+/** Read once of a part: a join asks it of the same parts again and again. */
+function holdsRevisions(n: Named): boolean {
+  const had = revised.get(n) ?? REVISED.test(n.t.source);
+  revised.set(n, had);
+  return had;
+}
 function revsIn(layout: Layout): Rev[] {
   return [...storiesOf(layout.doc).values()].filter(holdsRevisions).flatMap((n) =>
     n.name.flatMap((name, i) => {
@@ -111,10 +118,11 @@ export function deciderOf(before: Layout, nowOf: ReadonlyMap<Laid, Laid>, after:
   const [old, now] = [storiesOf(before.doc), storiesOf(after.doc)];
   const at = new Map<string, { readonly n: Named; readonly el: number }>();
   for (const n of old.values())
-    n.name.forEach((_, i) => {
-      const id = idAt(n, i);
-      if (id !== "" && !at.has(id)) at.set(id, { n, el: i });
-    });
+    if (holdsRevisions(n))
+      n.name.forEach((_, i) => {
+        const id = idAt(n, i);
+        if (id !== "" && !at.has(id)) at.set(id, { n, el: i });
+      });
   /** By line, the ids of the revisions some words of which the newer file has. */
   const kept = new Map<Laid, ReadonlySet<string>>();
   const keptIn = (l: Laid): ReadonlySet<string> => {

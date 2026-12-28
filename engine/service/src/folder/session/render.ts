@@ -105,7 +105,7 @@ async function readOnce(
     changedSinceBase: header.changedSinceBase,
   };
   const bare = stories.every((p) => !/^(hdr|ftr)\d+$/u.test(p.blocks[0]?.scope ?? "body"));
-  const open = bare && sw.expressible.has("set_section") && (await partsOpen(doc, file, call()));
+  const open = bare && sw.expressible.has("set_section") && partsOpen(doc, file);
   const faced = sw.voice === "ao";
   const src = {
     ...(await inTurns(sourceBy(opened.doc, [faced, header.editAuthor, ...stories.map((p) => p.blocks)], () => folderSource(stories, opened.doc, faced)))),
@@ -118,17 +118,14 @@ async function readOnce(
   return { ...(turn === null ? made : inTurnFiles(made, turn)), header, fresh };
 }
 
-/** The parts a policy may protect that a new header or footer would be: none of them is, by doc.outline. */
+/** The parts a policy may protect that a new header or footer would be: none of them is. */
 const CLOSED: ReadonlySet<string> = new Set([
   "header",
   "footer",
   "letterhead",
   "section_properties",
 ]);
-async function partsOpen(doc: DocSession, file: FileId, call: CallId): Promise<boolean> {
-  const out = await doc.outline({ doc: file }, call);
-  return "protectedParts" in out && !out.protectedParts.some((p) => CLOSED.has(p));
-}
+const partsOpen = (doc: DocSession, file: FileId): boolean => !doc.protectedParts(file).some((p) => CLOSED.has(p));
 
 /**
  * The folder of the document's draft as it is now; a read opens the draft and follows a person's newer version.

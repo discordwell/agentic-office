@@ -23,6 +23,7 @@ export function openDocSession(
     actor,
     documents: () => k.serial((s) => documents(s)),
     outline: (input, call) => k.serial((s) => outlineOf(s, input, call)),
+    protectedParts: (file) => deps.policy.protectedParts(file),
     read: (input, call) => k.serial((s) => readOf(s, input, call)),
     stories: (doc) => k.serial((s) => storiesOf(s, doc)),
     apply: (doc, batch, call) => k.apply(doc, batch, call),

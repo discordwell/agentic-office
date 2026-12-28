@@ -65,7 +65,6 @@ export async function joinWord({ base, theirs, now }: Versions, options: JoinOpt
     ...did.notes,
     ...unknownIds(unknown),
     ...(chosen?.apart ?? []).map(([id, with_]): Note => ({ code: "not_alone", line: null, said: `The change ${id} comes and goes with ${listed(with_, "and")}: name ${with_.length > 1 ? "those" : "that"} too.` })),
-    ...made.beside.map((m): Note => ({ code: "both_put_in", line: lineIn(F, N, lineAt(N, m, "now")), said: "Both sides put words in at one place of this line, and both stand: those of `now` first." })),
     ...(made.untracked.length === 0 ? [] : [{ code: "not_tracked", line: null, said: `Word tracks no change of ${listed(made.untracked, "or")}, so \`reject\` leaves what came over of that as it is now.` }]),
     ...(made.doc !== null ? signatureNotes(N.doc, "`now`") : []),
   ];
@@ -85,7 +84,11 @@ function partsOf([B, T, N]: readonly [Layout, Layout, Layout], theirs: Pairs, no
   scopes.set("body", []);
   // A part all lines of which are gone from `base` is there still for what `theirs` has in it.
   for (const scope of new Set(T.lines.map((l) => l.scope))) if (partNamed(B, scope) !== undefined && partNamed(B, scope) === partNamed(T, scope)) scopes.set(scope, []);
-  for (const l of B.lines) scopes.set(l.scope, [...(scopes.get(l.scope) ?? []), l]);
+  for (const l of B.lines) {
+    const some = scopes.get(l.scope) ?? [];
+    scopes.set(l.scope, some);
+    some.push(l);
+  }
   return [...scopes].flatMap(([scope, lines]): PartKin[] => {
     /** The part of another file that most of this one's lines are in. */
     const there = (p: Pairs, other: Layout): Laid["scope"] | null => {
