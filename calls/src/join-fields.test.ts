@@ -192,3 +192,11 @@ test("a short line with a field in it is found again when somebody pressed Enter
     expect(r.clashes).toEqual([]);
   }
 });
+
+test("a table that both moved is one table, and a row that one took out stands where the other filled it in", async () => {
+  const beds = (...rows: readonly string[]): string => table([["Bed", "What"], ["North", "x1"], ["South", "x2"]].slice(0, rows.length + 1)).replace(/<w:r>(?:(?!<w:r>).)*?x(\d)<\/w:t><\/w:r>/gu, (_, k: string) => control(Number(k), run(rows[Number(k) - 1] ?? ""), { title: `Bed ${k}`, kind: choices("Tulip", "Rose", "Iris") }));
+  const [a, b, c] = [line("The beds are dug in March."), line("The paths are swept in May."), line("The hedge is cut in June.")];
+  const r = await joined({ base: doc(a, b, beds("Rose", "Rose"), c), theirs: doc(a, beds("Iris"), b, c), now: doc(beds("Rose", "Tulip"), a, b, c) });
+  expect(await values(r.file)).toEqual(["Iris", "Tulip"]);
+  expect(r.clashes).toMatchObject([{ theirs: null, now: expect.stringContaining("Tulip"), stands: "now" }]);
+});

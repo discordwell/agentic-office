@@ -155,6 +155,20 @@ class Pairing {
     });
   }
 
+  /** Tables that somebody took a row out of, or put one in: each with the one that it has the most fields in common with. */
+  #byFields(xs: readonly Item[], ys: readonly Item[]): (readonly [Item, Item])[] {
+    const names = (x: Item): string[] => (x.kind === "table" && x.fields ? x.fields.split("|") : []);
+    const there = ys.filter((y) => names(y).length > 0);
+    if (there.length === 0) return [];
+    const all = xs.flatMap((x) => {
+      const own = new Set(names(x));
+      return own.size === 0 ? [] : there.map((y) => [x, y, names(y).filter((name) => own.has(name)).length] as const).filter(([, , n]) => n > 0);
+    });
+    const out = new Map<Item, Item>();
+    for (const [x, y] of all.sort((p, q) => q[2] - p[2])) if (!out.has(x) && ![...out.values()].includes(y) && this.#fits(x, y)) out.set(x, y);
+    return [...out];
+  }
+
   /** Lines of one container in both files, in their order. */
   within(xs: readonly Item[], ys: readonly Item[]): void {
     const [a, b] = [xs.filter(this.#freeA), ys.filter(this.#freeB)];
@@ -191,6 +205,7 @@ class Pairing {
     };
     by((x) => (x.id === null ? null : `${x.id} ${x.words}`));
     by((x) => (x.fields ? `${x.kind} ${x.fields}` : null));
+    take(this.#byFields(a.filter((x) => !found.has(x)), b.filter((y) => ![...found.values()].includes(y))));
     by(readsAlone);
     by((x) => x.before || null);
     // An id alone tells a line whose words changed: but a program can give one to another line.

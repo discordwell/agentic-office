@@ -182,6 +182,8 @@ export function lostValue(base: Layout, theirs: Layout, now: Layout, file: Layou
     for (const id of some.keys()) out.set(nameOf(id), (out.get(nameOf(id)) ?? 0) + 1);
     return out;
   });
+  // A clash over a table is one over each of its rows.
+  const isMet = (l: Laid): boolean => met.has(l) || [...met].some((m) => m.kind === "table" && m.scope === l.scope && m.path.every((step, k) => step === l.path[k]));
   for (const [id, { field }] of f) {
     const [x, y, z] = [b.get(id), t.get(id), n.get(id)];
     if (x === undefined || y === undefined || z === undefined || new Set(counts.map((c) => c.get(nameOf(id)))).size > 1) continue;
@@ -190,7 +192,7 @@ export function lostValue(base: Layout, theirs: Layout, now: Layout, file: Layou
     if (is === theirsIs && theirsIs !== was) continue;
     // Words that both sides wrote in, apart from each other, are the words of both: they are counted with the others.
     if (field.kind === "words" && whole && theirsIs !== was && own !== was) continue;
-    if (![x, y, z].some((o) => met.has(o.line))) return field;
+    if (![x, y, z].some((o) => isMet(o.line))) return field;
   }
   return null;
 }
