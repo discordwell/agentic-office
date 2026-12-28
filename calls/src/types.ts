@@ -190,7 +190,10 @@ export interface JoinOptions extends CallOptions {
   readonly date?: Date;
   /** The most a workbook's formulas may take that read changes of both sides, as in `change`: 20,000 where it is left out. */
   readonly limitMs?: number;
-  /** Of a PDF: words that nothing of `theirs` may bring over, as those that were blacked out of `now`. */
+  /**
+   * Of a PDF: words that nothing of `theirs` may bring over, as those that were blacked out of `now`. A note, `kept_out`,
+   * tells of each change that did not come over for them, and the texts of the answer have "…" where they would stand.
+   */
   readonly never?: { readonly words: readonly string[] };
 }
 

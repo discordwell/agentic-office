@@ -921,7 +921,9 @@ Only the pages that differ are read.
 
 An older copy may still have words that were blacked out since. Nothing of `theirs` comes over that says what stood under
 the black of `now`, as the older copy has it. `never` keeps other words out too:
-`join(files, { author, never: { words: ["Karl Wren"] } })`.
+`join(files, { author, never: { words: ["Karl Wren"] } })`. A note, `kept_out`, says on which page something stayed out.
+The words themselves stand nowhere in the answer, as whoever reads it may be the one who is not to see them: its changes,
+clashes and notes have `…` in their place.
 
 Where `theirs` or `now` is another paper under the same name, nothing comes over, and a note, `another_paper`, says so.
 

@@ -24,15 +24,20 @@ const BASE = pdf([
 async function joined(files: Parameters<typeof join>[0], more: Partial<JoinOptions> = {}): Promise<PdfJoined> {
   const r = await join(files, { author: "Ann Teal", date: NOW, ...more });
   if (!r.ok || r.format !== "pdf") throw new Error(JSON.stringify(r));
-  // What it says came over, and what an open `theirs` still has to change, is what stands in the files.
+  // What it says came over, and what an open `theirs` still has to change, is what stands in the files; of words that
+  // were kept out it says nothing.
+  const kept = r.notes.some((n) => n.code === "kept_out");
   for (const [from, told] of [[files.now, r.changes], [files.theirs, r.differs]] as const) {
     const between = await compare(from, r.file);
-    expect(between.ok && between.changes).toEqual(told);
+    if (kept) expect(between.ok && between.changes.map((c) => c.id)).toEqual(told.map((c) => c.id));
+    else expect(between.ok && between.changes).toEqual(told);
   }
   return r;
 }
 const values = async (file: Uint8Array): Promise<unknown[]> => part(await reading(file), "fields").map((f) => f.value);
 const texts = async (file: Uint8Array): Promise<string[]> => part(await reading(file), "words").map((l) => l.text);
+/** All that an answer says, but for the file in it. */
+const allSaid = (r: Awaited<ReturnType<typeof join>>): string => JSON.stringify(r, (key, value: unknown) => (key === "file" ? undefined : value));
 const lineOf = async (file: Uint8Array, words: string): Promise<string> => part(await reading(file), "words").find((l) => l.text.includes(words))?.line ?? "";
 
 test("a form that one filled in half and another in the other half has both, and one field that both filled is named", async () => {
@@ -134,7 +139,25 @@ test("words that were blacked out do not come back from an older copy", async ()
   const r = await joined({ base: BASE, theirs, now }, { never: { words: ["Berth office"] } });
   expect((await texts(r.file)).join(" ")).toMatch(/south berth/u);
   expect([(await texts(r.file)).join(" ").includes("Berth office"), part(await reading(r.file), "marks"), part(await reading(r.file), "pages").length]).toEqual([false, [], 2]);
-  expect(r.notes.filter((n) => n.code === "not_joined").length).toBeGreaterThan(1);
+  expect(r.notes.filter((n) => n.code === "kept_out").map((n) => n.said.split(" of ")[0])).toEqual(["A mark on page 1", "Page 3"]);
+  expect(allSaid(r)).not.toMatch(/berth\s*office/iu);
+});
+
+test("what was kept out is told without its words, also where they stood before or a longer text has them", async () => {
+  const base = (await changed(BASE, [{ field: "owner", value: "Karl Wren" }, { field: "remarks", value: "Karl Wren has the keys, and KARL  WREN\nthe boat" }])).file;
+  const now = (await changed(base, [{ field: "owner", value: null }, { field: "remarks", value: "He has the keys" }])).file;
+  const theirs = (await changed(base, [{ field: "owner", value: "Ida Quill" }, { field: "remarks", value: null }, { field: "boat", value: "Heron of Karl Wren" }, { mark: "highlight", page: 1, on: "Two keys", words: "KarlWren agreed" }])).file;
+  const r = await joined({ base, theirs, now }, { never: { words: ["Karl Wren"] } });
+  expect(r.notes).toEqual([
+    { code: "kept_out", line: null, said: "A mark on page 1 of `theirs` did not come over: it says words that `never` names or that are blacked out in `now`." },
+    { code: "kept_out", line: null, said: "The value of a field on page 1 of `theirs` did not come over: it says words that `never` names or that are blacked out in `now`." },
+  ]);
+  expect(r.clashes.map((c) => c.base)).toEqual([expect.stringMatching(/: \u2026$/u), expect.stringMatching(/: \u2026 has the keys, and \u2026\\nthe boat$/u)]);
+  expect(r.differs.map((c) => c.was)).toContainEqual(expect.stringMatching(/: Heron of \u2026$/u));
+  expect(allSaid(r)).not.toMatch(/karl|wren/iu);
+  // Another paper is told the same way.
+  const other = await join({ base, theirs, now: pdf([{ text: [{ at: [72, 90], words: "Minutes of the harbour board" }] }]) }, { author: "", never: { words: ["Karl Wren"] } });
+  expect(allSaid(other)).not.toMatch(/karl|wren/iu);
 });
 
 test("everything taken back gives the file as it was, and an id that names no change is told and refuses nothing", async () => {
@@ -168,7 +191,8 @@ test("what is black here does not come back from an older copy, though nobody na
   const theirs = (await changed(BASE, [{ page: 1, at: [300, 500], text: "Ask the Berth office" }, { page: 2, at: [300, 500], text: "Which jackets?" }])).file;
   const r = await joined({ base: BASE, theirs, now });
   expect(part(await reading(r.file), "marks").map((m) => m.words)).toEqual(["Which jackets?"]);
-  expect(r.notes).toMatchObject([{ code: "not_joined", said: expect.stringContaining("blacked out") }]);
+  expect(r.notes).toMatchObject([{ code: "kept_out", said: expect.stringContaining("blacked out") }]);
+  expect(allSaid(r)).not.toMatch(/berth office/iu);
 });
 
 test("nothing goes onto another paper under the same name, or comes from one", async () => {
