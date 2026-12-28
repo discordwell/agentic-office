@@ -775,7 +775,8 @@ goes on with the names in it. What a program that writes the whole file anew did
 both changed one line, both changes stand if they are clearly apart: at least three words that nobody changed are between
 them, and no digit. Nearer to each other they are one clash, from the first changed word to the last: `now` stands there,
 or `theirs` with `prefer: "theirs"`. So no sum, day or number comes out that neither of them wrote. Words that one side
-wrote in what the other took out stand in any case. `clashes` has the texts of all three.
+wrote in what the other took out stand in any case, and so does a line, or a row, on which one side put a comment meanwhile.
+`clashes` has the texts of all three, and the words of such a comment in `comments`.
 
 Tracked changes in `theirs` come over under their own authors. What it did directly is tracked where `now` tracks
 changes, or as `tracked` says. Word keeps no tracked change of some things, as a link, a comment, a style or the paper,
