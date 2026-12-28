@@ -77,12 +77,12 @@ export function sharedBy(x: readonly Token[], y: readonly Token[]): Map<string, 
 /** So many letters at the edges of a stretch say that it is of another. */
 const SOME = 3;
 
-/** Whether one of some lines `a` and one of `b` are of each other: they share half the words of the shorter one. */
-export function kindred(x: Named, a: readonly number[], y: Named, b: readonly number[]): (i: number, k: number) => boolean {
+/** Which of some lines `a` and of `b` have words of each other: null for none; `isOf`: half the words of the shorter one. */
+export function kindred(x: Named, a: readonly number[], y: Named, b: readonly number[]): (i: number, k: number) => { readonly isOf: boolean } | null {
   const [p, q] = [a.map((el, i) => tokensOf(x, el, i)), b.map((el, k) => tokensOf(y, el, k))];
   const shared = sharedBy(p.flat(), q.flat());
   return (i, k) => {
     const has = shared?.get(`${i} ${k}`) ?? 0;
-    return has > 0 && 2 * has >= Math.min(weightOf(p[i] ?? []), weightOf(q[k] ?? []));
+    return has === 0 ? null : { isOf: 2 * has >= Math.min(weightOf(p[i] ?? []), weightOf(q[k] ?? [])) };
   };
 }

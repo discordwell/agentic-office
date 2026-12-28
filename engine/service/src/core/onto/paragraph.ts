@@ -736,7 +736,8 @@ class Dress {
   runJoined(n: Run, from: string, to: string, prefer: "now" | "theirs"): Run {
     const all = [...propsIn(from), ...propsIn(to)].map((p) => p.name).filter((name) => name !== "w:rPrChange");
     const p = patched("rPr", { base: from, theirs: to, now: n.rPr }, new Set(all), prefer, this.mapped);
-    return p.changed ? { ...n, key: `${n.key}/joined ${to}`, rPr: p.xml } : n;
+    const { stamp } = this.#ask;
+    return p.changed ? { ...n, key: `${n.key}/joined ${to}`, rPr: stamp === null ? p.xml : recorded(n.rPr, p.xml, stamp, () => this.#carry.next()) } : n;
   }
   /**
    * What a form's field of `now` holds once it holds what that of `theirs` does, in the look its words have in `now`.
@@ -896,7 +897,7 @@ function recorded(was: string, now: string, stamp: TurnStamp, next: () => number
   const xml = `<w:rPrChange w:id="${String(next())}" w:author="${escaped(stamp.author)}" w:date="${escaped(stamp.date)}"><w:rPr>${old.map((p) => p.xml).join("")}</w:rPr></w:rPrChange>`;
   return `${now === "" ? "<w:rPr>" : now.replace(/<\/w:rPr>$/u, "")}${xml}</w:rPr>`;
 }
-function recordedPara(was: string, now: string, stamp: TurnStamp, next: () => number): string {
+export function recordedPara(was: string, now: string, stamp: TurnStamp, next: () => number): string {
   if (now.includes("<w:pPrChange")) return now;
   const [old, own] = [was, now].map((x) => propsIn(x).filter((p) => p.name !== "w:rPr" && p.name !== "w:sectPr")) as [Prop[], Prop[]];
   // What its end alone looks like is none of its properties.

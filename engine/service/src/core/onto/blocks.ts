@@ -14,7 +14,7 @@ import { decodeAttribute, decodeText, elementRange, spliceXml, TOKEN, type XmlSp
 import type { Carrying } from "./carry.ts";
 import { emptied, fitting, type Column } from "./columns.ts";
 import { heldIn, namesIn, openedAs, sameControls } from "./controls.ts";
-import { DECIDED, markedWith, mergedParagraph, paragraphLike, pendingEnd, type MergedLine } from "./paragraph.ts";
+import { DECIDED, markedWith, mergedParagraph, paragraphLike, pendingEnd, recordedPara, type MergedLine } from "./paragraph.ts";
 import { decidedIn, elementsOf, insert, patched, propsIn, withProp, type Kind, type Prop } from "./props.ts";
 import { kindred } from "./shared.ts";
 import type { Side } from "./side.ts";
@@ -121,6 +121,8 @@ export class Blocks {
   readonly splices: XmlSplice[] = [];
   /** Blocks came, went or moved, or words that a bookmark names changed: a reference can show another number or text. */
   renumbers = false;
+  /** The paragraphs of `base` that were made one with others, or parted, as one stretch of text. */
+  readonly together: Set<number> = new Set();
   readonly #b: Side;
   readonly #t: Side;
   readonly #n: Side;
@@ -295,8 +297,11 @@ export class Blocks {
     const own = this.splices.find((s) => s.from === range.from && s.to === range.to);
     const line = headOf(own?.text ?? this.#n.source(z));
     const marks = waits.length > 0 ? waits.map((p) => ({ ...p, xml: this.#carry.loose(p.xml, this.#t.story.part, this.#n.story.part) })) : put.map((p) => ({ name: "w:ins", xml: p.xml.replace(/^<w:moveTo\b/u, "<w:ins") }));
-    if (marks.length === 0 || pendingEnd(line.pPr).length > 0) return;
-    if (put.length > 0) news[news.length - 1] = `${open}${markedWith(pPr, ends.filter((p) => !put.includes(p)))}${rest}`;
+    // With the end of a section goes the section.
+    if (marks.length === 0 || pendingEnd(line.pPr).length > 0 || line.pPr.includes("<w:sectPr")) return;
+    const left = put.length > 0 ? markedWith(pPr, ends.filter((p) => !put.includes(p))) : pPr;
+    // Whoever refuses the new line is left with the look that the old end had.
+    news[news.length - 1] = `${open}${this.#ask.stamp === null ? left : recordedPara(line.pPr, left, this.#ask.stamp, () => this.#carry.next())}${rest}`;
     if (own !== undefined) this.splices.splice(this.splices.indexOf(own), 1);
     this.splices.push({ ...range, text: `${line.open}${markedWith(line.pPr, marks)}${line.rest}` });
   }
@@ -602,7 +607,10 @@ export class Blocks {
         this.renumbers = true;
         this.splices.push({ from: elementRange(n.n.t, z).from, to: elementRange(n.n.t, gN.at(-1) ?? z).to, text: this.#withEnds([gB, gT, gN], all, m.lines ?? []) });
       }
-      for (const p of gB) done.add(p);
+      for (const p of gB) {
+        done.add(p);
+        this.together.add(p);
+      }
       // What comes behind the stretch stands behind its last line, and what comes before it before its first.
       for (const p of gT) {
         done.theirs.set(p, gN.at(-1) ?? z);
@@ -690,16 +698,17 @@ export class Blocks {
       const link = (p: number, q: number): void => {
         for (let r = Math.min(p, q); r < Math.max(p, q); r++) goesOn.add(r);
       };
-      const isOf = kindred(b.n, xs.map(({ el }) => el), t.n, ys.map(({ el }) => el));
-      xs.forEach((x, i) => ys.forEach((y, m) => void (x.row !== y.row && isOf(i, m) && link(x.row, y.row))));
+      const shared = kindred(b.n, xs.map(({ el }) => el), t.n, ys.map(({ el }) => el));
+      xs.forEach((x, i) => ys.forEach((y, m) => void (x.row !== y.row && shared(i, m)?.isOf === true && link(x.row, y.row))));
       // A line with words of its own that came or went takes its comments along (remarks.ts), whatever stood beside it.
       const isAlone = (r: number): boolean => ((row) => row !== undefined && (row.x === null || row.y === null) && this.#words(row.x === null ? t : b, (row.x ?? row.y) as number, true) !== "\u0002")(some[r]);
-      const marks = new Map(xs.flatMap(({ el, row }) => b.marksIn(el).map((mark) => [mark, row] as const)));
-      for (const { el, row } of ys)
+      const marks = new Map(xs.flatMap(({ el, row }, i) => b.marksIn(el).map((mark) => [mark, { row, i }] as const)));
+      ys.forEach(({ el, row }, m) => {
         for (const mark of t.marksIn(el)) {
-          const was = marks.get(mark) ?? row;
-          if (mark.startsWith("w:bookmark") || !(isAlone(was) || isAlone(row))) link(was, row);
+          const was = marks.get(mark);
+          if (was !== undefined && (mark.startsWith("w:bookmark") || shared(was.i, m) !== null || !(isAlone(was.row) || isAlone(row)))) link(was.row, row);
         }
+      });
       const ends = [xs.filter(({ el }) => sectionOf(b, el) >= 0), ys.filter(({ el }) => sectionOf(t, el) >= 0)].map((all, side, both) => all.filter(({ row }) => both[1 - side]?.every((o) => o.row !== row)));
       ends[0]?.forEach(({ row }, i) => link(row, ends[1]?.[i]?.row ?? row));
       for (let r = 0; r < some.length; r++) {
