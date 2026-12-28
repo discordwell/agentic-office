@@ -55,8 +55,19 @@ function nameOf(sheet: string, e: Placed): string {
   return addressOf(sheet, cellsSaid(areaOf(e)));
 }
 
+interface SheetLines {
+  readonly lines: readonly Laid[];
+  readonly said: readonly string[];
+}
+const LINES = new WeakMap<SheetLayout, SheetLines>();
 /** A sheet's lines of cells, and what its `#` lines say of it. */
-export function sheetLines(layout: SheetLayout): { readonly lines: Laid[]; readonly said: string[] } {
+export function sheetLines(layout: SheetLayout): SheetLines {
+  const lines = LINES.get(layout) ?? linesOfSheet(layout);
+  LINES.set(layout, lines);
+  return lines;
+}
+
+function linesOfSheet(layout: SheetLayout): SheetLines {
   const { name } = layout;
   const lines: Laid[] = [];
   const said: string[] = [];

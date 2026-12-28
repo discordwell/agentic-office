@@ -12,6 +12,7 @@ import {
   drawingsOf,
   looksLayout,
   namesText,
+  sheetFrame,
   sheetLayout,
   sheetLinesOf,
   sheetPath,
@@ -74,6 +75,7 @@ class Made<V> implements ReadonlyMap<string, V> {
     return this.#make.size;
   }
   has = (key: string): boolean => this.#make.has(key);
+  isMade = (key: string): boolean => this.#made.has(key);
   keys = (): MapIterator<string> => this.#make.keys();
   get(key: string): V | undefined {
     const make = this.#make.get(key);
@@ -103,13 +105,19 @@ export function layoutOf(
   const { model } = opened;
   const book = sheetLinesOf(model);
   const [looksOnce, chartsOnce, drawings] = [later(() => looksLayout(model)), later(() => chartsLayout(model, guide)), later(() => drawingsOf(opened.doc, model))];
-  const sheets = new Made(model.sheets.map((s) => [sheetPath(s.name), () => sheetLayout(model, s, drawings())] as const));
+  const frames = new Map(model.sheets.map((s) => [s, sheetFrame(model, s, drawings)] as const));
+  const sheets = new Made([...frames].map(([s, frame]) => [sheetPath(s.name), () => sheetLayout(frame)] as const));
   const file = (text: () => string, editable = true): (() => LaidFile) => () => ({ text: text(), editable });
   return {
     ...opened,
     book,
     sheets,
-    part: (sheet, first, last) => sheetLayout(model, sheet, drawings(), { first, last }),
+    part(sheet, first, last) {
+      const path = sheetPath(sheet.name);
+      const isWhole = sheet.used !== null && first <= sheet.used.top && last >= sheet.used.bottom;
+      const whole = isWhole || sheets.isMade(path) ? sheets.get(path) : undefined;
+      return whole ?? sheetLayout(frames.get(sheet) ?? sheetFrame(model, sheet, drawings), { first, last });
+    },
     get looks() {
       return looksOnce();
     },

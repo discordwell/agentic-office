@@ -193,13 +193,13 @@ interface Rows {
 const ALL: Rows = { first: 1, last: Infinity };
 const within = (r: Rows, row: number): boolean => row >= r.first && row <= r.last;
 
-/** A block's lines; `after` is the rows laid out between it and the next block, which its header may head too. */
+/** A block's lines; `forms` those of its columns whose formula changes down them. */
 function blockLines(
   o: Out,
   model: WorkbookModel,
   sheet: SheetModel,
   b: Block,
-  after: readonly number[],
+  forms: () => readonly string[],
   asked: Rows,
 ): void {
   const span = a1({ top: b.top, left: b.left, bottom: b.bottom, right: b.right });
@@ -213,7 +213,7 @@ function blockLines(
     null,
   );
   for (const line of listsSaid(b.lists, b.bottom)) put(o, line, null);
-  const lined = linedIn(b);
+  const lined = later(() => linedIn(b));
   const formulaLines = (): void => {
     for (const { col, first, last } of b.formulas) {
       const area = { top: first, left: col, bottom: last, right: col };
@@ -221,7 +221,7 @@ function blockLines(
       const formula = escaped(input?.kind === "formula" ? input.text : "");
       put(o, `${a1(area)}: ${formula}`, { kind: "range", area, formula, column: true }, a1(area));
     }
-    for (const line of formLines(sheet, b, after)) put(o, line, null);
+    for (const line of forms()) put(o, line, null);
   };
   if (b.header === null) formulaLines();
   for (let row = b.top; row <= b.bottom; row++) {
@@ -229,7 +229,7 @@ function blockLines(
       if (row === b.header) formulaLines();
       continue;
     }
-    const cells = rowTexts(model, sheet, b, lined, row);
+    const cells = rowTexts(model, sheet, b, lined(), row);
     const notes = sheet.notes.some(
       (n) => n.at.row === row && n.at.col >= b.left && n.at.col <= b.right,
     );
@@ -354,8 +354,8 @@ function headLine(sheet: SheetModel): string {
 /** The rows of a sheet as its file has them, from the top: those outside blocks, and each block. */
 type Stretch =
   | { readonly kind: "loose"; readonly rows: readonly number[]; readonly runs: () => ReadonlyMap<string, Area> }
-  /** `after`: the rows between it and the next block, which its header may head too. */
-  | { readonly kind: "block"; readonly block: Block; readonly after: readonly number[] };
+  /** `forms`: the lines of its columns whose formula changes down them, which take in rows under it that its header heads. */
+  | { readonly kind: "block"; readonly block: Block; readonly forms: () => readonly string[] };
 
 function stretchesOf(sheet: SheetModel, blocks: readonly Block[]): Stretch[] {
   const rows = sheet.kind === "worksheet" ? sheet.cells.rowNumbers() : [];
@@ -377,7 +377,8 @@ function stretchesOf(sheet: SheetModel, blocks: readonly Block[]): Stretch[] {
     loose(between, above);
     to(block.bottom + 1);
     between = to(blocks[n + 1]?.top ?? Infinity);
-    out.push({ kind: "block", block, after: between });
+    const after = between;
+    out.push({ kind: "block", block, forms: later(() => formLines(sheet, block, after)) });
     above = block;
   }
   loose(between, above);
@@ -390,24 +391,36 @@ const besideRows = (sheet: SheetModel): number[] => [
   ...linksOf(sheet).slice(0, LINKS).map((h) => h.at.top),
 ];
 
+/** What a sheet's file says whichever of its rows are asked for, each made as it is first asked for. */
+export interface SheetFrame {
+  readonly model: WorkbookModel;
+  readonly sheet: SheetModel;
+  readonly blocks: () => readonly Block[];
+  readonly stretches: () => readonly Stretch[];
+  readonly facts: () => readonly string[];
+}
+
+export function sheetFrame(model: WorkbookModel, sheet: SheetModel, drawings: () => ReadonlyMap<string, string>): SheetFrame {
+  const blocks = later(() => blocksOf(sheet, model));
+  return {
+    model,
+    sheet,
+    blocks,
+    stretches: later(() => stretchesOf(sheet, blocks())),
+    facts: later(() => [headLine(sheet), ...factLines(model, sheet, drawings()), ...linksPast(sheet)]),
+  };
+}
+
 /**
  * The sheet's file: its blocks, its `#` lines and its text are each made as they are first asked for. `asked`: the rows
  * whose lines the text is to have; it has what else the file says, and may have lines of other rows.
  */
-export function sheetLayout(
-  model: WorkbookModel,
-  sheet: SheetModel,
-  drawings: ReadonlyMap<string, string>,
-  asked: Rows = ALL,
-): SheetLayout {
-  const blocks = later(() => blocksOf(sheet, model));
-  const stretches = later(() => stretchesOf(sheet, blocks()));
-  const facts = later(() => [headLine(sheet), ...factLines(model, sheet, drawings), ...linksPast(sheet)]);
+export function sheetLayout({ model, sheet, blocks, stretches, facts }: SheetFrame, asked: Rows = ALL): SheetLayout {
   const written = later(() => {
     const o: Out = { lines: [...facts()], entries: [] };
     for (const s of stretches())
       if (s.kind === "loose") looseLines(o, model, sheet, s.rows, s.runs(), asked);
-      else blockLines(o, model, sheet, s.block, s.after, asked);
+      else blockLines(o, model, sheet, s.block, s.forms, asked);
     return { text: `${o.lines.join("\n")}\n`, entries: new Map(o.entries.map((e) => [e.key, e] as const)) };
   });
   const loose = later(() => looseLooks(sheet, stretches().flatMap((s) => (s.kind === "loose" ? s.rows : []))));
