@@ -1,39 +1,9 @@
 // Edits of a deck by line and by what a program has as data: what the file given back holds, what the answer says of it,
 // and that every other part is the same bytes.
 import { expect, test } from "vitest";
-import { change, read, type ChangeOptions, type DeckChanged, type DeckEdit, type DeckLine, type DeckReading } from "../index.ts";
+import { change, type DeckEdit } from "../index.ts";
 import { bytesOf, content, deckOf, harbour, partsOf, shrunk, textBox, title, withPart } from "../testing/deck.ts";
-
-const BY: ChangeOptions = { author: "Ann Teal" };
-
-async function reading(file: Uint8Array): Promise<DeckReading> {
-  const r = await read(file);
-  if (!r.ok || r.format !== "deck") throw new Error(JSON.stringify(r));
-  return r;
-}
-/** The line whose text holds these words. */
-async function lineWith(file: Uint8Array, words: string): Promise<DeckLine> {
-  const l = (await reading(file)).lines.find((x) => x.text.includes(words));
-  if (l === undefined) throw new Error(`no line holds ${words}`);
-  return l;
-}
-async function changed(file: Uint8Array, edits: readonly DeckEdit[], more: Partial<ChangeOptions> = {}): Promise<DeckChanged> {
-  const r = await change(file, edits, { ...BY, ...more });
-  if (!r.ok || r.format !== "deck") throw new Error(JSON.stringify(r));
-  return r;
-}
-const refusal = async (file: Uint8Array, edits: readonly DeckEdit[]): Promise<unknown> => {
-  const r = await change(file, edits, BY);
-  return r.ok ? "written" : r.refused;
-};
-const said = ({ changes }: DeckChanged): unknown[] => changes.map(({ kind, slide, was, now, edit, followed }) => ({ kind, slide, was, now, ...(edit === undefined ? { followed } : { edit }) }));
-/** The parts that differ, by name. */
-function differing(a: Uint8Array, b: Uint8Array): string[] {
-  const [x, y] = [partsOf(a), partsOf(b)];
-  return [...new Set([...x.keys(), ...y.keys()])].filter((p) => x.get(p) !== y.get(p)).sort();
-}
-/** The texts of a slide's lines. */
-const textsOn = async (file: Uint8Array, slide: number): Promise<string[]> => (await reading(file)).lines.filter((l) => l.slide === slide).map((l) => l.text);
+import { BY, changed, differing, lineWith, reading, refusal, said, textsOn } from "../testing/edits.ts";
 
 test("words, looks and new lines go where they are asked, and the answer names each once", async () => {
   const file = harbour();
@@ -267,7 +237,7 @@ test("plain words keep the bold and the link of the words that stay, and a field
   const runs = [{ text: "See " }, { text: "the plan", link: { url: "https://example.org/plan" } }, { text: " for " }, { text: "winter", bold: true }, { text: " berths" }];
   const file = deckOf([{ layout: "Title and Content", pieces: [title("Berths"), content([runs])] }]);
   const done = await changed(file, [{ line: (await lineWith(file, "winter")).line, words: "Look at the plan of 2027 for all winter berths" }]);
-  expect(done.changes.map((c) => c.now)).toEqual(["• Look at [the plan](https://example.org/plan) of 2027 for all **winter** berths"]);
+  expect(done.changes.map((c) => c.now?.split(": ").at(-1))).toEqual(["Look at [the plan](https://example.org/plan) of 2027 for all **winter** berths"]);
   const foot = withPart(harbour(), "/ppt/slides/slide1.xml", (xml) => xml.replace("<a:t>What changes</a:t></a:r>", '<a:t>Page </a:t></a:r><a:fld id="{5B2B0F0C-3B0D-4C39-9D4E-0A6B6D0C1A11}" type="slidenum"><a:rPr lang="en-US"/><a:t>1</a:t></a:fld>'));
   const its = await changed(foot, [{ line: (await lineWith(foot, "Page")).line, words: "Sheet ⟦slide number⟧ of three" }]);
   expect(its.changes.map((c) => c.now?.split(": ")[1])).toEqual(["Sheet ⟦slide number⟧ of three"]);

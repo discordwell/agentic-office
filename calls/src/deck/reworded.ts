@@ -23,7 +23,7 @@ function piecesOf(tokens: readonly InlineToken[], link: Link | null = null): Pie
   for (const t of tokens) {
     if (t.t === "link") out.push(...piecesOf(t.children, t));
     else if (t.t === "text") out.push(...split(t.text).map((text) => ({ text, marks: t.marks, link })));
-    else out.push({ text: t.t === "atom" ? t.token : t.t === "tab" ? "⇥" : "↵", marks: [], link, whole: t });
+    else out.push({ text: t.t === "atom" ? t.token : t.t === "tab" ? "\t" : "\v", marks: [], link, whole: t });
   }
   return out;
 }
@@ -31,25 +31,45 @@ function piecesOf(tokens: readonly InlineToken[], link: Link | null = null): Pie
 const sameLook = (a: Piece | undefined, b: Piece | undefined): boolean =>
   a !== undefined && b !== undefined && a.link === b.link && [...a.marks].sort().join() === [...b.marks].sort().join();
 
+/** How much of a line stands in a look: what most of its letters have is the look of the line's words. */
+const most = (pieces: readonly Piece[]): Piece | undefined => {
+  const by = pieces.map((p) => [p, pieces.filter((x) => sameLook(x, p)).reduce((n, x) => n + x.text.length, 0)] as const);
+  return by.toSorted((a, b) => b[1] - a[1])[0]?.[0];
+};
+
+/** The new words parted where the line has a word in two looks, `m` and a raised `2` for `m2`. */
+function partedAs(old: readonly Piece[], now: readonly string[]): string[] {
+  const isWord = (p: Piece | undefined): boolean => p !== undefined && p.whole === undefined && /^[\p{L}\p{N}]+$/u.test(p.text);
+  const parted = new Map<string, readonly string[]>();
+  for (let k = 0; k < old.length;) {
+    let to = k + 1;
+    while (isWord(old[k]) && isWord(old[to])) to++;
+    if (to > k + 1) parted.set(old.slice(k, to).map((p) => p.text).join(""), old.slice(k, to).map((p) => p.text));
+    k = to;
+  }
+  return now.flatMap((w) => parted.get(w) ?? [w]);
+}
+
 /** `words` in the notation of the line that shows `was`. */
 export function reworded(was: string, words: string): string {
   const plain = (text: string): string => oneLine(markedText([{ t: "text", text, marks: [] }], []));
   const old = piecesOf(parseInline(was).tokens);
   if (old.every((p) => p.marks.length === 0 && p.link === null && p.whole === undefined)) return plain(words);
-  const now = split(oneLine(words));
+  const now = partedAs(old, split(words));
+  const inked = old.filter((p) => p.text.trim() !== "");
+  const whole = inked.every((p) => sameLook(p, inked[0])) ? inked[0] : undefined;
   const pairs = [[-1, -1] as const, ...common(old, now, (a, b) => a.text === b), [old.length, now.length] as const];
   const out: Piece[] = [];
   pairs.slice(1).forEach(([i, j], k) => {
     const [i0, j0] = pairs[k] ?? [-1, -1];
     const gone = old.slice(i0 + 1, i).filter((p) => p.text.trim() !== "");
     const beside = [old[i0], old[i]];
-    const like = gone.length > 0 && gone.every((p) => sameLook(p, gone[0])) ? gone[0] : sameLook(beside[0], beside[1]) ? beside[0] : undefined;
+    const like = gone.length > 0 ? most(gone) : sameLook(beside[0], beside[1]) ? beside[0] : whole === undefined ? undefined : { ...whole, link: null };
     for (const text of now.slice(j0 + 1, j)) out.push({ text, marks: like?.marks ?? [], link: like?.link ?? null });
     const kept = old[i];
     if (kept !== undefined) out.push(kept);
   });
-  // A line break given in the words, where the line had none there, is one too.
-  const signs: Readonly<Record<string, InlineToken>> = { "↵": { t: "line_break" }, "⇥": { t: "tab" } };
+  const signs: Readonly<Record<string, InlineToken>> = { "\v": { t: "line_break" }, "\t": { t: "tab" } };
   const tokens: InlineToken[] = [];
   for (let k = 0; k < out.length;) {
     const { link } = out[k] as Piece;
@@ -64,5 +84,5 @@ export function reworded(was: string, words: string): string {
     }
     tokens.push(...(link === null ? run : [{ ...link, children: run }]));
   }
-  return markedText(tokens, []);
+  return oneLine(markedText(tokens, []));
 }

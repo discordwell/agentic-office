@@ -55,6 +55,7 @@ export {
   cellText,
   flagLine,
   HIDES_MASTER,
+  listItem,
   oneLine,
   PUT_BACK,
   slideLines,

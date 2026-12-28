@@ -12,7 +12,7 @@ import { written, type Numbered, type Written } from "./edits.ts";
 import { openedDeck, type DeckFile, type LaidDeck } from "./open.ts";
 import { placeOf, type MemoryPlace } from "./place.ts";
 import { problemSaid } from "./said.ts";
-import type { DeckChange, DeckChanged, DeckEdit } from "./types.ts";
+import type { DeckChanged, DeckEdit } from "./types.ts";
 
 interface Given extends LaidDeck {
   readonly file: DeckFile;
@@ -34,10 +34,10 @@ export async function changeDeckFile(file: Uint8Array, edits: readonly DeckEdit[
     const outcome = await tried(given, left);
     if (outcome.ok) {
       const { notes, asked, made } = outcome;
-      if (made === null) return { ok: true, format: "deck", file, changes: [], notes: [...notes, ...idle(left, [])], refused };
-      const changes = changesOf(given, await made.laid(), asked);
+      if (made === null) return { ok: true, format: "deck", file, changes: [], notes: [...notes, ...idle(left, new Set())], refused };
+      const { changes, made: by } = changesOf(given, await made.laid(), asked);
       const broken = isSigned(given.layout.filed.doc) ? [SIGNATURE_BROKEN] : [];
-      return { ok: true, format: "deck", file: new Uint8Array(made.open.bytes), changes, notes: [...notes, ...idle(left, changes), ...broken], refused };
+      return { ok: true, format: "deck", file: new Uint8Array(made.open.bytes), changes, notes: [...notes, ...idle(left, by), ...broken], refused };
     }
     refused.push(...outcome.refused);
     if (options.allOrNothing !== false) return { ok: false, refused };
@@ -55,9 +55,9 @@ const SIGNATURE_BROKEN: Note = {
 };
 
 /** A note for each edit that changed nothing. */
-const idle = (edits: Numbered, changes: readonly DeckChange[]): Note[] =>
+const idle = (edits: Numbered, made: ReadonlySet<number>): Note[] =>
   edits
-    .filter(([k]) => !changes.some((c) => c.edit === k))
+    .filter(([k]) => !made.has(k))
     .map(([k]) => ({ code: "nothing_to_change", line: null, said: `Edit ${k} changed nothing: the file has already what it asks for.` }));
 
 /** The edits made in passes from the file as it was given, or why not all of them can be. */
@@ -70,7 +70,7 @@ async function tried({ file, layout, lines, options }: Given, edits: Numbered): 
   let files = asked.files;
   let prev: Before | null = null;
   const notes: Note[] = [];
-  let editOf = (at: At): number | null => (at.line === null ? null : (asked.from.get(at.file)?.[at.line - 1] ?? null));
+  let editOf = (at: At): number | null => (at.line === null ? null : (asked.from.get(at.file)?.[at.line - 1]?.at(-1) ?? null));
   for (let n = 0; n < PASSES; n++) {
     const pass: PassDone | null = await passed(place, base, files, prev);
     if (pass === null) return { ok: false, refused: [{ edit: null, code: "check_failed", said: faultSaid(null) }] };
@@ -81,7 +81,7 @@ async function tried({ file, layout, lines, options }: Given, edits: Numbered): 
     const { again } = pass;
     if (again === null) break;
     const now = pass.read.layout;
-    const typed = new Map([...asked.from].flatMap(([f, from]) => (asked.files.get(f) ?? "").split("\n").flatMap((t, k) => (from[k] === undefined ? [] : [[bare(t), from[k]] as const]))));
+    const typed = new Map([...asked.from].flatMap(([f, from]) => (asked.files.get(f) ?? "").split("\n").flatMap((t, k) => (from[k]?.at(-1) === undefined ? [] : [[bare(t), from[k]?.at(-1) ?? 0] as const]))));
     files = new Map([...now.files].flatMap(([f, x]) => (pass.files.has(f) ? [] : [[f, x.text] as const])).concat([...pass.files].flatMap(([f, t]) => (t === null ? [] : [[f, t] as const]))));
     const texts = files;
     // A later pass's line is the edit's whose words it holds.
@@ -113,7 +113,9 @@ function refusedBy(pass: PassDone, editOf: (at: At) => number | null, asked: Wri
   if (failed.length > 0) return [{ edit: null, code: "check_failed", said: faultSaid(failed.join("; ")) }];
   const out = new Map<string, Refusal>();
   const add = (at: At, why: string): void => {
-    const edit = editOf(at) ?? asked.sheetEdit(at.file) ?? null;
+    // A reason that names no line of a slide that one edit wrote on is that edit's.
+    const all = new Set(asked.from.get(at.file)?.flat());
+    const edit = editOf(at) ?? asked.sheetEdit(at.file) ?? (all.size === 1 ? ([...all][0] ?? null) : null);
     const said = problemSaid(why);
     out.set(`${edit} ${said.said}`, { edit, ...said });
   };

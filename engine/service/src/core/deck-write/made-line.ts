@@ -20,7 +20,10 @@ import { wrongUnit } from "./target.ts";
 import { no, ok, unitAt, type BodyLoc, type Resolved } from "./units.ts";
 import type { DeckWork } from "./work.ts";
 
-/** A typed bullet, which a body that draws its own would show twice; a typed number, "2. ", is the paragraph's words. */
+/**
+ * A typed bullet, which a body that draws its own would show twice, where the line does not say its bullet beside its
+ * words; a typed number, "2. ", is the paragraph's words.
+ */
 const BULLET_CHAR = /^(?:• |- )/u;
 
 /** Whether paragraphs at `level` of the body draw a bullet: its class says so, or a neighbour at that level does. */
@@ -94,7 +97,7 @@ export function madeSlot(
   let words: Words = { ...nw.value, links: nw.value.links ?? [] };
   const { text } = words;
   const strip = BULLET_CHAR.exec(text);
-  if (strip !== null && drawsBullet(w, loc, level)) {
+  if (strip !== null && np.bullet === undefined && drawsBullet(w, loc, level)) {
     w.facts.notes.push({
       note: "deck_repaired",
       rule: "bullet_char_stripped",

@@ -9,7 +9,7 @@ import type { Mark } from "@agentic-office/contracts";
 import { A } from "../pml/xml.ts";
 import type { NewRun, Region } from "../ops/diff.ts";
 import { words } from "../ops/words.ts";
-import { newEl, RPR_ATTRS, RPR_KIDS, withAttr, withKid, writeEl, type El } from "./el.ts";
+import { attrOf, FILLS, newEl, RPR_ATTRS, RPR_KIDS, withAttr, withKid, writeEl, type El } from "./el.ts";
 import type { Item, Para } from "./para.ts";
 
 /** The six marks a run shows, for the base run of new text. */
@@ -45,12 +45,33 @@ const isRun = (p: Para, k: number): boolean => p.items[k]?.kind === "run";
 const LETTER = /\p{L}/u;
 const lettersOf = (s: string): number => s.match(/\p{L}/gu)?.length ?? 0;
 
+const fillOf = (rPr: El | null): string => rPr?.kids.find((k) => k.ns === A && FILLS.includes(k.local))?.xml ?? "";
+const sizeOf = (rPr: El | null): string => (rPr === null ? "" : (attrOf(rPr, "sz") ?? ""));
+
 /**
- * The run whose look new words take where the one at their place is a figure alone, `71%`, set apart from the words it
- * stands with: the one with the most letters among the words they replace, else in the paragraph. Null for no such run.
+ * The run in whose look a paragraph's words stand: its first, or, where that one is set apart by a size or a colour of
+ * its own, a large first letter, a figure, a lead-in, the one with the most letters.
+ */
+export function wordsRun(p: Para): Extract<Item, { kind: "run" }> | undefined {
+  const runs = p.items.flatMap((x) => (x.kind === "run" ? [x] : []));
+  const [first] = runs;
+  const most = runs.toSorted((a, b) => lettersOf(b.text) - lettersOf(a.text))[0];
+  if (first === undefined || most === undefined || lettersOf(most.text) <= lettersOf(first.text)) return first;
+  return sizeOf(first.rPr) !== sizeOf(most.rPr) || fillOf(first.rPr) !== fillOf(most.rPr) ? most : first;
+}
+
+/** Whether run k ends within a word, as a large first letter does. */
+const isWithinWord = (p: Para, k: number): boolean => /[\p{L}\p{N}]$/u.test(p.items[k]?.text ?? "") && /^[\p{L}\p{N}]/u.test(p.items[k + 1]?.text ?? "");
+
+/**
+ * The run whose look new words take where the one at their place is a figure alone, `71%`, or a word's first letter, set
+ * apart from the words it stands with: the one with the most letters among the words they replace, else in the
+ * paragraph. Null for no such run.
  */
 function pastFigure(p: Para, at: readonly Spot[], k: number, r: Pick<Region, "from" | "to">, text: string): number | null {
-  if (!LETTER.test(text) || LETTER.test(p.items[k]?.text ?? "") || !/\p{N}/u.test(p.items[k]?.text ?? "")) return null;
+  const its = p.items[k]?.text ?? "";
+  const isFigure = !LETTER.test(its) && /\p{N}/u.test(its);
+  if (!LETTER.test(text) || !(isFigure || isWithinWord(p, k))) return null;
   const s = at[k];
   // Words in the figure's own place alone, `most` for `71%`, are set apart as it was.
   if (r.to > r.from && s !== undefined && r.to <= s.to) return null;

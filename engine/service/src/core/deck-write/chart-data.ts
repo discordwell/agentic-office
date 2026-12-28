@@ -12,11 +12,13 @@ import {
   categoryAxis,
   chartSource,
   dataSplices,
+  kindFixed,
+  reloaded,
+  unopened,
   onFirst,
   openEmbedded,
   paletteOf,
   linesAfter,
-  placesOf,
   pointsAfter,
   refsAfter,
   tickLabelsAt,
@@ -37,19 +39,6 @@ import type { DeckWork } from "./work.ts";
 import type { XmlSplice } from "../xml/patch.ts";
 import type { XmlTokens } from "../xml/tokenize.ts";
 
-/** The plots whose data deck.chart writes: one series of points per category. */
-const DATA_PLOTS = new Set([
-  "barChart",
-  "bar3DChart",
-  "lineChart",
-  "line3DChart",
-  "pieChart",
-  "pie3DChart",
-  "doughnutChart",
-  "areaChart",
-  "area3DChart",
-  "radarChart",
-]);
 const PIES = new Set(["pieChart", "pie3DChart", "doughnutChart"]);
 
 const kept = (anchor: DataOp["anchor"], why: ChartKeptWhy, detail: string): RefusalReason => ({
@@ -69,18 +58,13 @@ function blockFor(
   read: ChartRead,
 ): Booked {
   const src = chartSource(w.state.doc, part, read);
-  if (src.kind === "linked" && read.autoUpdate)
-    return kept(
-      op.anchor,
-      "linked",
-      `its data is linked to ${src.target}, which PowerPoint reloads`,
-    );
+  if (src.kind === "linked" && read.autoUpdate) return kept(op.anchor, "linked", reloaded(src.target));
   const block = blockOf(read);
   if (src.kind !== "embedded")
     return { block: typeof block === "string" ? null : block, book: null, to: null };
   if (typeof block === "string") return kept(op.anchor, "layout", block);
   const book = openEmbedded(w.state.doc, src.part);
-  if (typeof book === "string") return kept(op.anchor, "workbook", `its workbook: ${book}`);
+  if (typeof book === "string") return kept(op.anchor, "workbook", unopened(book));
   return { block, book: book.model, to: src.part };
 }
 
@@ -104,12 +88,9 @@ function targetOf(w: DeckWork, op: DataOp): Target | RefusalReason {
   if (chart === null)
     return kept(op.anchor, "kind", "it is a chart type this version does not read");
   const plot = chart.read.plots[0];
-  const tokens = w.plan.tokens(chart.part);
-  if (chart.read.plots.length > 1 && placesOf(tokens, chart.read) === null)
-    return kept(op.anchor, "plots", `it combines ${chart.read.plots.length} chart types`);
-  if (plot === undefined || !DATA_PLOTS.has(plot.local))
-    return kept(op.anchor, "kind", `it is a ${plot?.words ?? "chart"} chart`);
-  return { u, ...chart, pie: PIES.has(plot.local) ? plot.words : null };
+  const fixed = kindFixed(w.plan.tokens(chart.part), chart.read);
+  if (fixed !== null) return kept(op.anchor, fixed.why, fixed.detail);
+  return { u, ...chart, pie: plot !== undefined && PIES.has(plot.local) ? plot.words : null };
 }
 
 /** The read with the values of every series on the first axis in `code`, so the caches written again carry it. */

@@ -3,6 +3,7 @@
 import { breaksOf, matchText } from "@agentic-office/contracts/marks";
 import type { Filed } from "@agentic-office/deck/as-filed";
 import type { FiledLayout } from "@agentic-office/deck/laid-out";
+import type { PieceModel } from "@agentic-office/service/core/pml";
 import { cellText, chartFigures, oneLine, plainOf, slideLines, type FolderPiece } from "@agentic-office/service/ao/deck";
 import type { Box } from "../types.ts";
 import type { DeckChart, DeckLine } from "./types.ts";
@@ -29,19 +30,25 @@ function chartOf({ doc, pieces }: Filed, p: FolderPiece): DeckChart | null {
   const model = pieces.get(p.anchor);
   const c = p.chart;
   if (c === null || model === undefined) return null;
-  const { data } = c;
-  const readOnly = c.readOnly ?? (data.from === "unreadable" ? data.why : data.from === "linked" ? `its figures stand in another file, ${data.target}` : null);
-  return { type: c.type, title: c.title, ...chartFigures(doc, model), readOnly };
+  const { fixed, ...figures } = chartFigures(doc, model);
+  return { type: c.type, title: c.title, ...figures, readOnly: fixed };
 }
 
 /** The word a chart's or an alt text's line begins with, which names it under its box: `title`, `series "Boats"`. */
 const keyOf = (text: string): string => /^((?:series|label) "(?:[^"\\]|\\.|"(?!:))*"(?: \d+)?|[^:"]+?)(?::|$)/su.exec(text)?.[1] ?? text;
 
 /** A line of the folder that stands for `l` with this text. */
-export const asLine = (l: Laid, text: string): string => {
+export const asLine = (l: Pick<Laid, "pad" | "brace">, text: string): string => {
   const own = text.trimStart();
   return `${l.pad}${" ".repeat(text.length - own.length)}${l.brace}${own}`;
 };
+
+/** The place of the cell whose words show at row r, column c of a table: that cell's own, or the one it is joined to. */
+function shownAt(table: PieceModel["table"], r: number, c: number): readonly [number, number] {
+  while (r > 0 && table?.rows[r]?.cells[c]?.vMerge === true) r--;
+  while (c > 0 && table?.rows[r]?.cells[c]?.hMerge === true) c--;
+  return [r, c];
+}
 
 /** Every line of the slides' files, in their order. */
 export function linesOf({ base, shown, filed }: FiledLayout): Laid[] {
@@ -90,7 +97,13 @@ export function linesOf({ base, shown, filed }: FiledLayout): Laid[] {
       }
       const pad = " ".repeat((indents.get(piece) ?? 0) + 2);
       if (row !== undefined) {
-        const cells = row.map((c) => ({ cell: c.anchor, text: cellText(c.text) }));
+        const rows = piece.table ?? [];
+        const r = rows.indexOf(row);
+        const cells = row.map((c, k) => {
+          const [r0, k0] = shownAt(filed.pieces.get(piece.anchor)?.table ?? null, r, k);
+          const to = rows[r0]?.[k0]?.anchor;
+          return { cell: c.anchor, text: cellText(c.text), ...(to === undefined || to === c.anchor ? {} : { joinedTo: to }) };
+        });
         return [{ ...on, line: `${cells[0]?.cell ?? ""}:row`, kind: "row", under: piece.anchor, text: `| ${cells.map((c) => c.text).join(" | ")} |`, cells, pad }];
       }
       const text = raw.slice(pad.length);

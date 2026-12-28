@@ -3,7 +3,7 @@
 // when a deck is changed and saved; what stands under a box by its words, in its order.
 import { digest } from "@agentic-office/crypto/keyless";
 import { wordsAt } from "@agentic-office/service/ao/deck";
-import { inOrder, paired } from "./align.ts";
+import { inOrder, likeness, paired } from "./align.ts";
 import type { Written } from "./edits.ts";
 import type { Laid } from "./lines.ts";
 import { looksOf } from "./looks.ts";
@@ -29,7 +29,7 @@ function byKey(was: readonly string[], now: readonly string[]): (number | null)[
 
 /** A box's words as the one paragraph they are, before what stands under it. */
 const asParagraph = (box: Laid, lines: readonly Laid[]): readonly Laid[] =>
-  box.words === null || box.words === "" ? lines : [{ ...box, kind: "paragraph", text: box.text.slice(wordsAt(box.text) + 2), mark: "" }, ...lines];
+  box.words === null || box.words === "" ? lines : [{ ...box, kind: "paragraph", under: box.line, text: box.text.slice(wordsAt(box.text) + 2), mark: "" }, ...lines];
 
 /** Whether a box is as it was but for its place, which is as much elsewhere as its group's. */
 const isAlong = (was: Laid, is: Laid, dx: number, dy: number): boolean => {
@@ -91,12 +91,27 @@ export function differences(old: LaidDeck, now: LaidDeck): Difference[] {
       const at = isWords ? paired(x.map(text), y.map(text)) : byKey(x.map(text), y.map(text));
       const used = new Set(at);
       const left = x.filter((_, k) => !used.has(k));
+      // Series are told apart by their names, wherever they stand.
+      const known = at.flatMap((i, k) => (i === null ? [] : [[i, k] as const]));
+      const stays = new Set([...inOrder(known.map(([i]) => i))].map((n) => known[n]?.[1]));
+      /** The same words further up or down are the same line, moved; so are words much like them. */
+      const from = (l: Laid): Laid | undefined => {
+        if (text(l).trim() === "" || isBlank(l) || !isWords) return undefined;
+        const same = left.findIndex((w) => text(w) === text(l));
+        const near = left.map((w) => likeness(text(w), text(l)));
+        const k = same >= 0 ? same : Math.max(...near) >= 0.6 ? near.indexOf(Math.max(...near)) : -1;
+        return k < 0 ? undefined : left.splice(k, 1)[0];
+      };
+      const news = y.flatMap((l, k) => (at[k] == null ? [l] : []));
+      const exact = new Set(news.filter((l) => left.some((w) => text(w) === text(l))));
+      const moved = new Map([...news.filter((l) => exact.has(l)), ...news.filter((l) => !exact.has(l))].flatMap((l) => {
+        const was = from(l);
+        return was === undefined ? [] : [[l, was] as const];
+      }));
       y.forEach((l, k) => {
-        const was = at[k] == null ? undefined : x[at[k] ?? 0];
-        if (was !== undefined) return both(was, l, false);
-        // The same words further up or down are the same line, moved.
-        const from = left.findIndex((w) => text(w) === text(l) && text(l).trim() !== "" && !isBlank(l));
-        if (from >= 0) both(left.splice(from, 1)[0] as Laid, l, true);
+        const i = at[k];
+        const was = i == null ? moved.get(l) : x[i];
+        if (was !== undefined) both(was, l, i == null || !stays.has(k));
         else if (!isBlank(l)) out.push({ kind: "added", was: null, now: l });
       });
       for (const w of left) if (!isBlank(w)) out.push({ kind: "removed", was: w, now: null });
@@ -113,10 +128,10 @@ export function differences(old: LaidDeck, now: LaidDeck): Difference[] {
     gone.push(...left);
     const stays = inOrder(pairs.map(([was]) => x.indexOf(was)));
     pairs.forEach(([was, l], k) => {
-      if (!stays.has(k)) out.push({ kind: "moved", was, now: l });
+      const isMoved = !stays.has(k);
       const [u, v] = [under(a, was), under(b, l)];
       const from = out.length;
-      both(was, l, false);
+      both(was, l, isMoved);
       const own = out.length > from;
       // A box of one paragraph has its words on its own line, and one of several on lines of theirs: both are its paragraphs.
       // The box's own line shows no bullet of the paragraph, so neither side's is compared.
@@ -127,7 +142,7 @@ export function differences(old: LaidDeck, now: LaidDeck): Difference[] {
       const inner = out.slice(from + (own ? 1 : 0));
       const isOnce = (d: Difference): boolean => (d.now ?? d.was)?.kind === "paragraph" && d.kind === "format";
       // What a line says of all its paragraphs is told once: by them where their words changed, else by it.
-      if (own && headOf(oldText(was)) === headOf(nowText(l)) && (isParted || inner.some((d) => (d.now ?? d.was)?.kind === "chart" || ((d.now ?? d.was)?.kind === "paragraph" && !isOnce(d))))) out.splice(from, 1);
+      if (own && !isMoved && headOf(oldText(was)) === headOf(nowText(l)) && (isParted || inner.some((d) => (d.now ?? d.was)?.kind === "chart" || ((d.now ?? d.was)?.kind === "paragraph" && !isOnce(d))))) out.splice(from, 1);
       else if (own && out[from]?.kind === "text") out.splice(from + 1, inner.length, ...inner.filter((d) => !isOnce(d)));
       boxes(a, b, u.filter((m) => m.kind === "box"), v.filter((m) => m.kind === "box"));
       // A group that went elsewhere took its boxes along, which is told by its own line.
@@ -154,8 +169,7 @@ export function differences(old: LaidDeck, now: LaidDeck): Difference[] {
     }
     const [head, own] = [a, b].map((ls) => ls.find((l) => l.kind === "slide"));
     if (head !== undefined && own !== undefined) {
-      both(head, own, false);
-      if (!steady.has(shared.indexOf(id))) out.push({ kind: "moved", was: head, now: own });
+      both(head, own, !steady.has(shared.indexOf(id)));
     }
     boxes(a, b, top(a), top(b));
     inside(a.filter((l) => l.part === "notes" && l.kind === "paragraph"), b.filter((l) => l.part === "notes" && l.kind === "paragraph"));
@@ -183,18 +197,19 @@ function inDeck(all: readonly Difference[], old: LaidDeck, now: LaidDeck): Diffe
   return [...all].sort((a, b) => key(a)[0] - key(b)[0] || key(a)[1] - key(b)[1]);
 }
 
-/** The differences that edits made, as a caller has them; `asked`: which edit each line of the files comes from. */
-export function changesOf(old: LaidDeck, now: LaidDeck, asked: Written | null): DeckChange[] {
-  const editOf = asked === null ? () => undefined : attributed(now, asked);
+/** The differences between two decks, as a caller has them, and those that edits made each with its edit. */
+export function changesOf(old: LaidDeck, now: LaidDeck, asked: Written | null): { readonly changes: DeckChange[]; readonly made: ReadonlySet<number> } {
+  const all = differences(old, now);
+  const by = asked === null ? all.map(() => []) : editsOf(all, now, asked);
   const nth = new Map<string, number>();
-  return differences(old, now).map((d): DeckChange => {
+  const changes = all.map((d, i): DeckChange => {
     const l = (d.now ?? d.was) as Laid;
     const [was, is] = [d.was?.text ?? null, d.now?.text ?? null];
     // One id for a change and for taking it back: what one direction adds the other removes.
     const said = JSON.stringify([d.kind === "removed" ? "added" : d.kind, l.part, l.slideId, l.shape, [was, is].sort()]);
     const k = nth.get(said) ?? 0;
     nth.set(said, k + 1);
-    const edit = d.now === null ? (d.was === null || asked === null ? undefined : takenBy(d.was, asked)) : editOf(d.now);
+    const edit = by[i]?.at(-1);
     return {
       id: digest("sha256", new TextEncoder().encode(`${said} ${k}`)).slice("sha256:".length, "sha256:".length + 12),
       kind: d.kind,
@@ -209,6 +224,34 @@ export function changesOf(old: LaidDeck, now: LaidDeck, asked: Written | null): 
       ...(asked === null ? {} : edit === undefined ? { followed: true as const } : { edit }),
     };
   });
+  return { changes, made: new Set(by.flat()) };
+}
+
+/** The edits each difference comes from, in their order. */
+function editsOf(all: readonly Difference[], now: LaidDeck, asked: Written): (readonly number[])[] {
+  const written = attributed(now, asked);
+  const by = all.map((d): readonly number[] => {
+    const own = d.now === null ? undefined : written(d.now);
+    if (own !== undefined) return own;
+    const before = d.was === null ? undefined : asked.on.get(d.was.line);
+    const taken = d.was === null || d.now !== null ? undefined : takenBy(d.was, asked);
+    if (before !== undefined || taken !== undefined) return before ?? [taken ?? 0];
+    // Words that came to stand on the box's own line, or on lines of theirs, are those of the edit of that box.
+    const l = d.now ?? d.was;
+    return l === null || d.kind !== "added" || l.kind === "box" || l.kind === "slide" ? [] : (asked.within.get(l.under ?? "")?.slice(-1) ?? []);
+  });
+  // Of two lines that changed places either is the one that moved: the edit that moved the other made the difference. What
+  // is left on the line an edit names, or under it, is that edit's too, where no difference is.
+  const idle = [...asked.named].filter(([k]) => !by.some((ks) => ks.includes(k)));
+  for (const [edit, l] of idle)
+    all.forEach((d, i) => {
+      if (by[i]?.length !== 0) return;
+      const its = d.was ?? d.now;
+      const isBeside = asked.moves.has(edit) && d.kind === "moved" && its?.kind === l.kind && (l.kind === "slide" || (its.slideId === l.slideId && its.under === l.under));
+      const isOn = [d.was, d.now].some((x) => x !== null && x.slideId === l.slideId && (x.line === l.line || x.under === l.line));
+      if (isBeside || isOn) by[i] = [edit];
+    });
+  return by;
 }
 
 /** The edit that took a line out: the one that names it, one like it beside it, or what it stands under. */
@@ -221,18 +264,18 @@ function takenBy(l: Laid, { gone, named }: Written): number | undefined {
 /** What of a line stays when a save lays it out anew: its words, without its names and places. */
 const words = (text: string): string => text.replace(/\{[a-z0-9]+\} ?/gu, "").replace(/ · x \S+ y \S+ w \S+ h \S+/u, "").replace(/^# slide \d+/u, "# slide").trim();
 
-/** The edit each line of the file given back comes from: the files written, in their order, are its slides. */
-function attributed(now: LaidDeck, asked: Written): (l: Laid) => number | undefined {
-  const out = new Map<Laid, number>();
+/** The edits each line of the file given back comes from: the files written, in their order, are its slides. */
+function attributed(now: LaidDeck, asked: Written): (l: Laid) => readonly number[] | undefined {
+  const out = new Map<Laid, readonly number[]>();
   const files = [...asked.from.keys()].filter((f) => f.startsWith("slides/")).sort();
   const slides = [...Map.groupBy(now.lines, (l) => l.slide).values()];
   files.forEach((f, i) => {
     const [from, own] = [asked.from.get(f) ?? [], slides[i] ?? []];
-    if (!from.some((e) => e !== undefined)) return;
+    if (from.every((ks) => ks.length === 0)) return;
     const texts = (asked.files.get(f) ?? "").replace(/\n$/u, "").split("\n").map(words);
     paired(texts, own.map((l) => words(l.text))).forEach((k, j) => {
-      const [edit, l] = [k === null ? undefined : from[k], own[j]];
-      if (edit !== undefined && l !== undefined) out.set(l, edit);
+      const [edits, l] = [k === null ? undefined : from[k], own[j]];
+      if (edits !== undefined && edits.length > 0 && l !== undefined) out.set(l, edits);
     });
   });
   return (l) => out.get(l);

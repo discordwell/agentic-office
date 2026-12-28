@@ -114,3 +114,50 @@ export function partsOf(file: Uint8Array): Map<string, string> {
     }),
   );
 }
+
+const RELS = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+/** The deck with parts put in: each by its name with its XML, its type, and the part whose relationship names it. */
+export function withParts(file: Uint8Array, parts: readonly { readonly part: string; readonly xml: string; readonly type: string; readonly of: string; readonly rel: string; readonly id: string }[]): Uint8Array {
+  const opened = openPackage(file, DEFAULT_LIMITS, ["presentation"]);
+  if (!opened.ok) throw new Error(opened.refusal.detail);
+  const had = partsOf(file);
+  const texts = new Map<string, string>(parts.map((p) => [p.part, p.xml]));
+  for (const p of parts) {
+    const rels = `${p.of.replace(/([^/]+)$/u, "_rels/$1")}.rels`;
+    const [types, own] = [texts.get("/[Content_Types].xml") ?? had.get("/[Content_Types].xml") ?? "", texts.get(rels) ?? had.get(rels) ?? ""];
+    texts.set("/[Content_Types].xml", types.replace("</Types>", `<Override PartName="${p.part}" ContentType="${p.type}"/></Types>`));
+    texts.set(rels, own.replace("</Relationships>", `<Relationship Id="${p.id}" Type="${p.rel.includes(":") ? p.rel : `${RELS}/${p.rel}`}" Target="${p.part}"/></Relationships>`));
+  }
+  const made = replaceParts(opened.doc, [...texts].map(([part, text]) => ({ part: part as PartName, text })));
+  if (!made.ok) throw new Error(made.refusal.detail);
+  return savePackage(made.doc);
+}
+
+const P188 = "http://schemas.microsoft.com/office/powerpoint/2018/8/main";
+const PC = "http://schemas.microsoft.com/office/powerpoint/2013/main/command";
+const A = "http://schemas.openxmlformats.org/drawingml/2006/main";
+/** The harbour's plan with a comment of the newer kind on the title of its first slide, with one answer. */
+export function commented(): Uint8Array {
+  const words = (text: string): string => `<p188:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang="en-GB"/><a:t>${text}</a:t></a:r></a:p></p188:txBody>`;
+  const who = 'authorId="{11111111-1111-1111-1111-111111111111}" created="2027-05-04T09:00:00.000"';
+  const id = /<p:cNvPr id="(\d+)" name="Title 1"/u.exec(partsOf(harbour()).get("/ppt/slides/slide1.xml") ?? "")?.[1] ?? "";
+  const file = withParts(harbour(), [
+    {
+      part: "/ppt/comments/modernComment_100_0.xml",
+      xml: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<p188:cmLst xmlns:a="${A}" xmlns:r="${RELS}" xmlns:p188="${P188}"><p188:cm id="{22222222-2222-2222-2222-222222222222}" ${who}><ac:deMkLst xmlns:ac="http://schemas.microsoft.com/office/drawing/2013/main/command"><pc:docMk xmlns:pc="${PC}"/><pc:sldMk xmlns:pc="${PC}" cId="0" sldId="256"/><ac:spMk id="${id}" creationId="{00000000-0000-0000-0000-000000000000}"/></ac:deMkLst><p188:replyLst><p188:reply id="{33333333-3333-3333-3333-333333333333}" ${who}>${words("It is agreed")}</p188:reply></p188:replyLst>${words("Is this agreed?")}</p188:cm></p188:cmLst>`,
+      type: "application/vnd.ms-powerpoint.comments+xml",
+      of: "/ppt/slides/slide1.xml",
+      rel: "http://schemas.microsoft.com/office/2018/10/relationships/comments",
+      id: "rIdC1",
+    },
+    {
+      part: "/ppt/authors.xml",
+      xml: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<p188:authorLst xmlns:a="${A}" xmlns:r="${RELS}" xmlns:p188="${P188}"><p188:author id="{11111111-1111-1111-1111-111111111111}" name="Ann Teal" initials="AT" userId="Ann Teal" providerId="None"/></p188:authorLst>`,
+      type: "application/vnd.ms-powerpoint.authors+xml",
+      of: "/ppt/presentation.xml",
+      rel: "http://schemas.microsoft.com/office/2018/10/relationships/authors",
+      id: "rIdA1",
+    },
+  ]);
+  return withPart(file, "/ppt/slides/slide1.xml", (xml) => xml.replace("</p:sld>", `<p:extLst><p:ext uri="{6950BFC3-D8DA-4A85-94F7-54DA5524770B}"><p188:commentRel xmlns:p188="${P188}" r:id="rIdC1"/></p:ext></p:extLst></p:sld>`));
+}

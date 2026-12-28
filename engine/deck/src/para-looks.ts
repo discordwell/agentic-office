@@ -134,10 +134,16 @@ export function paraLooks(deck: DeckModel, slide: SlideModel, path: readonly num
   return { own: some(each.map((x) => x.own)), given: some(each.map((x) => x.given)) };
 }
 
+/** A slide with its pieces, members included, each with its path. */
+export interface PiecesOf {
+  readonly slide: SlideModel;
+  readonly all: readonly (readonly [PieceModel, readonly number[], ...unknown[]])[];
+}
+
 /** Each piece's own such facts, and by its anchor those its layout gives it, members included. */
 export function paraFacts(
   deck: DeckModel,
-  fits: readonly (SlideFit | null)[],
+  fits: readonly (PiecesOf | null)[],
   anchorOf: (p: PieceModel) => string | null,
 ): { readonly own: Map<PieceModel, readonly string[]>; readonly given: Map<string, readonly string[]> } {
   const [own, given] = [new Map<PieceModel, readonly string[]>(), new Map<string, readonly string[]>()];

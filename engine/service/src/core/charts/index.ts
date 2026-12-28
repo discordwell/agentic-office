@@ -39,6 +39,7 @@ export { asKept, inNewOrder, looksMoved, newInPlace, type LooksBy } from "./seri
 export { axisTitleXml } from "./new-text.ts";
 export { axisTitleSplices, sideOf } from "./axis-title.ts";
 export { firstAtOf, firstAtSplices } from "./first-at.ts";
+export { figuresFixed, kindFixed, reloaded, unopened } from "./fixed.ts";
 export { dressed, endsSplices, gridlinesOf, type DressIn } from "./dress.ts";
 export { EMU_PT, labelRoom, labelsFitted, type Frame, type LabelRoom } from "./label-room.ts";
 export { labelsCross, type Crossing } from "./labels-cross.ts";

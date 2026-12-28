@@ -87,7 +87,7 @@ export function deckCore(deps: DocSessionDeps): DeckCore {
   const switches = (file: FileId | null): DeckSwitches =>
     file === null
       ? { view: CONTROL_DECK_VIEW, arm: CONTROL_DECK_ARM }
-      : { view: deps.policy.deckView(file), arm: deps.policy.deckArm(file) };
+      : { view: deps.policy.deckView(file), arm: deps.policy.deckArm(file), ...(deps.policy.onlyAsked === undefined ? {} : { onlyAsked: deps.policy.onlyAsked }) };
   let like: LikeDeck | null | undefined;
   const applyDeps = {
     fonts: deps.fonts,

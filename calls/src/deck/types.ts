@@ -10,6 +10,8 @@ export interface DeckCell {
   readonly cell: string;
   /** Its words in the notation of the lines: `**Total**`, a ` ¶ ` between two of its paragraphs. */
   readonly text: string;
+  /** The cell it is joined to, whose words show in its place; not there for a cell that shows its own. */
+  readonly joinedTo?: string;
 }
 
 export interface DeckSeries {
@@ -159,7 +161,8 @@ export type DeckEdit =
    */
   | {
       readonly chart: string;
-      readonly title?: string;
+      /** Null, as `read` gives it for a chart without a title, leaves it so. */
+      readonly title?: string | null;
       readonly categories?: readonly string[];
       readonly series?: DeckChart["series"];
     }
@@ -179,7 +182,7 @@ export type DeckEdit =
 export interface DeckChange extends ChangeBase {
   /**
    * "format": the line shows the same words, and their look changed. "moved": it stands elsewhere, on this slide or
-   * another one. "comment": the comments on it.
+   * another one; `was` and `now` are other texts where its words changed too. "comment": the comments on it.
    */
   readonly kind: "text" | "added" | "removed" | "moved" | "format" | "comment";
   readonly part: DeckPart;
