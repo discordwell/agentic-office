@@ -22,7 +22,7 @@ import type { Named, WDoc } from "../../wml/index.ts";
 import { blockIndex, type BlockIndex } from "./blocks.ts";
 import { splitFormats } from "./split-formats.ts";
 import { splitInsertions } from "./split-insertions.ts";
-import { walkPart, type Found, type PartProblem } from "./walk.ts";
+import { typedText, walkPart, type Found, type PartProblem } from "./walk.ts";
 
 /** An entry before anchors, with the elements it covers. */
 export interface RawEntry extends Omit<RevisionEntry, "anchor"> {
@@ -207,25 +207,34 @@ export function registryOf(state: DocState): Registry {
   return out;
 }
 
-/** Whether `later` is the pending change `r` as it was: of the same kind, author, date and text. */
-const sameChange = (r: RawEntry, later: RawEntry | undefined): boolean =>
+/** What a change inserts or removes, a mark in the place of what each field in it shows. */
+const typedIn = (r: RawEntry, { named }: RawRegistry): string => {
+  const n = named.get(r.part);
+  return n === undefined ? r.text : r.elements.map((f) => typedText(n, f)).join("");
+};
+
+/**
+ * Whether `later` of `next` is the pending change `r` of `base` as it was: of the same kind, author, date and text. A
+ * number that a field in it shows is worked out, so another one is no other change.
+ */
+const sameChange = (r: RawEntry, base: RawRegistry, later: RawEntry | undefined, next: RawRegistry): boolean =>
   later !== undefined &&
   later.kind === r.kind &&
   later.author === r.author &&
   later.date === r.date &&
-  later.text === r.text;
+  (later.text === r.text || (r.text !== "" && typedIn(later, next) === typedIn(r, base)));
 
 /**
  * Whether `next` holds the pending change `r` of `base` as it was. A piece of a format change on words the turn's own
  * author typed goes with those words, while another piece of the change stays.
  */
 export function stillAs(r: RawEntry, base: RawRegistry, next: RawRegistry, stamp: TurnStamp): boolean {
-  if (sameChange(r, next.byKey.get(r.key))) return true;
+  if (sameChange(r, base, next.byKey.get(r.key), next)) return true;
   const typed = r.kind === "format" && r.within !== null ? base.byKey.get(r.within) : undefined;
   return (
     typed !== undefined &&
     ownStamp(stamp, typed.author, typed.date) &&
-    next.entries.some((x) => sameChange(r, x))
+    next.entries.some((x) => sameChange(r, base, x, next))
   );
 }
 

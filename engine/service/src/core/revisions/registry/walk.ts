@@ -73,6 +73,42 @@ export function revisionText(n: Named, el: number): string {
   return out.join("");
 }
 
+/** By token, the field in whose result each text of a paragraph stands: its begin mark, or its w:fldSimple. */
+function shownBy(n: Named, para: number): Map<number, number> {
+  const out = new Map<number, number>();
+  const open: { readonly at: number; shows: boolean }[] = [];
+  for (let i = para + 1; i < (n.t.pair[para] ?? para); i++) {
+    if (n.name[i] === "w:fldChar") {
+      const type = attr(n, i, "w", "fldCharType");
+      const last = open.at(-1);
+      if (type === "begin") open.push({ at: i, shows: false });
+      else if (type === "end") open.pop();
+      else if (last !== undefined) last.shows = true;
+    }
+    if (!TEXT.has(n.name[i] ?? "") || n.t.kind[i] !== TOKEN.start) continue;
+    let simple = n.t.parent[i] ?? -1;
+    while (simple > para && n.name[simple] !== "w:fldSimple") simple = n.t.parent[simple] ?? -1;
+    const field = open.find((f) => f.shows)?.at ?? (simple > para ? simple : undefined);
+    if (field !== undefined) out.set(i, field);
+  }
+  return out;
+}
+
+/** The text of a revision as typed: a mark stands for what a field in it shows, which is worked out and may change. */
+export function typedText(n: Named, { el, para }: Pick<Found, "el" | "para">): string {
+  const shown = shownBy(n, para);
+  const out: string[] = [];
+  let last: number | undefined;
+  for (let i = el + 1; i < (n.t.pair[el] ?? el); i++) {
+    if (!TEXT.has(n.name[i] ?? "") || n.t.kind[i] !== TOKEN.start) continue;
+    const field = shown.get(i);
+    if (field === undefined) out.push(text(n, i));
+    else if (field !== last) out.push("⟦field⟧");
+    last = field;
+  }
+  return out.join("");
+}
+
 function enclosing(n: Named, el: number): number[] {
   const out: number[] = [];
   for (let a = n.t.parent[el] ?? -1; a !== -1; a = n.t.parent[a] ?? -1)
