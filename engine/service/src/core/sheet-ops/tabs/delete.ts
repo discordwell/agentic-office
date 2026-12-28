@@ -69,6 +69,7 @@ export function deleteStep(book: SheetDraft, op: Delete, call: TabCall, breaks =
     sheet: sheet.key,
     name: sheet.name,
     position: book.model.sheets.indexOf(sheet),
+    ...(breaks ? { breaks: true as const } : {}),
   };
   const rw = rewritten(book, c);
   if ("code" in rw) return rw;

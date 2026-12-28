@@ -1,7 +1,7 @@
 // readWorkbook: the model of an opened spreadsheet package. It reads the workbook part, every sheet, the styles,
 // strings, tables, names and notes, scans every kept part, settles each cell's role and the style classes, and lists
 // the hidden facts. A part the model needs that is not well formed refuses the read.
-import type { OpenDocument, PackageRefusal } from "@agentic-office/contracts";
+import type { HiddenFact, OpenDocument, PackageRefusal } from "@agentic-office/contracts";
 import { atOnce, type Steps } from "@agentic-office/contracts/turns";
 import type { Area, PartName, SheetKey, XfIndex } from "@agentic-office/types";
 import {
@@ -38,7 +38,7 @@ import { mergeNotes, readComments, readThreaded } from "./notes.ts";
 import { areaOf } from "./page-settings.ts";
 import { NO_PRINT, pageOf, paperOf, titleColsOf, titleRowsOf } from "./print.ts";
 import { EMPTY_DRAFT, readSheet, type SheetDraft } from "./sheet.ts";
-import { buildCells } from "./store.ts";
+import { buildCells, xfCounts } from "./store.ts";
 import { readTable } from "./tables.ts";
 import { readWorkbookPart, type SheetEntry, type SheetKeys } from "./workbook.ts";
 import { attr } from "./xml.ts";
@@ -187,26 +187,14 @@ function anchorsByPart(doc: OpenDocument, sheets: readonly SheetRead[]): Map<str
   return out;
 }
 
-type Runs = readonly (readonly [xf: XfIndex, cells: number])[];
-/** A row's cell formats in runs, which another draft that holds the row shares. */
-const RUNS = new WeakMap<readonly CellModel[], Runs>();
-function runsOf(row: readonly CellModel[]): Runs {
-  const had = RUNS.get(row);
-  if (had !== undefined) return had;
-  const out: [XfIndex, number][] = [];
-  for (const c of row) {
-    const last = out.at(-1);
-    if (last !== undefined && last[0] === c.xf) last[1]++;
-    else out.push([c.xf, 1]);
-  }
-  RUNS.set(row, out);
-  return out;
-}
+/** The workbook with other sheets in their place; what it works out only for who asks stays so. */
+export const withSheets = (m: WorkbookModel, sheets: readonly SheetModel[]): WorkbookModel =>
+  Object.defineProperties({}, { ...Object.getOwnPropertyDescriptors(m), sheets: { value: sheets, enumerable: true } }) as WorkbookModel;
 
 /** How many cells each cell format has, in the order the sheets' tabs come to them. */
 function xfsInTabOrder(sheets: readonly SheetModel[]): ReadonlyMap<XfIndex, number> {
   const counts = new Map<XfIndex, number>();
-  for (const s of sheets) for (const r of s.cells.rowNumbers()) for (const [xf, n] of runsOf(s.cells.row(r))) counts.set(xf, (counts.get(xf) ?? 0) + n);
+  for (const s of sheets) for (const [xf, n] of xfCounts(s.cells)) counts.set(xf, (counts.get(xf) ?? 0) + n);
   return counts;
 }
 
@@ -285,6 +273,7 @@ function* readNow(doc: OpenDocument, meter: WorkMeter, keys: SheetKeys | null): 
       kind: s.kind,
       state: s.entry.state,
       protected: d.protected,
+      openRanges: d.openRanges,
       used: built.used,
       frozen: d.frozen,
       defaultWidth: d.defaultWidth,
@@ -319,13 +308,7 @@ function* readNow(doc: OpenDocument, meter: WorkMeter, keys: SheetKeys | null): 
     yield;
   }
   const styles = styleTable(parts.value.styles, xfsInTabOrder(models));
-  const hidden = hiddenFacts({
-    sheets: models,
-    styles,
-    names: defined,
-    kept,
-    linkTarget: (k) => relationshipsOf(doc, k.part).find((r) => r.external)?.target ?? null,
-  });
+  let hidden: HiddenFact[] | null = null;
   return {
     ok: true,
     model: {
@@ -338,7 +321,10 @@ function* readNow(doc: OpenDocument, meter: WorkMeter, keys: SheetKeys | null): 
       savedBy: parts.value.savedBy,
       strict: packageConformance(doc) === "strict" || book.strictRoot,
       kept,
-      hidden,
+      // Every cell is looked at for these: worked out for who asks.
+      get hidden() {
+        return (hidden ??= hiddenFacts({ sheets: models, styles, names: defined, kept, linkTarget: (k) => relationshipsOf(doc, k.part).find((r) => r.external)?.target ?? null }));
+      },
       opens: book.opens,
       part: main,
     },

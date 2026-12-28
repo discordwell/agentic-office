@@ -20,6 +20,7 @@ import { sheetNamesOf } from "./affected.ts";
 import { lookupWorkedOut, rangeFromIf, type Wide } from "./array-args.ts";
 import { chooses, cutsOf, placed, writtenOver, type Cut, type FormCut } from "./branches.ts";
 import { AMERICAN, writesApart, type Whose } from "./region.ts";
+import { spelled } from "./spelled-names.ts";
 import { dateCode, workedOut } from "./text-round.ts";
 
 /** What the formula says; a branch in `cuts` says nothing, as the engine is handed the formula without it. */
@@ -44,6 +45,8 @@ interface FormFacts {
 export interface BookFacts {
   readonly model: WorkbookModel;
   readonly whose: Whose;
+  /** The names that stand for a cell beside the one that uses them, in lower case. */
+  readonly beside: ReadonlySet<string>;
   /** Names that reach another workbook, as "scope|name" in lower case; scope is "" for a workbook name. */
   readonly externalNames: ReadonlySet<string>;
   /** The facts of each formula cell asked for before. */
@@ -146,7 +149,7 @@ export function bookFacts(model: WorkbookModel, whose: Whose = AMERICAN): BookFa
       }
     }
   }
-  return { model, whose, externalNames: external, known: new Map(), forms: new Map() };
+  return { model, whose, beside: namesBeside(model), externalNames: external, known: new Map(), forms: new Map() };
 }
 
 function isExternal(f: FormulaInfo, c: CellModel, book: BookFacts): boolean {
@@ -194,6 +197,7 @@ function lacksOf(f: FormulaInfo, model: WorkbookModel): string | null {
     const entry = FUNCTION_CATALOG.functions.get(name);
     if (entry === undefined || (!entry.engine && !HANDED.has(name))) return `IronCalc lacks ${name}`;
   }
+  if (f.beyond?.nested === true) return "one of its ranges ends in what an IF gives, or in another range";
   if (model.date1904 && f.functions.some((n) => DATE_SYSTEM.has(n)))
     return "IronCalc computes dates only in the 1900 date system, and this workbook uses 1904";
   return null;
@@ -336,10 +340,33 @@ const AS_ONE =
 /** The engine works such a formula out over the whole range, but inside SUMPRODUCT, of which it tells itself. */
 const takesOne = (c: CellModel, f: FormulaInfo): boolean => !f.functions.includes("SUMPRODUCT") && listAsOne({ ...c, formula: f }) !== null;
 
+/** Why a name leaves a formula for Excel: it stands for a cell beside the one that uses it, which the engine takes for one place. */
+function besideOf(f: FormulaInfo, { at }: CellModel, { model, beside }: BookFacts): string | null {
+  if (beside.size === 0 || (at.row === 1 && at.col === 1)) return null;
+  const name = f.refs.find((r) => r.kind === "name" && beside.has(r.name.toLowerCase()));
+  return name?.kind !== "name" ? null : `the name ${name.name} stands for a cell beside the one that uses it (${model.names.find((n) => n.name.toLowerCase() === name.name.toLowerCase())?.formula ?? ""})`;
+}
+
+/** The names, in lower case, whose formula is of cells beside the one that uses them, or that hold such a name. */
+function namesBeside(model: WorkbookModel): ReadonlySet<string> {
+  const out = new Set<string>();
+  for (let grew = true; grew; ) {
+    grew = false;
+    for (const n of model.names) {
+      const key = n.name.toLowerCase();
+      const is = n.refs.some((r) => ((r.kind === "cell" || r.kind === "range") && r.absolute.includes(false)) || (r.kind === "name" && out.has(r.name.toLowerCase())));
+      if (n.builtin !== null || out.has(key) || !is) continue;
+      out.add(key);
+      grew = true;
+    }
+  }
+  return out;
+}
+
 /** What in a formula of the sheet leaves it for Excel, by its text and the book's settings. */
 function leftBy(f: FormulaInfo, c: CellModel, book: BookFacts): Pick<FormulaFacts, "external" | "lacks" | "risky"> {
   const external = isExternal(f, c, book);
-  const lacks = external ? null : (lacksOf(f, book.model) ?? (takesOne(c, f) ? AS_ONE : null));
+  const lacks = external ? null : (lacksOf(f, book.model) ?? (takesOne(c, f) ? AS_ONE : null) ?? besideOf(f, c, book));
   const risky = external || lacks !== null ? null : riskyOf(f, book);
   return { external, lacks: external || risky !== null ? lacks : (lacks ?? noTable(f, book.model)), risky };
 }
@@ -366,7 +393,8 @@ function formFacts(f: FormulaInfo, c: CellModel, book: BookFacts): FormFacts {
   return facts;
 }
 
-export function formulaFacts(c: CellModel, book: BookFacts): FormulaFacts | null {
+export function formulaFacts(given: CellModel, book: BookFacts): FormulaFacts | null {
+  const c = spelled(given, book.model);
   const f = c.formula;
   if (f === null) return null;
   const known = book.known.get(c);

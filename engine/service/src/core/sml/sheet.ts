@@ -11,7 +11,7 @@ import {
 import { childElements, localName, tagName, textContent } from "../xml/access.ts";
 import type { XmlTokens } from "../xml/tokenize.ts";
 import type { Relationship } from "../opc/index.ts";
-import { readSheetData, type RawRow } from "./cells.ts";
+import { readSheetData, type SheetDataRead } from "./cells.ts";
 import type {
   ConditionalFormat,
   ExtBlock,
@@ -27,7 +27,7 @@ import type { DxfFacts } from "./styles.ts";
 import { attr, bool, descendants, int, isEl, kid, kids, nsOf, num, relId } from "./xml.ts";
 
 export interface SheetDraft {
-  readonly raw: readonly RawRow[];
+  readonly raw: Pick<SheetDataRead, "list" | "starts">;
   readonly rows: ReadonlyMap<number, LineProps>;
   readonly heightsByHand: ReadonlySet<number>;
   readonly breaks: readonly number[];
@@ -38,6 +38,7 @@ export interface SheetDraft {
   readonly defaultWidth: number;
   readonly defaultHeight: number | null;
   readonly protected: boolean;
+  readonly openRanges: readonly Area[];
   readonly validations: readonly Validation[];
   readonly conditional: readonly ConditionalFormat[];
   readonly hyperlinks: readonly Hyperlink[];
@@ -55,7 +56,7 @@ export const DEFAULT_WIDTH = 9.140625;
 
 /** A sheet with no part: nothing on it. */
 export const EMPTY_DRAFT: SheetDraft = {
-  raw: [],
+  raw: { list: [], starts: [] },
   rows: new Map(),
   heightsByHand: new Set(),
   breaks: [],
@@ -66,6 +67,7 @@ export const EMPTY_DRAFT: SheetDraft = {
   defaultWidth: DEFAULT_WIDTH,
   defaultHeight: null,
   protected: false,
+  openRanges: [],
   validations: [],
   conditional: [],
   hyperlinks: [],
@@ -160,7 +162,7 @@ function anchorsOf(t: XmlTokens, holder: number, into: Map<string, Area>): void 
 }
 
 interface Parts {
-  raw: readonly RawRow[];
+  raw: Pick<SheetDataRead, "list" | "starts">;
   rows: ReadonlyMap<number, LineProps>;
   heightsByHand: ReadonlySet<number>;
   breaks: number[];
@@ -171,6 +173,7 @@ interface Parts {
   defaultWidth: number;
   defaultHeight: number | null;
   protected: boolean;
+  openRanges: Area[];
   validations: Validation[];
   conditional: ConditionalFormat[];
   hyperlinks: Hyperlink[];
@@ -184,7 +187,7 @@ function child(t: XmlTokens, el: number, name: string, ctx: SheetContext, p: Par
   switch (name) {
     case "sheetData": {
       const d = readSheetData(t, el, ctx.key, ctx.strings, ctx.date1904);
-      p.raw = d.list;
+      p.raw = d;
       p.rows = d.rows;
       p.heightsByHand = d.byHand;
       return;
@@ -201,6 +204,11 @@ function child(t: XmlTokens, el: number, name: string, ctx: SheetContext, p: Par
     case "sheetProtection":
       p.protected = bool(attr(t, el, "sheet"), false);
       return;
+    case "protectedRanges":
+      for (const r of kids(t, el, "protectedRange"))
+        if (["password", "hashValue", "securityDescriptor"].every((a) => (attr(t, r, a) ?? "") === "") && kids(t, r, "securityDescriptor").length === 0)
+          p.openRanges.push(...(attr(t, r, "sqref") ?? "").split(/\s+/u).flatMap((a) => areaOf(a) ?? []));
+      return;
     case "autoFilter": {
       const a = areaOf(attr(t, el, "ref"));
       p.autoFilter = a === null ? null : onSheet(ctx.key, a);
@@ -216,10 +224,10 @@ function child(t: XmlTokens, el: number, name: string, ctx: SheetContext, p: Par
       p.conditional.push(mainConditional(t, el, ctx.key, ctx.dxfs));
       return;
     case "dataValidations":
-      p.validations.push(...mainValidations(t, el, ctx.key));
+      for (const x of mainValidations(t, el, ctx.key)) p.validations.push(x);
       return;
     case "hyperlinks":
-      p.hyperlinks.push(...hyperlinksOf(t, el, ctx));
+      for (const x of hyperlinksOf(t, el, ctx)) p.hyperlinks.push(x);
       return;
     case "tableParts":
       for (const tp of kids(t, el, "tablePart")) {
@@ -254,7 +262,7 @@ function worksheetChildren(t: XmlTokens, holder: number): number[] {
 
 export function readSheet(t: XmlTokens, ctx: SheetContext): SheetDraft {
   const p: Parts = {
-    raw: [],
+    raw: { list: [], starts: [] },
     rows: new Map(),
     heightsByHand: new Set(),
     breaks: [],
@@ -265,6 +273,7 @@ export function readSheet(t: XmlTokens, ctx: SheetContext): SheetDraft {
     defaultWidth: DEFAULT_WIDTH,
     defaultHeight: null,
     protected: false,
+    openRanges: [],
     validations: [],
     conditional: [],
     hyperlinks: [],

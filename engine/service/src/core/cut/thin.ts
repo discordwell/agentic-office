@@ -21,6 +21,7 @@ import { workMeter } from "../xml/meter.ts";
 import type { WBlock, WPara } from "../wml/index.ts";
 import { askedAt, type Asked, type AskedBy } from "./asked.ts";
 import { cutSteps, type CutOutcome } from "./cut.ts";
+import type { Along } from "./reached.ts";
 import { paragraphsBefore } from "./units.ts";
 
 const MAIN = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
@@ -433,10 +434,10 @@ function openedThin(bytes: Uint8Array, limits: OpenLimits, parts: ReadonlyMap<st
 }
 
 /** A cut of these lines of a file's bytes, the same as of the file opened; null where the file is to be opened for it. */
-export const cutThin = (bytes: Uint8Array, limits: OpenLimits, asked: readonly AskedBy[]): CutOutcome | null => atOnce(thinSteps(bytes, limits, asked));
+export const cutThin = (bytes: Uint8Array, limits: OpenLimits, asked: readonly AskedBy[], along?: Along): CutOutcome | null => atOnce(thinSteps(bytes, limits, asked, along));
 
 /** As cutThin, in steps. */
-export function* thinSteps(bytes: Uint8Array, limits: OpenLimits, asked: readonly AskedBy[]): Steps<CutOutcome | null> {
+export function* thinSteps(bytes: Uint8Array, limits: OpenLimits, asked: readonly AskedBy[], along: Along = {}): Steps<CutOutcome | null> {
   const meter = workMeter();
   const zip = readZip(bytes, limits, meter);
   if (!zip.ok) return null;
@@ -498,7 +499,8 @@ export function* thinSteps(bytes: Uint8Array, limits: OpenLimits, asked: readonl
   const thinner = (e: ZipEntry, was: string, now: string): void => void (was === now ? null : thinned.set(e.name, Buffer.from(now, "latin1")));
   thinner(main, s, xml);
   const [styles, lists] = [read(sheet), read(numbering)];
-  const sheetNow = styles === null ? "" : thinStyles(styles, [xml, ...texts, lists ?? ""], new Set(says.map((p) => p.styleId ?? "")));
+  // Which styles have the names asked for says the whole sheet.
+  const sheetNow = styles === null ? "" : along.styles !== undefined && along.styles.length > 0 ? styles : thinStyles(styles, [xml, ...texts, lists ?? ""], new Set(says.map((p) => p.styleId ?? "")));
   if (sheet !== undefined && styles !== null) thinner(sheet, styles, sheetNow);
   if (numbering !== undefined && lists !== null) thinner(numbering, lists, thinLists(lists, [xml, ...texts, sheetNow], new Set(says.flatMap((p) => p.numPr?.numId ?? []))));
   yield;
@@ -516,7 +518,7 @@ export function* thinSteps(bytes: Uint8Array, limits: OpenLimits, asked: readonl
   yield* viewSteps(doc);
   const counts = counted(doc, body, thin, says);
   yield;
-  const made = counts === null ? null : yield* cutSteps(doc, some, counts);
+  const made = counts === null ? null : yield* cutSteps(doc, some, along, counts);
   yield;
   if (made?.ok !== true) return null;
   const own = (part: PartName): boolean => partKey(part) === partKey(name);

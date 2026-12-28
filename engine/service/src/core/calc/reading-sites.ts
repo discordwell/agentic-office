@@ -87,7 +87,8 @@ function builds(n: FormulaNode | null): boolean {
     case "binary":
       return n.op === "&" || builds(n.left) || builds(n.right);
     case "call":
-      return maker(nameOf(n)) || n.args.some(builds);
+      // The text INDIRECT is handed names cells, whose values are no text it makes.
+      return nameOf(n) !== "INDIRECT" && (maker(nameOf(n)) || n.args.some(builds));
   }
 }
 

@@ -6,6 +6,7 @@ import type { FormulaNode, Tokens } from "../formula/index.ts";
 import { fifteen } from "./number-text.ts";
 import type { Rewriting } from "./rewriting.ts";
 import { inner, literalValue } from "./sources.ts";
+import type { Region } from "./region.ts";
 import { readText, type ReadContext } from "./text-reading.ts";
 
 type Compare = "" | "=" | "<>" | "<" | ">" | "<=" | ">=";
@@ -25,7 +26,7 @@ const quote = (s: string): string => `"${s.replaceAll('"', '""')}"`;
 const wild = (s: string): boolean => /[*?~]/u.test(s);
 
 /** A criterion written whole, as its comparison and what it compares with. */
-export function partsOf(s: string): { readonly op: Compare; readonly of: string } {
+function partsOf(s: string): { readonly op: Compare; readonly of: string } {
   const m = PARTS.exec(s);
   return { op: (m?.[1] ?? "") as Compare, of: m?.[2] ?? "" };
 }
@@ -42,7 +43,7 @@ const TURNED: Readonly<Record<string, string>> = { "<=": ">=", ">=": "<=" };
 function written(s: string, cx: ReadContext): Ways | "unsettled" | null {
   const { op, of } = partsOf(s);
   if (of === "") return op === "=" ? [['"="', ANY_TEXT]] : null;
-  if (cx.region != null) return writtenThere(s, cx);
+  if (cx.region != null) return writtenThere(s, { ...cx, region: cx.region });
   if (PLAIN.test(of) || NO_WORD.test(of)) return null;
   const read = readText(of, "value", cx);
   if (read.kind === "number") {
@@ -52,20 +53,29 @@ function written(s: string, cx: ReadContext): Ways | "unsettled" | null {
     return DAY.test(of) ? null : [[number], [quote(s)]];
   }
   if (read.kind !== "error" || wild(of)) return null;
+  if (POINTED.test(of)) return "unsettled";
   if (op === "<>") return other(quote([...of].slice(0, -1).join("")), quote(of));
   const turned = TURNED[op];
   return turned === undefined ? null : [[quote(turned + of)]];
 }
 
+/** A day written with points, which the engine reads and an Excel of the United States does not. */
+const POINTED = /^\d{1,4}\.\d{1,2}\.\d{1,4}$/u;
+
 /** The same by the habits of another country; null where the engine takes it as Excel does there. */
-function writtenThere(s: string, cx: ReadContext): Ways | "unsettled" | null {
+function writtenThere(s: string, cx: ReadContext & { readonly region: Region }): Ways | "unsettled" | null {
   const { op, of } = partsOf(s);
+  const truth = cx.region.habits.truths.findIndex((t) => t.toUpperCase() === of.trim().toUpperCase());
+  if (truth >= 0) return [[quote(`${op}${truth === 0 ? "TRUE" : "FALSE"}`)]];
   if (!/\d/u.test(of) || wild(of)) return written(s, { ...cx, region: null });
   const read = readText(of, "value", cx);
-  const number = (x: string): boolean => PLAIN.test(x) || readText(x, "value", { ...cx, region: null }).kind === "number";
-  if (read.kind !== "number") return number(of) || read.kind === "unknown" ? "unsettled" : written(s, { ...cx, region: null });
+  if (read.kind === "unknown") return "unsettled";
+  // What the engine reads as a number that the country's Excel does not is not to be handed to it as it stands.
+  const taken = PLAIN.test(of) || DAY.test(of) || POINTED.test(of);
+  if (read.kind === "error") return taken ? "unsettled" : written(s, { ...cx, region: null });
   const own = quote(`${op}${read.n}`);
-  return (op === "" || op === "=") && !number(of) ? [[own], [quote(s)]] : [[own]];
+  // One that is equal is a cell that holds the text as well.
+  return (op === "" || op === "=") && !PLAIN.test(of) && !DAY.test(of) ? [[own], [quote(s)]] : [[own]];
 }
 
 /** What a criterion worked out compares, "<>"&B1: its comparison, and the expression after it; null for another. */
@@ -124,7 +134,7 @@ function workedOut(value: string, name: () => string): Criterion {
   };
 }
 
-const UNSETTLED = "how Excel reads its criterion in the country given is not settled here";
+const UNSETTLED = "how Excel reads its criterion is not settled here";
 
 /** A criterion as the engine is handed it; null for one it takes as Excel does. */
 export function criterionOf(n: FormulaNode, r: Rewriting, cx: ReadContext): Criterion | null {
