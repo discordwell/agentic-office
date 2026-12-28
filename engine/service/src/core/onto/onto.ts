@@ -23,7 +23,7 @@ export interface PartKin extends Kin {
   readonly scope: { readonly base: StoryScope; readonly theirs: StoryScope | null; readonly now: StoryScope | null };
   readonly only: Only | null;
 }
-export interface OntoAsk extends Omit<Wishes, "only" | "heads" | "remarked" | "shifted" | "newer" | "back"> {
+export interface OntoAsk extends Omit<Wishes, "only" | "heads" | "remarked" | "shifted" | "newer" | "back" | "whole" | "revised"> {
   readonly base: OpenDocument;
   readonly theirs: OpenDocument;
   readonly now: OpenDocument;
@@ -112,15 +112,24 @@ function listsOf(ask: OntoAsk, docs: { base: WDoc; theirs: WDoc; now: WDoc }): (
   const counted = (): Map<number, Map<number, number>> => {
     const votes = new Map<number, Map<number, number>>();
     for (const p of ask.parts) {
-    const [T, N] = [parasOf(docs.theirs, p.scope.theirs), parasOf(docs.now, p.scope.now)];
+    const [B, T, N] = [parasOf(docs.base, p.scope.base), parasOf(docs.theirs, p.scope.theirs), parasOf(docs.now, p.scope.now)];
     for (const [b, t] of p.theirs) {
-      const [x, y] = [T.get(t)?.numPr?.numId, N.get(p.now.get(b) ?? -1)?.numPr?.numId];
-      if (x == null || y == null) continue;
+      const [w, x, y] = [B.get(b)?.numPr?.numId, T.get(t)?.numPr?.numId, N.get(p.now.get(b) ?? -1)?.numPr?.numId];
+      // A line that went into a list of another kind says nothing of which list that is.
+      if (x == null || y == null || w == null || numbersOf(ask.base, w) !== numbersOf(ask.theirs, x)) continue;
       const by = votes.get(x) ?? new Map<number, number>();
       votes.set(x, by.set(y, (by.get(y) ?? 0) + 1));
     }
     }
     return votes;
+  };
+  const seen = new Map<string, string>();
+  /** How a list writes its numbers, level by level. */
+  const numbersOf = (doc: OpenDocument, id: number): string => {
+    const key = `${doc === ask.base ? "b" : "t"} ${String(id)}`;
+    const said = seen.get(key) ?? [...(definition(doc, id) ?? "").matchAll(/<w:(numFmt|lvlText)\b[^>]*\sw:val="([^"]*)"/gu)].map((m) => `${m[1] ?? ""} ${m[2] ?? ""}`).join("|");
+    seen.set(key, said);
+    return said;
   };
   const definition = (doc: OpenDocument, id: number): string | null => {
     const n = namedPart(doc, related(relationshipsOf(doc, mainDocumentPart(doc)), "numbering"));
@@ -132,11 +141,11 @@ function listsOf(ask: OntoAsk, docs: { base: WDoc; theirs: WDoc; now: WDoc }): (
     return num === undefined || def === undefined ? null : `${elementText(n, num)}${elementText(n, def)}`;
   };
   return (id) => {
+    const mine = definition(ask.theirs, id);
+    if (mine !== null && mine === definition(ask.now, id)) return id;
     votes ??= counted();
     const best = [...(votes.get(id) ?? [])].sort((a, b) => b[1] - a[1])[0]?.[0];
-    if (best !== undefined) return best;
-    const own = definition(ask.theirs, id);
-    return own !== null && own === definition(ask.now, id) ? id : null;
+    return best ?? null;
   };
 }
 
@@ -172,22 +181,32 @@ export function putOnto(asked: OntoAsk): Onto {
   };
   const newer = { theirs: new Set(ask.remarks.newer.theirs), now: new Set(ask.remarks.newer.now) };
   const inNow = new Map(ask.remarks.same.map((c) => [c.theirs, c.now] as const));
-  /** Comments that `now` has, on a line that is written anew as `theirs` has it. */
-  const again = new Map<string, string>();
+  /** Whether a block of `theirs` is on its way into `now` whole. */
+  let isWhole = false;
+  const whole = (made: () => string): string => {
+    const was = isWhole;
+    isWhole = true;
+    const xml = made();
+    isWhole = was;
+    return xml;
+  };
   /** A line of `theirs` that `now` took out comes back with every comment on it. */
   const comesBack = (n: Named, el: number): void => {
     for (let i = el; i < (n.t.pair[el] ?? el); i++) {
       const id = (n.name[i] ?? "").startsWith("w:comment") ? attr(n, i, "w", "id") : undefined;
-      const own = id === undefined ? undefined : inNow.get(id);
-      if (own !== undefined) again.set(id as string, own);
-      else if (id !== undefined) added.add(id);
+      if (id !== undefined && !inNow.has(id)) added.add(id);
     }
   };
   const carry: Carrying = new Carrying(ask.now, ask.theirs, {
     list: listsOf(ask, docs),
     note: (kind, id) => nowNote.get(noteT.get(`${kind === "footnote" ? "fn" : "en"}:${id}`) ?? "")?.slice(3) ?? null,
+    head: (part) => {
+      const base = heads.theirs.get(part);
+      return base === undefined ? null : (([...heads.now].find(([, as]) => as === base)?.[0] as PartName | undefined) ?? null);
+    },
     comment: (id) => {
-      if (!added.has(id)) return again.get(id) ?? null;
+      // One that `now` has reaches to a line that comes: of two ends of it the outer one stands (remarks.ts).
+      if (!added.has(id)) return (isWhole ? inNow.get(id) : undefined) ?? null;
       const now = placed.get(id) ?? (docs.now.comments.has(id) ? freeId() : id);
       placed.set(id, now);
       return now;
@@ -229,13 +248,15 @@ export function putOnto(asked: OntoAsk): Onto {
       new Side(ask.now, docs.now, n, (kind, id) => noteN.get(`${kind}:${id}`) ?? `${kind} ${noteWords(docs.now, kind, id)}`, comment("now")),
       part,
       carry,
-      { prefer: ask.prefer, stamp: ask.stamp, habit: ask.habit, anew: ask.anew, only: part.only, heads, shifted: new Set(shifted.map((c) => c.base)), remarked: roundMarks(t.named, new Set([...added, ...shifted.map((c) => c.theirs)])), newer: { theirs: roundMarks(t.named, newer.theirs), now: roundMarks(n.named, newer.now) }, back: (el) => comesBack(t.named, el) },
+      { prefer: ask.prefer, stamp: ask.stamp, habit: ask.habit, anew: ask.anew, only: part.only, heads, shifted: new Set(shifted.map((c) => c.base)), revised: [b, t].some((s) => /<w:(?:ins|del|moveFrom|moveTo)\b/u.test(s.named.t.source)), remarked: roundMarks(t.named, new Set([...added, ...shifted.map((c) => c.theirs)])), newer: { theirs: roundMarks(t.named, newer.theirs), now: roundMarks(n.named, newer.now) }, back: (el) => comesBack(t.named, el), whole },
     );
     const [cb, ct, cn] = [containers(b.named, part.scope.base), containers(t.named, part.scope.theirs), containers(n.named, part.scope.now)];
     for (const [name, x] of cb) {
       const y = name === "" ? ct.get("") : [...ct].find(([id]) => noteT.get(id) === name)?.[1];
       const z = name === "" ? cn.get("") : [...cn].find(([id]) => noteN.get(id) === name)?.[1];
       if (y !== undefined && z !== undefined && x >= 0 && y >= 0 && z >= 0) blocks.container(x, y, z, false);
+      // A note goes with its mark, and what the other side wrote in it is told.
+      else if (name !== "" && (y === undefined) !== (z === undefined)) blocks.lostNote(x, y, z);
     }
     if (part.scope.base === "body") {
       const [x, y, z] = [b, t, n].map((s) => sectionProps(s.named).at(-1));
@@ -260,10 +281,10 @@ export function putOnto(asked: OntoAsk): Onto {
   const joined = carry.finish(splices);
   const marked = typeof joined === "string" || !remarked ? joined : withRemarks(joined, ask.theirs, ask.remarks, placed);
   if (typeof marked === "string") return { ok: false, why: marked };
-  let whole: OpenDocument | string = marked;
-  for (const step of [withoutLostNotes, wholeRemarks, wholeBookmarks]) if (typeof whole !== "string") whole = step(ask.now, whole);
-  if (typeof whole === "string") return { ok: false, why: whole };
-  return { ok: true, doc: renumbers ? recounted(ask, whole) : whole, clashes, untracked: ask.stamp === null ? [] : [...untracked] };
+  let made: OpenDocument | string = marked;
+  for (const step of [withoutLostNotes, wholeRemarks, wholeBookmarks]) if (typeof made !== "string") made = step(ask.now, made);
+  if (typeof made === "string") return { ok: false, why: made };
+  return { ok: true, doc: renumbers ? recounted(ask, made) : made, clashes, untracked: ask.stamp === null ? [] : [...untracked] };
 }
 
 /** A note that `base` has not, by its words: both sides can have put in the same. */

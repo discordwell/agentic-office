@@ -9,7 +9,8 @@ import { changesBetween, laidOut, paired, pairsOf, renamedIn, type Pairs } from 
 import { signatureNotes } from "../kept.ts";
 import type { Laid, Layout } from "../layout.ts";
 import type { JoinOptions, Note, Refusal, Refused, Versions, WordChange, WordClash, WordJoined } from "../types.ts";
-import { askedIn, type Chosen } from "./asked.ts";
+import { askedIn, bare, type Chosen } from "./asked.ts";
+import { lostWord } from "./counted.ts";
 import { remarksOf, type RemarkMet } from "./remarks.ts";
 
 const refusal = (code: string, said: string): Refused => ({ ok: false, refused: [{ edit: null, code, said }] });
@@ -62,6 +63,16 @@ export async function joinWord({ base, theirs, now }: Versions, options: JoinOpt
   // What the program that wrote `theirs` did all through it is not there for a person to take back.
   const differs = changesBetween(T, F, pairsOf(T, F), ({ name, was, now }) => did.habit({ name, was: now, now: was }));
   const clashes = clashesOf(made.clashes, met, did.changes, { B, T, N, F }, prefer);
+  const mine = pairsOf(B, N);
+  const lost = lostWord({
+    did: { before: B, after: T, changes: chosen === null ? did.changes : did.changes.filter((c) => chosen.changes.some((t) => bare(t.c.id) === bare(c.id))), units: pairs.units },
+    into: { before: N, after: F, changes: into.changes, units: same.units },
+    whole: chosen === null,
+    tracked,
+    met: made.clashes.flatMap((m) => [m, ...(m.more ?? []).map((x) => ({ ...m, ...x }))].flatMap((x) => [...linesAt(B, x, "base"), ...linesAt(T, x, "theirs"), ...linesAt(N, x, "now")])),
+    own: () => ({ before: B, after: N, changes: changesBetween(B, N, mine).changes, units: mine.units }),
+  });
+  if (lost !== null) return refusal("words_lost", `The files could not be made one: "${lost}" would stand in the file another number of times than the two sides have it, and no clash says so. That is a fault of ao.`);
   const notes: Note[] = [
     ...did.notes,
     ...unknownIds(unknown),
@@ -153,12 +164,16 @@ const lineAt = (l: Layout, m: PlacedMet, side: "base" | "theirs" | "now"): Laid 
   // The line of a cell's paragraph is its row's: the last one that begins at or before it.
   return own.find((x) => x.el === el && !apart(x)) ?? own.find((x) => x.el === el) ?? own.at(-1);
 };
-/** The name in the file given back of a line of `now`. */
-const lineIn = (F: Layout, N: Layout, l: Laid | undefined): string | null => {
-  if (l === undefined) return null;
-  return pairsOf(N, F).nowOf.get(l)?.line ?? null;
+/** All lines of a place that both changed: of a table its rows too, and the notes that a line of it has marks of. */
+const linesAt = (l: Layout, m: PlacedMet, side: "base" | "theirs" | "now"): Laid[] => {
+  const at = lineAt(l, m, side);
+  if (at === undefined) return [];
+  const n = viewOf(l.doc).wdoc.stories.find((s) => s.scope === at.scope)?.named;
+  const end = n?.t.pair[at.el] ?? at.el;
+  const own = [at, ...l.lines.filter((x) => x !== at && x.scope === at.scope && x.el > at.el && x.el < end)];
+  const marks = new Set(own.flatMap((x) => [...x.text.matchAll(/\[\^[^\]]+\]/gu)].map(([mark]) => `${mark}:`)));
+  return [...own, ...l.lines.filter((x) => (x.part === "footnotes" || x.part === "endnotes") && [...marks].some((mark) => x.text.startsWith(mark)))];
 };
-
 function clashesOf(
   met: readonly PlacedMet[],
   remarked: readonly RemarkMet[],

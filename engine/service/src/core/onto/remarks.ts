@@ -236,8 +236,9 @@ function marksMended(n: Named, ids: ReadonlySet<string>, stands: Set<string>): X
   const ends = (p: number): number => t.start[t.pair[p] ?? p] ?? 0;
   return [...by].flatMap(([id, { s, e, r }]): XmlSplice[] => {
     if (s.length === e.length && s.length <= 1 && r.length === 1) return [];
-    const [start, end, ref] = [s.at(-1), e.at(-1), r.at(-1)];
-    const extra = [...s.slice(0, -1), ...e.slice(0, -1), ...r.slice(0, -1)].map(drop);
+    // Where a line came that it reached to in `theirs`, it has two ends there: the outer one stands.
+    const [start, end, ref] = [s[0], e.at(-1), r.at(-1)];
+    const extra = [...s.slice(1), ...e.slice(0, -1), ...r.slice(0, -1)].map(drop);
     const open = `<w:commentRangeStart w:id="${id}"/>`;
     const close = `<w:commentRangeEnd w:id="${id}"/>`;
     if (ref !== undefined) {

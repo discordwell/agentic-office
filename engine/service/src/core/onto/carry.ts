@@ -29,6 +29,8 @@ export interface Same {
   readonly note: (kind: "footnote" | "endnote", id: string) => string | null;
   /** The comment that a mark of `theirs` is of, by its id in the file; null: the mark stays behind. */
   readonly comment: (id: string) => string | null;
+  /** The part of `now` that a page head of `theirs` is; null for one that is new. */
+  readonly head: (part: PartName) => PartName | null;
 }
 
 const DROPPED: ReadonlySet<string> = new Set(["w:proofErr", "w:lastRenderedPageBreak"]);
@@ -298,9 +300,13 @@ export class Carrying {
   }
   /** The relationship `now`'s part has already to the same thing. */
   #there(r: Relationship, into: PartName): Relationship | undefined {
+    if (r.part !== null && /\/(?:header|footer)$/u.test(r.type)) {
+      const head = this.#same.head(r.part);
+      return head === null ? undefined : relationshipsOf(this.#now, into).find((x) => x.type === r.type && x.part === head);
+    }
     const stamp = r.part === null ? null : partStamp(this.#theirs, r.part);
     return relationshipsOf(this.#now, into).find((x) =>
-      x.type !== r.type ? false : r.external ? x.external && x.target === r.target : x.part !== null && stamp !== null && partStamp(this.#now, x.part) === stamp && !/\/(?:header|footer)$/u.test(r.type),
+      x.type !== r.type ? false : r.external ? x.external && x.target === r.target : x.part !== null && stamp !== null && partStamp(this.#now, x.part) === stamp,
     );
   }
 

@@ -102,6 +102,16 @@ test("a comment over two lines stands on the one that is left, and goes with the
   expect(none.notes.map((n) => n.code)).toContain("comment_taken");
 });
 
+test("a line that is taken back brings the end of the comment that reached to it, and a table comes back with a new comment", async () => {
+  for (const words of ["keys", "Tar"]) {
+    const after = await taken(over, words);
+    expect(partOf((await joined({ base: after, theirs: over, now: after })).file)).toBe(partOf(over));
+  }
+  const gone = (await changed(row, [{ remove: (await linesOf(row)).find((l) => l.text.includes("⟦table"))?.line ?? "" }], { tracked: false })).file;
+  const r = await joined({ base: row, theirs: await said(row, { comment: await lineOf(row, "Loft"), text: "Not mine." }), now: gone });
+  expect([await texts(r.file), await remarks(r.file)]).toEqual([await texts(row), ["Which shed?", "Not mine."]]);
+});
+
 test("an answer stays where theirs changed words of another row that the comment covers", async () => {
   const rows = word(table([["What", "Where"], ["Keys", "Shed"], ["Tar", "Loft"]]).replace(run("Keys"), start(1) + run("Keys")).replace(run("Loft"), run("Loft") + end(1)) + para(run(BOATS)), ASKED);
   const r = await joined({ base: rows, theirs: await said(rows, { find: "Tar", text: "Rope" }), now: await said(rows, { answer: "cmt:1", text: "The old one." }) });
