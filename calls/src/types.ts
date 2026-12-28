@@ -124,11 +124,8 @@ export interface ComparedBase {
 
 /** Three versions of one document, all of one format. */
 export interface Versions {
-  /**
-   * The file that both others come from. Of Word files also a cut, as `cut` or an earlier `join` gave it: `theirs` is then
-   * what somebody made of the small file, and `now` the whole one, as it was or changed since.
-   */
-  readonly base: Uint8Array | CutFile;
+  /** The file that both others come from. */
+  readonly base: Uint8Array;
   /** What somebody made of it, in any program: what they changed goes onto `now`. */
   readonly theirs: Uint8Array;
   /** The file it goes onto. All that `theirs` did not change stays in it as it is. */
@@ -518,6 +515,11 @@ export interface CutFile {
    * that writes a file whole anew writes much of it its own way; against this one, only what somebody changed is left.
    */
   readonly shown?: Uint8Array;
+}
+/** A cut of a Word file, what somebody made of the small file, and the whole file as it is now, changed since or not. */
+export interface CutVersions extends Omit<Versions, "base"> {
+  /** As `cut` or an earlier `join` gave it. */
+  readonly base: CutFile;
 }
 export interface Cut extends CutFile {
   readonly ok: true;

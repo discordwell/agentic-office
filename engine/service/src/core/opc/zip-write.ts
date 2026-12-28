@@ -1,10 +1,10 @@
 // The container writer. An untouched entry is copied as its raw local record, compressed bytes and data
 // descriptor included, and its central record changes only in its local header offset. A rewritten
 // entry keeps the method, flags, times and extra fields of the entry it replaces.
-import { deflateRawSync } from "node:zlib";
 import { encodeUtf8 } from "../xml/codec.ts";
 import type { WorkMeter } from "../xml/meter.ts";
 import { crc32 } from "./crc32.ts";
+import { deflated } from "./pieces.ts";
 import { ZIP64_EXTRA, type ZipEntry } from "./zip-read.ts";
 
 export type WriteEntry =
@@ -13,6 +13,8 @@ export type WriteEntry =
       readonly kind: "data";
       readonly name: string;
       readonly data: Uint8Array;
+      /** The bytes it was written with the last time, or null. */
+      readonly before?: Uint8Array | null;
       /** The entry this one replaces, or null for a new entry. */
       readonly like: ZipEntry | null;
     };
@@ -56,7 +58,7 @@ function rewrite(
 } {
   const like = w.like;
   const method = like?.method ?? 8;
-  const compressed = method === 8 ? deflateRawSync(w.data, { level: 6 }) : w.data;
+  const compressed = method === 8 ? deflated(w.data, w.before ?? null) : w.data;
   const crc = crc32(w.data, meter);
   if (meter !== undefined) meter.units += w.data.length;
   const name =

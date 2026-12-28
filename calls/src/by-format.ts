@@ -6,21 +6,21 @@ import { compareBooks } from "./book-pairs/compare.ts";
 import { joinWorkbooks } from "./book-pairs/join.ts";
 import { changeWord } from "./change.ts";
 import { compareWord } from "./compare/compare.ts";
-import { isCut, joinCut } from "./cut/join.ts";
+import { isOfCut, joinCut } from "./cut/join.ts";
 import { changeDeck } from "./deck/change.ts";
 import { readDeck } from "./deck/read.ts";
-import { joinWord, type WholeFiles } from "./join/join.ts";
+import { joinWord } from "./join/join.ts";
 import { originOf } from "./origin.ts";
 import { changePdf } from "./pdf/change.ts";
 import { readPdf } from "./pdf/read.ts";
 import { readWord } from "./read.ts";
-import type { Changed, ChangeOptions, Compared, Edit, Format, Joined, JoinOptions, Origin, Reading, ReadOptions, Refused, Versions } from "./types.ts";
+import type { Changed, ChangeOptions, Compared, CutVersions, Edit, Format, Joined, JoinOptions, Origin, Reading, ReadOptions, Refused, Versions, WordJoined } from "./types.ts";
 
 interface Calls {
   read(file: Uint8Array, options: ReadOptions): Promise<Reading | Refused>;
   change(file: Uint8Array, edits: readonly Edit[], options: ChangeOptions): Promise<Changed | Refused>;
   compare?(old: Uint8Array, now: Uint8Array): Promise<Compared | Refused>;
-  join?(files: WholeFiles, options: JoinOptions): Promise<Joined | Refused>;
+  join?(files: Versions, options: JoinOptions): Promise<Joined | Refused>;
 }
 
 const WORD: Calls = { read: readWord, change: changeWord, compare: compareWord, join: joinWord };
@@ -79,11 +79,12 @@ export async function compare(old: Uint8Array, now: Uint8Array): Promise<Compare
 }
 
 /** What `theirs` did to `base`, put onto `now`. */
-export async function join(files: Versions, options: JoinOptions): Promise<Joined | Refused> {
-  const { base, theirs, now } = files;
-  if (isCut(base)) return joinCut(base, theirs, now, options);
-  const calls = together([base, theirs, now], "join");
-  return "ok" in calls ? calls : (calls.join?.({ base, theirs, now }, options) ?? refused("format_not_served", ""));
+export async function join(files: CutVersions, options: JoinOptions): Promise<WordJoined | Refused>;
+export async function join(files: Versions, options: JoinOptions): Promise<Joined | Refused>;
+export async function join(files: Versions | CutVersions, options: JoinOptions): Promise<Joined | Refused> {
+  if (isOfCut(files)) return joinCut(files, options);
+  const calls = together([files.base, files.theirs, files.now], "join");
+  return "ok" in calls ? calls : (calls.join?.(files, options) ?? refused("format_not_served", ""));
 }
 
 /** Which of some earlier versions, from the first on, a file was made from that came back from another program. */

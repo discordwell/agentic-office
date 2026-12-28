@@ -1,23 +1,15 @@
 // Some lines of a Word file as a small one: they read as in the long file, with their numbers, notes, comments, tracked
 // changes, tables and paper, and `places` says where each stands there.
-import { DEFAULT_LIMITS, openPackage, packageParts, replaceParts, savePackage } from "@agentic-office/service/core";
-import type { PartName } from "@agentic-office/types";
+import { DEFAULT_LIMITS, openPackage, packageParts } from "@agentic-office/service/core";
 import { expect, test } from "vitest";
 import { cut, type Cut, type WordLine } from "../index.ts";
 import { linesOf, named, reading, texts } from "../testing/calls.ts";
-import { commented, control, field, HEADING, ITEM, link, noteMark, para, partOf, run, table, tracked, word } from "../testing/word.ts";
+import { commented, control, field, HEADING, ITEM, link, noteMark, para, partOf, replaced, run, table, tracked, word } from "../testing/word.ts";
 
 async function cutOf(file: Uint8Array, ...words: string[]): Promise<Cut> {
   const r = await cut(file, await Promise.all(words.map((w) => named(file, w))));
   if (!r.ok) throw new Error(JSON.stringify(r.refused));
   return r;
-}
-/** A file with one part's text made another. */
-function replaced(file: Uint8Array, part: string, to: (xml: string) => string): Uint8Array {
-  const r = openPackage(file, DEFAULT_LIMITS);
-  const made = r.ok ? replaceParts(r.doc, [{ part: part as PartName, text: to(partOf(file, part)) }]) : r;
-  if (!made.ok) throw new Error(made.refusal.detail);
-  return savePackage(made.doc);
 }
 const partsOf = (file: Uint8Array): string[] => {
   const r = openPackage(file, DEFAULT_LIMITS);

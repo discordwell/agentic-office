@@ -6,13 +6,16 @@ import type { PartName } from "@agentic-office/types";
 import { holdFile, isSigned, openedFile, type WordFile } from "../file.ts";
 import { joinWord } from "../join/join.ts";
 import { linesOf } from "../session.ts";
-import type { CutFile, JoinOptions, Note, Places, Refused, WordJoined } from "../types.ts";
+import type { CutFile, CutVersions, JoinOptions, Note, Places, Refused, Versions, WordJoined } from "../types.ts";
 import { found } from "./found.ts";
 
 const refusal = (code: string, said: string): Refused => ({ ok: false, refused: [{ edit: null, code, said }] });
 
 /** Whether a program's `base` is a cut and not a whole file. */
-export const isCut = (base: unknown): base is CutFile => typeof base === "object" && base !== null && !(base instanceof Uint8Array) && "file" in base && "places" in base;
+export const isOfCut = (files: Versions | CutVersions): files is CutVersions => {
+  const base: unknown = files.base;
+  return typeof base === "object" && base !== null && !(base instanceof Uint8Array) && "file" in base && "places" in base;
+};
 
 /** Whether this is what `cut` gives: it may have been kept as JSON, and come back in another form. */
 function arePlaces(x: unknown): x is Places {
@@ -58,7 +61,7 @@ async function linesNow(long: WordFile, base: CutFile): Promise<Here | Refused> 
   return { file: made.bytes, stands: { blocks: made.places, lists: made.lists, sections: made.sections }, notes };
 }
 
-export async function joinCut(base: CutFile, theirs: Uint8Array, now: Uint8Array, options: JoinOptions): Promise<WordJoined | Refused> {
+export async function joinCut({ base, theirs, now }: CutVersions, options: JoinOptions): Promise<WordJoined | Refused> {
   if (!(base.file instanceof Uint8Array) || !(base.shown === undefined || base.shown instanceof Uint8Array) || !arePlaces(base.places)) return refusal("places_unread", "`base` is a cut: { file, places }, as `cut` or an earlier `join` gave them.");
   const long = openedFile(now);
   if (!long.ok) return { ok: false, refused: [{ ...long.refused, said: `\`now\`: ${long.refused.said}` }] };
