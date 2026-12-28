@@ -25,8 +25,11 @@ function cutIn(wholes: readonly Unit[], pieces: readonly Unit[]): (readonly [who
   const more = (u: Unit): boolean => (has.get(bare(u)) ?? 0) > (had.get(bare(u)) ?? 0);
   const starts = new Set([...less.keys()].map((text) => text.slice(0, 2)));
   const out: (readonly [Unit, readonly Unit[]])[] = [];
+  // By words, how many lines that stand whole came before.
+  const passed = new Map<string, number>();
   for (let i = 0; i < pieces.length; i++) {
     const first = pieces[i] as Unit;
+    if (less.has(bare(first))) passed.set(bare(first), (passed.get(bare(first)) ?? 0) + 1);
     if (first.kind !== "text" || bare(first) === "" || !(starts.has(bare(first).slice(0, 2)) || bare(first).length < 2)) continue;
     let text = bare(first);
     for (let k = i + 1; k < pieces.length && k < i + PIECES; k++) {
@@ -34,9 +37,11 @@ function cutIn(wholes: readonly Unit[], pieces: readonly Unit[]): (readonly [who
       if (next.kind !== "text" || next.line.scope !== first.line.scope || bare(next) === "") break;
       text += bare(next);
       const some = pieces.slice(i, k + 1);
-      const whole = less.get(text)?.[0];
+      // Of lines that read alike, the one that a piece has its name of, or the one at their place among them.
+      const alike = less.get(text) ?? [];
+      const whole = alike.find((w) => w.line.para !== null && some.some((u) => u.line.para === w.line.para)) ?? alike[Math.min(passed.get(text) ?? 0, alike.length - 1)];
       if (whole === undefined || !some.some(more)) continue;
-      less.set(text, less.get(text)?.slice(1) ?? []);
+      less.set(text, alike.filter((w) => w !== whole));
       out.push([whole, some]);
       i = k;
       break;

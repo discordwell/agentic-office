@@ -1,0 +1,53 @@
+// Enter and Backspace in a line while somebody else writes: `join` puts each half where it belongs, by the names of the
+// paragraphs and without them, in tracked files too, and taking it back gives the file as it was.
+import { describe, expect, it } from "vitest";
+import { compare, join, type JoinOptions, type Versions, type WordJoined } from "./index.ts";
+import { NOW, texts } from "./testing/calls.ts";
+import { para, run, word } from "./testing/word.ts";
+
+const [SWEPT, KEPT, SHUT] = ["The loft is swept weekly. The needles are kept dry by the door.", "The tar is kept outside.", "The gate is shut at dusk."] as const;
+const [HEAD, TAIL] = ["The loft is swept weekly. ", "The needles are kept dry by the door."] as const;
+type Line = readonly [id: number, text: string];
+/** `named`: with the names that Word gives paragraphs. */
+const file = (named: boolean, lines: readonly Line[]): Uint8Array => word(lines.map(([id, text]) => para(run(text), named ? { id: `1B00000${id}` } : {})).join(""));
+
+async function joined(v: Versions, more: Partial<JoinOptions> = {}): Promise<WordJoined> {
+  const r = await join(v, { author: "Ann Teal", date: NOW, tracked: false, ...more });
+  if (!r.ok) throw new Error(JSON.stringify(r.refused));
+  if (r.format !== "word") throw new Error(`joined as a ${r.format}`);
+  return r;
+}
+
+interface Case {
+  readonly says: string;
+  readonly base: readonly Line[];
+  readonly theirs: readonly Line[];
+  readonly now: readonly Line[];
+  readonly reads: readonly string[];
+}
+const BASE: readonly Line[] = [[1, SWEPT], [2, KEPT], [3, SHUT]];
+const CASES: readonly Case[] = [
+  { says: "Enter, and another line changed", base: BASE, theirs: [[1, HEAD], [7, TAIL], [2, KEPT], [3, SHUT]], now: [[1, SWEPT], [2, KEPT], [3, "The gate is shut at nine."]], reads: [HEAD, TAIL, KEPT, "The gate is shut at nine."] },
+  { says: "Enter, where the second half keeps the name", base: BASE, theirs: [[7, HEAD], [1, TAIL], [2, KEPT], [3, SHUT]], now: [[1, SWEPT], [2, KEPT], [3, "The gate is shut at nine."]], reads: [HEAD, TAIL, KEPT, "The gate is shut at nine."] },
+  { says: "Enter, and a word of the first half changed", base: BASE, theirs: [[1, HEAD], [7, TAIL], [2, KEPT], [3, SHUT]], now: [[1, SWEPT.replace("loft", "barn")], [2, KEPT], [3, SHUT]], reads: ["The barn is swept weekly. ", TAIL, KEPT, SHUT] },
+  { says: "Enter, and a word of the second half changed", base: BASE, theirs: [[1, HEAD], [7, TAIL], [2, KEPT], [3, SHUT]], now: [[1, SWEPT.replace("door", "stove")], [2, KEPT], [3, SHUT]], reads: [HEAD, "The needles are kept dry by the stove.", KEPT, SHUT] },
+  { says: "Enter in the first of two lines that read alike", base: [[1, SWEPT], [2, SWEPT], [3, SHUT]], theirs: [[1, HEAD], [7, TAIL], [2, SWEPT], [3, SHUT]], now: [[1, SWEPT], [2, SWEPT], [3, SHUT]], reads: [HEAD, TAIL, SWEPT, SHUT] },
+  { says: "Enter in the second of two lines that read alike", base: [[1, SWEPT], [2, SWEPT], [3, SHUT]], theirs: [[1, SWEPT], [2, HEAD], [7, TAIL], [3, SHUT]], now: [[1, SWEPT], [2, SWEPT], [3, SHUT]], reads: [SWEPT, HEAD, TAIL, SHUT] },
+  { says: "Backspace, and another line changed", base: BASE, theirs: [[1, `${SWEPT} ${KEPT}`], [3, SHUT]], now: [[1, SWEPT], [2, KEPT], [3, "The gate is shut at nine."]], reads: [`${SWEPT} ${KEPT}`, "The gate is shut at nine."] },
+  { says: "Backspace, and a word of the first line changed", base: BASE, theirs: [[1, `${SWEPT} ${KEPT}`], [3, SHUT]], now: [[1, SWEPT.replace("loft", "barn")], [2, KEPT], [3, SHUT]], reads: [`${SWEPT.replace("loft", "barn")} ${KEPT}`, SHUT] },
+];
+
+describe.each([true, false])("a line cut in two or two made one, with names of paragraphs: %s", (named) => {
+  it.each(CASES)("$says", async ({ base, theirs, now, reads }) => {
+    const v = { base: file(named, base), theirs: file(named, theirs), now: file(named, now) };
+    const r = await joined(v);
+    expect(await texts(r.file)).toEqual(reads);
+    expect(r.clashes).toEqual([]);
+    const told = await compare(v.now, r.file);
+    expect(told.ok && told.changes.map((c) => c.id)).toEqual(r.changes.map((c) => c.id));
+    expect(told.ok && told.changes.filter((c) => c.kind === "moved")).toEqual([]);
+    const back = await joined({ base: r.file, theirs: v.now, now: r.file });
+    const left = await compare(v.now, back.file);
+    expect(left.ok && left.changes).toEqual([]);
+  });
+});
