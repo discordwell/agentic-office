@@ -74,8 +74,11 @@ export type PasteOutcome =
       /** A comment stays on other lines that the small file has no more. */
       readonly left: boolean;
     }
-  /** "places": it does not stand where it says; `words`: those that would be lost, or stand there though nobody wrote them, in their order. */
-  | { readonly ok: false; readonly why: "places" | { readonly words: readonly string[] } | PackageRefusal };
+  /**
+   * "places": it does not stand where it says; `words`: those that would be lost, or stand there though nobody wrote them,
+   * in their order; `misplaced`: those of a line that would stand before one that it stands after in the small file.
+   */
+  | { readonly ok: false; readonly why: "places" | { readonly words: readonly string[] } | { readonly misplaced: readonly string[] } | PackageRefusal };
 
 /**
  * `long`: the file the cut was made of; `small`: the cut as it was made, which `stood` so there; `now`: the cut as it is now;
@@ -116,6 +119,8 @@ export function pasteCut(long: OpenDocument, small: OpenDocument, stood: Standin
   const marked = [...stories.values()].some((s) => s.touchesMarks(remarked));
   const doc = renumbers(long, now, rewritten) ? recounted({ now: long, theirs: now, stamp }, laid) : laid;
   const [blocks, before] = [[...stories].flatMap(([, story]) => story.places()), [...stories].flatMap(([, story]) => story.beside(stood.beside))];
+  const misplaced = blocks.find((b, k) => b.count > 0 && blocks.slice(0, k).some((x) => x.part === b.part && x.count > 0 && x.cutAt < b.cutAt && x.at + x.count > b.at));
+  if (misplaced !== undefined) return { ok: false, why: { misplaced: wordsAmong(namedOf(laid, misplaced.part), misplaced.at) } };
   const own = new Set(blocks.flatMap((b) => range(b.at, b.at + b.count).map((at) => `${b.part} ${at}`)));
   const apart = doc === laid ? [] : packageParts(doc).flatMap(({ name }) => linesApart(namedOf(laid, name), namedOf(doc, name)).map((at) => `${name} ${at}`));
   const inside = apart.filter((x) => own.has(x)).length;
@@ -260,7 +265,9 @@ class Story {
 
   /** The children of an element that holds blocks. `whole`: the cut has all of it, so each child has its own place. */
   private holder(c: number, j: number, n: number, whole: boolean): void {
-    const [cs, js, ns] = [children(this.c, c), children(this.j, j), whole ? children(this.n, n) : []];
+    // A mark between two lines of the cut says nothing of which line is which.
+    const lines = (x: Named, el: number): number[] => (whole ? children(x, el) : children(x, el).filter((k) => !BETWEEN.test(x.name[k] ?? "")));
+    const [cs, js, ns] = [lines(this.c, c), lines(this.j, j), whole ? children(this.n, n) : []];
     // The body's last section properties are those of some section of the file.
     const at = new Map(cs.map((el, k) => [el, whole ? (ns[k] ?? -1) : (this.there.get(el) ?? (this.c.name[el] === "w:sectPr" ? -1 : this.propertyAt(el, n)))] as const));
     const ownOf = ({ was }: Pair): number => (was === null ? -1 : (at.get(was) ?? -1));
@@ -534,13 +541,14 @@ class Story {
       if (had === there || y < 0) continue;
       if (has === had) out.push({ ...elementRange(j.t, y), text: there });
     }
+    const first = j.t.start[b < 0 ? now + 1 : endOf(j, b) + 1] ?? 0;
+    const last = j.t.start[endOf(j, now)] ?? 0;
+    const inWas = (at: number): boolean => was < at && at < endOf(c, was);
     // A comment that begins here and whose mark goes with another line begins here still.
-    for (const start of placesOf(c, "w:commentRangeStart")) {
-      const id = attr(c, start, "w", "id");
-      if (!(was < start && start < endOf(c, was)) || !this.isLeft(id)) continue;
-      const at = j.t.start[b < 0 ? now + 1 : endOf(j, b) + 1] ?? 0;
-      out.push({ from: at, to: at, text: markupOf(c, start) });
-    }
+    for (const start of placesOf(c, "w:commentRangeStart")) if (inWas(start) && this.isLeft(attr(c, start, "w", "id"))) out.push({ from: first, to: first, text: markupOf(c, start) });
+    // So does a bookmark that no line has any more, as when nothing is left of this one's words.
+    for (const [name, at] of [["w:bookmarkStart", first], ["w:bookmarkEnd", last]] as const)
+      for (const mark of placesOf(c, name)) if (inWas(mark) && !placesOf(j, name).some((x) => attr(j, x, "w", "id") === attr(c, mark, "w", "id") && isInLine(j, x))) out.push({ from: at, to: at, text: markupOf(c, mark) });
     return [...out, ...this.sectionIn(now)];
   }
 
@@ -739,6 +747,18 @@ class Story {
   }
 }
 
+/** The words of a paragraph of a part. */
+const wordsAmong = (n: Named | undefined, at: number): string[] => (n === undefined ? [] : wordsOf(n, paragraphAt(n, at)).split(/\s+/u).filter((w) => w !== ""));
+
+/** Whether something of a story is in a paragraph. */
+function isInLine(n: Named, at: number): boolean {
+  let el = at;
+  while (el >= 0 && n.name[el] !== "w:p") el = n.t.parent[el] ?? -1;
+  return el >= 0;
+}
+
+/** Marks that stand between blocks. */
+const BETWEEN = /^w:(?:bookmark(?:Start|End)|comment(?:Range|Reference)|(?:move(?:From|To)Range|perm|customXml(?:Ins|Del|Move)\w*Range)(?:Start|End)|proofErr)/u;
 const MARKS = /<(?:[\w.-]+:)?(?:bookmark(?:Start|End)|comment(?:Range|Reference)|move(?:From|To)Range)/u;
 
 /** The element of a part that holds its blocks. */

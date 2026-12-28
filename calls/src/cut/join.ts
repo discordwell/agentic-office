@@ -213,6 +213,11 @@ export async function joinCut({ base, theirs: given, now }: CutVersions, options
   const made = pasteCut(long.file.doc, was.file.doc, here.stands, is.file.doc, stamp, brought.file.doc);
   if (!made.ok) {
     if (made.why === "places") return refusal("places_unread", "`base.places` does not say where the lines of `base.file` stand in `now`: give both as `cut` or an earlier `join` gave them.");
+    if ("misplaced" in made.why) {
+      const { misplaced: words } = made.why;
+      const said = `A line of the cut would stand in another place of the whole file than its own ("${words.slice(0, 12).join(" ")}"), so nothing was written. That is a fault of ao and not of the files.`;
+      return { ok: false, refused: [{ edit: null, code: "words_misplaced", said, words }] };
+    }
     if ("words" in made.why) {
       const { words } = made.why;
       const said = `The whole file would not have ${words.slice(0, 5).map((w) => `"${w}"`).join(", ")} as often as was written, and nothing would say so, so nothing was written. That is a fault of ao and not of the files.`;
