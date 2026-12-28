@@ -1,5 +1,5 @@
 // Words and what stands under a box blacked out: gone from the pages, the pictures and every copy in the file, or refused.
-import { inflateSync } from "node:zlib";
+import { deflateSync, inflateSync } from "node:zlib";
 import { expect, test } from "vitest";
 import type { PdfEdit } from "../index.ts";
 import { changed, latin1, part, reading, refused, said } from "./testing/calls.ts";
@@ -237,7 +237,10 @@ test("a file that has the words where nothing takes them out, as in the name of 
   const photo = pdf([{ text, drawn: `q 80 0 0 80 100 ${842 - 280} cm /Im0 Do Q`, keys: "/Resources << /XObject << /Im0 {o0} >> /Font << /F1 3 0 R >> >>" }], {
     objects: [stream("/Type /XObject /Subtype /Image /Width 8 /Height 8 /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /DCTDecode", "\xff\xd8\xff\xe1 Taken by Wren in May \xff\xd9")],
   });
-  for (const file of [state, photo]) expect((await refused(file, [{ blackOut: "Wren" }]))[0]).toMatchObject({ edit: 0, code: "not_provable" });
+  const packed = pdf([{ text, drawn: `q 80 0 0 80 100 ${842 - 280} cm /Im0 Do Q`, keys: "/Resources << /XObject << /Im0 {o0} >> /Font << /F1 3 0 R >> >>" }], {
+    objects: [stream("/Type /XObject /Subtype /Image /Width 8 /Height 8 /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter [/FlateDecode /DCTDecode]", latin1(deflateSync(Buffer.from("\xff\xd8\xff\xe1 Exif\0\0W\0r\0e\0n\0\xff\xd9", "latin1"))))],
+  });
+  for (const file of [state, photo, packed]) expect((await refused(file, [{ blackOut: "Wren" }]))[0]).toMatchObject({ edit: 0, code: "not_provable" });
   // A word that the format has for itself is none of these.
   const page = pdf([{ text: [{ at: [72, 100], words: "Page Title Font Image" }] }]);
   for (const words of ["Page", "Title", "Font", "Image"]) expect((await texts((await changed(page, [{ blackOut: words }])).file)).join(" ").split(" ")).toEqual(["Page", "Title", "Font", "Image"].filter((w) => w !== words));

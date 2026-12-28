@@ -1,8 +1,10 @@
 // The last look at a file that goes out, whatever was done to it before: whether some words stand in it still, in a
 // string or a name of any object, or in any stream unpacked, as somebody finds them who searches the bytes. It knows
 // nothing of how they were taken out, so that no fault of that can hide itself.
+import { unzlibSync } from "fflate";
 import type { ObjRef } from "@agentic-office/types";
 import { bytesOf, dictOf, nameOf, sameValue, type ObjectDoc, type PdfValue } from "../objects/index.ts";
+import { resolve } from "../read/index.ts";
 import { textString } from "../read/values.ts";
 import { MADE_UP, saidIn } from "./copies.ts";
 import { isRunOn, Telling, wordsOf } from "./telling.ts";
@@ -33,9 +35,19 @@ class InBytes {
   inText = (text: string): boolean => this.text?.test(text) === true;
   inBytes(data: Uint8Array): boolean {
     const text = latin1(data);
-    return this.bytes !== null && (this.bytes.test(text) || (text.includes("\0") && this.bytes.test(text.replaceAll("\0", ""))));
+    // Letters in two bytes, the one that is nothing after the other or before it.
+    const ways = text.includes("\0") ? [text, text.replace(/([^\0])\0/gu, "$1"), text.replace(/\0([^\0])/gu, "$1")] : [text];
+    return ways.some((t) => this.bytes?.test(t) === true);
   }
 }
+
+const unpacked = (data: Uint8Array): Uint8Array => {
+  try {
+    return unzlibSync(data);
+  } catch {
+    return data;
+  }
+};
 
 const hexIn = (text: string): string[] => [...text.matchAll(/<([\da-f\s]{8,})>/giu)].map((m) => textString(Uint8Array.from((m[1] ?? "").replace(/\s/gu, "").match(/../gu) ?? [], (h) => Number.parseInt(h, 16))));
 
@@ -45,7 +57,9 @@ function inStream(doc: ObjectDoc, ref: ObjRef, v: Extract<PdfValue, { t: "stream
   const kind = nameOf(dict.get("Subtype")) ?? nameOf(dict.get("Type"));
   if (["Length1", "Length2", "Length3", "FunctionType"].some((k) => dict.has(k)) || ["Type1C", "CIDFontType0C", "OpenType"].includes(kind ?? "")) return false;
   // Of a picture the points are no text, but a photograph has remarks of its own beside them.
-  if (kind === "Image") return /^(?:DCT|JPX)/u.test(nameOf(dict.get("Filter")) ?? "") && bytes.inBytes(raw);
+  const filter = resolve(doc, dict.get("Filter"));
+  const filters = (filter?.t === "array" ? filter.v : [filter]).map((f) => nameOf(f) ?? "");
+  if (kind === "Image") return /^(?:DCT|JPX)/u.test(filters.at(-1) ?? "") && bytes.inBytes(filters[0] === "FlateDecode" ? unpacked(raw) : raw);
   const decoded = doc.decoded(ref);
   if (!(decoded instanceof Uint8Array)) return bytes.inBytes(raw);
   const head = latin1(decoded.subarray(0, 4000));

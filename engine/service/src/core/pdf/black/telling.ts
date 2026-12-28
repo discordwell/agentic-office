@@ -91,7 +91,7 @@ export class Telling {
    * A figure or a short word stands in too many of them, as 12 in F12.
    */
   named(name: string): boolean {
-    return !STATES.has(name) && this.those(name, true).some((w) => flat(w) === flat(name) || (flat(w).match(/[\p{L}\p{M}]/gu) ?? []).length >= 4);
+    return !STATES.has(name) && this.those(name).some((w) => flat(w) === flat(name) || (flat(w).match(/[\p{L}\p{M}]/gu) ?? []).length >= 4);
   }
 
   /** The text with "\u2026" for each of the words that tell as a whole, so that none of them stands in it. */

@@ -126,6 +126,11 @@ export function copiesOut(e: Edited, tells: Telling): Set<Copy> {
         e.entries(ref, { [k]: null });
         out.add("read_aloud");
       }
+    // What a field says of itself as the pointer rests on it.
+    if (d.has("TU") && tells.by(textAt(doc, doc.get(ref), "TU") ?? "")) {
+      e.entries(ref, { TU: null });
+      out.add("read_aloud");
+    }
     if (nameOf(d.get("Type")) === "OCG" && tells.by(textAt(doc, doc.get(ref), "Name") ?? "")) {
       e.entries(ref, { Name: pdfStr(textBytes("\u2026")) });
       out.add("layers");
@@ -161,7 +166,7 @@ export interface Said {
 
 const OWN_NAMES: ReadonlySet<string> = new Set(["SubFilter", "BaseFont", "FontName", "FontFamily", "RoleMap", "ClassMap", "S"]);
 /** Entries whose strings a program makes for itself, of figures and names. */
-export const MADE_UP: ReadonlySet<string> = new Set(["T", "NM", "ID", "M", "CreationDate", "ModDate", "DA", "DS", "Ordering", "Registry", "Names", "Dests", "D", "Dest", "Panose", "AOBlacked"]);
+export const MADE_UP: ReadonlySet<string> = new Set(["T", "NM", "ID", "M", "CreationDate", "ModDate", "DA", "DS", "Ordering", "Registry", "Names", "Dests", "D", "Dest", "Panose", "Limits", "AOBlacked"]);
 
 /** Where a file still says any of the words, as strings and names of its objects say them, and texts that are not pages'. */
 export function stillSaid(doc: ObjectDoc, tells: Telling, pages: ReadonlySet<ObjRef>): Said[] {
