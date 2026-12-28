@@ -65,11 +65,18 @@ function kept(n: Named, el: number, gone: readonly string[]): string {
         .join("");
 }
 
+/** The first id from `from` on that no style of the file has. */
+export function freeId(sheet: StyleSheet, from: string): string {
+  let id = from;
+  for (let k = 1; sheet.byId.has(id); k++) id = `${from}${k}`;
+  return id;
+}
+
 /** The id of the style the document names "toc <level>", or the new one a definition adds; "table of figures" of a list of captions. */
 export function tocStyle(sheet: StyleSheet, f: Pick<TocField, "switches">, level: number, defines: Definition[]): string {
   const name = f.switches.captions === null ? `toc ${level}` : "table of figures";
   for (const [id, s] of sheet.byId) if (s.name?.toLowerCase() === name) return id;
-  const id = f.switches.captions === null ? `TOC${level}` : "TableofFigures";
+  const id = freeId(sheet, f.switches.captions === null ? `TOC${level}` : "TableofFigures");
   if (!defines.some((d) => d.k === "style" && d.id === id)) {
     const normal = sheet.defaultParagraph;
     const base = normal === null ? "" : `<w:basedOn w:val="${normal}"/><w:next w:val="${normal}"/>`;
@@ -122,13 +129,13 @@ interface Update {
   readonly marks: readonly NewMark[];
 }
 
-/** The names of bookmarks to make for headings that hold none their entries can lead to, as Word names its own. */
+/** The names of bookmarks to make for headings that hold none their entries can lead to, as Word names its own; it tells none apart by case. */
 export class ContentsMarks {
   readonly made: Map<number, string> = new Map();
   private last: number;
 
   constructor(bookmarks: ReadonlyMap<number, readonly string[]>) {
-    const numbers = [...bookmarks.values()].flat().map((x) => Number(/^_Toc(\d{1,15})$/u.exec(x)?.[1] ?? 0));
+    const numbers = [...bookmarks.values()].flat().map((x) => Number(/^_Toc(\d{1,15})$/iu.exec(x)?.[1] ?? 0));
     this.last = Math.max(FIRST_MARK, ...numbers);
   }
 

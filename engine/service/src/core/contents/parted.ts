@@ -7,14 +7,15 @@
 import type { ContentsHeld } from "@agentic-office/types";
 import type { OldEntry } from "./fields.ts";
 
-/** An entry's words as they compare: a field's shown text, no other object, a tab or a break a space. */
+/** An entry's words as they compare: a tab or a break a space. */
 export const words = (text: string): string =>
   text
-    .replace(/⟦field [^⟦⟧]*?: "([^⟦⟧]*)"⟧/gu, "$1")
-    .replace(/⟦[^⟧]*⟧/gu, "")
     .replace(/[⇥↵\t\n]/gu, " ")
     .replace(/\s+/gu, " ")
     .trim();
+/** The same of a text with tokens in it: a field's shown text, no other object. */
+export const plainWords = (text: string): string =>
+  words(text.replace(/⟦field [^⟦⟧]*?: "([^⟦⟧]*)"⟧/gu, "$1").replace(/⟦[^⟧]*⟧/gu, ""));
 
 /** What stands before an entry's words with any figure as 0, and any letter or roman number alone as A or a. */
 const form = (lead: string): string =>

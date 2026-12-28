@@ -5,7 +5,7 @@ import { changed, decided, linesOf, named, pendingIn, refused, texts } from "../
 import { png } from "../testing/pictures.ts";
 import { field, ITEM, marked, para, partOf, run, table, word } from "../testing/word.ts";
 
-const heading = (words: string, level = 1, more = ""): string => para(run(words), { props: `<w:pStyle w:val="Heading${level}"/>${more}` });
+const heading = (words: string, level = 1, more = ""): string => para(words.startsWith("<") ? words : run(words), { props: `<w:pStyle w:val="Heading${level}"/>${more}` });
 const RULES = word(
   para(run("Harbour rules")) + heading("Moorings") + para(run("The quay is mended.")) + heading("Fees", 2) + para(run("Boats pay.")) + heading("Gates", 3) + heading("Locks", 4),
 );
@@ -49,6 +49,20 @@ test("a heading's number stands before its words, with a tab and a stop for it",
   const r = await contents(file, "Moorings", {});
   expect(entries(r.file)).toEqual(["TOC1 1.→Moorings→", "TOC1 2.→Gates→"]);
   expect(partOf(r.file)).toContain('<w:tabs><w:tab w:val="left" w:pos="440"/><w:tab w:val="right" w:leader="dot" w:pos="9026"/></w:tabs>');
+});
+
+test("an entry has the words of a control and a symbol's character, and a note names the heading of one that lacks something", async () => {
+  const control = `<w:sdt><w:sdtPr><w:id w:val="78"/><w:text/></w:sdtPr><w:sdtContent>${run("2027")}</w:sdtContent></w:sdt>`;
+  const symbol = (font: string, char: string): string => `<w:r><w:sym w:font="${font}" w:char="${char}"/></w:r>`;
+  const equation = '<m:oMath xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math"><m:r><m:t>x=2</m:t></m:r></m:oMath>';
+  const file = word([run("Fees ") + control, run("Below 20 ") + symbol("Arial", "00B0") + run("C"), run("Go ") + symbol("Wingdings", "F0E0"), equation, run("Gates")].map((runs) => heading(runs)).join(""));
+  const r = await contents(file, "Fees", {});
+  expect(entries(r.file)).toEqual(["TOC1 Fees 2027→", "TOC1 Below 20 °C→", "TOC1 Go→", "TOC1 Gates→"]);
+  expect(r.notes.map((n) => [n.code, n.line])).toEqual([["entry_short", await named(file, "# Go")], ["entry_short", await named(file, "⟦equation")], ["pages_unknown", r.changes[0]?.line]]);
+  expect(r.notes.slice(0, 2).map((n) => /a symbol|no entry for it.*an equation/u.exec(n.said)?.[0])).toEqual(["a symbol", expect.stringContaining("an equation")]);
+  // The list shows them all, so a change of another heading alone is what leaves it behind.
+  const next = await changed(r.file, [{ after: await named(r.file, "# Gates"), text: "Shut at dusk." }], { onlyAsked: false });
+  expect(entries(next.file)).toEqual(entries(r.file));
 });
 
 test("a tracked list goes whole when it is rejected, and stays as a direct one does when it is accepted", async () => {
@@ -176,6 +190,20 @@ test("a caption with no label asked has that of what it stands beside, as the fi
   expect(await of(picture + caption("Exhibit", 1, "The quay") + para(run("The crane.")) + picture, "before", "End.")).toBe("Exhibit");
 });
 
+test("a counted caption says which of the file's with its label are typed, and those put in anew count with it", async () => {
+  const typed = (words: string): string => para(run(words), { props: '<w:jc w:val="center"/>' });
+  const file = word(para(run("The quay.")) + typed("Abbildung 1: The quay") + para(run("Abbildung 2 shows the crane.")) + typed("Abbildung 2: The crane") + typed("Tabelle 1: Fees") + para(run("End.")));
+  const lines = [await named(file, "1: The quay"), await named(file, "2: The crane")];
+  const first = { after: await named(file, "The quay."), caption: "The harbour" };
+  const r = await changed(file, [first]);
+  expect(r.changes[0]?.now).toBe('[Caption] Abbildung ⟦field SEQ: "1"⟧: The harbour');
+  expect(r.notes.map((n) => [n.code, n.line, lines.map((l) => n.said.includes(l)), n.said.includes("has 2 ")])).toEqual([["captions_typed", r.changes[0]?.line, [true, true], true]]);
+  const anew = lines.flatMap((line, k): Edit[] => [{ remove: line }, { after: line, caption: ["The quay", "The crane"][k] ?? "", label: "Abbildung" }]);
+  const all = await changed(file, [first, ...anew]);
+  expect((await texts(all.file)).filter((t) => t.includes("SEQ")).map((t) => t.replace(/^.*SEQ: /u, ""))).toEqual(['"1"⟧: The harbour', '"2"⟧: The quay', '"3"⟧: The crane']);
+  expect(codes(all)).toEqual([]);
+});
+
 test("a caption holds a link, and after a paragraph that ends a section its change is its own line's alone", async () => {
   const ends = para(run("The quay."), { props: '<w:sectPr><w:pgSz w:w="11906" w:h="16838"/></w:sectPr>' });
   const file = word(ends + para(run("End.")));
@@ -220,6 +248,47 @@ test("with onlyAsked false a list made before is brought up to date, and still s
   expect(codes(r)).toEqual([]);
 });
 
+/** A list of the headings with an instruction, its entry typed, in a control that a bookmark goes into from outside, or in a table's cell. */
+const MADE = (instr: string, cell = false): string => {
+  const [begin = "", end = ""] = field(instr, "|").split(/<w:r><w:t[^>]*>\|<\/w:t><\/w:r>/u);
+  const lines = `<w:bookmarkStart w:id="90" w:name="Top"/>${para(`${begin}${run("Moorings")}<w:bookmarkEnd w:id="90"/>`)}${para(end)}`;
+  return cell
+    ? `<w:tbl><w:tblPr/><w:tblGrid><w:gridCol w:w="3000"/></w:tblGrid><w:tr><w:tc><w:tcPr/>${lines}</w:tc></w:tr></w:tbl>`
+    : `<w:sdt><w:sdtPr><w:id w:val="79"/><w:docPartObj><w:docPartGallery w:val="Table of Contents"/></w:docPartObj></w:sdtPr><w:sdtContent>${lines}</w:sdtContent></w:sdt>`;
+};
+
+test("a list that ao does not bring up to date says why where another is asked, and goes for a new one in the same call", async () => {
+  const file = word(MADE('TOC \\o "1-3" \\f x') + heading("Moorings") + para(run("End.")));
+  const list = await named(file, "⟦table of contents");
+  const edit = { before: await named(file, "# Moorings"), contents: {} };
+  const [no] = (await refused(file, [edit])).refused;
+  expect(no?.code).toBe("contents_exist");
+  expect(no?.said).toMatch(/its \\f switch/u);
+  expect(no?.said).not.toContain("onlyAsked");
+  expect(no?.said).toContain(`{ remove: "${list}" }`);
+  for (const tracked of [false, true]) expect(entries((await changed(file, [{ remove: list }, edit], { tracked })).file)).toEqual(["TOC1 Moorings→"]);
+});
+
+test("a list in a table's cell is one the file has, by its row's line", async () => {
+  const file = word(MADE('TOC \\o "1-3"', true) + heading("Moorings") + para(run("End.")));
+  const row = await named(file, "| ");
+  const [no] = (await refused(file, [{ before: await named(file, "# Moorings"), contents: {} }])).refused;
+  expect([no?.code, no?.said.includes(row), no?.said.includes("it stands in a table")]).toEqual(["contents_exist", true, true]);
+  const r = await changed(file, [{ line: await named(file, "# Moorings"), text: "# Berths" }]);
+  expect(r.notes.map((n) => [n.code, n.line])).toEqual([["contents_left", row]]);
+});
+
+test("the names a list and a caption take are free ones: a style's where another has it, and a heading's bookmark whatever its case", async () => {
+  const other = (id: string): string => `<w:style w:type="paragraph" w:styleId="${id}"><w:name w:val="My ${id}"/></w:style>`;
+  const file = word(heading("Moorings") + para(marked("_toc200000001", 5, run("Gates")), { props: '<w:pStyle w:val="Heading1"/>' }) + para(run("End.")), { styles: other("TOC1") + other("Caption") });
+  const r = await changed(file, [{ before: await named(file, "Moorings"), contents: {} }, { after: await named(file, "End."), caption: "The gate" }]);
+  const ids = [...partOf(r.file, "/word/styles.xml").matchAll(/w:styleId="([^"]+)"/gu)].map((m) => m[1]);
+  expect(new Set(ids).size).toBe(ids.length);
+  expect((await texts(r.file)).at(-1)).toBe('[Caption] Figure ⟦field SEQ: "1"⟧: The gate');
+  const names = [...partOf(r.file).matchAll(/w:bookmarkStart [^>]*w:name="([^"]+)"/gu)].map((m) => m[1]?.toLowerCase());
+  expect(names).toEqual(["_toc200000002", "_toc200000001"]);
+});
+
 test("a list or caption that cannot be made is refused by its edit, with what would work", async () => {
   const one = async (file: Uint8Array, line: string, more: object): Promise<string> => {
     const r = await refused(file, [{ before: await named(file, line), ...more } as unknown as Edit]);
@@ -232,6 +301,7 @@ test("a list or caption that cannot be made is refused by its edit, with what wo
   expect(await one(PLAIN, "Harbour office", { caption: "The office" })).toBe("0 no_caption_here");
   expect(await one(PLAIN, "End", { contents: { levels: 12 } })).toBe("0 edit_unread");
   expect(await one(PLAIN, "End", { caption: "# The quay" })).toBe("0 not_words");
+  expect(await one(PLAIN, "End", { caption: "   " })).toBe("0 text_empty");
   const { file } = await contents(RULES, "Moorings", {});
   const twice = await refused(file, [{ before: await named(file, "Moorings"), contents: { levels: 1 } }]);
   expect(twice.refused.map((x) => x.code)).toEqual(["contents_exist"]);

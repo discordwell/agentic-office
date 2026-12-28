@@ -71,12 +71,12 @@ function besideOf(story: Story, at: number): Of | null {
   return one === two || two === null ? (one ?? null) : one === null ? (two ?? null) : null;
 }
 
-/** The label for what `of` says, `near` the file's captions, the nearest first. */
-export function labelFor(story: Story, near: readonly Caption[], of: Of | null): string {
+/** The label for what `of` says, `near` the file's counted captions, the nearest first, `others` the labels of those that no field counts yet. */
+export function labelFor(story: Story, near: readonly Caption[], others: readonly string[], of: Of | null): string {
   const kind = of ?? "picture";
   const all = near.filter((x) => x.label !== "");
   const alike =
     all.find((x) => named(x.label) === kind) ??
     all.find((x) => named(x.label) === null && (of === null || besideOf(story, x.p.at) === kind));
-  return alike?.label ?? (kind === "table" ? "Table" : "Figure");
+  return alike?.label ?? others.find((label) => named(label) === kind) ?? (kind === "table" ? "Table" : "Figure");
 }

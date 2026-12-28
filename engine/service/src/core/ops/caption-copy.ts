@@ -17,7 +17,7 @@ const labelOf = (before: string): string => wordOf(before).toLowerCase();
 /** The fields that number a caption. */
 const NUMBERS: ReadonlySet<string> = new Set(["SEQ", "STYLEREF"]);
 
-function* parasIn(blocks: readonly WBlock[]): Generator<WPara> {
+export function* parasIn(blocks: readonly WBlock[]): Generator<WPara> {
   for (const b of blocks) {
     if (b.k === "p") yield b;
     else if (b.k === "sdt") yield* parasIn(b.blocks);

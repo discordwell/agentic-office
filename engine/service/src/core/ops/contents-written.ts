@@ -3,6 +3,7 @@
 // whole; a new one a paragraph of its own; and the bookmark a new entry's link needs around its heading.
 import type { TurnStamp } from "@agentic-office/types";
 import type { TocField } from "../contents/fields.ts";
+import { symbolAt } from "../contents/listed.ts";
 import { deleted } from "../contents/struck.ts";
 import type { RevisionIds } from "../revisions/write/index.ts";
 import { changeProperties } from "../revisions/write/props.ts";
@@ -78,9 +79,10 @@ function shownBy(n: Named, from: number, to: number): Shown[] {
   for (let i = from; i < to; i++) {
     const run = n.t.parent[i] ?? -1;
     const text = n.name[i] === "w:t";
-    if (n.t.kind[i] === TOKEN.end || n.name[run] !== "w:r" || (!text && n.name[i] !== "w:tab")) continue;
+    const sign = n.name[i] === "w:tab" ? "⇥" : symbolAt(n, i);
+    if (n.t.kind[i] === TOKEN.end || n.name[run] !== "w:r" || (!text && sign === "")) continue;
     if (deleted(n, i)) continue;
-    const words = text ? textContent(n.t, i) : "⇥";
+    const words = text ? textContent(n.t, i) : sign;
     const span = { from: at, to: at + words.length };
     out.push({ run, el: i, seg: text ? { k: "text", text: words, ...span } : { k: "char", ...span } });
     at += words.length;

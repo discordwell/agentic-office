@@ -23,11 +23,13 @@ export {
   contentsCollect,
   contentsRebuilt,
   contentsShown,
+  contentsUnlisted,
   entriesUnpaged,
   keptContents,
   type ContentsShown,
 } from "./contents/entries.ts";
 export { contentsHeld } from "./contents/held.ts";
+export { typedBeside } from "./ops/caption-typed.ts";
 export { docxStarter } from "./starters/docx.ts";
 export { dateNames, type DateNames } from "./constructs/date.ts";
 export { LANGUAGES, languageOfProse, languageOfWords, leansTo, SMALL_WORDS, smallWordHits } from "./starters/language.ts";

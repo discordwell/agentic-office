@@ -9,12 +9,14 @@ import { removes } from "../revisions/read/shape.ts";
 import { withFormat } from "../revisions/write/format.ts";
 import { newRun, wAt, type W } from "../revisions/write/xml.ts";
 import type { Definition } from "../styles/define.ts";
-import { builtinStyle, builtinXml } from "../styles/builtins.ts";
+import { builtinNamed, builtinXml } from "../styles/builtins.ts";
 import { effectiveProps, marksOf, type RunProps } from "../styles/index.ts";
 import { child, children, fieldName, type Named, type Piece, type Story, type WPara } from "../wml/index.ts";
 import { elementRange, escapeText } from "../xml/index.ts";
 import { captionsIn, nearestTo, type Caption } from "./caption-copy.ts";
 import { drawnAt, labelFor, ofAt } from "./caption-label.ts";
+import { typedCaptions } from "./caption-typed.ts";
+import { freeId } from "./contents.ts";
 import { withBuiltin } from "./first-use.ts";
 import type { NewLines } from "./insert.ts";
 import { formatFor, runsOf } from "./marked.ts";
@@ -96,7 +98,12 @@ function labelAt(c: Context, n: Named, story: Story, all: readonly Caption[], sp
   const own = c.batch?.[spot.index];
   const put = own?.op !== "insert_blocks" ? undefined : c.batch?.slice(0, spot.index).findLast((x) => x.op === "insert_blocks" && x.anchor === own.anchor && x.where === own.where);
   const under = put?.op === "insert_blocks" && put.blocks.at(-1)?.picture !== undefined;
-  return labelFor(story, nearestTo(story, all, placeIn(n, spot)), under ? "picture" : ofAt(story, spot.at, spot.where));
+  // Those typed by hand, and those that this batch puts in with a label asked.
+  const others = [
+    ...typedCaptions(story, c.wdoc.sheet).map((x) => x.label),
+    ...(c.batch ?? []).flatMap((x) => (x.op === "insert_blocks" ? x.blocks.flatMap((b) => b.caption?.label ?? []) : [])),
+  ];
+  return labelFor(story, nearestTo(story, all, placeIn(n, spot)), others, under ? "picture" : ofAt(story, spot.at, spot.where));
 }
 
 /** The token that a place comes before. */
@@ -152,7 +159,8 @@ export function wordsXml(n: Named, w: W, text: string, marks: readonly MarkSpan[
 function captionStyle(c: Context, defines: Definition[]): { readonly id: string | null; readonly props: RunProps } {
   const { sheet } = c.wdoc;
   const own = [...sheet.byId].find(([, s]) => s.name?.toLowerCase() === "caption")?.[0];
-  const built = own === undefined ? builtinStyle(sheet, "Caption", "paragraph") : null;
+  const word = own === undefined ? builtinNamed("Caption", "paragraph") : null;
+  const built = word === null ? null : { ...word, id: freeId(sheet, word.id) };
   if (built !== null) defines.push({ k: "style", id: built.id, xml: builtinXml(sheet, built) });
   const id = own ?? built?.id ?? null;
   return { id, props: effectiveProps(built === null ? sheet : withBuiltin(sheet, built), id, null, {}) };

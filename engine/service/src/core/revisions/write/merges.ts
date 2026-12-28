@@ -76,14 +76,15 @@ function sibling(n: Named, p: number, step: 1 | -1, going: ReadonlySet<number>, 
 
 /**
  * The paragraph that the words of `p` go on in without its mark: the one after it, past a control that is itself
- * pending, or, for the last paragraph left in such a control, the one after that.
+ * pending, or, for the last paragraph left in such a control, or in any where it has no words, the one after that.
  */
 function after(n: Named, p: number, going: ReadonlySet<number>): number | null {
   const next = sibling(n, p, 1, going, (el) => pendingControl(n, el));
   const content = n.t.parent[p] ?? -1;
   const round = n.t.parent[content] ?? -1;
   const last = children(n, content).filter((c) => n.name[c] === "w:p").length === 1;
-  return next === null && last && pendingControl(n, round) ? after(n, round, going) : next;
+  const goes = n.name[round] === "w:sdt" && last && (!hasRun(n, p) || pendingControl(n, round));
+  return next === null && goes ? after(n, round, going) : next;
 }
 
 /** Whether a table or a control that stays comes after `p`, whose words were there before its mark was put in. */
