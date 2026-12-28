@@ -48,7 +48,7 @@ export function scriptsIn(text: string, drawn: Drawn = {}): Script[] {
 export const lettersIn = (text: string, script: Script): number => text.match(LETTERS[script])?.length ?? 0;
 
 /** The scripts whose letters a folder's text holds; none for spaces, stops and signs alone. */
-export const scriptsShown = (text: string): Script[] => SCRIPTS.filter((s) => lettersIn(text, s) > 0);
+export const scriptsShown = (text: string): Script[] => SCRIPTS.filter((s) => text.search(LETTERS[s]) >= 0);
 
 /**
  * The scripts whose typefaces a run's look tells: those its letters are written in, else those its stops and signs are

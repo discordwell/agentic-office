@@ -3,7 +3,7 @@ import type { OpenDocument } from "@agentic-office/contracts";
 import { cellLook, pagesLook, paraLook, plainLook, rowLook, runLooks, tableLook, type Look, type LookIn } from "../compare/look.ts";
 import { partStamp, relationshipsOf, type Relationship } from "../opc/index.ts";
 import { attr, children, type Named, type Story, type WBlock, type WCell, type WDoc, type WPara, type WRow, type WTable } from "../wml/index.ts";
-import { elementRange } from "../xml/index.ts";
+import { decodeText, elementRange } from "../xml/index.ts";
 import { controlAt, heldIn, type Control } from "./controls.ts";
 import type { Version } from "./paragraph.ts";
 
@@ -85,7 +85,7 @@ export class Side {
         if (!key.startsWith("⟦") || !xml.startsWith("<")) return key;
         // An object is told by what is in it, in the first of the forms the file holds it in: programs name its element otherwise.
         const first = firstForm(xml);
-        const words = [...first.matchAll(/<(?:w|m|a):t(?:\s[^>]*)?>([^<]*)</gu)].map((m) => m[1]).join(" ") + heldIn(first);
+        const words = [...first.matchAll(/<(?:w|m|a):t(?:\s[^>]*)?>([^<]*)</gu)].map((m) => decodeText(m[1] ?? "")).join(" ") + heldIn(first);
         const ids = [...first.matchAll(/\sr:\w+="([^"]+)"/gu)].map((m) => m[1]);
         const what = words !== "" && !key.includes("oMath") ? "⟦text⟧" : key;
         if (ids.length === 0) return `${what}${words}`;

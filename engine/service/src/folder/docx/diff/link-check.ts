@@ -5,7 +5,7 @@
 import type { InlineToken } from "@agentic-office/contracts";
 import type { FolderLine, LineAt } from "@agentic-office/contracts/folder";
 import { isAddress, linkedForm, linkedWords, targetsIn, tokensMatchText } from "@agentic-office/contracts/marks";
-import type { Anchored, BaseView } from "./base.ts";
+import { asItWas, type Anchored, type BaseView } from "./base.ts";
 import { quotesIn, withQuotes } from "./box-lines.ts";
 import type { Collect } from "./collect.ts";
 import type { HeadingLinks } from "./heading-links.ts";
@@ -196,7 +196,7 @@ export function checkedLinks(
   return new Map(
     [...now].map(([path, lines]) => [
       path,
-      files.has(path) || !view.readOnly.has(path)
+      !asItWas(view, path, lines) && (files.has(path) || !view.readOnly.has(path))
         ? mapped(lines, (l) => (l.kind === "attach" ? l : lineOf(l)))
         : lines,
     ]),

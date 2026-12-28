@@ -3,7 +3,9 @@
 import type { FolderBase, FolderLine } from "@agentic-office/contracts/folder";
 import { tokensMatchText } from "@agentic-office/contracts/marks";
 import type { AnchorId } from "@agentic-office/types";
-import { readFolderFile } from "../docx/diff/index.ts";
+import { partsOf } from "../../core/kept.ts";
+import { blocksIn } from "../docx/diff/base.ts";
+import { isBody, readFolderFile } from "../docx/diff/index.ts";
 import { HEADER_FOOTER_FILE, NOTES_FILE } from "../docx/parse/file.ts";
 import type { AppliedDoc } from "./apply.ts";
 import type { ReadDoc } from "./read.ts";
@@ -78,7 +80,8 @@ export const keptLast = (read: ReadDoc): string[] =>
 
 /** The rendering's notes.md lines of the notes this save added, whose agent's lines restored() leaves out. */
 export const newNoteLines = (read: ReadDoc, rendered: FolderBase): AnchorId[] =>
-  [...rendered.blocks].flatMap(([a, b]) =>
+  // The blocks of no body file stand in a part of their own.
+  partsOf(rendered.blocks).filter((part) => !isBody([...part.values().take(1)][0]?.at.file ?? "")).flatMap((part) => [...part]).flatMap(([a, b]) =>
     b.at.file === NOTES_FILE && !read.doc.base.blocks.has(a) ? [a] : [],
   );
 
@@ -88,5 +91,5 @@ export const newNoteLines = (read: ReadDoc, rendered: FolderBase): AnchorId[] =>
  */
 export const breaksBeside = (read: ReadDoc, receipts: AppliedDoc["receipts"]): readonly AnchorId[] =>
   receipts.some((r) => r.asked.some((x) => x.kind === "review_revisions"))
-    ? [...read.untouched.blocks].filter((x) => read.doc.base.blocks.get(x)?.block.kind === "section_mark")
+    ? blocksIn(read.doc.base).flat().flatMap((b) => (b.kind === "section_mark" && read.untouched.has(b.anchor) ? [b.anchor] : []))
     : [];

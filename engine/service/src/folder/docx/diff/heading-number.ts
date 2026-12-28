@@ -111,7 +111,7 @@ function read(
  * outline took.
  */
 export function readHeadingNumbers(seq: Seq, only: "words" | "figures", headed: Headed): void {
-  if (seq.group !== "body") return;
+  if (seq.group !== "body" || seq.entries.every((e) => e.base !== null)) return;
   const taken = clausePrefixes(seq);
   for (const [k, e] of seq.entries.entries()) {
     const line = read(seq, k, e, only, taken);
