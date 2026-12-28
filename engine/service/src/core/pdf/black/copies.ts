@@ -7,6 +7,7 @@ import { arrayOf, dictOf, nameOf, pdfArray, pdfDict, pdfStr, refOf, type ObjectD
 import { reachable } from "../notes/history.ts";
 import { catalogOf, resolve } from "../read/index.ts";
 import { textAt, textString } from "../read/values.ts";
+import { latin1Bytes } from "../objects/syntax.ts";
 import { drawnIn } from "./said.ts";
 import type { Telling } from "./telling.ts";
 
@@ -79,6 +80,19 @@ export const saidIn = (xml: string): string =>
         })
         .replace(/&(?:amp|lt|gt|quot|apos);/gu, " ");
 
+/** The properties that the format has names for. */
+export const PROPERTIES: ReadonlySet<string> = new Set(["Title", "Author", "Subject", "Keywords", "Creator", "Producer", "CreationDate", "ModDate", "Trapped"]);
+/** The names of the others as a person reads them, of a file's list of its properties: a name is bytes, most often of UTF-8. */
+export const givenNames = (info: PdfDict): (readonly [key: string, name: string])[] =>
+  [...info.keys()].filter((k) => !PROPERTIES.has(k)).map((k) => [k, /[^\0-\xff]/u.test(k) ? k : new TextDecoder("utf-8").decode(latin1Bytes(k))] as const);
+/** The namespaces of metadata whose names are the format's own, by what everybody calls them. */
+const SPACES = /^(?:x|xml|xmlns|rdf|dc|pdf|pdf[aux]*id|pdfaExtension|pdfaSchema|pdfaProperty|pdfaType|pdfaField|xmp\w*|xap\w*|st[A-Z]\w*|photoshop|tiff|exif|aux|crs)$/u;
+/** The names of the properties in a piece of metadata that somebody gave one, with a sign that no name may have as it was: it is written as \u2182 and its number. */
+export const namesIn = (xml: string): string[] =>
+  [...xml.matchAll(/[<\s]([^\s<>/="':?!]+):([^\s<>/="':]+)(?=[\s=>/])/gu)]
+    .filter((m) => !SPACES.test(m[1] ?? ""))
+    .map((m) => `${m[1]} ${m[2]}`.replace(/\u2182([\da-f]{4})/giu, (_, h: string) => String.fromCharCode(Number.parseInt(h, 16))));
+
 /** Takes them out; which kinds of copy there were. */
 export function copiesOut(e: Edited, tells: Telling): Set<Copy> {
   const { doc } = e;
@@ -86,11 +100,13 @@ export function copiesOut(e: Edited, tells: Telling): Set<Copy> {
   const root = refOf(dictOf(doc.trailer)?.get("Root"));
   const catalog = dictOf(catalogOf(doc));
   const info = refOf(dictOf(doc.trailer)?.get("Info"));
-  for (const [k, v] of info === null ? [] : (dictOf(doc.get(info)) ?? []))
-    if (v.t === "str" ? tells.by(textString(v.v)) : tells.by(textAt(doc, doc.get(info as ObjRef), k) ?? "")) {
-      e.entries(info as ObjRef, { [k]: null });
-      out.add("properties");
-    }
+  const properties = info === null ? null : dictOf(doc.get(info));
+  if (info !== null && properties !== null) {
+    const named = new Set(givenNames(properties).flatMap(([k, name]) => (tells.keyed(name) ? [k] : [])));
+    const told = [...properties].filter(([k, v]) => named.has(k) || tells.by(v.t === "str" ? textString(v.v) : (textAt(doc, doc.get(info), k) ?? "")));
+    e.entries(info, Object.fromEntries(told.map(([k]) => [k, null])));
+    if (told.length > 0) out.add("properties");
+  }
   if (root !== null && catalog !== null) {
     const names = resolve(doc, catalog.get("Names"));
     const held = dictOf(names);
@@ -115,7 +131,8 @@ export function copiesOut(e: Edited, tells: Telling): Set<Copy> {
       e.set(ref, now);
       out.add(had.has("AF") || had.has("EF") ? "attached" : "programs");
     }
-    if (d.has("Metadata") && tells.by(saidIn(decoded(doc, d.get("Metadata"))))) {
+    const metadata = d.has("Metadata") ? decoded(doc, d.get("Metadata")) : "";
+    if (tells.by(saidIn(metadata)) || namesIn(metadata).some((n) => tells.keyed(n))) {
       e.entries(ref, { Metadata: null });
       out.add("properties");
     }
@@ -189,6 +206,7 @@ export function stillSaid(doc: ObjectDoc, tells: Telling, pages: ReadonlySet<Obj
     else {
       const d = dictOf(v);
       if (d === null) return;
+      if (key === "Info" && givenNames(d).some(([, name]) => tells.keyed(name))) found.push({ key, on });
       const here = d.has("FT") || (d.has("T") && d.has("Kids")) ? "field" : d.has("Subtype") && d.has("Rect") ? "mark" : on;
       for (const [k, x] of d) {
         if (key === "Dests" ? tells.named(k) : named(k)) found.push({ key: k, on: here });
@@ -212,7 +230,7 @@ export function stillSaid(doc: ObjectDoc, tells: Telling, pages: ReadonlySet<Obj
     const text = decoded(doc, { t: "ref", v: ref });
     const strange = [...text.slice(0, 4000)].filter((c) => /[\u0000-\u0008\u000e-\u001f\ufffd]/u.test(c)).length;
     const properties = nameOf(v.v.dict.get("Type")) === "Metadata";
-    if (strange < 20 && !text.includes("begincmap") && tells.by(saidIn(text), properties ? 2 : 3)) found.push({ key: properties ? "Metadata" : key, on });
+    if (strange < 20 && !text.includes("begincmap") && (tells.by(saidIn(text), properties ? 2 : 3) || (properties && namesIn(text).some((n) => tells.keyed(n))))) found.push({ key: properties ? "Metadata" : key, on });
   }
   return found;
 }

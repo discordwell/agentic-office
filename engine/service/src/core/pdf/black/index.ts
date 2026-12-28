@@ -51,7 +51,7 @@ export type { Copy } from "./copies.ts";
 export { userBox } from "../notes/space.ts";
 export { wordsLeft } from "./last.ts";
 export { lookSays } from "./said.ts";
-export { Telling, wordsOf } from "./telling.ts";
+export { othersIn, Telling, wordsOf, type Place } from "./telling.ts";
 
 export interface BlackAsk {
   /** The boxes of each page to black out, by its place from 0, as the page is shown. */
@@ -245,7 +245,7 @@ export async function blackOut(given: ObjectDoc, model: PdfModel, engine: PdfEng
   const copies = copiesOut(e, tells);
   if (elementsQuieted(e, parts, gone)) copies.add("read_aloud");
   if ([...gone].some((r) => nameOf(dictOf(doc.get(r))?.get("Subtype")) === "FileAttachment")) copies.add("attached");
-  noted(e, marks);
+  noted(e, marks, tells);
   const changes = [...[...e.now].map(([ref, value]) => ({ ref, value, why: "stamp" as const })), ...news.map((value) => ({ ref: "new" as const, value, why: "stamp" as const }))];
   const opened = await openObjects(doc.append(changes).bytes);
   const bytes = opened.ok ? await wholeOf(await unusedOut(opened.doc, faces, tables)) : null;
@@ -264,13 +264,21 @@ export async function blackOut(given: ObjectDoc, model: PdfModel, engine: PdfEng
 /** What a mark is known by in another state of the file, beside its number: its own name, which is not to be read here. */
 export const markSign = (name: string): string => digest("sha256", new TextEncoder().encode(name)).slice(-12);
 
-/** Lists what went, so that an older copy of the file can be told not to bring it back. It says nothing of what that said. */
-function noted(e: Edited, marks: ReadonlySet<ObjRef>): void {
+/** A name that a program drew by lot, which nobody can guess: any other may be one of the words themselves, or be made of them. */
+const DRAWN = /^ao-[\da-z]{16}|[\da-f]{8}-?(?:[\da-f]{4}-?){3}[\da-f]{12}/iu;
+/** The properties that a person sees, by which an older copy is known to have them. */
+const SEEN: ReadonlySet<string> = new Set(["Title", "Author", "Subject", "Keywords"]);
+
+/**
+ * Lists what went, so that an older copy of the file can be told not to bring it back. It says nothing of what that said,
+ * and nothing in it is made from that, as whoever has the file could try out what gives the same.
+ */
+function noted(e: Edited, marks: ReadonlySet<ObjRef>, tells: Telling): void {
   const { doc } = e;
   const [root, info] = ["Root", "Info"].map((k) => refOf(dictOf(doc.trailer)?.get(k)));
-  const left = (ref: ObjRef | null | undefined): string[] => [...(ref == null ? [] : (dictOf(doc.get(ref)) ?? new Map<string, PdfValue>()).keys())];
-  const properties = info == null ? [] : left(info).filter((k) => e.dict(info)?.has(k) !== true);
-  const names = [...marks].flatMap((ref) => textAt(doc, doc.get(ref), "NM") ?? []);
+  const left = info == null ? [] : [...(dictOf(doc.get(info)) ?? new Map<string, PdfValue>()).keys()];
+  const properties = left.filter((k) => SEEN.has(k) && e.dict(info as ObjRef)?.has(k) !== true);
+  const names = [...marks].flatMap((ref) => textAt(doc, doc.get(ref), "NM") ?? []).filter((name) => DRAWN.test(name) && !tells.by(name));
   const now = [...[...marks].map((ref) => pdfNum(refParts(ref).num)), ...[...names.map(markSign), ...properties].map((t) => pdfStr(latin1Bytes(t)))];
   const had = arrayOf(resolve(doc, dictOf(catalogOf(doc))?.get(WENT))) ?? [];
   if (root != null && now.length > 0) e.entries(root, { [WENT]: pdfArray([...had, ...now]) });
@@ -483,7 +491,13 @@ async function proven({ was, now, model, engine, ask, areasOf, taken, marks, tel
       saying.set(index, left.saying);
       if (left.letters.size + left.splices.length + left.kept.length > 0) refused.push({ why: "shown", page: index, by: "left" });
       for (const i of left.images) if (!(await isBlack(now, i, areas, engine))) refused.push({ why: "packed", page: index });
-      if ((await after.chars(index)).some((c) => c.ch.trim() !== "" && c.obj >= 0 && boxes.some((b) => inside(c, b)))) refused.push({ why: "shown", page: index, by: "letters" });
+      const [had, has] = [await before.chars(index), await after.chars(index)].map((all) => all.filter((c) => c.ch.trim() !== "" && c.obj >= 0)) as [Char[], Char[]];
+      const under = (c: Char): boolean => boxes.some((b) => inside(c, b));
+      if (has.some(under)) refused.push({ why: "shown", page: index, by: "letters" });
+      // A letter that went stands no more often beside the black than it did: else others went in its place.
+      const count = (all: readonly Char[]): Map<string, number> => new Map([...Map.groupBy(all, (c) => c.ch)].map(([ch, cs]) => [ch, cs.length] as const));
+      const [beside, stay] = [count(had.filter((c) => !under(c))), count(has)];
+      if (had.some((c) => under(c) && (stay.get(c.ch) ?? 0) > (beside.get(c.ch) ?? 0))) refused.push({ why: "letters", page: index });
       const { w, h } = displaySize(node);
       const seen = [...boxes, ...more, ...[...marks].flatMap((r) => markBox(was, node, r))].map((r) => ({ x0: Math.max(0, r.x0 - 1), top: Math.max(0, r.top - 1), x1: Math.min(w, r.x1 + 1), bottom: Math.min(h, r.bottom + 1) }));
       if (!(await sameOutside(before, after, page, index, seen, [], true))) refused.push({ why: "shown", page: index, by: "drawing" });
