@@ -5,6 +5,7 @@ import { plainText } from "../pieces/text.ts";
 import type { PieceModel, SlideModel } from "../pml/index.ts";
 import { A, attr, descendants, kid, kids } from "../pml/xml.ts";
 import type { Ctx, PropDiff, Properties, SideCtx } from "./ctx.ts";
+import { BETWEEN } from "./news.ts";
 import { cellSeen } from "./seen.ts";
 import { CELL, TABLE } from "./stated.ts";
 import { compareBodies, outOfOrder, type BodyDiff } from "./text.ts";
@@ -65,12 +66,11 @@ function idsOf(x: TableAt, axis: "col" | "row"): string[] | null {
 
 const lineItem = (words: string, index: number): Item => ({ index, anchor: null, cls: "text", nested: false, text: words, key: words, row: -1, column: -1 });
 
-/** What stands between the cells of a line's words. */
-const BETWEEN = " ⇥ ";
 /** Lines whose words stand once in both first, wherever they stand; then equal ones, each at its own place or in order; then those alike in what is between. */
-function byWords(p: readonly string[], q: readonly string[]): Map<number, number> {
+function byWords(p: readonly string[], q: readonly string[], news: ReadonlySet<string> | null): Map<number, number> {
   const pairs = new Map<number, number>();
-  const taken = new Set<number>();
+  // A line that the other version put in is none of those before.
+  const taken = new Set<number>(q.flatMap((w, j) => (news?.has(w) === true && !p.includes(w) ? [j] : [])));
   const take = (i: number, j: number): void => {
     pairs.set(i, j);
     taken.add(j);
@@ -95,8 +95,8 @@ function byWords(p: readonly string[], q: readonly string[]): Map<number, number
 }
 
 /** By the ids both files give their lines, unless the words say more plainly which is which, as after a sort. */
-function pairLines(p: readonly string[], q: readonly string[], ids: readonly string[] | null, idsB: readonly string[] | null): Map<number, number> {
-  const words = byWords(p, q);
+function pairLines(p: readonly string[], q: readonly string[], ids: readonly string[] | null, idsB: readonly string[] | null, news: ReadonlySet<string> | null): Map<number, number> {
+  const words = byWords(p, q, news);
   if (ids === null || idsB === null) return words;
   const known = new Map(ids.flatMap((id, k): [number, number][] => (idsB.includes(id) ? [[k, idsB.indexOf(id)]] : [])));
   const same = (pairs: ReadonlyMap<number, number>): number => [...pairs].filter(([i, j]) => p[i] === q[j]).length;
@@ -129,13 +129,13 @@ function withLike(x: TableAt, y: TableAt, axis: "col" | "row", own: Lines, other
   return pairs.size === own.pairs.size ? own : { pairs, moved: outOfOrder([...pairs]), gone: own.gone.filter((i) => !pairs.has(i)), added: own.added.filter((j) => !taken.has(j)) };
 }
 
-function linesOf(x: TableAt, y: TableAt, axis: "col" | "row"): Lines {
+function linesOf(x: TableAt, y: TableAt, axis: "col" | "row", news: ReadonlySet<string> | null): Lines {
   const words = ({ table }: TableAt): string[] =>
     axis === "row"
       ? table.rows.map((r, i) => r.cells.map((_, c) => cellWords(table, i, c)).join(BETWEEN))
       : table.cols.map((_, c) => table.rows.map((_r, i) => cellWords(table, i, c)).join(BETWEEN));
   const [p, q] = [words(x), words(y)];
-  const pairs = pairLines(p, q, idsOf(x, axis), idsOf(y, axis));
+  const pairs = pairLines(p, q, idsOf(x, axis), idsOf(y, axis), news);
   const taken = new Set(pairs.values());
   return {
     pairs,
@@ -169,7 +169,7 @@ function tableProperties(x: TableAt): Properties {
 }
 
 export function compareTables(ctx: Ctx, x: TableAt, y: TableAt): TableDiff {
-  const [byRow, byCol] = [linesOf(x, y, "row"), linesOf(x, y, "col")];
+  const [byRow, byCol] = [linesOf(x, y, "row", ctx.news?.cells ?? null), linesOf(x, y, "col", ctx.news?.cells ?? null)];
   const cols = withLike(x, y, "col", byCol, byRow);
   const rows = withLike(x, y, "row", byRow, cols);
   const cells = [...rows.pairs].flatMap(([row, rowB]) =>

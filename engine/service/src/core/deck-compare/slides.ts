@@ -14,6 +14,7 @@ import type { XmlTokens } from "../xml/tokenize.ts";
 import { canon, type Spelling } from "./canon.ts";
 import { commentsOf, compareComments, type CommentDiff } from "./comments.ts";
 import type { Ctx, PropDiff, Properties, SideCtx } from "./ctx.ts";
+import { wordsOfSlide, type News } from "./news.ts";
 import { compareSheets, type Sheet, type SheetDiff } from "./pieces.ts";
 import { piecesIn, wordsIn } from "./pair-pieces.ts";
 import { bytesKey, relKind, sameBytes } from "./side.ts";
@@ -64,7 +65,7 @@ function alike(x: Traits, y: Traits, sameIds: boolean): number {
 }
 
 /** Slides of `a` by those of `b` they are, by their places. */
-export function pairSlides(a: SideCtx, b: SideCtx, rewritten: boolean): Map<number, number> {
+export function pairSlides(a: SideCtx, b: SideCtx, rewritten: boolean, news: News | null): Map<number, number> {
   const [xs, ys] = [a.s.deck.slides, b.s.deck.slides];
   const pairs = new Map<number, number>();
   const taken = new Set<number>();
@@ -72,6 +73,8 @@ export function pairSlides(a: SideCtx, b: SideCtx, rewritten: boolean): Map<numb
     pairs.set(i, j);
     taken.add(j);
   };
+  // One of the other version, which was put in here before.
+  const isNew = ys.map((y) => news?.slides.get(y.key) === wordsOfSlide(y) && !xs.some((x) => x.key === y.key));
   const byId = new Map(ys.map((y, j) => [y.key, j] as const));
   if (!rewritten)
     xs.forEach((x, i) => {
@@ -80,7 +83,7 @@ export function pairSlides(a: SideCtx, b: SideCtx, rewritten: boolean): Map<numb
       if (j !== undefined && y !== undefined && sameBytes(a.s, x.part, b.s, y.part)) take(i, j);
     });
   const left = xs.flatMap((x, i) => (pairs.has(i) ? [] : [{ i, at: traitsOf(a, x) }]));
-  const right = ys.flatMap((y, j) => (taken.has(j) ? [] : [{ j, at: traitsOf(b, y) }]));
+  const right = ys.flatMap((y, j) => (taken.has(j) || isNew[j] === true ? [] : [{ j, at: traitsOf(b, y) }]));
   const scored = left.flatMap(({ i, at }) => right.map(({ j, at: other }) => ({ i, j, n: alike(at, other, !rewritten), off: Math.abs(i - j) }))).filter((s) => s.n >= ENOUGH);
   scored.sort((p, q) => q.n - p.n || p.off - q.off);
   for (const { i, j } of scored) if (!pairs.has(i) && !taken.has(j)) take(i, j);
@@ -91,7 +94,7 @@ export function pairSlides(a: SideCtx, b: SideCtx, rewritten: boolean): Map<numb
     while (end < xs.length && !pairs.has(end)) end++;
     const [before, after] = [i === 0 ? -1 : pairs.get(i - 1), end === xs.length ? ys.length : pairs.get(end)];
     if (before === undefined || after !== before + 1 + (end - i) || (!rewritten && end - i > 1)) continue;
-    for (let k = i; k < end; k++) if (!taken.has(before + 1 + k - i)) take(k, before + 1 + k - i);
+    for (let k = i; k < end; k++) if (!taken.has(before + 1 + k - i) && isNew[before + 1 + k - i] !== true) take(k, before + 1 + k - i);
   }
   return pairs;
 }

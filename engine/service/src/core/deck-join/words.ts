@@ -62,6 +62,20 @@ export function holds(now: string, theirs: string): boolean {
   return false;
 }
 
+/**
+ * Now's regions, each cut into its words where one of them is what theirs made of that very word: both did the one, and
+ * now did the others by itself.
+ */
+function cutLike(base: string, now: readonly Region[], theirs: readonly Region[]): Region[] {
+  const wordsIn = (text: string, from: number): { readonly word: string; readonly at: number }[] => [...text.matchAll(/\S+/gu)].map((m) => ({ word: m[0], at: from + m.index }));
+  return now.flatMap((n): readonly Region[] => {
+    const [was, is] = [wordsIn(base.slice(n.from, n.to), n.from), wordsIn(n.text, 0)];
+    if (was.length < 2 || was.length !== is.length) return [n];
+    const each = was.flatMap((w, k): Region[] => (w.word === is[k]?.word ? [] : [{ from: w.at, to: w.at + w.word.length, text: is[k]?.word ?? "" }]));
+    return each.some((e) => theirs.some((t) => t.from === e.from && t.to === e.to && t.text === e.text)) ? each : [n];
+  });
+}
+
 const touch = (r: Region, n: Region): boolean => {
   // Words that both put in at one place stand there both.
   if (r.from === r.to && n.from === n.to) return false;
@@ -94,8 +108,9 @@ function trimmed(base: string, r: Region, fromB: number): { readonly from: numbe
 }
 
 /** The changes of theirs as swaps in now's words; where now changed the same words, whose stand is asked once. */
-function swapsOf(m: Merge, act: Act | null, base: string, theirs: readonly Region[], now: readonly Region[], at: Place, looks: Looks): Swap[] {
+function swapsOf(m: Merge, act: Act | null, base: string, theirs: readonly Region[], own: readonly Region[], at: Place, looks: Looks): Swap[] {
   if (act === null) return [];
+  const now = cutLike(base, own, theirs);
   const out: Swap[] = [];
   let shift = 0;
   const placed = theirs.map((r) => {
@@ -110,14 +125,17 @@ function swapsOf(m: Merge, act: Act | null, base: string, theirs: readonly Regio
     const [mine, others] = [[p], [] as Region[]];
     for (let grew = true; grew;) {
       grew = false;
-      for (const n of now) if (!others.includes(n) && mine.some((x) => touch(x.r, n))) grew = others.push(n) > 0;
+      // Two that both filled an empty line wrote its words, and not beside one another.
+      for (const n of now) if (!others.includes(n) && (base.trim() === "" || mine.some((x) => touch(x.r, n)))) grew = others.push(n) > 0;
       for (const x of placed) if (!mine.includes(x) && others.some((n) => touch(x.r, n))) grew = mine.push(x) > 0;
     }
     for (const x of mine) done.add(x.r);
     const [from, to] = [Math.min(...mine.map((x) => x.r.from), ...others.map((n) => n.from)), Math.max(...mine.map((x) => x.r.to), ...others.map((n) => n.to))];
     // Both put words in at one place: now's stand first.
     const isBeside = p.r.from === p.r.to && now.some((n) => n.from === n.to && n.from === p.r.from);
-    if (p.r.from === p.r.to && now.some((n) => n.from <= p.r.from && p.r.from <= n.to && n.text !== "" && holds(n.text, p.r.text) && !base.slice(n.from, n.to).includes(p.r.text))) continue;
+    // New words of theirs that now has at that place, also where it wrote the word beside them.
+    const isAt = (n: Region): boolean => (n.from <= p.r.from && p.r.from <= n.to) || (n.to < p.r.from && base.slice(n.to, p.r.from).trim() === "") || (p.r.from < n.from && base.slice(p.r.from, n.from).trim() === "");
+    if (p.r.from === p.r.to && now.some((n) => isAt(n) && n.text !== "" && holds(n.text, p.r.text.trim() === "" ? p.r.text : p.r.text.trim()) && !base.slice(n.from, n.to).includes(p.r.text.trim()))) continue;
     const besideOf = (a: number, b: number): number => (a < b ? a : Math.max(0, a - 1));
     if (others.length === 0) {
       // Clashes are told by whole words. Written are the letters that differ, where the word has several looks in now

@@ -4,6 +4,7 @@
 import type { PartName } from "@agentic-office/types";
 import type { XmlTokens } from "../xml/tokenize.ts";
 import type { Spelling } from "./canon.ts";
+import type { News } from "./news.ts";
 import { looksSame, seenSaid, type Seen, type SeenBy } from "./seen.ts";
 import { targetOf, tokensOf, type DeckSide } from "./side.ts";
 import { statedIn, type Bag, type Stated } from "./stated.ts";
@@ -138,15 +139,19 @@ export class Ctx {
   /** The properties a program can lose of which both decks have one. */
   readonly #kept = new Set<string>();
 
-  constructor(a: SideCtx, b: SideCtx, rewritten: boolean, turned: Ctx | null = null) {
+  /** What another version of `a` put in, where the comparison is told. */
+  readonly news: News | null;
+
+  constructor(a: SideCtx, b: SideCtx, rewritten: boolean, news: News | null = null, turned: Ctx | null = null) {
     this.a = a;
     this.b = b;
     this.rewritten = rewritten;
+    this.news = news;
     this.#turned = turned;
   }
 
   turned(): Ctx {
-    return new Ctx(this.b, this.a, this.rewritten, this);
+    return new Ctx(this.b, this.a, this.rewritten, null, this);
   }
 
   /** The properties of one kind of unit that both state otherwise and that do not look the same. */

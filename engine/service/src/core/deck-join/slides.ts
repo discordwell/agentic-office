@@ -17,6 +17,7 @@ import { spliceXml } from "../xml/patch.ts";
 import { tokenizeXml, type XmlTokens } from "../xml/tokenize.ts";
 import { mergeBody, ownActs, sourceOf } from "./body.ts";
 import type { ChartAsk } from "./chart.ts";
+import { without } from "./carry.ts";
 import { Comments } from "./comments.ts";
 import { behindOwn, type Merge } from "./merge.ts";
 import { wroteOnSlide } from "./wrote.ts";
@@ -354,8 +355,8 @@ export class Slides {
       if (s.part === gone) continue;
       for (const r of relationshipsOf(doc, s.part)) {
         if (r.part !== gone) continue;
-        const e = this.m.edit(s.part);
-        for (let i = 0; i < e.t.count; i++) if (isElement(e.t, i) && /:hlink(?:Click|Hover|MouseOver)$/u.test(tagName(e.t, i)) && nsAttr(e.t, i, R, "id") === r.id) e.cut(i);
+        // In the text as it is written in the end, where a paragraph may stand anew with now's link in it.
+        this.m.plan.reshape(s.part, (xml) => without(xml, [r.id]));
         this.m.plan.unrelate(s.part, r.id);
       }
     }

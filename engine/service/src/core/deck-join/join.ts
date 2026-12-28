@@ -7,6 +7,7 @@ import type { Act, Acts } from "../deck-compare/acts.ts";
 import { actsOf } from "../deck-compare/acts.ts";
 import { piecesIn } from "../deck-compare/pair-pieces.ts";
 import { compareDecks, type DeckDiff } from "../deck-compare/deck.ts";
+import { newsOf } from "../deck-compare/news.ts";
 import type { DeckSide } from "../deck-compare/side.ts";
 import type { BodyDiff } from "../deck-compare/text.ts";
 import { applyDeckWrites } from "../deck-write/apply.ts";
@@ -105,7 +106,7 @@ function withFigures(m: Merge, doc: DeckSide["doc"], asks: readonly ChartAsk[]):
 
 /** `t`: base against theirs, as `walkedFrom` gives it; `now`: the file it goes onto. */
 export function joinDecks(t: Walked, base: DeckSide, now: DeckSide, ask: JoinAsk): DeckJoinOutcome {
-  const own = compareDecks(base, now);
+  const own = compareDecks(base, now, newsOf(t.diff));
   const n = walkedFrom(own, actsOf(own), false);
   const m = new Merge(t, n, new PartPlan(now.doc), knownParts(t.diff, own), ask.prefer, ask.wanted);
   const slides = new Slides(m);

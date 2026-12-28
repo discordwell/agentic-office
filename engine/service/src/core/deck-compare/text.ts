@@ -61,9 +61,10 @@ const item = (p: ParagraphModel, index: number): Item => {
 };
 
 /** The paragraphs of two bodies that are one, those that stay in order first, then those that went elsewhere. */
-export function pairParagraphs(a: TextBody, b: TextBody): Map<number, number> {
-  const [xs, ys] = [a.paragraphs.map(item), b.paragraphs.map(item)];
-  const pairs = align(xs, ys, false);
+export function pairParagraphs(a: TextBody, b: TextBody, news: ReadonlySet<string> | null): Map<number, number> {
+  const [xs, all] = [a.paragraphs.map(item), b.paragraphs.map(item)];
+  const ys = news === null ? all : all.filter((y) => !news.has(y.text) || xs.some((x) => x.text === y.text));
+  const pairs = new Map([...align(xs, ys, false)].map(([i, j]) => [i, ys[j]?.index ?? j] as const));
   const taken = new Set(pairs.values());
   // One that went elsewhere has its words still, or most of them.
   for (const enough of [1, 0.6])
@@ -189,7 +190,7 @@ const wordsAlone = (k: ParaPair): ParaPair => ({ ...k, looks: [], props: [] });
 
 /** `own`: the program that wrote one of the decks anew gives these words looks of its own, as those of all notes. */
 export function compareBodies(ctx: Ctx, x: BodyAt, y: BodyAt, own = false): BodyDiff {
-  const pairs = pairParagraphs(x.body, y.body);
+  const pairs = pairParagraphs(x.body, y.body, ctx.news?.lines ?? null);
   const moved = outOfOrder([...pairs]);
   const taken = new Set(pairs.values());
   const at = (n: number): number[] => Array.from({ length: n }, (_, k) => k);
