@@ -285,7 +285,7 @@ changed it, and each formula left with no value, with the reason. `held` and `ho
 The types below stand. Until a version serves them, a deck is answered with the code `format_not_served`.
 
 ```js
-const file = await readFile("harbour.pptx");
+const file = await readFile("club.pptx");
 const deck = await read(file);
 if (!deck.ok || deck.format !== "deck") throw new Error("no deck");
 
@@ -313,7 +313,7 @@ const done = await change(
   { author: "Ann Teal" },
 );
 if (!done.ok) throw new Error(done.refused[0].said);
-await writeFile("harbour.pptx", done.file);
+await writeFile("club.pptx", done.file);
 ```
 
 A line of a deck stands on a slide (`slide`, from 1; `slideId`, the file's own id of it) or in its notes, and in a shape
@@ -341,7 +341,7 @@ of("pages")[0]; // { line: "g4xrar", page: 1, width: 595, height: 842, turn: 0, 
 of("words")[0]; // { line: "b66hmv", page: 1, box: [72, 64, 210, 18], text: "# Mooring licence", … }
 of("fields")[0]; // { field: "boat.name", kind: "text", label: "Boat", value: null, required: true, fixed: null, … }
 of("marks")[0]; // { line: "k2wd9f", kind: "highlight", on: "two days", words: "Three?", author: "Karl Wren", … }
-pdf.facts.signatures; // [{ by: "Harbour Office", intact: true, addedSince: false, … }]
+pdf.facts.signatures; // [{ by: "Berth office", intact: true, addedSince: false, … }]
 pdf.facts.may; // { fill: true, mark: true, words: false, pages: false }
 ```
 
