@@ -5,7 +5,7 @@ import { diffBooks } from "@agentic-office/service/core/book-pairs";
 import { movedOf, toldOf } from "../book-pairs/changes.ts";
 import type { Habits } from "@agentic-office/service/core/sml";
 import type { Reason } from "../types.ts";
-import { addressOf } from "./address.ts";
+import { withReason } from "./empty.ts";
 import { Asked, pairsOf } from "./asked.ts";
 import type { InMemory } from "./session.ts";
 import type { BookChange, BookMoved } from "./types.ts";
@@ -33,8 +33,7 @@ export function changesOf(x: Compared): { readonly changes: BookChange[]; readon
   const changes = toldOf(d, x.habits).map(({ item, change }): BookChange => {
     const { followed: _, empty: __, ...c } = change;
     const edit = asked.edit(item, change);
-    const none = c.part === "cells" ? c.holds.find((h) => h.formula !== null && h.value === null) : undefined;
-    return { ...c, ...(none === undefined ? {} : { empty: x.empty(addressOf(none.sheet, none.cell)) }), ...(edit === undefined ? { followed: true as const } : { edit }) };
+    return { ...withReason(c, x.empty), ...(edit === undefined ? { followed: true as const } : { edit }) };
   });
   return { changes, moved: movedOf(d), did: asked.did };
 }

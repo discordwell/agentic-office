@@ -179,6 +179,8 @@ export interface JoinOptions extends CallOptions {
   readonly only?: readonly string[];
   /** The date the tracked changes carry; now where it is left out. */
   readonly date?: Date;
+  /** The most a workbook's formulas may take that read changes of both sides, as in `change`: 20,000 where it is left out. */
+  readonly limitMs?: number;
   /** Of a PDF: words that nothing of `theirs` may bring over, as those that were blacked out of `now`. */
   readonly never?: { readonly words: readonly string[] };
 }

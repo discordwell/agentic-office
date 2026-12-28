@@ -1,6 +1,6 @@
 // What the formulas of a file made of two come to. A formula all of whose cells are as one side had them comes to what it
 // came to there, and is not worked out again: that side's program knew. Only what reads changes of both is worked out.
-import type { Calculator } from "@agentic-office/contracts";
+import type { Calculator, RecalcFacts } from "@agentic-office/contracts";
 import type { CellAt } from "@agentic-office/types";
 import { diffBooks, type BookDiff } from "../book-pairs/index.ts";
 import { affectedSet, askedAt, calcFlagEdit, graphOf, hasGraph, keyOf, recalculate, trustWhenAsked, valueEdits, type ValueWrite } from "../calc/index.ts";
@@ -79,12 +79,18 @@ const unvalued = (d: BookDiff): CellAt[] =>
     s.now.cells.rowNumbers().flatMap((r) => (s.now.cells.same(r) === s.old.cells.same(r) ? [] : s.now.cells.row(r).flatMap((c) => (c.formula !== null && c.cached === null && before(d, c.at)?.cached != null ? [c.at] : [])))),
   );
 
+export interface Valued {
+  readonly book: HolderBook;
+  /** How the formulas that read changes of both sides were worked out; null where there were none. */
+  readonly recalc: RecalcFacts | null;
+}
+
 /** `made` with the value of every formula that its changes reach; `now` is the file it was made from, and that from `base`. */
-export async function valued(made: HolderBook, now: HolderBook, theirs: HolderBook, base: HolderBook, reckoning: Reckoning | null): Promise<HolderBook> {
+export async function valued(made: HolderBook, now: HolderBook, theirs: HolderBook, base: HolderBook, reckoning: Reckoning | null): Promise<Valued> {
   const [fromNow, fromTheirs] = [diffBooks(now.model, made.model), diffBooks(theirs.model, made.model)];
   const seeds = seedsOf(fromNow);
   const bare = unvalued(fromNow);
-  if (seeds.length + bare.length === 0) return made;
+  if (seeds.length + bare.length === 0) return { book: made, recalc: null };
   const model = alikeByFormula(made.model, [now.model, base.model]);
   const graph = graphOf(model);
   const reached = affectedSet(model, graph, seeds);
@@ -103,14 +109,15 @@ export async function valued(made: HolderBook, now: HolderBook, theirs: HolderBo
     else if (c.formula !== null) rest.push(at);
   }
   let book = known.length === 0 ? made : read(written(made, valueEdits(made.doc, made.model, known), "values"));
-  if (rest.length > 0) book = await worked(book, now, fromNow, rest, reckoning);
+  let recalc: RecalcFacts | null = null;
+  if (rest.length > 0) ({ book, recalc } = await worked(book, now, fromNow, rest, reckoning));
   const drop = chainDrop(book.doc, now.model, book.model);
-  if (drop === null) return book;
+  if (drop === null) return { book, recalc };
   const r = replaceParts(book.doc, drop.edits);
   const out = r.ok ? withoutParts(r.doc, [drop.part]) : r;
-  if (!out.ok) return book;
+  if (!out.ok) return { book, recalc };
   const again = readWorkbook(out.doc);
-  return again.ok ? { doc: out.doc, model: again.model } : book;
+  return { book: again.ok ? { doc: out.doc, model: again.model } : book, recalc };
 }
 
 const read = (b: HolderBook | { readonly code: string }): HolderBook => {
@@ -119,11 +126,11 @@ const read = (b: HolderBook | { readonly code: string }): HolderBook => {
 };
 
 /** The formulas that read changes of both sides worked out; with nothing to work them out by, left with no value for Excel. */
-async function worked(book: HolderBook, now: HolderBook, fromNow: BookDiff, rest: readonly CellAt[], reckoning: Reckoning | null): Promise<HolderBook> {
+async function worked(book: HolderBook, now: HolderBook, fromNow: BookDiff, rest: readonly CellAt[], reckoning: Reckoning | null): Promise<Valued> {
   if (reckoning === null) {
     const writes = rest.flatMap((at) => { const cell = cellIn(book.model, at); return cell === undefined ? [] : [{ cell, value: null }]; });
     const flag = calcFlagEdit(book.doc, true);
-    return read(written(book, [...valueEdits(book.doc, book.model, writes), ...(flag === null ? [] : [flag])], "values"));
+    return { book: read(written(book, [...valueEdits(book.doc, book.model, writes), ...(flag === null ? [] : [flag])], "values")), recalc: null };
   }
   const { calculator, deadlineMs, today } = reckoning;
   const anew = new Set(rest.map(keyOf));
@@ -138,5 +145,5 @@ async function worked(book: HolderBook, now: HolderBook, fromNow: BookDiff, rest
     deadlineMs,
     today,
   });
-  return read(written(book, recalc.edits, "values"));
+  return { book: read(written(book, recalc.edits, "values")), recalc: recalc.facts };
 }

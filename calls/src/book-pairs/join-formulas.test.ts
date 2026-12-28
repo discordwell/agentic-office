@@ -145,4 +145,14 @@ describe("blocks and sheets in a join of workbooks", () => {
     const back = await joined(summed(more), summed(FEES), summed(more));
     expect(await formulasOf(back.file, "Sum")).toEqual(["A1 =SUM(S!B2:B4) 90"]);
   });
+
+  it("a formula that reads changes of both sides and gets no time has no value, and says why", async () => {
+    const both = { base: totalled(FEES), theirs: totalled([["Ann", 21], ...FEES.slice(1)]), now: totalled([...FEES.slice(0, 2), ["Cy", 41]]) };
+    const [none, all] = [await join(both, { author: "Ann Teal", limitMs: 0 }), await join(both, { author: "Ann Teal", limitMs: Infinity })];
+    if (!none.ok || none.format !== "workbook" || !all.ok) throw new Error("not joined");
+    expect(await formulasOf(none.file)).toEqual(["B5 =SUM(B2:B4) null"]);
+    expect(none.notes).toMatchObject([{ code: "deadline", said: expect.stringMatching(/^One formula .* has no value/u) }]);
+    expect(all.notes).toEqual([]);
+    expect(await formulasOf(all.file)).toEqual(["B5 =SUM(B2:B4) 92"]);
+  });
 });

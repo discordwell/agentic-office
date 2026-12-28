@@ -10,11 +10,12 @@ import { faultSaid } from "../said.ts";
 import { lineShowing } from "../book-pairs/lines.ts";
 import { addressOf } from "./address.ts";
 import { changesOf } from "./changes.ts";
+import { LIMIT_MS, whyEmpty } from "./empty.ts";
 import { bookReady } from "./open.ts";
 import { planned, type Numbered, type Planned } from "./plan.ts";
 import { isReader, readerOf } from "./reader.ts";
 import { refusalSaid, sentence } from "./said.ts";
-import { CheckFailed, inMemory, LIMIT_MS, openTurn, type InMemory, type Writing } from "./session.ts";
+import { CheckFailed, inMemory, openTurn, type InMemory, type Writing } from "./session.ts";
 import type { BookChange, BookChanged, BookEdit, BookMoved } from "./types.ts";
 
 /** A save here is cut short by nothing: only its formulas have a limit. */
@@ -105,7 +106,7 @@ async function tried(given: Given, edits: Numbered): Promise<Outcome> {
     written,
     editOf: (e) => plan.editOf(e.from),
     habits: writing.reader.habits,
-    empty: emptyIn(saved, writing.limitMs),
+    empty: whyEmpty(saved.sent.applied.map((a) => a.result.recalc), writing.limitMs),
   });
   const notes = [...[...saved.notes, ...saved.sent.said].map((words): Note => ({ code: "said", line: null, said: sentence(words) })), ...looksLost(now, changes), ...readsPast(saved)];
   // What was written on a sheet the call adds is told with the sheet.
@@ -177,19 +178,6 @@ function typedIn(e: SheetEdit): { readonly formula: string; readonly at: string 
 
 const problemOf = (p: Problem, plan: Planned): number | undefined =>
   p.line === null ? undefined : (plan.editOf({ file: p.file, lines: [p.line], ...(p.anew === true ? { gone: true as const } : {}) }) ?? plan.editOf({ file: p.file, lines: [p.line], gone: true }));
-
-/** Why a formula with no value has none, by its cell, "Hires!E7". */
-function emptyIn(saved: Saved<InMemory>, limitMs: number): (cell: string) => Reason {
-  const own = new Map<string, Reason>();
-  let all: Reason = { code: "not_computed", said: "It was not worked out here: Excel does as it opens the file." };
-  for (const { result } of saved.sent.applied) {
-    const { recalc } = result;
-    if (recalc.ran) for (const c of recalc.notComputed) own.set(c.at, { code: c.why, said: sentence(c.detail) });
-    else if (recalc.why === "deadline") all = { code: "deadline", said: `The formulas had ${limitMs} ms, which ended before this one was worked out: a larger \`limitMs\` gives them more.` };
-    else all = { code: recalc.why, said: "The workbook's formulas could not be worked out here: Excel does as it opens the file." };
-  }
-  return (cell) => own.get(cell) ?? all;
-}
 
 /** A note for each edit that left the file as it was; `did`: those that changed something. */
 const idle = (edits: Numbered, did: ReadonlySet<number | undefined>): Note[] =>

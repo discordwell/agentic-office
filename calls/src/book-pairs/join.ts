@@ -11,13 +11,14 @@ import { notesOf, unsaidNotes } from "./compare.ts";
 import { unanswered } from "./counted.ts";
 import { bookReady, written } from "../book/open.ts";
 import { calculator } from "../book/calculator.ts";
+import { emptyNotes, LIMIT_MS, whyEmpty, withReason } from "../book/empty.ts";
 import { addressOf, cellLine, colsText, orderLine, rowLine, rowsText } from "./lines.ts";
 import type { BookChange, BookClash, BookJoined } from "../book/types.ts";
 import { cellKey } from "@agentic-office/service/ao/xlsx";
 import { formatA1, quoteSheet } from "@agentic-office/types";
 
-/** The most the formulas may take that read changes of both sides. */
-const DEADLINE_MS = 10_000;
+/** The longest a timer runs. */
+const LONGEST_MS = 2 ** 31 - 1;
 
 /** A cell's, a row's or a column's address in a file, "Hires!B7"; a sheet's is its name. */
 function addressAt(m: WorkbookModel, at: Spot): { readonly line: string; readonly sheet: string; readonly cells: string | null } | null {
@@ -69,7 +70,7 @@ function leftOut(theirs: WorkbookModel, l: LeftOut, change: BookChange | undefin
   return { code: "not_brought", line, said: `${line ?? "A change"} did not come over: ${WHY[code] ?? `the file does not take it (${code})`}. \`differs\` has it.` };
 }
 
-export async function joinWorkbooks({ base, theirs, now }: Versions, { prefer = "now", only, date = new Date() }: JoinOptions): Promise<BookJoined | Refused> {
+export async function joinWorkbooks({ base, theirs, now }: Versions, { prefer = "now", only, date = new Date(), limitMs = LIMIT_MS }: JoinOptions): Promise<BookJoined | Refused> {
   const first = await bookReady(base);
   const [second, third] = [await bookReady(theirs, first), await bookReady(now, first)];
   const files = [first, second, third];
@@ -88,11 +89,12 @@ export async function joinWorkbooks({ base, theirs, now }: Versions, { prefer = 
     prefer,
     wants: (item) => wanted === null || wanted.has(item),
     isAll: wanted === null,
-    reckoning: { calculator: calculator(), deadlineMs: DEADLINE_MS, today: date.toISOString().slice(0, 10) },
+    reckoning: { calculator: calculator(), deadlineMs: Math.min(limitMs, LONGEST_MS), today: date.toISOString().slice(0, 10) },
   });
   const { model } = made.book;
   const d = diffBooks(n.model, model);
-  const [changes, moved] = [changesOf(d), movedOf(d)];
+  const why = whyEmpty(made.recalc === null ? [] : [made.recalc], limitMs);
+  const [changes, moved] = [changesOf(d).map((c) => withReason(c, why)), movedOf(d)];
   const isWanted = (item: string): boolean => wanted === null || wanted.has(item);
   const texts = [
     ...made.clashes.flatMap((c) => { const its = changeOf(c.item); return [its?.was ?? null, its?.now ?? null, ...(c.of === "thing" ? [] : [textAt(b.model, c.base, c.of), textAt(t.model, c.theirs, c.of), textAt(n.model, c.now, c.of)])]; }),
@@ -129,6 +131,7 @@ export async function joinWorkbooks({ base, theirs, now }: Versions, { prefer = 
       ...unknownIds(unknown),
       ...notesOf(made.did, thingsOf(made.did)),
       ...unsaidNotes(b, t, made.did, ", and it did not come over"),
+      ...emptyNotes(made.recalc, limitMs),
       ...made.left.map((l) => leftOut(t.model, l, changeOf(l.item))),
       ...(file === now ? [] : [...macroNotes(n.doc, changes, moved), ...signatureNotes(n.doc, "`now`")]),
     ],

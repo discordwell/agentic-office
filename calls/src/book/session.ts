@@ -33,8 +33,6 @@ import { bookIn, type Book } from "./open.ts";
 import { nowIn, type Reader } from "./reader.ts";
 
 const NAME = "file.xlsx";
-/** The formulas' time where the caller sets none. */
-export const LIMIT_MS = 20_000;
 
 /** The file as a turn leaves it. */
 export interface InMemory {

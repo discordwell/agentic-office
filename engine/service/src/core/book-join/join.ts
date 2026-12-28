@@ -1,7 +1,7 @@
 // Three versions of a workbook made into one: what `theirs` did to `base` done to `now`, sheet by sheet, first the sheets
 // themselves, then the rows and columns, then the cells. Whatever cannot be done is left out and told, and the rest is
 // done without it.
-import type { RefusalReason } from "@agentic-office/contracts";
+import type { RecalcFacts, RefusalReason } from "@agentic-office/contracts";
 import { MAX_COLS, MAX_ROWS, type Area, type CellAt, type OpId, type SheetKey, type XfIndex } from "@agentic-office/types";
 import { diffBooks, itemOf, lookPairs, namesOf, sameResult, signOf, thingsOf, unsaidIn, type AxisMap, type BookDiff, type CellDiff, type SheetDiff, type ThingsDiff, type Unsaid } from "../book-pairs/index.ts";
 import { replaceParts } from "../opc/index.ts";
@@ -85,6 +85,8 @@ export interface JoinMade {
   readonly lost: readonly string[];
   /** Values that `theirs` typed and that stand in another row than there, likewise. */
   readonly strays: readonly string[];
+  /** How the formulas that read changes of both sides were worked out; null where there were none. */
+  readonly recalc: RecalcFacts | null;
   /** What `theirs` did, as it was found. */
   readonly did: BookDiff;
   /** What `now` did. */
@@ -122,13 +124,14 @@ export async function joinBooks(ask: JoinAsk): Promise<JoinMade> {
       const j = new Joiner({ ...ask, wants: (item) => ask.wants(item) && !skipped.has(item) }, did, meanwhile);
       const made = j.made();
       const told = { clashes: j.clashes, left: [...left, ...j.left], did, meanwhile };
-      if (made === ask.now) return { ...told, book: made, lost: [], strays: [] };
-      const book = charted(await valued(made, ask.now, ask.theirs, ask.base, ask.reckoning), ask.now);
+      if (made === ask.now) return { ...told, book: made, lost: [], strays: [], recalc: null };
+      const { book: whole, recalc } = await valued(made, ask.now, ask.theirs, ask.base, ask.reckoning);
+      const book = charted(whole, ask.now);
       const typed = did.sheetsKept.map((s) => ({ s, at: typedIn(s, undefined, ask.wants).map((w) => w.at) }));
       const signs = typed.flatMap(({ s, at }) => at.flatMap(({ row, col }) => { const c = s.now.cells.get(row, col); return c === undefined || c.formula !== null ? [] : [signOf(c)]; }));
       const { words, texts } = lostIn({ base: ask.base.model, theirs: ask.theirs.model, now: ask.now.model, made: book.model }, ask.isAll ? null : signs);
       const strays = typed.flatMap(({ s, at }) => strayIn(s.now, at, book.model)).filter((w) => !words.includes(w));
-      return { ...told, book: texts ? withoutOldTexts(book, ask.now) : book, lost: words, strays };
+      return { ...told, book: texts ? withoutOldTexts(book, ask.now) : book, lost: words, strays, recalc };
     } catch (error) {
       if (!(error instanceof Stop) || skipped.has(error.left.item)) throw error;
       left.push(error.left);
