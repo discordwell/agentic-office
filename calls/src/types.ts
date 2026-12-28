@@ -1,7 +1,48 @@
-// What a program that calls ao gives and gets: a Word file's bytes, its lines and facts, edits by line, and what each
-// edit changed, all plain data.
+// What a program that calls ao gives and gets: a file's bytes, its lines and facts, edits by line, and what each edit
+// changed, all plain data. What holds for every format and Word's own stand here, a deck's own in deck/types.ts.
 
 import type { RevisionKind } from "@agentic-office/contracts";
+import type { DeckChange, DeckEdit, DeckFacts, DeckLine, DeckReading } from "./deck/types.ts";
+
+/** Found from the bytes, whatever the file is called. */
+export type Format = "word" | "deck";
+
+/** What each line has, whatever the format. */
+export interface LineBase {
+  /** ao's name for it: the same at every read of the same file. */
+  readonly line: string;
+  readonly part: string;
+  /** Its words as ao's folder writes them, which `change` takes back for the line and for a new one of its kind. */
+  readonly text: string;
+}
+/** What each change has, whatever the format. */
+export interface ChangeBase {
+  readonly id: string;
+  readonly kind: string;
+  /** Null for what is in none, as a style of a Word document. */
+  readonly part: string | null;
+  /** The line in the newer file; for a removed one, in the older. Null for what stands on none, as a style. */
+  readonly line: string | null;
+  /** The text in the older file; null for what was added. */
+  readonly was: string | null;
+  /** The text in the newer file; null for what was removed. */
+  readonly now: string | null;
+  /** The edit that asked for it, by its place in `edits`, from 0. Only `change` can say it. */
+  readonly edit?: number;
+  /**
+   * No edit named it: it follows from another change, as the number in a reference or a formula's value does. Only
+   * `change` can say it.
+   */
+  readonly followed?: true;
+}
+/** Left, top, width and height in points, from the top left corner of the slide. */
+export type Box = readonly [x: number, y: number, width: number, height: number];
+
+export type Line = WordLine | DeckLine;
+export type Facts = WordFacts | DeckFacts;
+export type Reading = WordReading | DeckReading;
+export type Edit = WordEdit | DeckEdit;
+export type Change = WordChange | DeckChange;
 
 /** Where a line stands in the document. */
 export type Part = "body" | "header" | "footer" | "footnotes" | "endnotes";
@@ -22,9 +63,7 @@ export interface Pending {
 }
 
 /** A paragraph, a heading, a list item, a table's own line or one of its rows, or an object that stands alone. */
-export interface Line {
-  /** ao's name for it: the same at every read of the same file. */
-  readonly line: string;
+export interface WordLine extends LineBase {
   /**
    * The w14:paraId of its paragraph or row, as the file has it. Null where the file has none, counts them up from 1,
    * or gives one to two paragraphs.
@@ -47,7 +86,7 @@ export interface Section {
   readonly columns: number;
 }
 
-export interface Facts {
+export interface WordFacts {
   /** Track Changes is on, or a lock has every edit tracked: `change` tracks its edits unless told not to. */
   readonly tracks: boolean;
   /** Word's Restrict Editing, where it is on: what it leaves a person to do. `change` writes all the same. */
@@ -64,13 +103,14 @@ export interface Facts {
   readonly sections: readonly Section[];
 }
 
-export interface Reading {
+export interface WordReading {
   readonly ok: true;
-  readonly lines: readonly Line[];
-  readonly facts: Facts;
+  readonly format: "word";
+  readonly lines: readonly WordLine[];
+  readonly facts: WordFacts;
 }
 
-export type Edit =
+export type WordEdit =
   /**
    * The line's new text, as a `Line` writes it; each further line of `text` is a new one after it. Words that a person
    * typed go through `plain`, or what they look like is read: "12. March" as an item, "5 * 3 * 2" as slanted.
@@ -85,7 +125,9 @@ export type Edit =
 
 export interface ReadOptions {
   /** Only the lines of this part. */
-  readonly part?: Part;
+  readonly part?: Line["part"];
+  /** Of a deck: only the lines of this slide, by its number from 1. */
+  readonly slide?: number;
   /** Only the lines whose text holds these words, in small or capital letters. */
   readonly find?: string;
 }
@@ -107,7 +149,7 @@ export interface ChangeOptions {
  * One thing that is different between two files: of `change` between the file given and the one given back, of
  * `compare` between `old` and `now`.
  */
-export interface Change {
+export interface WordChange extends ChangeBase {
   /**
    * What `join`'s `only` takes, the same whichever of the two files is called the older. For a tracked change it is also
    * what `accept` and `reject` take, in a later call on the file that holds it.
@@ -121,18 +163,12 @@ export interface Change {
   readonly kind: "text" | "added" | "removed" | "moved" | "format" | "accepted" | "rejected" | "comment" | "pages" | "style";
   /** Null for a style. */
   readonly part: Part | null;
-  /** The line in the newer file; for a removed one, in the older. Null for a style and for the last section's pages. */
-  readonly line: string | null;
   readonly para: string | null;
   /** The line in the older file, and its paragraph there; null for an added one. */
   readonly oldLine: string | null;
   readonly oldPara: string | null;
   /** Of an added or a moved line, the line of the newer file that it stands after; null for the first of its part. */
   readonly after?: string | null;
-  /** The line's text in the older file; null for an added one. */
-  readonly was: string | null;
-  /** Its text in the newer file; null for a removed one. */
-  readonly now: string | null;
   /** What changed where the two texts do not show it, as "12 pt before → 6 pt before". */
   readonly what?: string;
   /**
@@ -140,10 +176,6 @@ export interface Change {
    * lines, and those of a whole table on the table's own line as on its rows.
    */
   readonly revisions: readonly number[];
-  /** The edit that asked for it, by its place in `edits`, from 0. Only `change` can say it. */
-  readonly edit?: number;
-  /** No edit named this line: the change follows from another one, as the number in a reference does. Only `change` can say it. */
-  readonly followed?: true;
 }
 
 export interface Note {
@@ -166,11 +198,15 @@ export interface Refused {
   readonly refused: readonly Refusal[];
 }
 
-export interface Changed {
+/** `format`: found from the bytes given. */
+export type Changed = ChangedAs<"word", WordChange> | ChangedAs<"deck", DeckChange>;
+
+export interface ChangedAs<F extends Format, C extends ChangeBase> {
   readonly ok: true;
+  readonly format: F;
   /** The file with the changes; the bytes given where nothing changed. */
   readonly file: Uint8Array;
-  readonly changes: readonly Change[];
+  readonly changes: readonly C[];
   readonly notes: readonly Note[];
   readonly refused: readonly Refusal[];
 }
@@ -179,7 +215,7 @@ export interface Changed {
 export interface Compared {
   readonly ok: true;
   readonly format: "word";
-  readonly changes: readonly Change[];
+  readonly changes: readonly WordChange[];
   /** What a program that wrote the whole file anew lost or wrote its own way everywhere, which no person changed. */
   readonly notes: readonly Note[];
 }
@@ -227,9 +263,9 @@ export interface Joined {
   /** `now` with what `theirs` changed; the bytes of `now` where nothing came over. */
   readonly file: Uint8Array;
   /** What came over: `compare(now, file)`. */
-  readonly changes: readonly Change[];
+  readonly changes: readonly WordChange[];
   readonly clashes: readonly Clash[];
   /** What a program that shows `theirs` has to change to show `file`: `compare(theirs, file)`. Empty: they read alike. */
-  readonly differs: readonly Change[];
+  readonly differs: readonly WordChange[];
   readonly notes: readonly Note[];
 }
