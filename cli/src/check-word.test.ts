@@ -72,6 +72,13 @@ describe("ao check on a Word file against the file as it was", () => {
     ]);
   });
 
+  it("says nothing of a footnote whose words were written into the text, and names one of which half went there", async () => {
+    const old = wordFileWithNotes("Lettings.docx", p(run("Rent is due at midwinter"), '<w:r><w:footnoteReference w:id="1"/></w:r>', run(" each year.")), ["The day is 29 September, or the Monday after."]);
+    const now = (words: string): string => wordFile("Lettings.docx", para("Rent is due at midwinter each year.") + para(words));
+    expect(await findings(now("Midwinter: The day is 29 September, or the Monday after."), old)).toEqual([]);
+    expect(await findings(now("Midwinter: The day is 29 September."), old)).toEqual([expect.stringMatching(/^- the text: the footnote "The day is 29 September, or the Monday after\." in "Rent is due at midwinter each year\." is gone\./u)]);
+  });
+
   it("names a footnote whose words were worked over and whose mark is gone, apart from a tracked change that was taken", async () => {
     const mark = (id: number): string => `<w:r><w:footnoteReference w:id="${id}"/></w:r>`;
     const change = '<w:ins w:id="40" w:author="Ines Tolvard" w:date="2026-11-20T09:00:00Z"><w:r><w:t xml:space="preserve"> The barn stays shut.</w:t></w:r></w:ins>';

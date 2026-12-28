@@ -179,6 +179,18 @@ function notesLeft(was: readonly Note[], now: readonly Note[]): Note[] {
   });
 }
 
+/** Fewer letters than this, "Ibid.", stand in a text by the way. */
+const WORDED = 12;
+/** Whether a footnote's words stand in the text now and did not before: somebody wrote them there, under a table or into their sentence. */
+export function movedIntoText(was: WordRead, now: WordRead): (note: { readonly words: string }) => boolean {
+  const [had, has] = [was, now].map((read) => read.paras.map((p) => spaced(p.words)));
+  return ({ words }) => {
+    const said = spaced(words);
+    const holds = (paras: readonly string[] = []): boolean => paras.some((p) => p.includes(said));
+    return said.length >= WORDED && holds(has) && !holds(had);
+  };
+}
+
 type Kind = "comment" | "footnote" | "endnote";
 
 /** The line of the notes of one kind; `take`: the call that takes these out. */
@@ -202,10 +214,11 @@ const outOfNotes = (kind: Kind) => (left: readonly Note[]): string =>
 
 /** `had` and `has`: what each of the two files holds; `lost`: what is gone where all round it stands; `heads`: the words of headers and footers whose section is told of. */
 export function leftInWord(was: WordRead, now: WordRead, had: Holding, has: Holding, lost: readonly Thing[], heads: ReadonlySet<string>): { readonly findings: Finding[]; readonly told: ReadonlySet<Thing> } {
+  const isMoved = movedIntoText(was, now);
   const all = [
     ...partsLeft(was, now, had, has, lost, heads),
     ...notesSaid("comment", notesLeft(commentsOf(was), commentsOf(now)), lost, outOfComments),
-    ...(["footnote", "endnote"] as const).flatMap((kind) => notesSaid(kind, notesLeft(notesOf(was, kind), notesOf(now, kind)), lost, outOfNotes(kind))),
+    ...(["footnote", "endnote"] as const).flatMap((kind) => notesSaid(kind, notesLeft(notesOf(was, kind), notesOf(now, kind)).filter((n) => !isMoved(n)), lost, outOfNotes(kind))),
   ];
   return { findings: all.map((t) => t.finding), told: new Set(all.flatMap((t) => t.missed)) };
 }

@@ -19,7 +19,7 @@ import { chartRowsLeft } from "./chart-left-behind.ts";
 import { chartFindings } from "./charts-drawn.ts";
 import { fontFindings } from "./word-fonts.ts";
 import { partedFrames } from "./word-framed.ts";
-import { leftInWord } from "./word-left-behind.ts";
+import { leftInWord, movedIntoText } from "./word-left-behind.ts";
 import { lookFindings } from "./word-looks.ts";
 import { anotherOne, rebuiltFindings, sameFile } from "./word-rebuilt.ts";
 import { leadsNowhere, type Homes } from "./leads-nowhere.ts";
@@ -87,7 +87,8 @@ export function wordChange(old: OpenDocument, doc: OpenDocument, joined = false,
   const [was, now] = [wordRead(old), wordRead(doc)];
   const pairs = pairedParas(was, now);
   const [held, holds] = [wordHolding(was, null), wordHolding(now, { was, pairs })];
-  const lost = goneFrom(withoutFilled(held, holds), holds);
+  const isMoved = movedIntoText(was, now);
+  const lost = goneFrom(withoutFilled(held, holds), holds).filter((t) => !((t.kind === "footnote" || t.kind === "endnote") && isMoved(t)));
   // One of several documents gives the joined one its look.
   const rebuilt = joined ? [] : rebuiltFindings(was, now, pairs);
   const ended = joined || rebuilt.length > 0 ? NONE_ENDED : endedSections(was, now, pairs);
