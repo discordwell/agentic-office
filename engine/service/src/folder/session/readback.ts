@@ -126,7 +126,9 @@ const compared = (text: string, notes: Notes): string =>
         const id = notes.ids.get(ref);
         return id === undefined ? `⟦${kind}⟧` : `⟦${kind} {${id}}⟧`;
       })
-      .replace(REF, REFERENCE),
+      .replace(REF, REFERENCE)
+      // A tab typed as itself in a text's markup reads as the tab it is.
+      .replaceAll("\t", "⇥"),
   )
     .folded.replace(/\s+/gu, " ")
     .trim();

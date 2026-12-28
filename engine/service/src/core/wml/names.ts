@@ -144,8 +144,9 @@ export function otherForm(n: Named, i: number): boolean {
   return first >= 0 && i !== first;
 }
 
+/** An element's words as Word shows them: a line end in its markup, as an indented file has, is a space. */
 export function text(n: Named, i: number): string {
-  return textContent(n.t, i);
+  return textContent(n.t, i).replace(/\r\n?|\n/gu, " ");
 }
 
 /** A toggle property such as <w:b/>: on unless w:val says false, 0 or off (ECMA-376 17.17.4). */
