@@ -407,7 +407,7 @@ export class Blocks {
     const placeOf = (y: number): number | null => {
       if (beside) return anchor;
       const next = T.slice((atT.get(y) ?? 0) + 1).find((o) => stays(o) !== undefined);
-      const k = atN.get(around.get(y)?.before ?? (next === undefined ? -1 : (stays(next) ?? -1))) ?? -1;
+      const k = atN.get(around.get(y)?.before ?? (next === undefined ? -1 : (grouped.begins.get(next) ?? stays(next) ?? -1))) ?? -1;
       return k <= (anchor === null ? -1 : (atN.get(anchor) ?? -1)) ? anchor : (N[k - 1] ?? null);
     };
     for (const y of T) {
@@ -500,11 +500,11 @@ export class Blocks {
   /**
    * A paragraph that one side cut in two, or two that it made one, is made one with what the other did to its words as
    * one stretch of text, the end of a paragraph a sign in it. What is grouped so, by its blocks in `base`, and by those
-   * in `theirs` the block of `now` that the group ends with.
+   * in `theirs` the blocks of `now` that the group ends with (`theirs`) and begins with (`begins`).
    */
-  #groups(all: Kids, whole: boolean): Set<number> & { readonly theirs: Map<number, number> } {
+  #groups(all: Kids, whole: boolean): Set<number> & { readonly theirs: Map<number, number>; readonly begins: Map<number, number> } {
     const [b, t, n] = [this.#b, this.#t, this.#n];
-    const done = Object.assign(new Set<number>(), { theirs: new Map<number, number>() });
+    const done = Object.assign(new Set<number>(), { theirs: new Map<number, number>(), begins: new Map<number, number>() });
     const isP = (s: Side, el: number | undefined): el is number => el !== undefined && s.n.name[el] === "w:p";
     const bare = (s: Side, el: number): string => this.#words(s, el).replace(/[\s\u0002]+/gu, "");
     const often = (text: string, words: string): number => text.split(words).length - 1;
@@ -590,7 +590,11 @@ export class Blocks {
         this.splices.push({ from: elementRange(n.n.t, z).from, to: elementRange(n.n.t, gN.at(-1) ?? z).to, text: m.xml });
       }
       for (const p of gB) done.add(p);
-      for (const p of gT) done.theirs.set(p, gN.at(-1) ?? z);
+      // What comes behind the stretch stands behind its last line, and what comes before it before its first.
+      for (const p of gT) {
+        done.theirs.set(p, gN.at(-1) ?? z);
+        done.begins.set(p, z);
+      }
     };
     for (const x of all.B) {
       const [y, z] = [all.toT.get(x), all.toN.get(x)];

@@ -27,6 +27,7 @@ interface Case {
 }
 const BASE: readonly Line[] = [[1, SWEPT], [2, KEPT], [3, SHUT]];
 const CASES: readonly Case[] = [
+  { says: "a line typed in front of the first, and Backspace that makes the next two one", base: [[1, HEAD], [2, TAIL], [3, SHUT]], theirs: [[7, KEPT], [1, HEAD + TAIL], [3, SHUT]], now: [[1, HEAD], [2, TAIL], [3, "The gate is shut at nine."]], reads: [KEPT, HEAD + TAIL, "The gate is shut at nine."] },
   { says: "Enter, and another line changed", base: BASE, theirs: [[1, HEAD], [7, TAIL], [2, KEPT], [3, SHUT]], now: [[1, SWEPT], [2, KEPT], [3, "The gate is shut at nine."]], reads: [HEAD, TAIL, KEPT, "The gate is shut at nine."] },
   { says: "Enter, where the second half keeps the name", base: BASE, theirs: [[7, HEAD], [1, TAIL], [2, KEPT], [3, SHUT]], now: [[1, SWEPT], [2, KEPT], [3, "The gate is shut at nine."]], reads: [HEAD, TAIL, KEPT, "The gate is shut at nine."] },
   { says: "Enter, and a word of the first half changed", base: BASE, theirs: [[1, HEAD], [7, TAIL], [2, KEPT], [3, SHUT]], now: [[1, SWEPT.replace("loft", "barn")], [2, KEPT], [3, SHUT]], reads: ["The barn is swept weekly. ", TAIL, KEPT, SHUT] },
