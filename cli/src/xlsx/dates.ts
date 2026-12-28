@@ -6,7 +6,7 @@ import { shownText, valueOf } from "@agentic-office/service/core/regions";
 import { formatKind, type WorkbookModel } from "@agentic-office/service/core/sml";
 import { blockOf, blocksOf, cellText, nowNamed, type SheetEdit } from "@agentic-office/service/ao/xlsx";
 import { parseA1, type ValueInput } from "@agentic-office/types";
-import { dateLines, timeOf, unsourcedDates, type Placed } from "../dates-said.ts";
+import { dateLines, dateTexts, timeOf, unsourcedDates, type Placed } from "../dates-said.ts";
 
 const wordsOf = (v: ValueInput): string =>
   typeof v === "string"
@@ -55,6 +55,16 @@ export function* bookTexts(model: WorkbookModel): Generator<string> {
     for (const n of s.notes) yield n.text;
   }
 }
+
+/** What the saved workbook's formulas work out, as it shows them. */
+function* workedOut(model: WorkbookModel): Generator<string> {
+  for (const s of model.sheets)
+    for (const r of s.cells.rowNumbers())
+      for (const c of s.cells.row(r)) if (c.formula !== null) yield shownText(c, model).shown;
+}
+
+/** Whether words are a date and nothing else: typed as one, a cell gives it to the formulas that read it. */
+const isDate = (text: string): boolean => dateTexts([text])[0] === text.trim();
 
 /** Dates down one column, or of rows put in together, that take one line. */
 const RUN = 3;
@@ -123,7 +133,8 @@ function insertedRuns(found: readonly Placed[]): { readonly of: readonly Placed[
  * The receipt's lines for the dates a save wrote that the workbook gave nowhere (dates-said.ts), a date a line: three
  * cells or more down one column, one under another or, stored as dates, in one block, each giving one such date, are
  * one line with their count and the earliest and latest date, as a column of new rows' dates comes from one request; so
- * are those of rows put in together. `beside`: those of them no other file at hand gives.
+ * are those of rows put in together. A date in a sentence that a formula of the saved workbook works out is given
+ * there. `beside`: those of them no other file at hand gives.
  */
 export function unsourcedLines(
   edits: readonly SheetEdit[],
@@ -132,7 +143,11 @@ export function unsourcedLines(
   beside: (found: readonly Placed[]) => readonly Placed[] = (found) => found,
 ): string[] {
   const words = writtenWords(edits, nowNamed(before, after));
-  const found = beside(unsourcedDates(words, bookTexts(before)));
+  const nowhere = unsourcedDates(words, bookTexts(before));
+  const sentences = new Set(words.filter((w) => !isDate(w.text) && !ROW_IN.test(w.at)).map((w) => w.at));
+  const inThem = unsourcedDates(nowhere.filter((f) => sentences.has(f.at)), workedOut(after));
+  const left = new Set(inThem.map((f) => `${f.at}: ${f.text}`));
+  const found = beside(nowhere.filter((f) => !sentences.has(f.at) || left.has(`${f.at}: ${f.text}`)));
   const byPlace = Map.groupBy(found, (f) => f.at);
   const cells = words.flatMap((w) => {
     const p = PLACE.exec(w.at);

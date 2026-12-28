@@ -24,7 +24,7 @@ async function dates(sheet: XSheet, edit: (text: string) => string): Promise<str
   const path = join(`${file}.ao`, "sheets", "Visits.md");
   writeFileSync(path, edit(readFileSync(path, "utf8")));
   const saved = await runAo(["save", file], NO_RENDERER);
-  expect(saved.exit).toBe(0);
+  expect(saved.exit, saved.text).toBe(0);
   const lines = saved.text.split("\n");
   const at = lines.indexOf(HEAD);
   const end = lines.findIndex((l, i) => i > at && !l.startsWith("- "));
@@ -60,5 +60,17 @@ it("days without a year, which stand in no order, are the first and the last as 
   const days = ["9 June", "3 May", "30 October"].map((d, k) => `B${k + 2}: ${d}`);
   expect(await dates(s, (t) => `${t.trimEnd()}\n${days.join("\n")}\n`)).toEqual([
     '- Visits!B2:B4: 3 cells of text, not dates, "9 June" to "30 October"',
+  ]);
+});
+
+it("a date in a sentence that a formula of the same save works out is given there, and one typed alone is not", async () => {
+  const s = new XSheet("Visits");
+  s.line(1, 1, [{ v: "Hide opened" }, { v: FIRST_OF_JULY, s: DATE }]);
+  s.line(2, 1, [{ v: "Hide shut" }, { v: FIRST_OF_JULY + 3, s: DATE }]);
+  const shut = (t: string): string => t.replace(/^B2: .*$/mu, "B2: =B1+10");
+  const said = "D1: Shut on 11 July, swept on 14 July\nD2: 2031-07-11";
+  expect(await dates(s, (t) => `${shut(t).trimEnd()}\n${said}\n`)).toEqual([
+    '- Visits!D1: "14 July"',
+    '- Visits!D2: "2031-07-11"',
   ]);
 });
