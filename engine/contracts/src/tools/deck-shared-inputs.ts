@@ -16,6 +16,8 @@ export interface DeckEditItem {
   readonly occurrence?: number;
   readonly exact?: boolean;
   readonly slide?: number;
+  /** As ReplaceWords says it: which of a chart's texts. */
+  readonly place?: string;
 }
 export interface DeckEditInput {
   readonly doc?: string;
@@ -103,6 +105,7 @@ const deckEditFields = {
   occurrence: opt(z.number().int().min(1)),
   exact: opt(z.boolean()),
   slide: opt(z.number().int().min(1)),
+  place: opt(z.string()),
 };
 export const DeckEditInputSchema: Schema<DeckEditInput> = z.strictObject({
   doc,

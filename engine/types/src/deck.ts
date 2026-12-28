@@ -125,6 +125,8 @@ export interface ReplaceWords {
   readonly replace: string;
   readonly occurrence?: number;
   readonly exact?: boolean;
+  /** With a chart's anchor: which of its texts, "title" or "series 2 name" (core/charts texts.ts), whose words `expect` are among. */
+  readonly place?: string;
 }
 /** level 1 to 9, as a person counts. */
 export interface NewParagraph {

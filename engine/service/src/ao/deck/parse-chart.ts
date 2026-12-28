@@ -8,7 +8,7 @@ import type { Line } from "./new-lines.ts";
 import { lineTail, SIZES_KEY, STACK_LINES, type PieceHead } from "./parse-line.ts";
 import type { ChartNode, Known } from "./tree.ts";
 
-const CHART_KEY = /^(categories|text size|(?:date|series) axis title): ?(.*)$/u;
+const CHART_KEY = /^(categories|text size|(?:date|series|second (?:category|date|series)) axis title): ?(.*)$/u;
 
 /** The colour of a chart's words. */
 const INK = /^text colou?r: *(\S.*)$/u;
