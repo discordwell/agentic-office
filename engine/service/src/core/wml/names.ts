@@ -165,7 +165,7 @@ function placesIn(n: Named): ReadonlyMap<string, readonly number[]> {
 }
 
 /** How many of the places, in order, are before token `at`. */
-function countBelow(places: readonly number[], at: number): number {
+export function countBelow(places: readonly number[], at: number): number {
   let [low, high] = [0, places.length];
   while (low < high) {
     const mid = (low + high) >> 1;

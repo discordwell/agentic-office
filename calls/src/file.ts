@@ -77,12 +77,13 @@ const points = (twips: number): number => twips / 20;
 function headsOf({ doc, lines }: Layout): Map<number, Head[]> {
   const out = new Map<number, Head[]>();
   const { stories } = viewOf(doc);
+  const byScope = Map.groupBy(lines, (l) => l.scope);
   for (const s of stories)
     for (const { section, pages, linked } of s.shows ?? []) {
       const head: Head = {
         head: s.scope.startsWith("hdr") ? "header" : "footer",
         pages: pages === "first" || pages === "even" ? pages : "all",
-        lines: lines.flatMap((l) => (l.scope === s.scope ? [l.line] : [])),
+        lines: (byScope.get(s.scope) ?? []).map((l) => l.line),
         own: !linked,
       };
       out.set(section, [...(out.get(section) ?? []), head]);
@@ -101,8 +102,15 @@ function headsOf({ doc, lines }: Layout): Map<number, Head[]> {
   return out;
 }
 
+const SECTIONS = new WeakMap<Layout, readonly Section[]>();
 /** Each section's pages. The line that ends one shows the break its paragraph holds. */
-export function sectionsOf(layout: Layout): Section[] {
+export function sectionsOf(layout: Layout): readonly Section[] {
+  const sections = SECTIONS.get(layout) ?? sectionsIn(layout);
+  SECTIONS.set(layout, sections);
+  return sections;
+}
+
+function sectionsIn(layout: Layout): Section[] {
   const { doc, lines } = layout;
   const n = namedPart(doc, mainDocumentPart(doc));
   if (n === null) return [];
@@ -133,7 +141,7 @@ export function factsOf(layout: Layout): WordFacts {
     locked: lock === null ? null : { to: lock.kind, open: lock.open, password: lock.password },
     signed: isSigned(doc),
     language: documentLanguages(doc)?.val || null,
-    sections: sectionsOf(layout),
+    sections: structuredClone(sectionsOf(layout)) as Section[],
     styles: stylesOf(layout),
   };
 }

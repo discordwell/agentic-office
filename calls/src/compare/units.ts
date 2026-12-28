@@ -69,7 +69,7 @@ function unitsIn(layout: Layout): Map<Part, Unit[]> {
   const parts = storiesOf(layout.doc);
   for (const story of viewOf(layout.doc).stories)
     for (const b of story.blocks) {
-      const line = layout.lineAt(b.scope, b.path);
+      const line = layout.lineOn(b);
       if (line === undefined) continue;
       const had = blocks.get(line);
       if (had === undefined) blocks.set(line, [b]);

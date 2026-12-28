@@ -176,6 +176,15 @@ export const endsTable = (lines: readonly Laid[], row: Laid): boolean =>
       (l.path.at(-1) ?? 0) > (row.path.at(-1) ?? 0),
   );
 
+const SPLIT = new WeakMap<FolderFile, readonly string[]>();
+/** A file's lines. */
+function split(f: FolderFile | undefined): readonly string[] {
+  if (f === undefined) return [];
+  const lines = SPLIT.get(f) ?? f.text.split("\n");
+  SPLIT.set(f, lines);
+  return lines;
+}
+
 function laidOut(
   files: readonly FolderFile[],
   { lines, end }: Layout,
@@ -204,7 +213,6 @@ function laidOut(
   // A line taken out and put in elsewhere as it was goes there itself, by its name, with all that its words do not show.
   const left = [...gone].filter((l) => !PLACE.test(l.text));
   const moved = new Set<Laid>();
-  const under = new Map(files.map((f) => [f.path, f.text.split("\n")] as const));
   const itself = (n: New): New[] => {
     const at = left.findIndex((l) => l.text === n.text);
     const [l] = at < 0 ? [] : left.splice(at, 1);
@@ -213,15 +221,24 @@ function laidOut(
     const on = l.kind === "opaque" ? lines.find((x) => x.scope === l.scope && x.path.join() === l.path.slice(0, -1).join()) : undefined;
     if (on !== undefined && !gone.has(on)) refused.push({ edit: n.edit, code: "moves_with", said: movesWith(l, on) });
     // Its comments and tracked changes stand under it, and go with it.
-    const along = (under.get(l.file) ?? []).slice(l.at + 1, l.end).filter((t) => UNDER.test(t));
+    const along = split(files.find((f) => f.path === l.file)).slice(l.at + 1, l.end).filter((t) => UNDER.test(t));
     return [{ ...n, text: `{${l.line}} ${n.text}` }, ...along.map((text) => ({ ...n, text }))];
   };
   const texts = new Map<string, string>();
   const from = new Map<string, (number | undefined)[]>();
+  const byFile = Map.groupBy(lines, (l) => l.file);
+  const asked = new Set([...on.keys(), ...gone, ...kept.map((d) => d.line)]);
+  // What is pending in the last section's page stands under no line of its own.
+  const ofPage = end !== null && asked.has(end.line);
   for (const f of files) {
-    const base = f.text.split("\n");
+    const base = split(f);
+    const mine = byFile.get(f.path) ?? [];
+    if (!ofPage && !mine.some((l) => asked.has(l))) {
+      texts.set(f.path, f.text);
+      from.set(f.path, base.map(() => undefined));
+      continue;
+    }
     const out: { readonly text: string; readonly edit?: number }[] = [];
-    const mine = lines.filter((l) => l.file === f.path);
     const starts = new Map(mine.map((l) => [l.fileLine, l] as const));
     const last = new Map<Laid, New[]>();
     for (const l of mine) {
