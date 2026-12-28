@@ -1,9 +1,9 @@
 // What a program gives and gets of `make`: a new file from what others hold. `as` says what is made; each kind has a form
 // of its own to ask for it and says of its own what became of what it was given.
-import type { BookRow, CellValue } from "../book/types.ts";
+import type { BookRow } from "../book/types.ts";
 import type { Held, PlaceKind } from "../check/types.ts";
 import type { PageEdge } from "../pdf/types.ts";
-import type { Format, Note, Refused } from "../types.ts";
+import type { Format, Note } from "../types.ts";
 
 interface AskBase {
   /** Who the new file's properties say wrote it. Left out, they name nobody. */
@@ -14,10 +14,14 @@ interface AskBase {
 
 /**
  * What goes into a place. A day is shown as the place's own pattern has it, else as the document's language writes one;
- * a number likewise. `true` and `false` are for a tick. "" and null empty the place. A list fills rows: one for each.
+ * a number likewise, with no mark between its thousands. `true` and `false` are for a tick. "" and null empty the place.
+ * A line break in words is one in the file. A list repeats, once for each of its rows, the table row, the paragraph or
+ * the repeating section that holds places named as its columns are, "Fee" or "Boats.Fee"; a column that a row lacks is
+ * empty there.
  */
-export type FillValue = CellValue | readonly FillRow[];
-export type FillRow = Readonly<Record<string, CellValue>>;
+export type FillWords = string | number | boolean | null | { readonly date: string };
+export type FillRow = Readonly<Record<string, FillWords>>;
+export type FillValue = FillWords | readonly FillRow[];
 
 /**
  * A Word file from a template and values by the names of its places: content controls and older form fields by title or
@@ -59,6 +63,8 @@ export interface WordNew extends AskBase {
   readonly like?: Uint8Array;
   /** What stands in it, in the notation of `read`'s lines, a line each. */
   readonly text?: string;
+  /** The language of a plain one, "en-GB", which decides its paper too. Left out, the words of `text` tell both. */
+  readonly language?: string;
 }
 
 /** A copy to send, without what a reader is not meant to get. */
@@ -194,13 +200,3 @@ export interface MadeFromOld extends MadeBase {
 }
 
 export type Made = MadeFilled | MadeJoined | MadeCopy | MadePdf | MadeFromOld | MadeBase;
-
-/** In a refusal `edit` is the place, from 0, of what stands in the way: in `parts`, `papers`, `sheets` or the names of `values`. */
-export interface Make {
-  (ask: WordFilled): Promise<MadeFilled | Refused>;
-  (ask: WordOfParts): Promise<MadeJoined | Refused>;
-  (ask: CleanCopy): Promise<MadeCopy | Refused>;
-  (ask: PdfBundle): Promise<MadePdf | Refused>;
-  (ask: FromOld): Promise<MadeFromOld | Refused>;
-  (ask: WordNew | BookNew | DeckNew): Promise<MadeBase | Refused>;
-}

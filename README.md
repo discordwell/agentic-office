@@ -603,8 +603,6 @@ figure, is no change where the slide looks the same. What that program lost stay
 
 #### New files, and what a file still holds
 
-The types of `make` and `check` are there to write against; the two calls come next, one kind after the other.
-
 `make` gives a new file out of what others hold. `as` says what is made. A template and values give a filled Word file:
 
 ```js
@@ -627,19 +625,43 @@ made.open; // [{ name: "Berth", place: "merge", mark: "«Berth»", count: 1 }]
 
 A place is a content control or an older form field, by its title or tag, a merge field, or a mark typed as words:
 `[Client]`, `«Client»`, `<<Client>>`, `{{Client}}`, `{Client}`. Every place of a name gets the value in its own look. A
-list repeats the table row or the item that holds the names of its rows.
+list repeats the table row, the paragraph or the repeating section that holds the names of its columns. A day and a number
+take the place's own pattern, else the form of the document's language. A value that a place does not take, as a word
+that is no choice of its list, refuses the call and says which.
+
+Word files are joined in an order, and a new one is made in the look of another:
+
+```js
+const bundle = await make({
+  as: "word",
+  parts: [
+    { file: await readFile("rules.docx"), name: "Rules" },
+    { file: await readFile("fees.docx"), name: "Fees", title: false, newPage: false },
+  ],
+  like: await readFile("house.docx"), // each looks as it did where this is left out
+  heads: "one", // the page heads of `like`; "own": each part's own
+  pageNumbers: "through",
+});
+bundle.parts[1]; // { name: "Fees", from: "b66hmv", to: "k2wd9f", title: "Fees 2027" }
+
+await make({ as: "word", like: await readFile("house.docx"), text: "# Notice\nThe slip is shut on Monday." });
+```
+
+`title: false` leaves the title line of a part behind, and `newPage: false` lets it go on where the part before it ends,
+under that one's heads. What does not come along, as macros or a protection, stands in `notes`. A new file has the styles,
+paper and heads of `like` and none of its words; with no `like` it is plain, on the paper of its language.
+
+The types of the kinds below stand. Until a version serves them, `make` answers with the code `not_served`:
 
 | Asked | Given |
 | ----- | ----- |
-| `{ as: "word", parts: [{ file, name }, …], like }` | Word files one after the other, each as it looks or all in the look of `like` |
-| `{ as: "word", like, text }` | A new Word file in the look of another, with none of its words |
 | `{ as: "copy", of, changes: "accept" }` | A copy to send: no tracked changes, comments, hidden words, names of authors or earlier paths |
 | `{ as: "pdf", papers: [{ file, name, pages }, …], contents: { title }, numbers: { first: "1" } }` | One PDF of others' pages, with a linked list in front and page numbers |
 | `{ as: "workbook", sheets: [{ name, columns, rows }] }` | A workbook of rows with values of their kinds |
 | `{ as: "deck", like, text }` | A new deck in the look of another |
 | `{ as: "word", from, convert }` | A file of today's kind from a `.doc`, `.odt`, `.xls` and so on, by a program of yours, with what differs |
 
-`check` says what a file holds beside what its reader sees, as data and without advice:
+`check` comes after them. It says what a file holds beside what its reader sees, as data and without advice:
 
 ```js
 const seen = await check(made.file);
@@ -698,7 +720,7 @@ package alone, into `<out>/agentic-office-<version>.tgz`.
 | `kernel/`         | The small shared parts the engine is built on: ids, the tool contract, the worker host, hashing.                             |
 | `engine/`         | The four format engines, the session, the save and the folder mapping, as a library.                                         |
 | `host/`           | The file on disk as the engine's version door, and the side store beside the file.                                           |
-| `calls/`          | `read`, `change`, `compare` and `join`: files as bytes in, lines, changes or a file out, for a program.                       |
+| `calls/`          | `read`, `change`, `compare`, `join`, `make`, `check`: bytes in, lines, changes or a file out, for a program.                    |
 | `cli/`            | `ao` itself, and its build into one executable.                                                                              |
 | `plugin/`         | The Claude Code plugin: its manifest, its hooks, and `skills/office/`, the skill with the launcher and its table.            |
 | `bench/`          | The generators that make the decks and workbooks `ao`'s tests run on, and the task files those tests open.                   |

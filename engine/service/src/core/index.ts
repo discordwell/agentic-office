@@ -36,7 +36,12 @@ export { formFields, heldFor, nthOf, numberOf, numberShown, type FieldKind, type
 export { LANGUAGES, languageOfProse, languageOfWords, leansTo, SMALL_WORDS, smallWordHits } from "./starters/language.ts";
 export { otherScript, paperOfLanguage } from "./starters/paper.ts";
 export { pptxStarter } from "./starters/pptx.ts";
-export { docxLike } from "./starters/like.ts";
+export { docxLike, type MadeLike } from "./starters/like.ts";
 export { pptxLike, type MadeLikeDeck } from "./starters/deck-like.ts";
 export { joinDocuments, type Behind, type JoinFile, type JoinOutcome } from "./join/index.ts";
 export { xlsxStarter } from "./starters/xlsx.ts";
+export * from "./places/index.ts";
+export { authored } from "./opc/authored.ts";
+export { BEHIND_SAID, plainPackage } from "./join/stays.ts";
+export { PartPlan } from "./deck-write/parts.ts";
+export { decideWhole } from "./revisions/write/whole.ts";

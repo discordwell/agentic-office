@@ -15,7 +15,7 @@ import type { FileId } from "@agentic-office/files";
 import { policyOf, SWITCHES } from "@agentic-office/host/session";
 import { newId, type Clock, type ToolActor } from "@agentic-office/ids";
 import { SideStore } from "@agentic-office/runtime/ao";
-import { attributeValues, DEFAULT_LIMITS, packageParts, revisionsIn, viewOf } from "@agentic-office/service/core";
+import { attributeValues, DEFAULT_LIMITS, packageParts, revisionsIn, viewOf, type MadeLike } from "@agentic-office/service/core";
 import { folderFile, openFolderSession, renderDraft, type OpenedFolderSession, type Rendered } from "@agentic-office/service/folder";
 import { openDocSession } from "@agentic-office/service/session";
 import { regexRunner } from "@agentic-office/tools/regex";
@@ -59,6 +59,8 @@ export interface Writing {
   readonly now: Date;
   /** Nothing is written beside the edits but what they make untrue (FolderSwitches.onlyAsked). */
   readonly onlyAsked: boolean;
+  /** The file it was made like: its lists and the look of its tables are the new ones'. */
+  readonly like?: Pick<MadeLike, "lists" | "table">;
 }
 
 export interface Session {
@@ -90,7 +92,7 @@ function openTurn(file: WordFile, writing: Omit<Writing, "onlyAsked">): Turn {
       sidecar,
       entropy: ENTROPY,
       clock,
-      policy: policyOf(writing.tracked ? "tracked" : "direct", [], null, false, writing.author),
+      policy: policyOf(writing.tracked ? "tracked" : "direct", writing.like?.lists ?? [], writing.like?.table ?? null, false, writing.author),
       limits: DEFAULT_LIMITS,
       regex: regexRunner,
       calculator: NO_CALCULATOR,
