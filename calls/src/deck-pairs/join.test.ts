@@ -58,8 +58,9 @@ test("one change is taken back later, with everything written since staying", as
   const back = await joined(after, club, later, { only: [fees?.id ?? ""] });
   expect(told(back.changes)).toEqual(["text • Fees rise by 4% in May → • Fees rise by 3% in May"]);
   expect(partOf(back.file, SLIDE(1))).toContain("costs two pounds");
-  const no = await join({ base: after, theirs: club, now: later }, { ...BY, only: ["none"] });
-  expect(no.ok ? null : no.refused[0]?.code).toBe("change_unknown");
+  // An id that is not there is told, and the others are done.
+  const some = await joined(after, club, later, { only: ["none", fees?.id ?? ""] });
+  expect([some.file, some.notes.map((n) => n.code)]).toEqual([back.file, ["change_unknown"]]);
 });
 
 test("only the part that a change is in is written anew", async () => {

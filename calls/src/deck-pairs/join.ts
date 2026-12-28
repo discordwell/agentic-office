@@ -53,7 +53,6 @@ export async function joinDeck(versions: Versions, { only, prefer = "now" }: Joi
   const did = differenceOf(sideIn(base), sideIn(theirs));
   const known = new Set([...did.told.values()].map((t) => t.id));
   const unknown = only?.filter((id) => !known.has(id)) ?? [];
-  if (unknown.length > 0) return refuse("change_unknown", `The two files \`base\` and \`theirs\` have no change ${unknown.join(", ")} between them.`);
   const wanted = only === undefined ? null : new Set(only);
   const made = joinDecks(walkedFrom(did.diff, did.acts, did.turned), base.side, now.side, { prefer, wanted: (act) => wanted === null || wanted.has(did.told.get(act)?.id ?? "") });
   const fault = (why: string): Refused => refuse("not_joined", `The files could not be made one: ${why}. That is a fault of ao.`);
@@ -73,6 +72,7 @@ export async function joinDeck(versions: Versions, { only, prefer = "now" }: Joi
     clashes: made.clashes.map((c) => clashOf(c, did, into)),
     differs: changesOf(differenceOf(sideIn(theirs), sideIn(file))),
     notes: [
+      ...unknown.map((id): Note => ({ code: "change_unknown", line: null, said: `The two files \`base\` and \`theirs\` have no change ${id} between them: nothing came over for it.` })),
       ...programNotes(did),
       ...notesFor(into),
       ...made.notes.map(({ code, said, at }): Note => ({ code, line: inFile(into, at)?.line.line ?? null, said })),

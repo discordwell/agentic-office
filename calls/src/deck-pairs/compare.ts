@@ -18,7 +18,7 @@ export interface Difference {
   readonly diff: DeckDiff;
   readonly acts: Acts;
   readonly turned: boolean;
-  /** Each act as it is told, older file first, but for what only this way round has: its place in the list. */
+  /** Each act as it is told, but for its place in the list. */
   readonly told: ReadonlyMap<Act, Told>;
 }
 interface Told {
@@ -56,9 +56,11 @@ export function differenceOf(old: Side, now: Side): Difference {
   const [a, b] = turned ? [now, old] : [old, now];
   const diff = compareDecks(a.file.side, b.file.side);
   const acts = actsOf(diff);
+  // A box of one text can stand elsewhere and look otherwise, each a change of its own: what is said beside it tells them apart.
+  const saying = (text: string | null, what: string | undefined): string | null => (what === undefined ? text : `${text ?? ""}\n${what}`);
   const said = acts.all.map((act) => {
     const [p, q] = linesOf(act, a, b);
-    return { act, part: partOf(act.b ?? act.a), was: p.text, now: q.text, lines: turned ? { was: q, now: p } : { was: p, now: q } };
+    return { act, part: partOf(act.b ?? act.a), was: saying(p.text, act.what?.[0]), now: saying(q.text, act.what?.[1]), lines: turned ? { was: q, now: p } : { was: p, now: q } };
   });
   return { old, now, diff, acts, turned, told: new Map(withIds(said).map(({ act, id, lines }) => [act, { id, ...lines }])) };
 }
