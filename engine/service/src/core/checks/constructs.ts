@@ -1,6 +1,7 @@
 // The checks' construct half. Links, controls and custom XML entries are not revisions, so rejecting a turn's changes
 // does not undo them: as comments.ts compares threads, these compare each block's links and controls, and each custom
-// XML part's entries, between base and draft, and every difference must be one the turn's live ops declared. The
+// XML part's entries, between base and draft, and every difference must be one the turn's live ops declared. Those a
+// decision brings or takes with a pending change are in the base with the turn's decisions applied. The
 // package half states a note id used twice and a new part that nothing registers.
 import type {
   ChangeCard,
@@ -210,13 +211,14 @@ function entryStatements(base: DocState, draft: DocState, ctx: CheckContext): Ch
   return out;
 }
 
-/** Honesty's statements about links, controls and entries. */
+/** Honesty's statements about links, controls and entries. `decided`: the base with the turn's review decisions applied. */
 export function constructStatements(
   base: DocState,
+  decided: DocState,
   draft: DocState,
   ctx: CheckContext,
 ): CheckStatement[] {
-  return [...wrapperStatements(base, draft, ctx), ...entryStatements(base, draft, ctx)];
+  return [...wrapperStatements(decided, draft, ctx), ...entryStatements(base, draft, ctx)];
 }
 
 /** The ids of a file's footnotes or endnotes, a separator's among them, in order. */

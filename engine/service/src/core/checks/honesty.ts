@@ -363,6 +363,6 @@ export function checkHonesty(
     ...accept,
     ...foreignChanged(base, draft, ctx),
     ...comments,
-    ...constructStatements(base, draft, ctx),
+    ...constructStatements(base, expected, draft, ctx),
   ]);
 }
