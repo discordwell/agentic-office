@@ -58,7 +58,8 @@ describe("a save of a workbook whose formulas take the engine longer than the li
         const data = join(`${file}.ao`, "sheets/Data.md");
         writeFileSync(
           data,
-          readFileSync(data, "utf8").replace(/^2 \| K0 \| 1 \| /mu, "2 | K0 | 5 | "),
+          // A key that every count reads: an amount alone has one formula behind it.
+          readFileSync(data, "utf8").replace(/^2 \| K0 \| 1 \| /mu, "2 | K1 | 5 | "),
         );
         const limit = Math.ceil(LIMIT_S * times);
         const started = performance.now();

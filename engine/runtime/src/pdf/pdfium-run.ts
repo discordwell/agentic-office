@@ -6,8 +6,10 @@ import { init, type WrappedPdfiumModule } from "@embedpdf/pdfium";
 import { calledDirectly } from "./pdfium-direct.ts";
 import { drawPages, renderPage } from "./pdfium-draw.ts";
 import type { PageAnswer, PdfiumJob, PdfiumReply } from "./pdfium-jobs.ts";
+import { lend } from "./pdfium-lent.ts";
 import { annots, chars, fields, objects, withPage, type OpenDoc } from "./pdfium-read.ts";
 import { stillShown } from "./pdfium-shown.ts";
+import { undrawn } from "./pdfium-undrawn.ts";
 
 /** sizeof(FPDF_FORMFILLINFO) is under this on wasm32; zeroed, every callback is absent, which PDFium checks for. */
 const FORM_INFO_BYTES = 256;
@@ -111,6 +113,8 @@ function onPage(
       return { kind: "objects", objects: withPage(l, d, job.page, (p) => objects(l, p)) };
     case "annots":
       return { kind: "annots", annots: withPage(l, d, job.page, (p) => annots(l, p)) };
+    case "undrawn":
+      return { kind: "undrawn", letters: withPage(l, d, job.page, (p) => undrawn(l, p)) };
     case "render":
       return { kind: "png", png: renderPage(l, d, job.page, job) };
     case "still_shown":
@@ -128,6 +132,10 @@ function done(l: WrappedPdfiumModule, docs: Docs, job: PdfiumJob): PdfiumReply {
       return unlock(l, job.pdf);
     case "close":
       return close(l, docs, job.id);
+    case "lend":
+      for (const id of [...docs.keys()]) close(l, docs, id);
+      lend(l, job.faces);
+      return { kind: "lent" };
     case "fields": {
       const d = docs.get(job.id);
       return d === undefined ? { kind: "gone" } : { kind: "fields", fields: fields(l, d, job.pages) };
@@ -142,6 +150,7 @@ function done(l: WrappedPdfiumModule, docs: Docs, job: PdfiumJob): PdfiumReply {
     case "lined":
     case "objects":
     case "annots":
+    case "undrawn":
     case "render":
     case "still_shown":
       return onPage(l, docs, job);

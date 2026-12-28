@@ -14,6 +14,7 @@ import { shownWrong } from "../check/deck-shown.ts";
 import { DiskVersionDoor } from "@agentic-office/host/door";
 import { aoHost } from "@agentic-office/host/host";
 import { drawerOf, type Drawer } from "../drawer.ts";
+import { boxedSaid } from "../boxed-letters.ts";
 import { guessedSaid } from "../guessed-colours.ts";
 import { drawnIn } from "../look.ts";
 import { aoPorts } from "../ports.ts";
@@ -250,7 +251,7 @@ export async function drawSlides(
   const counted = (text: string): string => text.replace("before this turn", "before this save");
   const deck = { numbers, anchors: lines.map((l) => l.anchor), shows, tells, counted };
   const { failed, late, before } = await drawPages(t, dir, deck, hidden, d, limit);
-  d.notes.push(...guessedSaid(pathsOf(file), bytes, env, numbers).map((l) => `- ${l}`));
+  d.notes.push(...[...guessedSaid(pathsOf(file), bytes, env, numbers), ...boxedSaid(bytes, env, numbers)].map((l) => `- ${l}`));
   // A slide the limit left undrawn is named, so no look is needed to learn which were left out.
   const more = [...beforeLines("slide", before), ...undrawnLine(file, late, limit)];
   if (d.paths.length + before.length === 0 && late.length === 0)
@@ -342,7 +343,7 @@ async function everySlide(
     const { failed, late, before } = await drawPages(t, dir, deck, hidden, d, limit);
     d.notes.push(...emptied.map((e) => `- ${emptiedNote(e, e.index + 1)}`));
     d.notes.push(...crowded.flatMap((c) => (same.has(c.index) ? [] : [`- ${crowdedNote(c)}`])));
-    d.notes.push(...guessedSaid(p, bytes, env, numbers).map((l) => `- ${l}`));
+    d.notes.push(...[...guessedSaid(p, bytes, env, numbers), ...boxedSaid(bytes, env, numbers)].map((l) => `- ${l}`));
     d.notes.push(...(await shownWrong(seed, bytes, env, limit)));
     if (d.paths.length + before.length === 0 && late.length === 0) {
       const why = count === 0 ? "the deck could not be read" : (failed[0] ?? "no image");

@@ -704,7 +704,8 @@ export class Blocks {
       const link = (p: number, q: number): void => {
         for (let r = Math.min(p, q); r < Math.max(p, q); r++) goesOn.add(r);
       };
-      const shared = kindred(b.n, xs.map(({ el }) => el), t.n, ys.map(({ el }) => el));
+      const own = new Map(xs.flatMap(({ row }, i) => ((m) => (m < 0 ? [] : [[i, m] as const]))(ys.findIndex((y) => y.row === row))));
+      const shared = kindred(b.n, xs.map(({ el }) => el), t.n, ys.map(({ el }) => el), own);
       xs.forEach((x, i) => ys.forEach((y, m) => void (x.row !== y.row && shared(i, m)?.isOf === true && link(x.row, y.row))));
       // A line with words of its own that came or went takes its comments along (remarks.ts), whatever stood beside it.
       const isAlone = (r: number): boolean => ((row) => row !== undefined && (row.x === null || row.y === null) && this.#words(row.x === null ? t : b, (row.x ?? row.y) as number, true) !== "\u0002")(some[r]);

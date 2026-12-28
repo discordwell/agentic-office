@@ -11,6 +11,24 @@ export interface PdfEngine {
   /** An encrypted file that opens without a password, in a cipher the core does not read, as a plain copy to be read and
    *  never written back, the objects under their numbers; null where it asks for a password. */
   unlocked?(bytes: Uint8Array, deadlineMs: number): Promise<Uint8Array | null>;
+  /** From now on these draw the letters of the fonts they are lent for, in every document, in place of any lent before. */
+  lend?(faces: readonly LentFace[], deadlineMs: number): Promise<void>;
+}
+/** A typeface of the machine that draws a font's letters where the file has the font's name alone. */
+export interface LentFace {
+  /** The font's name as the file gives it, a character for each byte. */
+  readonly font: string;
+  readonly file: Uint8Array;
+  /** Where in the file the face starts: past its beginning in a collection. */
+  readonly start: number;
+}
+/** A letter whose place in a page's drawing is blank, as its font is not in the file and nothing stands in for it. */
+export interface Undrawn {
+  readonly ch: string;
+  /** The font's name as the file gives it, a character for each byte. */
+  readonly font: string;
+  /** The line of the page it is on, counted from 0. */
+  readonly line: number;
 }
 /** A page as it is shown: its size in points, turned as /Rotate says, and that turn. */
 export interface ShownPage {
@@ -122,6 +140,8 @@ export interface EngineDoc {
    * no ink to tell by. Without it nothing under a box is known to show.
    */
   stillShown?(page: number, letters: readonly LetterUnder[]): Promise<readonly (number | null)[]>;
+  /** The letters of a page that its drawing lacks, in the order of its text. */
+  undrawn?(page: number): Promise<readonly Undrawn[]>;
   close(): void;
 }
 /** A letter, its box as `chars` gives it, and what is drawn over it, page objects by index: `obj` draws it, null for one of a scan's picture. */

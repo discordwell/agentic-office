@@ -32,16 +32,15 @@ const [FOOT, HEAD] = [-0.2, 0.75];
 /** The share of a letter that a box covers from which on the letter is under it. */
 const UNDER = 0.12;
 
-/** The box round a letter that a show operator draws, in user space. */
-export function letterBox(s: Show, k: number): Area {
+/** The corners of the box of a letter that a show operator draws, in user space, one after another: it leans as its line does. */
+function cornersOf(s: Show, k: number): Point[] {
   const g = s.glyphs[k];
   const { rise, size: em } = s.state;
-  const [m0, m1, m2, m3, m4, m5] = s.start;
-  const [x0, w, y0, y1] = [g?.x ?? 0, g?.w ?? 0, FOOT * em + rise, HEAD * em + rise];
-  // From the corner under the line, along the letter and up from it.
-  const [x, y, ax, ay, ux, uy] = [m0 * x0 + m2 * y0 + m4, m1 * x0 + m3 * y0 + m5, m0 * w, m1 * w, m2 * (y1 - y0), m3 * (y1 - y0)];
-  return [x + Math.min(0, ax) + Math.min(0, ux), y + Math.min(0, ay) + Math.min(0, uy), x + Math.max(0, ax) + Math.max(0, ux), y + Math.max(0, ay) + Math.max(0, uy)];
+  const [x0, x1, y0, y1] = [g?.x ?? 0, (g?.x ?? 0) + (g?.w ?? 0), FOOT * em + rise, HEAD * em + rise];
+  return [point(s.start, x0, y0), point(s.start, x1, y0), point(s.start, x1, y1), point(s.start, x0, y1)];
 }
+/** The upright box round it. */
+export const letterBox = (s: Show, k: number): Area => round(cornersOf(s, k));
 
 /** Where a letter's ink may reach: past the room it takes on its line. */
 function inkOf(s: Show, k: number): Area {
@@ -50,9 +49,24 @@ function inkOf(s: Show, k: number): Area {
   return [x0 - by, y0 - by, x1 + by, y1 + by];
 }
 
-const under = (letter: Area, areas: readonly Area[]): boolean => {
-  const least = Math.max(size(letter), 0.01);
-  return areas.some((a) => meets(letter, a) && size(common(letter, a)) / least >= UNDER);
+/** The part of a shape on one side of an upright or a level line. */
+const beyond = (shape: readonly Point[], far: (p: Point) => number): Point[] =>
+  shape.flatMap((p, i) => {
+    const q = shape[(i + 1) % shape.length] ?? p;
+    const [a, b] = [far(p), far(q)];
+    const cut = a >= 0 === b >= 0 ? [] : [{ x: p.x + (a / (a - b)) * (q.x - p.x), y: p.y + (a / (a - b)) * (q.y - p.y) }];
+    return a >= 0 ? [p, ...cut] : cut;
+  });
+const sizeOf = (shape: readonly Point[]): number => Math.abs(shape.reduce((n, p, i) => { const q = shape[(i + 1) % shape.length] ?? p; return n + p.x * q.y - q.x * p.y; }, 0)) / 2;
+/** Whether so much of a letter is under an area that it goes. */
+const under = (s: Show, k: number, areas: readonly Area[]): boolean => {
+  const box = letterBox(s, k);
+  const near = areas.filter((a) => meets(box, a));
+  if (near.length === 0) return false;
+  const letter = cornersOf(s, k);
+  const least = Math.max(sizeOf(letter), 0.01);
+  const parts = near.map(([x0, y0, x1, y1]) => sizeOf([(p: Point) => p.x - x0, (p: Point) => x1 - p.x, (p: Point) => p.y - y0, (p: Point) => y1 - p.y].reduce(beyond, letter)));
+  return parts.reduce((n, x) => n + x, 0) / least >= UNDER;
 };
 
 export type Kept =
@@ -289,7 +303,7 @@ export function underOn(doc: ObjectDoc, node: PageNode, areas: readonly Area[], 
       const { tiled, mode } = s.state;
       if (tiled !== undefined && ((tiled.fill && [0, 2, 4, 6].includes(mode)) || (tiled.stroke && [1, 2, 5, 6].includes(mode))) && s.glyphs.some((_, k) => areas.some((a) => meets(a, letterBox(s, k))))) return void kept.push({ why: "pattern" });
       if (s.state.font === null || runsDown(doc, s.state.font) || (mixed(doc, s) && besideLine(s, areas))) return void (strings && kept.push({ why: "letters" }));
-      const gone = s.glyphs.flatMap((_, k) => (under(letterBox(s, k), areas) || begins(s, k) ? [k] : []));
+      const gone = s.glyphs.flatMap((_, k) => (under(s, k, areas) || begins(s, k) ? [k] : []));
       for (const k of gone) if ((s.glyphs[k]?.w ?? 0) > 0) begun.push({ at: from(s, k), size: 0.1 * s.state.size * Math.hypot(s.start[0], s.start[1]) });
       const piece = open.findLast((m) => pieces.has(m));
       if (piece !== undefined) return void pieces.get(piece)?.push({ s, within: open, gone });
@@ -340,7 +354,7 @@ export function underOn(doc: ObjectDoc, node: PageNode, areas: readonly Area[], 
   });
   for (const all of pieces.values()) {
     // Of a letter that only reaches over the black from beside it nothing is taken: what of it is under there refuses the call.
-    const own = (s: Show, k: number): boolean => (s.glyphs[k]?.w ?? 0) > 0 ? under(letterBox(s, k), areas) : !begun.some((b) => Math.hypot(b.at.x - from(s, k).x, b.at.y - from(s, k).y) < b.size);
+    const own = (s: Show, k: number): boolean => (s.glyphs[k]?.w ?? 0) > 0 ? under(s, k, areas) : !begun.some((b) => Math.hypot(b.at.x - from(s, k).x, b.at.y - from(s, k).y) < b.size);
     if (!all.some(({ s, gone }) => gone.some((k) => own(s, k)))) continue;
     for (const { s, within } of all) {
       if (s.state.mode >= 4) kept.push({ why: "clip" });

@@ -77,12 +77,22 @@ export function sharedBy(x: readonly Token[], y: readonly Token[]): Map<string, 
 /** So many letters at the edges of a stretch say that it is of another. */
 const SOME = 3;
 
-/** Which of some lines `a` and of `b` have words of each other: null for none; `isOf`: half the words of the shorter one. */
-export function kindred(x: Named, a: readonly number[], y: Named, b: readonly number[]): (i: number, k: number) => { readonly isOf: boolean } | null {
+/**
+ * Which of some lines `a` and of `b` have words of each other: null for none. `isOf`: half the words of the shorter one, and
+ * so many that the line which is the same one in both files, `own` from `a` to `b` by their places, has not got: two lines
+ * that read alike have words in common though none went from one to the other.
+ */
+export function kindred(x: Named, a: readonly number[], y: Named, b: readonly number[], own: ReadonlyMap<number, number>): (i: number, k: number) => { readonly isOf: boolean } | null {
   const [p, q] = [a.map((el, i) => tokensOf(x, el, i)), b.map((el, k) => tokensOf(y, el, k))];
   const shared = sharedBy(p.flat(), q.flat());
+  const [loose, came] = [p.map(weightOf), q.map(weightOf)];
+  for (const [i, k] of own) {
+    const stayed = sharedBy(p[i] ?? [], q[k] ?? [])?.get(`${i} ${k}`) ?? 0;
+    loose[i] = (loose[i] ?? 0) - stayed;
+    came[k] = (came[k] ?? 0) - stayed;
+  }
   return (i, k) => {
     const has = shared?.get(`${i} ${k}`) ?? 0;
-    return has === 0 ? null : { isOf: 2 * has >= Math.min(weightOf(p[i] ?? []), weightOf(q[k] ?? [])) };
+    return has === 0 ? null : { isOf: 2 * Math.min(has, loose[i] ?? 0, came[k] ?? 0) >= Math.min(weightOf(p[i] ?? []), weightOf(q[k] ?? [])) };
   };
 }

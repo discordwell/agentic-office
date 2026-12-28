@@ -220,8 +220,8 @@ export async function joinCut({ base, theirs: given, now }: CutVersions, options
   const [was, is] = [await openedFile(here.file), await openedFile(r.file)];
   if (!was.ok || !is.ok) return refusal("not_joined", "The lines of the cut do not open as they were joined. That is a fault of ao.");
   await giveWay();
-  const { author, date = new Date() } = options;
-  const stamp = (options.tracked ?? tracksChanges(is.file.doc)) ? stampOf(author, date) : null;
+  const { author, now: day = new Date() } = options;
+  const stamp = (options.tracked ?? tracksChanges(is.file.doc)) ? stampOf(author, day) : null;
   const brought = await openedFile(theirs);
   if (!brought.ok) return { ok: false, refused: [{ ...brought.refused, said: `\`theirs\`: ${brought.refused.said}` }] };
   const made = pasteCut(long.file.doc, was.file.doc, here.stands, is.file.doc, stamp, brought.file.doc);

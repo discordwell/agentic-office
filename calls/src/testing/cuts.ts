@@ -2,7 +2,7 @@
 import { cut, join, type Cut, type CutFile, type CutVersions, type JoinOptions, type WordJoined } from "../index.ts";
 import { named, NOW } from "./calls.ts";
 
-export const BY: JoinOptions = { author: "Ann Teal", date: NOW };
+export const BY: JoinOptions = { author: "Ann Teal", now: NOW };
 export async function joined(files: CutVersions, more: Partial<JoinOptions> = {}): Promise<WordJoined & { readonly cut: CutFile }> {
   const r = await join(files, { ...BY, ...more });
   if (!r.ok) throw new Error(JSON.stringify(r.refused));
