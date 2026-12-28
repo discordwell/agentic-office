@@ -28,18 +28,29 @@ export interface Stretch {
 }
 
 /**
- * So many words that nobody changed stand between two changes that are clearly apart, and never a digit. Fewer do where
- * neither side changed a figure: two, or a comma or the end of a sentence.
+ * So many words that nobody changed stand between two changes that are clearly apart, whatever figures are among them
+ * (decided 2026-12-28). Fewer do where neither side changed a figure: two, or a comma or the end of a sentence. Where both
+ * changed a value in figures, or both one in words, it takes eight, or the end of a sentence.
  */
 const APART = 3;
 const APART_IN_WORDS = 2;
+const APART_IN_VALUES = 8;
 /** So many other words are at most between two parts of one value. */
 const GOES_ON = 3;
 /** What parts a line, at the end of a word. */
 const PAUSE = /[,;:.!?…]["'’”»)\]]*$/u;
-const FULL_STOP = /[.!?…]["'’”»)\]]*$/u;
-/** "a.m." and "z.B." end no sentence. */
+const FULL_STOP = /[\p{Sentence_Terminal}…]["'’”»)\]」』）]*$/u;
+/** "a.m." and "z.B." end no sentence, and neither does "3." in "am 3. Mai" or "Sept." in "3 Sept. 2027". */
 const SHORTENED = /^\P{L}*(?:\p{L}\.){2,}$/u;
+const ORDINAL = /^[^\p{L}\p{N}]*\p{N}{1,2}\.$/u;
+/** Whether a sentence ends with a word; `next`: the one after it, null at the end of the line. */
+const endsSentence = (word: string, next: string | null): boolean => {
+  if (!FULL_STOP.test(word) || SHORTENED.test(word)) return false;
+  if (next === null) return true;
+  if (/^[^\p{L}\p{N}]*\p{Ll}/u.test(next)) return false;
+  return !/\.["'’”»)\]]*$/u.test(word) || !(ORDINAL.test(word) || /^[^\p{L}\p{N}]*\p{N}/u.test(next));
+};
+const LINE_END = /[\n\u2029]/u;
 /** The end of a paragraph, a space between two words of a line that is several. */
 export const PARAGRAPH = "\u2029";
 /** Signs of scripts that set no space between words; two of them count as a word. */
@@ -47,7 +58,6 @@ export const UNSPACED: RegExp = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Kat
 /** A space that is not to be broken holds one word together, as "1 250". */
 const SPACE = "[^\\S\\u00a0\\u202f\\u2007]+";
 const PIECES = new RegExp(`(${SPACE})|(${UNSPACED.source})|(?:(?!${SPACE}|${UNSPACED.source}).)+`, "gsu");
-const DIGIT = /\p{N}/u;
 
 /** A text as its words and what stands between them. */
 export const wordsOf = (text: string): Word[] => [...text.matchAll(PIECES)].map((m) => ({ key: m[0], kind: m[1] !== undefined ? "space" : m[2] !== undefined ? "sign" : "word" }));
@@ -75,6 +85,7 @@ function unitsOf(row: readonly Word[]): Unit[] {
   add("\u0000", "end", row.length);
   return out;
 }
+const places = (from: number, to: number): number[] => Array.from({ length: Math.max(0, to - from) }, (_, k) => from + k);
 const reads = (some: readonly Keyed[]): string => some.map((w) => w.key).join("\u0000");
 const weigh = ({ kind }: Unit): number => (kind === "word" ? 1 : kind === "sign" ? 0.5 : 0);
 const lettersOf = (key: string): number => (/[\p{L}\p{N}]/u.test(key) ? 2 + Math.min(key.length, 8) : 1);
@@ -129,14 +140,10 @@ export function stretchesOf(base: readonly Word[], theirs: readonly Word[], now:
     const n = N.edits.find((x) => x.from === t.from && x.to === t.to);
     if (n !== undefined && written(T, t) === written(N, n)) twin.set(t, n).set(n, t);
   }
-  // By place in `base`, how many words before it nobody changed, and how many hold a digit.
-  const changed = new Set([...T.edits, ...N.edits].flatMap((e) => Array.from({ length: e.to - e.from }, (_, k) => e.from + k)));
-  const [still, digits] = [[0], [0]];
-  B.forEach((u, i) => {
-    still.push((still[i] ?? 0) + (changed.has(i) ? 0 : weigh(u)));
-    digits.push((digits[i] ?? 0) + (writes([u]) && DIGIT.test(u.text) ? 1 : 0));
-  });
-  const between = (of: readonly number[], from: number, to: number): number => (of[to] ?? 0) - (of[from] ?? 0);
+  // By place in `base`, how many words before it nobody changed.
+  const changed = new Set([...T.edits, ...N.edits].flatMap((e) => places(e.from, e.to)));
+  const still = [0];
+  B.forEach((u, i) => void still.push((still[i] ?? 0) + (changed.has(i) ? 0 : weigh(u))));
   /** Whether something that is no word is in the way of a change from `from` to `to`: inside it, or taken out by it. */
   const within = (e: Edit, from: number, to: number): boolean => (e.from < e.to ? e.from < to && e.to > from : from < e.from && e.to < to);
   /** 1 where the word at that end of an edit is the one that stood there, but for the signs on it. */
@@ -144,38 +151,64 @@ export function stretchesOf(base: readonly Word[], theirs: readonly Word[], now:
     const [was, is] = at === "first" ? [B[e.from], s.units[e.a]] : [B[e.to - 1], s.units[e.b - 1]];
     return e.from < e.to && e.a < e.b && was?.kind === "word" && is?.kind === "word" && coreOf(was.text) !== "" && coreOf(was.text) === coreOf(is.text) ? 1 : 0;
   };
-  /** Whether a comma or a full stop that nobody changed is between an edit and what begins at `to`. */
-  const paused = (s: Side, e: Edit, to: number): boolean => {
+  /** Whether an edit left the sign that its last word ends with. */
+  const leftSign = (s: Side, e: Edit): boolean => {
     const own = PAUSE.exec(B[e.to - 1]?.text ?? "")?.[0];
-    if (e.from < e.to && e.a < e.b && own !== undefined && PAUSE.exec(s.units[e.b - 1]?.text ?? "")?.[0] === own) return true;
-    return B.slice(e.to, to).some((u) => u.kind === "word" && PAUSE.test(u.text));
+    return e.from < e.to && e.a < e.b && own !== undefined && PAUSE.exec(s.units[e.b - 1]?.text ?? "")?.[0] === own;
   };
+  /** Whether a comma or a full stop that nobody changed is between an edit and what begins at `to`. */
+  const paused = (s: Side, e: Edit, to: number): boolean => leftSign(s, e) || B.slice(e.to, to).some((u) => u.kind === "word" && PAUSE.test(u.text));
+  /** Whether a sentence, or a line of a text of several, ends between two edits. */
+  const ended = (L: Side, first: Edit, R: Side, second: Edit): boolean =>
+    places(first.to, second.from + 1).some((k) => {
+      // What was typed at the end of a line stands before that end, and what was typed before the next one behind it.
+      const begins = [L.units[k === first.to ? first.b : (L.at[k] ?? -1)], R.units[k === second.from ? second.a : (R.at[k] ?? -1)]];
+      if (begins.every((u) => LINE_END.test(u?.before ?? ""))) return true;
+      // A sentence that was typed in whole ends with its own last word.
+      const last = k === first.to && first.from === first.to ? L.units[first.b - 1] : k > first.to || leftSign(L, first) ? B[k - 1] : undefined;
+      return endsSentence(last?.text ?? "", B[k]?.kind === "end" ? null : (B[k]?.text ?? ""));
+    });
   const plainWords = (from: number, to: number): number => B.slice(from, to).filter((u, k) => u.kind === "word" && !changed.has(from + k)).length;
-  const figures = (s: Side, e: Edit): boolean => [...B.slice(e.from + kept(s, e, "first"), e.to), ...s.units.slice(e.a + kept(s, e, "first"), e.b)].some((u) => writes([u]) && FIGURE.test(u.text));
-  let valueAt: ReturnType<typeof valuesIn> | null = null;
+  const values = new Map<readonly Unit[], ReturnType<typeof valuesIn>>();
+  /** What the unit at a place is of a value: a figure, a word of one ("value"), the name of a span of time, or nothing. */
+  const valueAt = (units: readonly Unit[], k: number): "figure" | "value" | "span" | null => {
+    const u = units[k];
+    if (u === undefined || !writes([u])) return null;
+    if (FIGURE.test(u.text)) return "figure";
+    if (!values.has(units)) values.set(units, valuesIn(units.map((x) => (writes([x]) ? x.text : ""))));
+    return values.get(units)?.(k) ?? null;
+  };
+  const isValue = (what: ReturnType<typeof valueAt>): boolean => what === "figure" || what === "value";
+  /** Whether an edit takes out or writes such a word; a first word that only got or lost a sign is none of it. */
+  const has = (s: Side, e: Edit, isOne: (units: readonly Unit[], k: number) => boolean): boolean => {
+    const own = kept(s, e, "first");
+    return places(e.from + own, e.to).some((k) => isOne(B, k)) || places(e.a + own, e.b).some((k) => isOne(s.units, k));
+  };
+  const figures = (s: Side, e: Edit): boolean => has(s, e, (units, k) => writes(units.slice(k, k + 1)) && FIGURE.test(units[k]?.text ?? ""));
+  const changesValue = (s: Side, e: Edit): boolean => has(s, e, (units, k) => isValue(valueAt(units, k)));
+  /** Whether both change a value in figures, or both one in words: a sum and "the first" are plainly two. */
+  const changeAlike = (L: Side, first: Edit, R: Side, second: Edit): boolean =>
+    (["figure", "value"] as const).some((what) => has(L, first, (units, k) => valueAt(units, k) === what) && has(R, second, (units, k) => valueAt(units, k) === what));
   /**
-   * Whether both edits took out a part of a value in one sentence, one of them in words: together they would make a third.
-   * A figure and a word are parts of one only where it goes on from one to the other, as in "the 14th day of May".
+   * Whether both edits are inside one value of `base`, however long it is written: together they would make a third. Each
+   * takes out a part of it, or is put in between two, and it goes on from one to the other, as in "the 9th day of the month
+   * of May in the year 2027". Where both changed figures alone and others stand among words between them, those are values
+   * of their own: "£500 a month from 1 March 2027 to 28 February 2028".
    */
   const oneValue = (first: Edit, second: Edit, p: number, q: number): boolean => {
-    const value = (valueAt ??= valuesIn(B.map((u) => (u.kind === "word" || u.kind === "sign" ? u.text : ""))));
-    const took = (from: number, to: number): readonly [figure: boolean, words: boolean] => {
-      const at = Array.from({ length: Math.max(0, to - from) }, (_, k) => from + k).filter((i) => writes([B[i] as Unit]));
-      return [at.some((i) => FIGURE.test(B[i]?.text ?? "")), at.some((i) => value(i) === "value")];
+    const beside = (k: number, by: 1 | -1): ReturnType<typeof valueAt> => [valueAt(B, k), valueAt(B, k + by)].find(isValue) ?? null;
+    const parts = (e: Edit): ReturnType<typeof valueAt>[] => {
+      if (e.from < e.to) return places(e.from, e.to).map((k) => valueAt(B, k)).filter(isValue);
+      const round = [beside(e.from - 1, -1), beside(e.from, 1)];
+      return round.every(isValue) ? round : [];
     };
-    const [a, b] = [took(first.from, Math.min(first.to, p)), took(Math.max(second.from, q), second.to)];
-    if (!((a[1] && (b[0] || b[1])) || (b[1] && a[0]))) return false;
-    if (!(a[1] && b[1])) {
-      let apart = 0;
-      for (let i = p; i < q; i++) {
-        apart = FIGURE.test(B[i]?.text ?? "") || value(i) !== null ? 0 : apart + (writes([B[i] as Unit]) ? 1 : 0);
-        if (apart > GOES_ON) return false;
-      }
-    }
-    return !B.slice(first.from, second.from).some((u, k, some) => {
-      const next = (some[k + 1] ?? B[second.from])?.text ?? "";
-      return FULL_STOP.test(u.text) && !SHORTENED.test(u.text) && !/^\P{L}*\p{Ll}/u.test(next);
-    });
+    const [a, b] = [parts(first), parts(second)];
+    if (a.length === 0 || b.length === 0) return false;
+    const between = places(p, q).filter((k) => writes(B.slice(k, k + 1))).map((k) => valueAt(B, k));
+    const own = between.filter((what) => what === "figure").length;
+    if ([...a, ...b].every((what) => what === "figure") && own > 0 && own < between.length) return false;
+    let apart = 0;
+    return between.every((what) => (apart = what === null ? apart + 1 : 0) <= GOES_ON);
   };
   /** The one place that a change stands in; null for one that goes over several. */
   const placeOf = (s: Side, e: Edit): string | null => {
@@ -193,11 +226,11 @@ export function stretchesOf(base: readonly Word[], theirs: readonly Word[], now:
     if (first.from === second.from && first.to === second.to) return true;
     // A word that only got or lost a sign, or words behind it, is the word it was.
     const [p, q] = [end - kept(L, first, "last"), start + kept(R, second, "first")];
-    if (between(digits, p, q) > 0) return true;
-    const [words, pause] = [between(still, end, start) + (end - p) + (q - start), paused(L, first, second.from)];
+    const [words, pause] = [(still[start] ?? 0) - (still[end] ?? 0) + (end - p) + (q - start), paused(L, first, second.from)];
     if (start <= end && !pause && words < APART_IN_WORDS) return true;
     if (words < APART && !((plainWords(end, start) + (end - p) + (q - start) >= APART_IN_WORDS || pause) && !figures(L, first) && !figures(R, second))) return true;
-    return oneValue(first, second, p, q);
+    if (!changesValue(L, first) || !changesValue(R, second) || ended(L, first, R, second)) return false;
+    return (words < APART_IN_VALUES && changeAlike(L, first, R, second)) || oneValue(first, second, p, q);
   };
   const sides = [T, N] as const;
   let clashes: Span[] = [];

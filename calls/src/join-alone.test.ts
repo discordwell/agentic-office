@@ -1,8 +1,8 @@
 // Where nobody but `theirs` changed anything, the file reads, looks and is marked as `theirs`, line by line: Enter,
 // Backspace, and Undo, which hands in the file as it was before.
 import { expect, test } from "vitest";
-import { join, type WordJoined } from "./index.ts";
-import { decided, NOW } from "./testing/calls.ts";
+import { cut, join, type CutFile, type WordJoined } from "./index.ts";
+import { decided, named, NOW } from "./testing/calls.ts";
 import { cutOf, joined as joinedCut } from "./testing/cuts.ts";
 import { commented, field, HEADING, ITEM, marked, para, partOf, replaced, run, word } from "./testing/word.ts";
 
@@ -158,6 +158,45 @@ test("of an Enter or a Backspace no half is taken: both changes are named, or ne
     }
     expect(seen((await only(all)).file)).toEqual(seen(theirs));
   }
+});
+
+test("a parted line ends its section in the half where the side has it that parted it, whatever the other side wrote there", async () => {
+  const pitch = TAR.replace("tar", "pitch");
+  for (const [above, below] of [[LAND, ""], ["", LAND]] as const) {
+    const parted = (tar: string): Uint8Array => word(first + line(2, run(tar), above) + line(4, run(GATE), below) + last);
+    const base = word(one(LAND));
+    const reworded = word(first + line(2, run(pitch) + run(GATE), LAND) + last);
+    for (const [theirs, now] of [[parted(TAR), reworded], [reworded, parted(TAR)]] as const) {
+      const r = await join({ base, theirs, now }, { author: "Ann Teal", now: NOW, tracked: false });
+      expect(r.ok && [seen(r.file), r.clashes]).toEqual([seen(parted(pitch)), []]);
+    }
+    // The end of a section is no tracked change: it stays where a rejection leaves it, and none goes with a line's end.
+    const { file } = await joined(base, parted(TAR), true);
+    expect(seen(await decided(file, "reject"))).toEqual(seen(base));
+  }
+});
+
+test("Backspace at the end of a section and Undo, each saved through a cut by a program that writes the file its own way, leave the section where it was", async () => {
+  const own = (file: Uint8Array): Uint8Array => replaced(file, "/word/document.xml", (xml) => xml.replaceAll(' xml:space="preserve"', ""));
+  const lines = async (file: Uint8Array, ...words: readonly string[]): Promise<string[]> => Promise.all(words.map((w) => named(file, w)));
+  // Undo can take a blank line back in the same save: there are as many lines then as there were.
+  const ways = [false, true].flatMap((beside) => ["", line(5, "")].map((blank) => ({ beside, blank })));
+  for (const { beside, blank } of ways)
+    for (const [above, below] of [[LAND, ""], ["", LAND]] as const) {
+      let now = word(two(above, below));
+      const small = await cut(now, await lines(now, "tar", "gate"), { beside });
+      if (!small.ok) throw new Error(JSON.stringify(small.refused));
+      let base: CutFile = small;
+      const paragraphs = /(?:<w:p [^>]*w14:paraId="1B00000[235]".*?<\/w:p>)+/su;
+      for (const body of [line(2, run(TAR) + run(GATE), LAND) + blank, line(2, run(TAR), above) + line(3, run(GATE), below)]) {
+        const shown = own(base.file);
+        const theirs = own(replaced(shown, "/word/document.xml", (xml) => xml.replace(paragraphs, body)));
+        const r = await joinedCut({ base: { ...base, shown }, theirs, now });
+        expect([seen(r.cut.file), r.clashes]).toEqual([seen(theirs), []]);
+        [now, base] = [r.file, r.cut];
+      }
+      expect(seen(now)).toEqual(seen(word(two(above, below))));
+    }
 });
 
 test("a section stands though the line that theirs ends it in does not come over, as now joined the lines round that", async () => {
