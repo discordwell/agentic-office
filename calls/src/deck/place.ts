@@ -94,7 +94,7 @@ export function placeOf(
   const file = newId<"file">(clock, ENTROPY);
   const session = newId<"session">(clock, ENTROPY);
   const actor: ToolActor = { principal: "local", kind: "person", author };
-  const door = new MemoryDoor(file, NAME, held);
+  const door = new MemoryDoor({ id: file, open: held }, NAME);
   const deps: DocSessionDeps = {
     door,
     sidecar: new SideStore({ load: () => Promise.resolve(null), save: () => Promise.resolve() }, now),

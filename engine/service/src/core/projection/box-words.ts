@@ -133,20 +133,28 @@ function partInTwoForms(n: Named, el: number): boolean {
   return false;
 }
 
+/** A text box's blocks in every form the file holds it in, the one that is read first. */
+export function boxBlocks(
+  { named: n, rels }: Pick<Story, "named" | "rels">,
+  wdoc: WDoc,
+  piece: ObjectPiece,
+): readonly (readonly WBlock[])[] {
+  const reader = blockReader(n, wdoc.sheet, rels, new FieldReader(n));
+  const beside = formsBeside(n, piece.el).map((form) => outermost(n, form, "w:txbxContent").flatMap((c) => readBlocks(reader, c)));
+  return [piece.inner, ...beside];
+}
+
 /**
  * A text box's parts in every form the file holds it in, the one that is read first, where all show the same words in
  * the same paragraphs; else the one that is read alone, none of it plain.
  */
 export function boxForms(
-  { named: n, rels }: Pick<Story, "named" | "rels">,
+  story: Pick<Story, "named" | "rels">,
   wdoc: WDoc,
   piece: ObjectPiece,
 ): readonly (readonly BoxPart[])[] {
-  const read = boxParts(piece.inner);
-  const reader = blockReader(n, wdoc.sheet, rels, new FieldReader(n));
-  const beside = formsBeside(n, piece.el).map((form) =>
-    boxParts(outermost(n, form, "w:txbxContent").flatMap((c) => readBlocks(reader, c))),
-  );
+  const n = story.named;
+  const [read = [], ...beside] = boxBlocks(story, wdoc, piece).map((blocks) => boxParts(blocks));
   const alike = beside.every(
     (parts) => parts.length === read.length && parts.every((p, k) => wordsAlone(p.words) === wordsAlone(read[k]?.words ?? "")),
   );

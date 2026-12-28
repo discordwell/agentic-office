@@ -194,10 +194,12 @@ export function dateOf(
   control: { readonly format: string; readonly lid: string | null },
 ): { readonly full: string; readonly shown: string } | null {
   const names = dateNames(control.lid);
-  const day = readDay(text, control.format, names);
+  // Word reads D and Y as d and y; M is a month, and m a minute.
+  const format = control.format.replaceAll(/'[^']*'|[DY]/gu, (x) => (x.length === 1 ? x.toLowerCase() : x));
+  const day = readDay(text, format, names);
   if (day === null) return null;
   return {
     full: `${String(day.y).padStart(4, "0")}-${pad(day.m)}-${pad(day.d)}T00:00:00Z`,
-    shown: shownAs(day, control.format, names),
+    shown: shownAs(day, format, names),
   };
 }

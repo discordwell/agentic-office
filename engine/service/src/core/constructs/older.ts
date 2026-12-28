@@ -54,7 +54,7 @@ const WORKED: ReadonlySet<string> = new Set(["calculated", "currentTime", "curre
 type TextForm = Extract<NonNullable<FieldPiece["form"]>, { k: "text" }>;
 
 /** Why the text field does not take these words, or null. */
-function textProblem(form: TextForm, text: string, path: string): RefusalReason | null {
+function textProblem(form: TextForm, text: string, path: string, shown: boolean): RefusalReason | null {
   if (WORKED.has(form.type))
     return issue(`${path}.text`, "Word works out this field's words itself", "the field as it was");
   if (form.max !== null && [...text].length > form.max)
@@ -63,18 +63,20 @@ function textProblem(form: TextForm, text: string, path: string): RefusalReason 
       `"${text}" is longer than the field takes`,
       `at most ${form.max} characters`,
     );
-  if (text === "") return null;
+  if (text === "" || shown) return null;
   if (form.type === "number" && !/\d/u.test(text))
     return issue(`${path}.text`, `"${text}" is not a number`, "a number, which the field takes");
   return form.type === "date" ? dateProblem({ format: form.format, lid: null }, text, path) : null;
 }
 
+/** `shown`: the words are as the field shows its value, worked out before (core/fields). */
 export function resolveOlder(
   c: Context,
   at: { readonly target: Target; readonly n: Named; readonly para: WPara },
   field: FieldPiece,
   text: string,
   path: string,
+  shown = false,
 ): Found<OlderItem> {
   const { form } = field;
   if (form === undefined || field.end < 0)
@@ -91,7 +93,7 @@ export function resolveOlder(
       ? refuse(listProblem(text, "", form.entries, path))
       : found({ k: "chosen", ...at, field, list: form.at, entry, text });
   }
-  const problem = textProblem(form, text, path);
+  const problem = textProblem(form, text, path, shown);
   if (problem !== null) return refuse(problem);
   const layout = layoutOf(
     { ...at.para, pieces: field.result },

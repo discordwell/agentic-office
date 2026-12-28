@@ -1,8 +1,8 @@
 // What is different between two decks, line by line, each difference once: words and facts, lines that came, went or
 // moved, and looks that no line's text says. Slides are paired by their ids in the file and boxes by theirs, which stay
 // when a deck is changed and saved; what stands under a box by its words, in its order.
-import { digest } from "@agentic-office/crypto/keyless";
 import { wordsAt } from "@agentic-office/service/ao/deck";
+import { withIds } from "../change-id.ts";
 import { inOrder, likeness, paired } from "./align.ts";
 import type { Written } from "./edits.ts";
 import type { Laid } from "./lines.ts";
@@ -230,30 +230,31 @@ export interface Asked extends Written {
 export function changesOf(old: LaidDeck, now: LaidDeck, asked: Asked | null): { readonly changes: DeckChange[]; readonly made: ReadonlySet<number> } {
   const all = differences(old, now);
   const by = asked === null ? all.map(() => []) : editsOf(all, now, asked);
-  const nth = new Map<string, number>();
-  const changes = all.map((d, i): DeckChange => {
-    const l = (d.now ?? d.was) as Laid;
-    const [was, is] = d.comment === undefined ? [d.was?.text ?? null, d.now?.text ?? null] : [d.comment.was, d.comment.now];
-    // One id for a change and for taking it back: what one direction adds the other removes.
-    const said = JSON.stringify([d.kind === "removed" ? "added" : d.kind, l.part, l.slideId, d.comment === undefined ? l.shape : d.comment.id, [was, is].sort()]);
-    const k = nth.get(said) ?? 0;
-    nth.set(said, k + 1);
-    const edit = by[i]?.at(-1);
-    return {
-      id: digest("sha256", new TextEncoder().encode(`${said} ${k}`)).slice("sha256:".length, "sha256:".length + 12),
-      kind: d.kind,
-      part: l.part,
-      line: l.line,
-      oldLine: d.was?.line ?? null,
-      slide: l.slide,
-      slideId: l.slideId,
-      shape: l.shape,
-      was,
-      now: is,
-      ...(d.comment?.what === undefined ? {} : { what: d.comment.what }),
-      ...(asked === null ? {} : edit === undefined ? { followed: true as const } : { edit }),
-    };
-  });
+  const at = new Map(now.lines.map((l, k) => [l, k] as const));
+  const changes = withIds(
+    all.map((d, i): Omit<DeckChange, "id"> => {
+      const l = (d.now ?? d.was) as Laid;
+      const [was, is] = d.comment === undefined ? [d.was?.text ?? null, d.now?.text ?? null] : [d.comment.was, d.comment.now];
+      const edit = by[i]?.at(-1);
+      return {
+        kind: d.kind,
+        part: l.part,
+        line: l.line,
+        slide: l.slide,
+        slideId: l.slideId,
+        shape: l.shape,
+        oldLine: d.was?.line ?? null,
+        oldSlide: d.was?.slide ?? null,
+        oldSlideId: d.was?.slideId ?? null,
+        oldShape: d.was?.shape ?? null,
+        ...(d.now === null || (d.kind !== "added" && d.kind !== "moved") ? {} : { after: now.lines[(at.get(d.now) ?? 0) - 1]?.line ?? null }),
+        was,
+        now: is,
+        ...(d.comment?.what === undefined ? {} : { what: d.comment.what }),
+        ...(asked === null ? {} : edit === undefined ? { followed: true as const } : { edit }),
+      };
+    }),
+  );
   return { changes, made: new Set(by.flat()) };
 }
 

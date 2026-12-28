@@ -16,7 +16,7 @@ import { ao, edit, slidePath } from "./testing/deck-folder.ts";
 import { generatedDeck } from "./testing/decks.ts";
 import { removeCopies, written } from "./testing/files.ts";
 import { newDeck } from "./testing/new-deck.ts";
-import { modelOf } from "./xlsx/layout.ts";
+import { modelOf } from "@agentic-office/service/folder/xlsx";
 
 afterEach(removeCopies);
 

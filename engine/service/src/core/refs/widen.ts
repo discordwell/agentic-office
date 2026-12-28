@@ -2,8 +2,8 @@
 // lands right after the last of them, or right under its header at the first, where rule 6 grows every span of exactly
 // those rows, and at their end each of its header and them, a table with no totals row among them (parts/tables.ts). Rows inserted right above a row that totals the rows above it, a section's subtotal
 // inside a region as much as the region's own total row, join those rows: rule 6 grows every span of exactly them.
-// Rule 6 runs only on a region of high confidence; for one of low confidence the receipt notes range_not_widened with
-// the call that widens each formula.
+// Rule 6 runs only on a table, on a region of high confidence and on one the insert's sender names; for any other the
+// receipt notes range_not_widened with the call that widens each formula.
 import type { SheetReceiptNote } from "@agentic-office/contracts";
 import type { DraftRev, InsertLines } from "@agentic-office/types";
 import { regionsOf } from "../regions/index.ts";
@@ -14,9 +14,9 @@ import type { Widened } from "./types.ts";
 export interface Landing {
   /** The region the new lines join, whose formula columns and styles fill them. */
   readonly region: Region;
-  /** Rule 6's span, when the insert lands right after the region's data on a high-confidence region. */
+  /** Rule 6's span, when the insert lands right after the data of a region that is surely one. */
   readonly grow: Grow | null;
-  /** The span rule 6 would grow on a high-confidence region, where the region's is low: Excel's rule, and the notes. */
+  /** The span rule 6 would grow were the region surely one: Excel's rule, and the notes. */
   readonly notWidened: Grow | null;
 }
 
@@ -74,8 +74,9 @@ export function landingOf(
   const total = ins.axis === "rows" ? totalAbove(sheet, ins.before) : null;
   // A total of the very rows the region holds, with the region's header over them.
   const span = total === null || (total.first === data?.first && total.last === data.last) ? data : total;
-  const high = region.confidence === "high";
-  return { region, grow: high ? span : null, notWidened: high ? null : span };
+  // A table says itself which rows are its own.
+  const sure = region.confidence === "high" || region.source === "excel_table" || ins.ofList === true;
+  return { region, grow: sure ? span : null, notWidened: sure ? null : span };
 }
 
 /** One range_not_widened note per formula cell rule 6 would have grown, with the set that widens it. */

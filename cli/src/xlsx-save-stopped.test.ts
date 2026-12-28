@@ -24,7 +24,7 @@ import {
 import { bookFile } from "./testing/books.ts";
 import { SAVE_MS } from "./testing/command.ts";
 import { removeCopies } from "./testing/files.ts";
-import { modelOf } from "./xlsx/layout.ts";
+import { modelOf } from "@agentic-office/service/folder/xlsx";
 
 /** Every call but the one that leaves its save going: also one that is stopped, whose time stopped counts. */
 const ENV = { PATH: "", AO_LIMIT_S: ENDS_S };

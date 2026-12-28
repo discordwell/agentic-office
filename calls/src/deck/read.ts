@@ -9,7 +9,7 @@ import type { DeckLine, DeckReading } from "./types.ts";
 /** A line as a caller has it, without where the folder has it. */
 const lineOf = ({ file: _file, at: _at, pad: _pad, brace: _brace, mark: _mark, ...line }: Laid): DeckLine => line;
 
-export async function readDeckFile(file: Uint8Array, { part, slide, find }: ReadOptions): Promise<DeckReading | Refused> {
+export async function readDeck(file: Uint8Array, { part, slide, find }: ReadOptions): Promise<DeckReading | Refused> {
   const opened = openedDeck(file);
   if (!opened.ok) return { ok: false, refused: [opened.refused] };
   const { layout, lines } = await opened.file.laid();

@@ -81,7 +81,7 @@ interface Turn {
 /** Word's session over the file: the one turn of a call. */
 function openTurn(file: WordFile, writing: Omit<Writing, "onlyAsked">): Turn {
   const clock: Clock = { now: () => writing.now };
-  const door = new MemoryDoor(file.id, NAME, file.open);
+  const door = new MemoryDoor(file, NAME);
   const sidecar = new SideStore({ load: () => Promise.resolve(null), save: () => Promise.resolve() }, writing.now);
   const actor: ToolActor = { principal: "local", kind: "person", author: writing.author };
   const doc = openDocSession(

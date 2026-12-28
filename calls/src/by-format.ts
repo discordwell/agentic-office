@@ -1,23 +1,26 @@
-// read and change: a file's format found from its bytes, and that format's own two calls.
+// The calls: a file's format found from its bytes, and that format's own ones.
 import { DEFAULT_LIMITS, kindOfBytes } from "@agentic-office/service/core";
+import { changeBook } from "./book/change.ts";
+import { readBook } from "./book/read.ts";
 import { changeWord } from "./change.ts";
-import { changeDeckFile } from "./deck/change.ts";
-import { readDeckFile } from "./deck/read.ts";
+import { compareWord } from "./compare/compare.ts";
+import { changeDeck } from "./deck/change.ts";
+import { readDeck } from "./deck/read.ts";
+import { joinWord } from "./join/join.ts";
+import { originOf } from "./origin.ts";
 import { readWord } from "./read.ts";
-import type { DeckEdit } from "./deck/types.ts";
-import type { Changed, ChangeOptions, Edit, Format, Reading, ReadOptions, Refused } from "./types.ts";
+import type { Changed, ChangeOptions, Compared, Edit, Format, Joined, JoinOptions, Origin, Reading, ReadOptions, Refused, Versions } from "./types.ts";
 
 interface Calls {
   read(file: Uint8Array, options: ReadOptions): Promise<Reading | Refused>;
   change(file: Uint8Array, edits: readonly Edit[], options: ChangeOptions): Promise<Changed | Refused>;
+  compare?(old: Uint8Array, now: Uint8Array): Promise<Compared | Refused>;
+  join?(files: Versions, options: JoinOptions): Promise<Joined | Refused>;
 }
 
-const WORD: Calls = { read: readWord, change: changeWord };
+const WORD: Calls = { read: readWord, change: changeWord, compare: compareWord, join: joinWord };
 /** The formats served. Any other file is answered by Word's calls, which say that it is none of theirs. */
-const SERVED: Partial<Record<Format, Calls>> = {
-  word: WORD,
-  deck: { read: readDeckFile, change: (file, edits, options) => changeDeckFile(file, edits as readonly DeckEdit[], options) },
-};
+const SERVED: Partial<Record<Format, Calls>> = { word: WORD, workbook: { read: readBook, change: changeBook }, deck: { read: readDeck, change: changeDeck } };
 
 const FORMATS = { wordprocessing: "word", spreadsheet: "workbook", presentation: "deck" } as const;
 /** A PDF's header stands in its first kilobyte, and not always first in it. */
@@ -37,4 +40,32 @@ export async function read(file: Uint8Array, options: ReadOptions = {}): Promise
 
 export async function change(file: Uint8Array, edits: readonly Edit[], options: ChangeOptions): Promise<Changed | Refused> {
   return callsOf(file).change(file, edits, options);
+}
+
+const refused = (code: string, said: string): Refused => ({ ok: false, refused: [{ edit: null, code, said }] });
+const NAMES: Readonly<Record<Format, string>> = { word: "Word documents", workbook: "workbooks", deck: "decks", pdf: "PDFs" };
+
+/** The calls of the one format that all files have, or why there is none. */
+function together(files: readonly Uint8Array[], what: "compare" | "join"): Calls | Refused {
+  const formats = [...new Set(files.map(formatOf).filter((f) => f !== null))];
+  if (formats.length > 1) return refused("formats_differ", `The files are ${formats.map((f) => NAMES[f]).join(" and ")}: \`${what}\` takes files of one format.`);
+  const [format = "word"] = formats;
+  return SERVED[format]?.[what] === undefined ? refused("format_not_served", `\`${what}\` does not take ${NAMES[format]} yet.`) : (SERVED[format] ?? WORD);
+}
+
+/** What `now` has otherwise than `old`. */
+export async function compare(old: Uint8Array, now: Uint8Array): Promise<Compared | Refused> {
+  const calls = together([old, now], "compare");
+  return "ok" in calls ? calls : (calls.compare?.(old, now) ?? refused("format_not_served", ""));
+}
+
+/** What `theirs` did to `base`, put onto `now`. */
+export async function join(files: Versions, options: JoinOptions): Promise<Joined | Refused> {
+  const calls = together([files.base, files.theirs, files.now], "join");
+  return "ok" in calls ? calls : (calls.join?.(files, options) ?? refused("format_not_served", ""));
+}
+
+/** Which of some earlier versions, from the first on, a file was made from that came back from another program. */
+export async function origin(theirs: Uint8Array, earlier: readonly Uint8Array[]): Promise<Origin | Refused> {
+  return originOf(theirs, earlier);
 }

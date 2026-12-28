@@ -159,13 +159,13 @@ export type ChangedUnit =
   | {
       /** A comment written on the block `anchor`, where its thread is listed. Not a tracked change. */
       readonly change: "comment";
-      readonly action: "add" | "reply" | "resolve" | "delete";
+      readonly action: "add" | "reply" | "resolve" | "reopen" | "reword" | "delete";
       readonly anchor: AnchorId;
       readonly place: Place;
       readonly comment: CommentKey;
       /** The text the thread is on. */
       readonly quote: string;
-      /** The new comment's text; for a resolve, the thread's first comment's. */
+      /** The new or reworded comment's text; else the thread's first comment's. */
       readonly text: string;
       readonly actor: ToolActor;
     }
@@ -277,7 +277,7 @@ export const ChangedUnitSchema: Schema<ChangedUnit> = z.union([
   }),
   z.strictObject({
     change: z.literal("comment"),
-    action: z.enum(["add", "reply", "resolve", "delete"]),
+    action: z.enum(["add", "reply", "resolve", "reopen", "reword", "delete"]),
     anchor: AnchorIdSchema,
     place: PlaceSchema,
     comment: CommentKeySchema,

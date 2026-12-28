@@ -129,9 +129,17 @@ function contentsOf(
   });
 }
 
+const OWN = new WeakMap<OpenDocument, ReturnType<typeof contentsOf>>();
+/** contentsOf by what the tables hold now. */
+function contentsNow(doc: OpenDocument): ReturnType<typeof contentsOf> {
+  const own = OWN.get(doc) ?? contentsOf(doc, contentsHeld(doc));
+  OWN.set(doc, own);
+  return own;
+}
+
 /** The body's tables of contents as the folder tells of them; none when none. */
 export const contentsShown = (doc: OpenDocument): ContentsShown[] =>
-  contentsOf(doc, contentsHeld(doc)).map(({ f, held, entries }) => {
+  contentsNow(doc).map(({ f, held, entries }) => {
     const left = f.unsupported ?? held.off;
     return left !== null ? { left } : showsNow(f, entries) ? "current" : "stale";
   });
@@ -139,7 +147,7 @@ export const contentsShown = (doc: OpenDocument): ContentsShown[] =>
 /** The begin token of each table of contents of the body that a save brings to the headings. */
 export const contentsRebuilt = (doc: OpenDocument): Set<number> =>
   new Set(
-    contentsOf(doc, contentsHeld(doc)).flatMap(({ f, held }) =>
+    contentsNow(doc).flatMap(({ f, held }) =>
       (f.unsupported ?? held.off) === null ? [f.begin] : [],
     ),
   );
@@ -176,13 +184,13 @@ export function contentsListed(doc: OpenDocument, before: readonly ContentsHeld[
 
 /** What the tables of contents a save keeps collect: headings, captions, or each in a table of its own. */
 export function contentsCollect(doc: OpenDocument): ("headings" | "captions")[] {
-  const kept = contentsOf(doc, contentsHeld(doc)).filter(({ f }) => f.unsupported === null);
+  const kept = contentsNow(doc).filter(({ f }) => f.unsupported === null);
   return [...new Set(kept.map(({ f }) => (f.switches.captions === null ? "headings" : "captions")))].sort().reverse();
 }
 
 /** The entries of the tables a save keeps that show no page number, where others of the table do and its \n names none. */
 export const entriesUnpaged = (doc: OpenDocument): string[] =>
-  contentsOf(doc, contentsHeld(doc)).flatMap(({ f, held, entries }) =>
+  contentsNow(doc).flatMap(({ f, held, entries }) =>
     (f.unsupported ?? held.off) !== null || entries.every((e) => e.page === "")
       ? []
       : f.entries.flatMap((e) =>

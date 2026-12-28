@@ -3,7 +3,7 @@
 import type { Paths } from "@agentic-office/host/state";
 import { signsRead, signsSaid, type SignForm } from "@agentic-office/service/ao";
 import { putText } from "../laid.ts";
-import type { WorkbookLayout } from "./layout.ts";
+import type { WorkbookLayout } from "@agentic-office/service/folder/xlsx";
 
 const FORM: SignForm = {
   lineBreak: "\\n",

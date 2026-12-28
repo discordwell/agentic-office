@@ -3,10 +3,11 @@
 import type { At } from "@agentic-office/deck/change";
 import type { DeckBase } from "@agentic-office/deck/folder";
 import { PASSES, savePass, type Before, type PassDone } from "@agentic-office/deck/pass";
+import { callUnread } from "../asked.ts";
 import { PartNotRead } from "../door.ts";
 import { isSigned } from "../file.ts";
 import { faultSaid } from "../said.ts";
-import type { ChangeOptions, Note, Refusal, Refused } from "../types.ts";
+import type { ChangeOptions, Edit, Note, Refusal, Refused } from "../types.ts";
 import { commentsMade } from "./comments.ts";
 import { changesOf, type Asked } from "./compare.ts";
 import { written, type Numbered, type Written } from "./edits.ts";
@@ -24,13 +25,15 @@ type Outcome =
   | { readonly ok: true; readonly made: DeckFile | null; readonly asked: Asked; readonly notes: readonly Note[] }
   | { readonly ok: false; readonly refused: readonly Refusal[] };
 
-export async function changeDeckFile(file: Uint8Array, edits: readonly DeckEdit[], options: ChangeOptions): Promise<DeckChanged | Refused> {
+export async function changeDeck(file: Uint8Array, edits: readonly Edit[], options: ChangeOptions): Promise<DeckChanged | Refused> {
+  const unread = callUnread(edits, options);
+  if (unread !== null) return { ok: false, refused: [unread] };
   const opened = openedDeck(file);
   if (!opened.ok) return { ok: false, refused: [opened.refused] };
   const given: Given = { ...(await opened.file.laid()), file: opened.file, options };
   const refused: Refusal[] = [];
   // The edits that can be made are made without the others, from the file as it was given.
-  let left: Numbered = [...edits.entries()];
+  let left: Numbered = [...(edits as readonly DeckEdit[]).entries()];
   while (left.length > 0) {
     const outcome = await tried(given, left);
     if (outcome.ok) {

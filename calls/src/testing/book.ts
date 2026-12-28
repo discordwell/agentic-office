@@ -1,0 +1,97 @@
+// Small workbooks for the tests of read and change: ao's own new-file starter with sheets written by hand as
+// SpreadsheetML, and a file's parts read back from its bytes.
+import {
+  CONTENT_TYPES_PART,
+  DEFAULT_LIMITS,
+  openPackage,
+  packageParts,
+  partBytes,
+  partXml,
+  replaceParts,
+  savePackage,
+  xlsxStarter,
+  XML_DECLARATION,
+  type PartEdit,
+} from "@agentic-office/service/core";
+import type { OpenDocument } from "@agentic-office/contracts";
+import { columnLetters, type PartName } from "@agentic-office/types";
+
+const NS = 'xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"';
+const REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+const TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml";
+
+/** The cell styles by their place: plain, a day, money, bold, one left open for a protected sheet. */
+export const DAY = 1, MONEY = 2, BOLD = 3, OPEN = 4;
+const STYLES = `${XML_DECLARATION}<styleSheet ${NS}><numFmts count="2"><numFmt numFmtId="164" formatCode="yyyy\\-mm\\-dd"/><numFmt numFmtId="165" formatCode="#,##0.00"/></numFmts><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="5"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="165" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyProtection="1"><protection locked="0"/></xf></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
+
+/** A typed value; or a formula with what it came to, or a value with its style. */
+export type Given = number | string | boolean | null | { readonly f?: string; readonly v?: number | string | boolean; readonly s?: number };
+export interface SheetGiven {
+  readonly name: string;
+  readonly rows: readonly (readonly Given[])[];
+  /** Elements of the sheet before its cells, as <cols>, and after them, as <sheetProtection>. */
+  readonly before?: string;
+  readonly after?: string;
+  readonly state?: "hidden";
+  /** A table over these cells, whose first row is its headings. */
+  readonly table?: { readonly name: string; readonly ref: string; readonly columns: readonly string[] };
+}
+
+const escaped = (s: string): string => s.replaceAll("&", "&amp;").replaceAll("<", "&lt;");
+
+function cell(given: Given, at: string): string {
+  if (given === null) return "";
+  const { f, v, s } = typeof given === "object" ? given : { v: given };
+  const style = s === undefined ? "" : ` s="${s}"`;
+  const formula = f === undefined ? "" : `<f>${escaped(f)}</f>`;
+  if (v === undefined) return `<c r="${at}"${style}>${formula}</c>`;
+  if (typeof v === "string" && f === undefined) return `<c r="${at}"${style} t="inlineStr"><is><t xml:space="preserve">${escaped(v)}</t></is></c>`;
+  const type = typeof v === "string" ? ' t="str"' : typeof v === "boolean" ? ' t="b"' : "";
+  return `<c r="${at}"${style}${type}>${formula}<v>${typeof v === "boolean" ? Number(v) : escaped(String(v))}</v></c>`;
+}
+
+function opened(bytes: Uint8Array): OpenDocument {
+  const r = openPackage(bytes, DEFAULT_LIMITS, ["spreadsheet"]);
+  if (!r.ok) throw new Error(r.refusal.detail);
+  return r.doc;
+}
+
+/** `names`: the elements of <definedNames>. */
+export function book(sheets: readonly SheetGiven[], names = ""): Uint8Array {
+  const doc = opened(xlsxStarter());
+  const edits: PartEdit[] = [{ part: "/xl/styles.xml" as PartName, text: STYLES }];
+  const put = (part: string, text: string): void => void edits.push({ part: part as PartName, text: `${XML_DECLARATION}${text}` });
+  const types: string[] = [];
+  for (const [k, s] of sheets.entries()) {
+    const rows = s.rows.map((r, y) => `<row r="${y + 1}">${r.map((g, x) => cell(g, `${columnLetters(x + 1)}${y + 1}`)).join("")}</row>`).join("");
+    const parts = s.table === undefined ? "" : '<tableParts count="1"><tablePart r:id="rId1"/></tableParts>';
+    put(`/xl/worksheets/sheet${k + 1}.xml`, `<worksheet ${NS}>${s.before ?? ""}<sheetData>${rows}</sheetData>${s.after ?? ""}${parts}</worksheet>`);
+    types.push(`<Override PartName="/xl/worksheets/sheet${k + 1}.xml" ContentType="${TYPE}.worksheet+xml"/>`);
+    if (s.table === undefined) continue;
+    const { name, ref, columns } = s.table;
+    put(`/xl/tables/table${k + 1}.xml`, `<table ${NS} id="${k + 1}" name="${name}" displayName="${name}" ref="${ref}"><autoFilter ref="${ref}"/><tableColumns count="${columns.length}">${columns.map((c, n) => `<tableColumn id="${n + 1}" name="${c}"/>`).join("")}</tableColumns></table>`);
+    put(`/xl/worksheets/_rels/sheet${k + 1}.xml.rels`, `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${REL}/table" Target="../tables/table${k + 1}.xml"/></Relationships>`);
+    types.push(`<Override PartName="/xl/tables/table${k + 1}.xml" ContentType="${TYPE}.table+xml"/>`);
+  }
+  const tabs = sheets.map((s, k) => `<sheet name="${escaped(s.name)}" sheetId="${k + 1}"${s.state === undefined ? "" : ` state="${s.state}"`} r:id="rId${k + 1}"/>`).join("");
+  put("/xl/workbook.xml", `<workbook ${NS}><sheets>${tabs}</sheets>${names === "" ? "" : `<definedNames>${names}</definedNames>`}</workbook>`);
+  const rels = sheets.map((_, k) => `<Relationship Id="rId${k + 1}" Type="${REL}/worksheet" Target="worksheets/sheet${k + 1}.xml"/>`).join("");
+  put("/xl/_rels/workbook.xml.rels", `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${rels}<Relationship Id="rId90" Type="${REL}/styles" Target="styles.xml"/><Relationship Id="rId91" Type="${REL}/sharedStrings" Target="sharedStrings.xml"/></Relationships>`);
+  const listed = partXml(doc, CONTENT_TYPES_PART);
+  const kept = (listed?.ok === true ? listed.xml.text : "").replace(/<Override [^>]*PartName="\/xl\/worksheets\/[^>]*\/>/gu, "").replace("</Types>", `${types.join("")}</Types>`);
+  edits.push({ part: CONTENT_TYPES_PART, text: kept });
+  const made = replaceParts(doc, edits);
+  if (!made.ok) throw new Error(made.refusal.detail);
+  return savePackage(made.doc);
+}
+
+/** Each part of a file and its bytes. */
+export function partsOf(bytes: Uint8Array): Map<string, string> {
+  const doc = opened(bytes);
+  return new Map(
+    packageParts(doc).map((p) => {
+      const read = partBytes(doc, p.name);
+      return [String(p.name), read?.ok === true ? Buffer.from(read.bytes).toString("latin1") : ""] as const;
+    }),
+  );
+}

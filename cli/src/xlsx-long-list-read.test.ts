@@ -6,8 +6,7 @@ import { afterEach, expect, it } from "vitest";
 import { XSheet } from "@agentic-office/bench/generator/xlsx";
 import { bookFile } from "./testing/books.ts";
 import { removeCopies } from "./testing/files.ts";
-import { collectEdits } from "./xlsx/collect.ts";
-import { layoutOf, modelOf } from "./xlsx/layout.ts";
+import { collectEdits, layoutOf, modelOf } from "@agentic-office/service/folder/xlsx";
 
 afterEach(removeCopies);
 

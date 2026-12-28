@@ -9,7 +9,7 @@ import { withPart } from "./testing/book-part.ts";
 import { cannedSoffice, removeCanned } from "./testing/canned-soffice.ts";
 import { removeCopies, written } from "./testing/files.ts";
 import { drawing } from "./testing/toc.ts";
-import { modelOf } from "./xlsx/layout.ts";
+import { modelOf } from "@agentic-office/service/folder/xlsx";
 
 afterEach(() => {
   removeCopies();

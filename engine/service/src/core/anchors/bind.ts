@@ -20,6 +20,27 @@ export class AnchorMapMismatch extends Error {
   override readonly name: string = "AnchorMapMismatch";
 }
 
+const samePlace = (a: Pick<ViewBlock, "scope" | "path">, b: Pick<ViewBlock, "scope" | "path">): boolean =>
+  a.scope === b.scope && (a.path === b.path || (a.path.length === b.path.length && a.path.every((x, k) => x === b.path[k])));
+
+/**
+ * The entry of `map` for each of `blocks`, undefined for none. A map names the blocks in the order of the draft it was
+ * made of, and few of them move, so most are found in turn.
+ */
+export function entriesAt<E extends Pick<ViewBlock, "scope" | "path">>(entries: readonly E[], blocks: readonly ViewBlock[]): (E | undefined)[] {
+  let byPath: ReadonlyMap<string, E> | null = null;
+  let next = 0;
+  return blocks.map((b) => {
+    const k = [next, next + 1].find((x) => entries[x] !== undefined && samePlace(entries[x], b));
+    if (k !== undefined) {
+      next = k + 1;
+      return entries[k];
+    }
+    byPath ??= new Map(entries.map((e) => [pathKey(e.scope, e.path), e]));
+    return byPath.get(pathKey(b.scope, b.path));
+  });
+}
+
 const bound = new WeakMap<AnchorMap, WeakMap<DocView, BoundDoc>>();
 
 function describe(b: ViewBlock): string {
@@ -30,11 +51,12 @@ export function bindAnchors(view: DocView, map: AnchorMap): BoundDoc {
   let byView = bound.get(map);
   const hit = byView?.get(view);
   if (hit !== undefined) return hit;
-  const byPath = new Map(map.entries.map((e) => [pathKey(e.scope, e.path), e.anchor]));
+  const entries = entriesAt(map.entries, view.stories.flatMap((s) => s.blocks));
+  let nth = 0;
   const at = new Map<AnchorId, { story: number; block: number }>();
   const stories = view.stories.map((story, s): BoundStory => {
     const anchors = story.blocks.map((b, i) => {
-      const anchor = byPath.get(pathKey(b.scope, b.path));
+      const anchor = entries[nth++]?.anchor;
       if (anchor === undefined) throw new AnchorMapMismatch(`no anchor for the ${describe(b)}`);
       if (at.has(anchor)) throw new AnchorMapMismatch(`anchor ${anchor} names two blocks`);
       at.set(anchor, { story: s, block: i });

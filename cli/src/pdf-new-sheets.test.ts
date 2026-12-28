@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import type { ConvertInput, OfficeConverter } from "@agentic-office/contracts/render";
 import type { PrintSettings } from "@agentic-office/types";
 import { drawSource } from "@agentic-office/service/print";
-import { modelOf } from "./xlsx/layout.ts";
+import { modelOf } from "@agentic-office/service/folder/xlsx";
 import { textPdf } from "./testing/page-files.ts";
 import { soundingsBook } from "./testing/print-sources.ts";
 

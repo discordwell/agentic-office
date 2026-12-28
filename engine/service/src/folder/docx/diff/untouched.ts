@@ -4,6 +4,7 @@
 // touched asks for nothing, so a change the diff reads there is a misreading of its own, and none is written
 // (askedOnly); what a save changes there all the same refuses it (session/unasked.ts).
 import type { FolderBase, FolderChange, LineAt } from "@agentic-office/contracts/folder";
+import { remembering } from "@agentic-office/contracts/marks";
 import type { AnchorId, DocOp } from "@agentic-office/types";
 import { END_LINE } from "../parse/line.ts";
 import { groupOf } from "./base.ts";
@@ -27,8 +28,17 @@ interface Laid {
 
 const ANCHORED = /^\s*\{([0-9a-z]{6})\}(\+?)/u;
 
+const LAID = remembering(() => new Map<string, readonly Laid[]>());
+
 /** A file's lines. The body's last line holds no block, and is read on its own (diff/sections.ts). */
-function laidIn(path: string, text: string): Laid[] {
+function laidIn(path: string, text: string): readonly Laid[] {
+  const of = LAID(text);
+  const laid = of.get(path) ?? laidAnew(path, text);
+  of.set(path, laid);
+  return laid;
+}
+
+function laidAnew(path: string, text: string): Laid[] {
   const out: Laid[] = [];
   normalizedText(text)
     .split("\n")

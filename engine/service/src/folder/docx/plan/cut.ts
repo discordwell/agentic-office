@@ -132,6 +132,7 @@ const CUT_OF: { readonly [K in DocOp["op"]]: Cut } = {
   insert_note: "construct",
   fill_slot: "construct",
   fill_place: "construct",
+  set_field: "construct",
   set_control: "construct",
   add_bookmark: "place",
   set_custom_xml: "construct",
@@ -147,6 +148,7 @@ const CUT_OF: { readonly [K in DocOp["op"]]: Cut } = {
   reply_comment: "comment",
   resolve_comment: "comment",
   delete_comment: "uncomment",
+  reword_comment: "comment",
   review_revisions: "review",
 };
 

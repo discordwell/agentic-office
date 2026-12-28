@@ -4,7 +4,7 @@ import { spawn, type ChildProcess, type ChildProcessWithoutNullStreams } from "n
 import { appendFileSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { XSheet } from "@agentic-office/bench/generator/xlsx";
-import { modelOf } from "../xlsx/layout.ts";
+import { modelOf } from "@agentic-office/service/folder/xlsx";
 import { answerIn } from "./command.ts";
 import { builtAo } from "./built.ts";
 import { endsWith } from "./ends-with.ts";

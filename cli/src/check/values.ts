@@ -11,7 +11,7 @@ import { storedAnew } from "@agentic-office/service/core/sheet-ops";
 import { readWorkbook, type WorkbookModel } from "@agentic-office/service/core/sml";
 import type { FileId } from "@agentic-office/types";
 import type { Limit } from "../limit.ts";
-import { modelOf } from "../xlsx/layout.ts";
+import { modelOf } from "@agentic-office/service/folder/xlsx";
 import { circlesRun } from "./book-circles.ts";
 import { workedOut } from "./book.ts";
 
