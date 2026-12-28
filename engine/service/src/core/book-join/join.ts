@@ -3,9 +3,8 @@
 // done without it.
 import type { RefusalReason } from "@agentic-office/contracts";
 import { MAX_COLS, MAX_ROWS, type CellAt, type OpId, type SheetKey, type XfIndex } from "@agentic-office/types";
-import { diffBooks, itemOf, namesOf, sameResult, signOf, type AxisMap, type BookDiff, type CellDiff, type SheetDiff } from "../book-pairs/index.ts";
-import { lookOf } from "../book-pairs/looks.ts";
-import type { HolderBook } from "../refs/index.ts";
+import { diffBooks, itemOf, lookPairs, namesOf, sameResult, signOf, type AxisMap, type BookDiff, type CellDiff, type SheetDiff } from "../book-pairs/index.ts";
+import { rewriteAll, type HolderBook } from "../refs/index.ts";
 import { applyChange, written } from "../refs/step.ts";
 import { usedText } from "../sheet-ops/tabs/delete.ts";
 import { readOnlyWhy } from "../sheet-ops/guards.ts";
@@ -14,7 +13,7 @@ import { reorderedRows } from "../sheet-ops/sort/index.ts";
 import { deleteStep, renameStep } from "../sheet-ops/tabs/index.ts";
 import { addSheetEdits, StringTable, writeCells, type CellChange, type CellContent } from "../sheet-write/index.ts";
 import type { CellModel, SheetModel } from "../sml/index.ts";
-import { ledFormula, grown, growthsOf, linesBy, type Lines, type Route, type Routes } from "./formulas.ts";
+import { filledFormula, ledFormula, grown, growthsOf, linesBy, united, type Growth, type Lines, type Route, type Routes } from "./formulas.ts";
 import { Looks } from "./ink.ts";
 import { mergeLines, type LineAsk, type MergedLines } from "./lines.ts";
 import { valued, type Reckoning } from "./values.ts";
@@ -134,14 +133,14 @@ class Joiner {
       this.#moved(trio);
     }
     this.#cells();
-    this.#reached();
+    this.#formulas();
+    this.#headings();
     return this.#book;
   }
 
   // Sheets.
 
   #sheets(): void {
-    const { model } = this.#ask.now;
     for (const s of this.#did.sheetsRemoved) {
       const item = itemOf.sheetRemoved(s);
       const its = this.#meanwhile.sheets.get(s.key)?.now;
@@ -169,10 +168,17 @@ class Joiner {
       if ("code" in r) throw new Stop({ item, sheet: its.key, at: null, why: r });
       this.#book = r.book;
     }
-    for (const s of this.#did.sheetsAdded) {
-      if (!this.#ask.wants(itemOf.sheetAdded(s)) || s.kind !== "worksheet") continue;
-      const has = model.sheets.find((x) => x.name.toLowerCase() === s.name.toLowerCase());
-      if (has !== undefined && this.#meanwhile.sheetsAdded.includes(has) && isSameSheet(s, has)) {
+    const back: SheetModel[] = [];
+    for (const t of this.#did.sheetsKept) {
+      const changed = t.cells.find((c) => !c.followed && this.#ask.wants(itemOf.cell(t, c)));
+      if (changed === undefined || this.#meanwhile.sheets.has(t.old.key)) continue;
+      this.clashes.push({ item: itemOf.cell(t, changed), of: "sheet", base: spot(t.old.key), theirs: spot(t.now.key), now: null, made: null, stands: this.#ask.prefer });
+      if (this.#ask.prefer === "theirs") back.push(t.now);
+    }
+    for (const s of [...this.#did.sheetsAdded.filter((x) => this.#ask.wants(itemOf.sheetAdded(x))), ...back]) {
+      if (s.kind !== "worksheet") continue;
+      const has = this.#meanwhile.sheetsAdded.find((x) => (x.name.toLowerCase() === s.name.toLowerCase() || x.name.toLowerCase().startsWith(`${s.name.toLowerCase()} (`)) && isSameSheet(s, x));
+      if (has !== undefined) {
         this.#added.set(s.key, has);
         continue;
       }
@@ -219,12 +225,13 @@ class Joiner {
       wantsNew: (k) => isAdded.has(k) && wants(itemOf.added(t, axis, k)),
       wantsGone: (k) => !isRemoved.has(k) || wants(itemOf.removed(t, axis, k)),
       goneLast: removed.filter((k) => (t.map[axis].to(k) ?? 0) > end(t.now)),
+      goneLastNow: (isRow ? n.rowsRemoved : n.colsRemoved).filter((k) => (n.map[axis].to(k) ?? 0) > end(n.now)),
       wantsOrder: (r) => wants(itemOf.order(t, axis, t.sorts[axis].find((s) => s.first <= r.first && s.last >= r.last) ?? r)),
       touchedNow: (k) => byNow.has(k),
       touchedTheirs: (k) => byTheirs.has(k),
-      alike: (a, b) => isAlike(t.now, a, n.now, b, isRow),
-      wordTheirs: (k) => wordOf(t.now, k, isRow),
-      wordNow: (k) => wordOf(n.now, k, isRow),
+      alike: (a, b) => signsOf(t, a, isRow).join("\n") === signsOf(n, b, isRow).join("\n"),
+      wordTheirs: (k) => wordOf(t, k, isRow),
+      wordNow: (k) => wordOf(n, k, isRow),
       prefer,
     };
     const m = mergeLines(ask);
@@ -385,7 +392,7 @@ class Joiner {
     add: (change: CellChange, item: string, from: Spot) => void,
   ): void {
     const meanwhile = new Map([...n.cells.filter(isDone), ...emptiedIn(n)].map((c) => [`${c.was.row},${c.was.col}`, c]));
-    const [was, is] = [this.#ask.base.model.styles, this.#ask.theirs.model.styles];
+    const dressed = lookPairs(this.#did);
     for (const c of changes) {
       const item = c.item ?? itemOf.cell(t, c);
       if (!(this.#ask.wants(item) || (c.grew !== null && this.#bringsLines())) || rows.fresh.has(c.is.row) || cols.fresh.has(c.is.col)) continue;
@@ -395,6 +402,9 @@ class Joiner {
       const its = meanwhile.get(`${c.was.row},${c.was.col}`);
       const isLed = c.now?.formula == null ? null : ledFormula(c.now.formula.stored, t.now.key, routes.theirs);
       const from = spot(t.now.key, c.is.row, c.is.col);
+      // A formula that goes on down its column in every version goes on in the file made, whatever rows went in above it.
+      const isRunning = c.now?.formula != null && c.old?.formula != null && c.old.formula.relative === c.now.formula.relative && repeats(t.now, c.now);
+      if (isRunning && (its === undefined || its.now?.formula?.relative === c.now?.formula?.relative)) continue;
       let stored = isLed?.text ?? null;
       // Rows that `now` put in at an end of what the formula reads are read by it too, where it had it as it was.
       const [r, k] = [n.map.rows.to(c.was.row), n.map.cols.to(c.was.col)];
@@ -420,44 +430,108 @@ class Joiner {
         this.left.push({ item, sheet: t.now.key, at: from, why: "formula_unread" });
         continue;
       }
-      const look = c.now === undefined || (c.old !== undefined && lookOf(was, c.old.xf) === lookOf(is, c.now.xf)) ? undefined : looks.of(c.now.xf);
+      const look = c.now === undefined || (c.old !== undefined && dressed.changed(c.old.xf, c.now.xf).length === 0) ? undefined : looks.of(c.now.xf);
       add({ at, content, ...(look === undefined ? {} : { xf: look }) }, item, from);
     }
   }
 
   /**
-   * The formulas of `theirs` that read a line it put in, where that came to stand just outside of what they read here: at
-   * the top of a list whose first row `now` took out, or under the last one of a list that `now` sorted.
+   * Every formula held against what it is in the versions, once all lines stand where they go. The steps that move lines
+   * lead references as Excel does for one person's edit; here two moved lines, and a formula of `theirs` reads what it
+   * reads there, one of `now` what it reads there, each with the lines that the other put in at an end of it. One that a
+   * column repeats down its rows is repeated on.
    */
-  #reached(): void {
-    const fresh = new Map(this.#trios.filter((x) => x.rows.fresh.size + x.cols.fresh.size > 0).map((x) => [x.t.now.key, x]));
-    if (fresh.size === 0) return;
-    const theirs = this.#routes("theirs");
+  #formulas(): void {
+    const isMoved = (m: MergedLines): boolean => m.deletes.length + m.orders.length + m.inserts.length + m.fresh.size > 0;
+    const isMovedNow = (s: SheetDiff): boolean => !s.map.rows.same || !s.map.cols.same || s.rowsAdded.length > 0;
+    const isGone = this.#ask.now.model.sheets.length > 0 && this.#did.sheetsRemoved.some((s) => this.#ask.wants(itemOf.sheetRemoved(s)));
+    if (!isGone && !this.#trios.some((x) => isMoved(x.rows) || isMoved(x.cols) || (isMovedNow(x.n) && x.t.cells.some(isDone)))) return;
+    const [theirs, now, base] = [this.#routes("theirs"), this.#routes("now"), this.#routes("base")];
+    const led = (c: CellModel | undefined, routes: Routes) => (c?.formula == null ? null : ledFormula(c.formula.stored, c.at.sheet, routes));
+    const growthsIn = (side: "t" | "n", routes: Routes): Growth[] =>
+      this.#trios.flatMap((x) => x[side].cells.filter((c) => c.grew === "longer").flatMap((c) => { const [a, b] = [led(c.old, base), led(c.now, routes)]; return a === null || b === null ? [] : (growthsOf(a, b) ?? []); }));
+    const [byTheirs, byNow] = [growthsIn("t", theirs), growthsIn("n", now)];
     const { model } = this.#book;
     const here: Routes = { names: namesOf(model), sheets: new Map(model.sheets.map((s) => [s.key, { to: { key: s.key, name: s.name }, rows: STILL, cols: STILL }])) };
-    const reads = (c: CellModel): boolean =>
-      c.formula?.refs.some((r) => {
-        const x = r.kind === "range" ? fresh.get(r.sheet ?? c.at.sheet) : undefined;
-        if (x === undefined || r.kind !== "range") return false;
-        const { top, bottom, left, right } = r.range;
-        return (top < bottom && [...x.rows.fresh].some((n) => n >= top && n <= bottom)) || (left < right && [...x.cols.fresh].some((n) => n >= left && n <= right));
-      }) === true;
+    /** A repeated formula, as it is written here, with the whole it reads by "$" over the lines of both sides. */
+    const overBoth = (stored: string, on: SheetKey, growths: readonly Growth[]): string => {
+      const f = ledFormula(stored, on, here);
+      return f === null ? stored : grown(f, growths, true);
+    };
     const writes: CellChange[] = [];
-    for (const { t, n } of this.#trios) {
-      const route = theirs.sheets.get(t.now.key);
-      const sheet = model.sheets.find((s) => s.key === n.now.key);
+    for (const { t, n, rows, cols } of this.#trios) {
+      const sheet = this.#book.model.sheets.find((s) => s.key === n.now.key);
+      if (sheet === undefined) continue;
+      const settle = (row: number | null, col: number | null, stored: string | null): void => {
+        const is = row === null || col === null ? undefined : sheet.cells.get(row, col);
+        if (is?.formula == null || is.role !== "own" || stored === null || isSpelledAlike(is.formula.stored, stored)) return;
+        writes.push({ at: is.at, content: { kind: "formula", stored, ...(is.formula.storage === "array" ? { array: true } : {}) } });
+      };
+      const [there, itsRoute] = [theirs.sheets.get(t.now.key), now.sheets.get(n.now.key)];
+      const [did, meanwhile] = [new Map(t.cells.filter(isDone).map((c) => [`${c.is.row},${c.is.col}`, c])), new Map(n.cells.filter(isDone).map((c) => [`${c.is.row},${c.is.col}`, c]))];
+      const settledNow = new Set<string>();
       for (const r of t.now.cells.rowNumbers())
         for (const c of cellsOf(t.now, r)) {
-          if (c.formula === null || c.role !== "own" || !reads(c)) continue;
-          const [row, col] = [route?.rows.at(r) ?? 0, route?.cols.at(c.at.col) ?? 0];
-          const is = sheet?.cells.get(row, col);
-          if (is?.formula == null || is.role !== "own") continue;
-          const [led, own] = [ledFormula(c.formula.stored, t.now.key, theirs), ledFormula(is.formula.stored, n.now.key, here)];
-          const growths = led === null || own === null ? null : growthsOf(own, led);
-          if (own !== null && growths !== null && growths.length > 0) writes.push({ at: is.at, content: { kind: "formula", stored: grown(own, growths) } });
+          if (c.formula === null || c.role !== "own") continue;
+          const [row, col] = [there?.rows.at(r) ?? null, there?.cols.at(c.at.col) ?? null];
+          if (row === null || col === null) continue;
+          const own = did.get(`${r},${c.at.col}`);
+          // A line written on a blank one is new: what the other side wrote there is a line of its own.
+          const isFresh = rows.fresh.has(r) || cols.fresh.has(c.at.col);
+          const [wasRow, wasCol] = isFresh ? [null, null] : [t.map.rows.from(r), t.map.cols.from(c.at.col)];
+          const was = wasRow === null || wasCol === null ? undefined : t.old.cells.get(wasRow, wasCol);
+          const [nowRow, nowCol] = [wasRow === null ? null : n.map.rows.to(wasRow), wasCol === null ? null : n.map.cols.to(wasCol)];
+          const its = nowRow === null || nowCol === null ? undefined : n.now.cells.get(nowRow, nowCol);
+          if (nowRow !== null && nowCol !== null) settledNow.add(`${nowRow},${nowCol}`);
+          if (own !== undefined && own.grew === null && !this.#ask.wants(itemOf.cell(t, own))) continue;
+          // One that reads as far from its own row in every version is repeated, though the rows round it hold others.
+          const isKept = its?.formula?.relative === c.formula.relative && was?.formula?.relative === c.formula.relative && c.formula.relative.includes("R[") && (!READS_ROWS_OVER_IT.test(c.formula.relative) || repeats(t.now, c));
+          const isRepeated = isKept || (repeats(t.now, c) && its?.formula == null);
+          const changed = nowRow === null || nowCol === null ? undefined : meanwhile.get(`${nowRow},${nowCol}`);
+          const [mine, other] = [led(c, theirs), led(its, now)];
+          if (isRepeated) {
+            const goesOn = filledFormula(c.formula.stored, t.now.key, r, row, theirs);
+            settle(row, col, goesOn === null ? null : overBoth(goesOn, sheet.key, byNow));
+          } else if (mine !== null && other !== null && (own === undefined || own.grew !== null) && (changed === undefined || changed.grew !== null)) settle(row, col, united(mine, other) ?? mine.text);
+          // What both wrote anew was settled as a clash, or stands as the one side has it.
+          else if (changed !== undefined && changed.grew === null && its?.formula?.relative !== c.formula.relative) continue;
+          else {
+            const had = led(was, base);
+            const more = had === null || other === null ? null : growthsOf(had, other);
+            settle(row, col, mine === null ? null : grown(mine, [...(more ?? []), ...(was === undefined ? byNow : [])]));
+          }
+        }
+      for (const r of n.now.cells.rowNumbers())
+        for (const c of cellsOf(n.now, r)) {
+          if (c.formula === null || c.role !== "own" || settledNow.has(`${r},${c.at.col}`)) continue;
+          const [row, col] = [itsRoute?.rows.at(r) ?? null, itsRoute?.cols.at(c.at.col) ?? null];
+          if (row === null || col === null) continue;
+          const mine = led(c, now);
+          const goesOn = repeats(n.now, c) ? filledFormula(c.formula.stored, n.now.key, r, row, now) : null;
+          settle(row, col, goesOn !== null ? overBoth(goesOn, sheet.key, byTheirs) : mine === null ? null : grown(mine, byTheirs));
         }
     }
     this.#write(writes, null, "");
+  }
+
+  /** The columns of each table called what their headings say, as Excel holds them, in every formula that names them. */
+  #headings(): void {
+    for (const key of this.#trios.map((x) => x.n.now.key)) {
+      for (const { name } of this.#book.model.sheets.find((s) => s.key === key)?.tables ?? []) {
+        const sheet = this.#book.model.sheets.find((s) => s.key === key);
+        const table = sheet?.tables.find((t) => t.name === name);
+        if (sheet === undefined || table === undefined || !table.header) continue;
+        const names = new Map<string, string>();
+        for (const [k, column] of table.columns.entries()) {
+          const heading = sheet.cells.get(table.range.top, table.range.left + k)?.input;
+          if (heading?.kind === "text" && heading.s.trim() !== "" && heading.s !== column.name) names.set(column.name.toLowerCase(), heading.s);
+        }
+        if (names.size === 0) continue;
+        const rw = rewriteAll(this.#book, { kind: "rename_columns", op: OP, index: 0, sheet: key, table: name, names, keep: new Set() });
+        const next = "refused" in rw ? rw.refused : written(this.#book, rw.edits, "headings");
+        if (!("code" in next)) this.#book = next;
+      }
+    }
   }
 
   /** Whether any line that `theirs` put in or took out is to come over: the formulas that read it follow. */
@@ -468,9 +542,14 @@ class Joiner {
     );
   }
 
-  #write(changes: readonly CellChange[], looks: Looks | null, item: string): void {
-    if (changes.length === 0) return;
+  #write(all: readonly CellChange[], looks: Looks | null, item: string): void {
     const { doc, model } = this.#book;
+    // A formula written as it stands would only lose what it came to.
+    const changes = all.filter((c) => {
+      const is = c.content?.kind === "formula" ? model.sheets.find((s) => s.key === c.at.sheet)?.cells.get(c.at.row, c.at.col) : undefined;
+      return !(is?.formula != null && c.content?.kind === "formula" && isSpelledAlike(is.formula.stored, c.content.stored) && (c.xf === undefined || c.xf === is.xf));
+    });
+    if (changes.length === 0) return;
     const strings = new StringTable(doc, model);
     const edits = writeCells(doc, model, changes, strings);
     for (const e of [strings.edit(), looks?.writer.edit() ?? null]) if (e !== null) edits.push(e);
@@ -479,6 +558,15 @@ class Joiner {
     this.#book = book;
   }
 }
+
+/** An area that begins some rows from the formula's own, as a total's does over its list. */
+const READS_ROWS_OVER_IT = /R\[-?\d+\]C(?:\[-?\d+\]|\d*):/u;
+/** Whether a column repeats a formula that reads other rows than its own: the cell above or under it has the same. */
+function repeats(s: SheetModel, c: CellModel): boolean {
+  const own = c.formula?.relative ?? "";
+  return /R(?:\[|\d)/u.test(own) && [-1, 1].some((by) => s.cells.get(c.at.row + by, c.at.col)?.formula?.relative === own);
+}
+const isSpelledAlike = (a: string, b: string): boolean => a === b || a.replace(/\s/gu, "").toUpperCase() === b.replace(/\s/gu, "").toUpperCase();
 
 /** The first of a run of lines whose base line is one that `theirs` took out. */
 function firstOf(d: { readonly first: number; readonly last: number }, base: (n: number) => number | null, removed: readonly number[]): number {
@@ -528,16 +616,22 @@ const isTouched = (s: SheetDiff): boolean =>
 
 const isSameSheet = (a: SheetModel, b: SheetModel): boolean => {
   const rows = a.cells.rowNumbers();
-  return rows.length === b.cells.rowNumbers().length && rows.every((r) => isAlike(a, r, b, r, true));
+  const signs = (s: SheetModel, r: number): string => cellsOf(s, r).flatMap((c) => (signOf(c) === "" ? [] : [`${c.at.col} ${signOf(c)}`])).join("\n");
+  return rows.length === b.cells.rowNumbers().length && rows.every((r) => signs(a, r) === signs(b, r));
 };
 
-const signsOf = (s: SheetModel, n: number, isRow: boolean): string[] =>
-  (isRow ? cellsOf(s, n) : s.cells.rowNumbers().flatMap((r) => s.cells.get(r, n) ?? [])).flatMap((c) => (signOf(c) === "" ? [] : [`${isRow ? c.at.col : c.at.row} ${signOf(c)}`]));
-/** Whether two lines hold the same, a formula only that it is one. */
-const isAlike = (a: SheetModel, x: number, b: SheetModel, y: number, isRow: boolean): boolean => signsOf(a, x, isRow).join("\n") === signsOf(b, y, isRow).join("\n");
+/** What a line that a side put in holds, by the base's rows or columns across it; those that are new say nothing of it. */
+function signsOf(d: SheetDiff, n: number, isRow: boolean): string[] {
+  const s = d.now;
+  const [cells, across] = [isRow ? cellsOf(s, n) : s.cells.rowNumbers().flatMap((r) => s.cells.get(r, n) ?? []), isRow ? d.map.cols : d.map.rows];
+  return cells.flatMap((c) => {
+    const at = across.from(isRow ? c.at.col : c.at.row);
+    return signOf(c) === "" || at === null ? [] : [`${at} ${signOf(c)}`];
+  });
+}
 /** What a line holds, where that is enough to know it by wherever it stands; else "". */
-function wordOf(s: SheetModel, n: number, isRow: boolean): string {
-  const signs = signsOf(s, n, isRow);
+function wordOf(d: SheetDiff, n: number, isRow: boolean): string {
+  const signs = signsOf(d, n, isRow);
   return signs.filter((x) => !x.endsWith(" =")).length > 1 ? signs.join("\n") : "";
 }
 

@@ -6,6 +6,7 @@ import type { ChartModel, ConditionalFormat, DefinedName, Hyperlink, Note, Print
 import { isUnder, mergesIn, type BookDiff, type SheetDiff } from "./diff.ts";
 import { FormulaReader, linesNow } from "./formulas.ts";
 import { rising } from "./line-map.ts";
+import { lookPairs } from "./look-pairs.ts";
 import { lookOf } from "./looks.ts";
 import type { SheetMap } from "./sheet-map.ts";
 import { textSign } from "./signs.ts";
@@ -123,14 +124,7 @@ class Things {
   #looks(): LookDiff[] {
     const { old, now, map } = this.#s;
     const [a, b] = [this.#d.old.styles, this.#d.now.styles];
-    const known = new Map<number, boolean>();
-    const isSame = (x: XfIndex, y: XfIndex): boolean => {
-      const key = x * 100_000 + y;
-      // The look every cell has that nobody gave one is the program's, whatever each says it is.
-      const had = known.get(key) ?? (lookOf(a, x) === lookOf(b, y) || (isPlain(a, x) && isPlain(b, y)));
-      known.set(key, had);
-      return had;
-    };
+    const looks = lookPairs(this.#d);
     const lineXf = (s: SheetModel, r: number, c: number): XfIndex => s.rows.get(r)?.xf ?? s.cols.get(c)?.xf ?? (0 as XfIndex);
     const changed = new Map(this.#s.cells.filter((c) => !c.followed && c.old !== undefined && c.now !== undefined).map((c) => [`${c.is.row},${c.is.col}`, c]));
     const [newRows, newCols] = [new Set(this.#s.rowsAdded), new Set(this.#s.colsAdded)];
@@ -140,12 +134,13 @@ class Things {
       // A pivot table dresses its own cells, and what stands under a merge nobody sees.
       if (p?.role === "pivot_cell" || q?.role === "pivot_cell" || isUnder(old, { row: oldRow, col: oldCol }) || isUnder(now, { row, col })) return;
       const [was, is] = [p?.xf ?? lineXf(old, oldRow, oldCol), q?.xf ?? lineXf(now, row, col)];
-      if (isSame(was, is)) return;
+      const parts = looks.changed(was, is);
+      if (parts.length === 0) return;
       // The lines round a merge stand on its last cells or on its first, as each program has it.
       const [m, n] = [mergeAt(old, oldRow, oldCol), mergeAt(now, row, col)];
       if (m !== undefined && n !== undefined && isAlikeRound(a, old, m, was, b, now, n, is)) return;
       // Another number format that came with another value is told with the value.
-      if (changed.has(`${row},${col}`) && isNumberAlone(a, was, b, is)) return;
+      if (changed.has(`${row},${col}`) && parts.every((p) => p === "number")) return;
       found.push({ row, col, oldRow, oldCol, was, is });
     };
     for (const row of new Set([...now.cells.rowNumbers(), ...old.cells.rowNumbers().flatMap((r) => map.rows.to(r) ?? [])])) {
@@ -329,14 +324,6 @@ function isAlikeRound(a: StyleTable, old: SheetModel, m: Area, was: XfIndex, b: 
   };
   const rest = (z: unknown[]): string => JSON.stringify(z.filter((_, k) => k !== SIDES));
   return rest(x) === rest(y) && round(a, old, m, was) === round(b, now, n, is);
-}
-
-const isPlain = (styles: StyleTable, xf: XfIndex): boolean => lookOf(styles, xf) === lookOf(styles, 0 as XfIndex);
-
-/** Whether two looks differ in their number formats and in nothing else. */
-function isNumberAlone(a: StyleTable, was: XfIndex, b: StyleTable, is: XfIndex): boolean {
-  const [x, y] = [JSON.parse(lookOf(a, was) || "[]"), JSON.parse(lookOf(b, is) || "[]")] as [unknown[], unknown[]];
-  return JSON.stringify(x.slice(1)) === JSON.stringify(y.slice(1));
 }
 
 interface Found {

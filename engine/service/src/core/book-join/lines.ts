@@ -17,6 +17,8 @@ export interface LineAsk {
   readonly wantsOrder: (r: Reordered) => boolean;
   /** The last base lines, which `theirs` took out from under the others. */
   readonly goneLast: readonly number[];
+  /** The last base lines that `now` took out from under the others. */
+  readonly goneLastNow: readonly number[];
   /** Whether a side changed what stands on a base line. */
   readonly touchedNow: (base: number) => boolean;
   readonly touchedTheirs: (base: number) => boolean;
@@ -75,7 +77,7 @@ const isStill = (a: LineAsk): boolean => a.theirs.same && (a.now.same || a.their
 export function mergeLines(a: LineAsk): MergedLines {
   // One of them goes as a line where `now` has others under it, and else as cells that are emptied.
   const goneLast = a.goneLast.filter((base) => (a.now.to(base) ?? a.nowEnd) < a.nowEnd && a.wantsGone(base));
-  if (isStill(a) && a.now.same && a.theirsEnd <= a.nowEnd && goneLast.length === 0) {
+  if (isStill(a) && a.now.same && a.theirsEnd <= a.nowEnd && goneLast.length === 0 && (a.goneLastNow.length === 0 || a.theirsEnd <= Math.min(...a.goneLastNow))) {
     // The most met case by far: no line went anywhere on either side; one typed under both lists is told apart below.
     const news: number[] = [];
     for (let n = 1; n <= a.theirsEnd; n++) if (a.wantsNew(n)) news.push(n);
@@ -105,6 +107,13 @@ export function mergeLines(a: LineAsk): MergedLines {
     drop(node);
     byBase.delete(base);
   }
+  // The blank places of rows that `now` took out close up where `theirs` wrote more under them.
+  for (const base of a.goneLastNow) {
+    const node = byBase.get(base);
+    if (node === undefined || a.touchedTheirs(base) || (a.theirs.to(base) ?? a.theirsEnd) >= a.theirsEnd) continue;
+    drop(node);
+    byBase.delete(base);
+  }
   for (const run of a.theirs.reordered) if (a.wantsOrder(run)) reorder(a, run, byBase, clashes);
   const fresh = new Set<number>();
   bring(a, head, byBase, fresh, clashes);
@@ -125,6 +134,19 @@ function reorder(a: LineAsk, run: Reordered, byBase: ReadonlyMap<number, Node>, 
     clashes.push({ kind: "order", run });
     if (a.prefer === "now") return;
   }
+  // Rows that `now` put in under one of a block that went elsewhere as one go with it; among rows that were sorted they
+  // stay where they are.
+  const steps = theirs.filter((x, k) => { const before = theirs[k - 1]; return before !== undefined && x.base !== before.base + 1; }).length;
+  const isBlocks = steps <= MOST_BLOCKS && steps * 3 <= theirs.length;
+  const owns = new Set(own.map((x) => x.node));
+  const under = new Map<Node, Node[]>();
+  if (isBlocks)
+    for (const { node } of own) {
+      const list: Node[] = [];
+      for (let n = node.after; n !== null && !owns.has(n) && n.now !== null && isNewIn(a.now, n.now) && a.fillsNow(n.now); n = n.after) list.push(n);
+      for (const n of list) drop(n);
+      under.set(node, list);
+    }
   // Each node is lifted out and set where the one that has its place now was.
   const places = here.map(({ node }) => {
     const mark: Node = { now: null, theirs: null, before: null, after: null };
@@ -137,8 +159,11 @@ function reorder(a: LineAsk, run: Reordered, byBase: ReadonlyMap<number, Node>, 
     if (mark === undefined) continue;
     put(mark, node);
     drop(mark);
+    for (const n of (under.get(node) ?? []).toReversed()) put(node, n);
   }
 }
+/** Rows in more runs than this went elsewhere by a sort, and not as blocks that somebody moved. */
+const MOST_BLOCKS = 4;
 
 /** Gives each line of `theirs` its node: the one its base line has, or for a new one a place after the line before it. */
 function bring(a: LineAsk, head: Node, byBase: ReadonlyMap<number, Node>, fresh: Set<number>, clashes: LineClash[]): void {

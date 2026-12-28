@@ -47,7 +47,7 @@ export function lookOf(styles: StyleTable, xf: XfIndex): string {
   const made =
     x === undefined || c === undefined
       ? ""
-      : JSON.stringify([codeOf(x.code), { ...c.font, color: inkOf(c.font.color) }, c.fill, sidesOf(x.sides), { ...c.align, vertical: c.align.vertical === "bottom" ? null : c.align.vertical, horizontal: c.align.horizontal === "general" ? null : c.align.horizontal }, x.protection.locked]);
+      : JSON.stringify([codeOf(x.code), { ...c.font, color: inkOf(c.font.color), underline: c.font.underline === "none" ? null : c.font.underline }, c.fill, sidesOf(x.sides), { ...c.align, vertical: c.align.vertical === "bottom" ? null : c.align.vertical, horizontal: c.align.horizontal === "general" ? null : c.align.horizontal }, x.protection.locked]);
   by.set(xf, made);
   return made;
 }
