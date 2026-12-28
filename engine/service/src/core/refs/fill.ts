@@ -241,7 +241,7 @@ function headed(book: HolderBook, b: Block, out: Map<string, NewCell>): void {
  * The cells phase 5's first write places: style-only cells, the formula columns' fills, the formulas new rows take
  * between two of one form (between.ts), and a table's headers; with each column between two formulas, and each line at
  * a list's edge that went to its new last or first row (row-frames.ts). `again`: the
- * cells that get their column's formula again, a new row's where it is filled (one-formula.ts).
+ * formulas that go on from the row above, which a new row's cell takes where it is filled (one-formula.ts).
  */
 export function newLineCells(
   book: HolderBook,
@@ -261,7 +261,7 @@ export function newLineCells(
     const edge = framed(book, b, styles, out);
     if (edge !== null) edges.push(edge);
   }
-  giveAgain(book, again, out);
+  giveAgain(again, out);
   return { cells: [...out.values()], between: cols, edges };
 }
 
