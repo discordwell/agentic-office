@@ -2,7 +2,7 @@
 // lists are in, with the styles those rest on or are followed by, the lists, and the fonts. A long file's styles alone can
 // be a hundred times the size of a cut.
 import type { Numbering } from "../styles/index.ts";
-import { attr, children, wVal, type Named } from "../wml/index.ts";
+import { attr, child, children, wVal, type Named } from "../wml/index.ts";
 import { elementRange, spliceXml, type XmlSplice } from "../xml/index.ts";
 
 /** Part of an XML part: every token of these elements. */
@@ -18,6 +18,12 @@ export function* tokensOf({ n, elements }: Stretch): Generator<number> {
 const STYLED: ReadonlySet<string> = new Set(["w:pStyle", "w:rStyle", "w:tblStyle"]);
 const FOLLOWED: readonly string[] = ["w:basedOn", "w:link", "w:next"];
 const FONT = /^(?:ascii|hAnsi|eastAsia|cs|font|name)$/u;
+
+/** Styles and lists that a cut takes along though no line of it has them: styles by their ids or by the names that a person sees. */
+export interface Along {
+  readonly styles?: "all" | readonly string[];
+  readonly lists?: readonly number[];
+}
 
 export class Reached {
   readonly styles: Set<string> = new Set();
@@ -75,6 +81,20 @@ export class Reached {
     if (link !== undefined) this.style(link);
     const definition = this.abstracts.get(abstract);
     this.from({ n: this.lists_, elements: definition === undefined ? [at] : [at, definition] });
+  }
+
+  /** What is taken along beside what the lines name. Gives the names of styles that the file has not. */
+  along({ styles = [], lists = [] }: Along): string[] {
+    const n = this.sheet;
+    for (const id of lists) this.list(id);
+    if (styles === "all") for (const id of this.byId.keys()) this.style(id);
+    if (styles === "all" || styles.length === 0) return [];
+    const byName = new Map([...this.byId].map(([id, c]) => [(n === null ? "" : (wVal(n, child(n, c, "w:name")) ?? "")).toLowerCase(), id] as const));
+    return styles.filter((name) => {
+      const ids = new Set([this.byId.has(name) ? name : undefined, byName.get(name.toLowerCase())].flatMap((id) => id ?? []));
+      for (const id of ids) this.style(id);
+      return ids.size === 0;
+    });
   }
 
   /** The element of a list, or of a definition. */

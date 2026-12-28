@@ -148,6 +148,15 @@ export interface CallOptions {
   readonly signal?: AbortSignal;
 }
 
+/** What `cut` takes beside the file and the lines. */
+export interface CutOptions extends CallOptions {
+  /**
+   * Styles that the small file has though none of its lines does, by the names a person sees or by their ids, or all of the
+   * long file: an editor can then give them to a line, and `join` leaves the line with the style.
+   */
+  readonly styles?: "all" | readonly string[];
+}
+
 /** Three versions of one document, all of one format. */
 export interface Versions {
   /** The file that both others come from. */
@@ -557,6 +566,8 @@ export interface Refusal extends Reason {
    * "words_not_found" the nearest ones, the nearest first.
    */
   readonly lines?: readonly LineBase[];
+  /** With "words_lost": the words that the file made would not have, in their order. */
+  readonly words?: readonly string[];
 }
 
 export interface Refused {
@@ -583,6 +594,8 @@ export interface Place {
    * that come back between the same two of the cut go there.
    */
   readonly count: number;
+  /** Where `count` is 0: by which `join` knows the lines that stood there, should they come back. */
+  readonly gone?: readonly string[];
 }
 
 /**
@@ -639,7 +652,7 @@ export interface CutVersions extends Omit<Versions, "base"> {
 export interface Cut extends CutFile {
   readonly ok: true;
   readonly format: "word";
-  /** "note_numbers": a footnote or an endnote has another number in the cut. */
+  /** "note_numbers": a footnote or an endnote has another number in the cut. "style_unknown": the file has no style of a name in `styles`. */
   readonly notes: readonly Note[];
 }
 

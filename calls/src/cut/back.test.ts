@@ -1,12 +1,12 @@
 // What a change brings into a cut or takes out of it, back in the whole file: new things under names that are free there,
 // also at the next join, and what the cut showed only a part of left whole.
 import type { OpenDocument } from "@agentic-office/contracts";
-import { askedAt, cutDocument, DEFAULT_LIMITS, openPackage, pasteCut } from "@agentic-office/service/core";
+import { askedAt, cutDocument, DEFAULT_LIMITS, openPackage, partBytes, pasteCut } from "@agentic-office/service/core";
 import { expect, test } from "vitest";
 import { cut, join, type CutFile } from "../index.ts";
 import { changed, linesOf, texts } from "../testing/calls.ts";
 import { BY, cutOf, joined } from "../testing/cuts.ts";
-import { link, noteMark, para, partOf, replaced, run, table, word } from "../testing/word.ts";
+import { field, ITEM, link, marked, noteMark, para, partOf, replaced, run, table, word } from "../testing/word.ts";
 
 const DOC = "/word/document.xml";
 const RELS = "/word/_rels/document.xml.rels";
@@ -34,6 +34,20 @@ const WORDS = (kind: string): string => `application/vnd.openxmlformats-officedo
 const asKept = ({ file, places }: CutFile): CutFile => ({ file, places: JSON.parse(JSON.stringify(places)) as CutFile["places"] });
 const byLetters = (...names: readonly string[]): Uint8Array => word(names.map((t, k) => para(run(t), { id: `1111000${k + 1}` })).join(""));
 
+const picture = (id: string): string =>
+  `<w:r><w:drawing><wp:inline xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"><wp:extent cx="9" cy="9"/><wp:docPr id="1" name="p"/><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="1" name="p"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="${id}"/></pic:blipFill><pic:spPr/></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>`;
+const withPicture = (file: Uint8Array, words: string, svg: string): Uint8Array =>
+  swap(withPart(file, "image", "media/image1.svg", "rId4", "image/svg+xml", svg), run(words), run(words) + picture("rId4"));
+/** What each picture and link of the body leads to: a part's text, or an address. */
+const ledTo = (file: Uint8Array): string[] => {
+  const r = openPackage(file, DEFAULT_LIMITS);
+  return [...partOf(file).matchAll(/ r:(?:embed|id)="(\w+)"/gu)].map(([, id]) => {
+    const target = /Target="([^"]*)"/u.exec(new RegExp(`<Relationship [^>]*Id="${id}"[^>]*>`, "u").exec(partOf(file, RELS))?.[0] ?? "")?.[1] ?? "nowhere";
+    const held = r.ok && target.startsWith("media/") ? partBytes(r.doc, `/word/${target}`) : undefined;
+    return held?.ok === true ? new TextDecoder().decode(held.bytes) : target;
+  });
+};
+
 test("a note that came under another number is the same note at the next join, and nobody else's is written over", async () => {
   const file = word(para(run("Gate.") + noteMark(1)) + para(run("Keys.") + noteMark(2)) + para(run("Beam.")), { footnotes: { 1: "At dusk.", 2: "By the door." } });
   const base = await cutOf(file, "Gate", "Beam");
@@ -59,8 +73,7 @@ test("a line that now has no more is not taken for another that reads like it, n
   for (const lines of [["Fees", "first fee"], ["first fee"]]) {
     const base = await cutOf(fees, ...lines);
     const files = { base, theirs: swap(base.file, "30 days", "30 days of notice"), now: swap(fees, /<w:p w14:paraId="11110002">.*?<\/w:p>/u, "") };
-    if (lines.length === 1) expect(await join(files, BY)).toMatchObject({ ok: false, refused: [{ code: "lines_gone" }] });
-    else expect(await texts((await joined(files)).file)).toEqual(["Fees.", "The club pays the first fee within 30 days of notice.", "The club pays the second fee within 60 days.", "End."]);
+    expect(await texts((await joined(files)).file)).toEqual(["Fees.", "The club pays the first fee within 30 days of notice.", "The club pays the second fee within 60 days.", "End."]);
   }
   // Without ids: a blank line, and one of two that read the same, by what stands beside them.
   const plain = word(["Title.", "", "Signed:", "One text.", "", "The gate is shut.", "Signed:", "End."].map((t) => para(t === "" ? "" : run(t))).join(""));
@@ -76,20 +89,12 @@ test("a line that now has no more is not taken for another that reads like it, n
 });
 
 test("a new picture has its own bytes, though the whole file has another under its name and id", async () => {
-  const picture = (id: string): string =>
-    `<w:r><w:drawing><wp:inline xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"><wp:extent cx="9" cy="9"/><wp:docPr id="1" name="p"/><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="1" name="p"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="${id}"/></pic:blipFill><pic:spPr/></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>`;
-  const withPicture = (file: Uint8Array, words: string, svg: string): Uint8Array =>
-    swap(withPart(file, "image", "media/image1.svg", "rId4", "image/svg+xml", svg), run(words), run(words) + picture("rId4"));
   const file = withPicture(word(para(run("First.")) + para(run("Map."))), "Map.", "<svg>the map</svg>");
   const base = await cutOf(file, "First");
   const r = await joined({ base, theirs: withPicture(base.file, "First.", "<svg>mine</svg>"), now: file });
-  const shown = [...partOf(r.file).matchAll(/r:embed="(\w+)"/gu)].map(([, id]) => {
-    const target = new RegExp(`<Relationship [^>]*Id="${id}"[^>]*>`, "u").exec(partOf(r.file, RELS))?.[0] ?? "";
-    return partOf(r.file, `/word/${/Target="([^"]*)"/u.exec(target)?.[1]}`);
-  });
   expect(new Set(partOf(r.file).match(/r:embed="\w+"/gu)).size).toBe(2);
   expect(partOf(r.file, RELS).match(/Target="media/gu)).toHaveLength(2);
-  expect(shown).toHaveLength(2);
+  expect(ledTo(r.file)).toEqual(["<svg>mine</svg>", "<svg>the map</svg>"]);
 });
 
 test("a link that leads elsewhere in the cut does so in the whole file, and another of the same address does not", () => {
@@ -185,6 +190,99 @@ test("places that are not the cut's are refused, and nothing is written elsewher
   if (block === undefined) throw new Error("no block");
   for (const blocks of [[], [{ ...block, at: 99 }], [{ ...block, at: 2 }], [{ ...block, partName: "/word/header9.xml" }]])
     expect(await join({ base: { file: base.file, places: { ...base.places, blocks } }, theirs, now: file }, BY)).toMatchObject({ ok: false, refused: [{ code: "places_unread" }] });
+});
+
+test("a link and a picture that a removal took out of the whole file lead where they did when their line comes back", async () => {
+  const lines = para(run("The rules are ") + link("rId9", run("here")) + run(".")) + para(run("Map."));
+  const file = withPicture(word(para(run("First.")) + lines + para(run("End.")), { links: { rId9: "https://club.example/rules" } }), "Map.", "<svg>the map</svg>");
+  const base = await cutOf(file, "The rules", "Map.");
+  const gone = await joined({ base, theirs: (await changed(base.file, (await linesOf(base.file)).map((l) => ({ remove: l.line })))).file, now: file });
+  expect(ledTo(gone.file)).toEqual([]);
+  const back = await joined({ base: asKept(gone.cut), theirs: base.file, now: gone.file });
+  expect(ledTo(back.file)).toEqual(["https://club.example/rules", "<svg>the map</svg>"]);
+  expect(await texts(back.file)).toEqual(await texts(file));
+});
+
+test("the last line of a section goes from its paragraph, whose break and header stay, and comes back into it", async () => {
+  const sect = '<w:sectPr><w:headerReference w:type="first" r:id="rId8"/><w:pgSz w:w="12240" w:h="15840"/><w:titlePg/></w:sectPr>';
+  const file = withPart(word(para(run("One.")) + para(run("Two."), { props: sect }) + para(run("Three."))), "header", "header8.xml", "rId8", "application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml", `<w:hdr ${W}>${para(run("Head."))}</w:hdr>`);
+  const base = await cutOf(file, "Two.");
+  const two = (await linesOf(base.file)).find((l) => l.text.includes("Two.")) ?? { line: "" };
+  const gone = await joined({ base, theirs: (await changed(base.file, [{ remove: two.line }])).file, now: file });
+  expect(partOf(gone.file)).toContain(sect);
+  expect(partOf(gone.file)).not.toContain("Two.");
+  const back = await joined({ base: asKept(gone.cut), theirs: base.file, now: gone.file });
+  expect(partOf(back.file).match(/<w:sectPr/gu)).toEqual(partOf(file).match(/<w:sectPr/gu));
+  expect(partOf(back.file)).toContain(sect);
+  expect(await texts(back.file)).toEqual(await texts(file));
+});
+
+test("a clause that comes in through a cut gives the clauses after it other numbers, and so does every sentence that names one", async () => {
+  // Names of bookmarks can have signs that mean something in a pattern.
+  const clauses = para(run("Rent."), { props: ITEM }) + para(run("Pets."), { props: ITEM }) + para(marked("_h=a.1(b", 5, run("Deposit.")), { props: ITEM });
+  const file = word(clauses + para(run("See clause ") + field(" REF _h=a.1(b \\r \\h ", "3") + run(".")));
+  for (const lines of [["Rent."], ["Rent.", "See clause"]]) {
+    const base = await cutOf(file, ...lines);
+    const rent = (await linesOf(base.file)).find((l) => l.text.includes("Rent.")) ?? { line: "" };
+    const r = await joined({ base, theirs: (await changed(base.file, [{ after: rent.line, text: "- Smoke." }])).file, now: file });
+    expect((await texts(r.file)).at(-1)).toContain('"4"');
+    // The sentence is in the cut as the whole file has it; where it stands beside the cut, a note tells of it.
+    if (lines.length === 2) expect((await texts(r.cut.file)).at(-1)).toContain('"4"');
+    expect(r.notes.map((n) => n.code)).toEqual(lines.length === 2 ? [] : ["numbers_renewed"]);
+    const back = await joined({ base: asKept(r.cut), theirs: base.file, now: r.file });
+    expect(await texts(back.file)).toEqual(await texts(file));
+  }
+});
+
+test("the same join sent a second time, as after a lost connection, changes nothing more", async () => {
+  for (const ids of [true, false]) {
+    const file = word(["One.", "Two is here.", "Three.", "Four."].map((t, k) => para(run(t), ids ? { id: `1111000${k + 1}` } : {})).join(""));
+    for (const lines of [["Two is"], ["One.", "Four."]]) {
+      const base = await cutOf(file, ...lines);
+      const [first] = await linesOf(base.file);
+      for (const edit of [{ after: first?.line ?? "", text: "A new line." }, { line: first?.line ?? "", text: "Nothing of it was kept at all." }]) {
+        const theirs = (await changed(base.file, [edit])).file;
+        const once = await joined({ base, theirs, now: file });
+        const twice = await joined({ base, theirs, now: once.file });
+        expect(await texts(twice.file)).toEqual(await texts(once.file));
+        expect(twice.clashes).toEqual([]);
+      }
+    }
+  }
+});
+
+test("lines taken out at several places come back each where it stood and in its own list, also where somebody else changed the file meanwhile", async () => {
+  const names = ["One.", "Two.", "Three.", "Four.", "Five."];
+  for (const ids of [true, false]) {
+    const file = word(names.map((t, k) => para(run(t), { ...(ids ? { id: `1111000${k + 1}` } : {}), ...(k % 2 === 1 ? { props: ITEM } : {}) })).join(""));
+    for (const lines of [["Two."], ["Two.", "Three."], ["One.", "Two.", "Four."], ["Two.", "Three.", "Five."]]) {
+      const base = await cutOf(file, ...lines);
+      const out = await joined({ base, theirs: (await changed(base.file, (await linesOf(base.file)).map((l) => ({ remove: l.line })))).file, now: file });
+      // Nothing is left of the cut, and no blank line in the whole file.
+      const left = names.filter((t) => !lines.includes(t));
+      expect((await texts(out.file)).map((t) => t.replace(/^.* /u, ""))).toEqual(left);
+      const moved = swap(out.file, "<w:body>", `<w:body>${para(run("New."))}`);
+      for (const [now, more] of [[out.file, []], [moved, ["New."]]] as const) {
+        const back = await joined({ base: asKept(out.cut), theirs: base.file, now });
+        expect(await texts(back.file)).toEqual([...more, ...(await texts(file))]);
+      }
+    }
+  }
+});
+
+test("a line that was cleared and typed anew stands where it stood", async () => {
+  const file = word(["One.", "Two.", "Three."].map((t) => para(run(t))).join(""));
+  const base = await cutOf(file, "Two.");
+  const cleared = await joined({ base, theirs: swap(base.file, run("Two."), ""), now: file });
+  expect(await texts(cleared.file)).toEqual(["One.", "Three."]);
+  const typed = await joined({ base: asKept(cleared.cut), theirs: swap(cleared.cut.file, /<w:p>.*?<\/w:p>|<w:p\/>/su, para(run("Two again."))), now: cleared.file });
+  expect(await texts(typed.file)).toEqual(["One.", "Two again.", "Three."]);
+  // A blank line that the cut had is the file's own, and stays when the other goes.
+  const spaced = word(["One.", "Two.", "", "Three."].map((t) => para(t === "" ? "" : run(t))).join(""));
+  const both = await cut(spaced, [{ at: 1 }, { at: 2 }]);
+  if (!both.ok) throw new Error("no cut");
+  const one = await joined({ base: both, theirs: swap(both.file, /<w:p>(?:(?!<\/w:p>).)*Two\..*?<\/w:p>/su, ""), now: spaced });
+  expect(await texts(one.file)).toEqual(["One.", "", "Three."]);
 });
 
 test("what was taken out of a cut comes back where it stood, though its neighbours there are not the cut's", async () => {
