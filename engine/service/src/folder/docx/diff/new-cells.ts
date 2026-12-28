@@ -128,11 +128,14 @@ function newParts(
   return { refused: refused.refused, instead: parts.map((t) => plainOf(t, copies)) };
 }
 
-/** A new row line's cells, each its paragraphs, or its problems. `under`: whether each stands under a numbered item. */
+/**
+ * A new row line's cells, each its paragraphs, or its problems. `width`: how many places it takes; `beside`: as many as
+ * the row beside it, where the table's rows differ in that. `under`: whether each stands under a numbered item.
+ */
 export function newCells(
   view: BaseView,
   e: Entry,
-  width: number,
+  { width, beside = false }: { readonly width: number; readonly beside?: boolean },
   out: Collect,
   copies: Makes,
   under: (k: number) => boolean = () => false,
@@ -141,7 +144,9 @@ export function newCells(
   const wrote = lineText(line);
   if (line.cells.length !== width) {
     const has = line.cells.length;
-    const said = `This row has ${has} ${has === 1 ? "cell" : "cells"} and the table ${width} columns: write one cell per column, | | for an empty one and ⟨merged⟩ for one the cell before it covers.`;
+    const cells = (n: number): string => `${n} ${n === 1 ? "cell" : "cells"}`;
+    const wants = beside ? `the row beside it ${width}: write ${cells(width)}` : `the table ${width} columns: write one cell per column`;
+    const said = `This row has ${cells(has)} and ${wants}, | | for an empty one and ⟨merged⟩ for one the cell before it covers.`;
     // A row of one cell is a title over the table's columns.
     const over: Place[] = [...line.cells, ...Array.from({ length: Math.max(0, width - has) }, (): Place => [])];
     const instead = has === 1 && width > 1 ? lineText({ ...line, cells: over }) : null;
@@ -245,7 +250,7 @@ export function newTable(
   const all = lines.map(rowLine);
   const rows = lines.map((e, i) => {
     const no = rowMergeProblem(all, i);
-    if (no === null) return newCells(view, e, width, out, copies);
+    if (no === null) return newCells(view, e, { width }, out, copies);
     out.problems.push(problem(no, e.line.at, lineText(rowLine(e)), null));
     return null;
   });

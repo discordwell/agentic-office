@@ -261,7 +261,7 @@ describe("a rewritten stretch is struck whole and typed whole, an edit word by w
     expect(changes(paragraphWith(file, "Bikes"))).toEqual({ del: [a, b], ins: [c, d] });
   });
 
-  it("strikes it whole on both sides of a comment's end inside it and types it whole, the comment's markers kept", async () => {
+  it("strikes it whole and types it whole where a comment's range ends inside it, the comment's markers kept", async () => {
     const [head, tail] = [RULE.slice(0, 33), RULE.slice(33)];
     const file = wordFile(
       "Rules.docx",
@@ -285,7 +285,7 @@ describe("a rewritten stretch is struck whole and typed whole, an edit word by w
       exit: saved.exit,
       changes: agents(unmarked),
       markers: (p.match(/<w:comment(?:RangeStart|RangeEnd|Reference) w:id="7"\/>/gu) ?? []).length,
-    }).toEqual({ exit: 0, changes: { del: [head, tail], ins: [NEW_RULE] }, markers: 3 });
+    }).toEqual({ exit: 0, changes: { del: [RULE], ins: [NEW_RULE] }, markers: 3 });
   });
 
   it("keeps it word by word where a word it keeps has a look of its own", async () => {

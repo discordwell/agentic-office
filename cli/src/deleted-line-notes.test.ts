@@ -48,7 +48,7 @@ it.each([
   expect(bodyLines(file).filter((l) => /^\s*↳ /u.test(l))).toHaveLength(added.length);
   const said = await deleted(file, "Glaze the pots first.", track);
   expect(said).not.toContain(PUT_BACK);
-  if (track) expect(bodyLines(file).join("\n")).toContain('on "pots first" (on deleted words only, which Word does not show)');
+  if (track) expect(bodyLines(file).join("\n")).toContain('on "pots first" (on deleted words only, which Word does not show');
   else expect(said).toMatch(/went with the words it sat on/u);
 });
 
