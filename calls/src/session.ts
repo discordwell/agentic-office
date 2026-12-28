@@ -167,14 +167,9 @@ const authorsOf = ({ open, doc }: WordFile): ReadonlySet<string> =>
   });
 
 function startOf(file: WordFile, author: string): Promise<Start> {
-  const authors = authorsOf(file);
-  const own = authors.has(author) ? ` of ${author}` : "";
-  // Those who have no change in the file share one, laid out for a name that nobody in it has: the same one for each
-  // version of the file, as what was made of a block for one name serves no other.
-  let name = author;
-  if (own === "") for (name = ""; authors.has(name);) name += "-";
+  const own = authorsOf(file).has(author) ? ` of ${author}` : "";
   return file.open.held(`word folder${own}`, async () => {
-    const turn = openTurn(file, { author: name, tracked: false, now: new Date(0) });
+    const turn = openTurn(file, { author, tracked: false, now: new Date(0) });
     const rendered = await renderDraft(turn.doc, file.id, LAID_OUT, () => "folder" as CallId, null);
     return { rendered, anchors: await anchorsOf(turn) };
   });
