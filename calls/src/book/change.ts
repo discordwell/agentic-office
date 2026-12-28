@@ -163,6 +163,7 @@ async function tried(given: Given, edits: Numbered): Promise<Outcome> {
     if (error instanceof CheckFailed) return { ok: false, refused: [] };
     throw error;
   }
+  if (saved.problems.some((p) => p.fault === true)) return { ok: false, refused: [] };
   const refused = refusedBy(saved, plan);
   if (refused.length > 0) return { ok: false, refused };
   if (saved.end.file === was.file) return { ok: true, made: { file: null, changes: [], moved: [], notes: [...plan.notes, ...idle(edits, new Set())] } };

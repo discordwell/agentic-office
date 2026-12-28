@@ -131,9 +131,11 @@ function afterInserts(a: Area, among: readonly RowInsert[]): Past | null {
  * The range line `p` read in the numbers after an insert: the layout's range line of its columns from its first row,
  * and the one insert among those rows, when the line ends past that one by exactly the rows it inserts, onto cells
  * that are empty or hold a formula of their own other than the line's, and onto no row the file types for the formula
- * to read; or, whatever line the layout holds, one that runs past its rows' data (pastData); else null.
+ * to read; or one that runs past its rows' data (pastData); else null. A line of the rows the layout shows it with is
+ * in the layout's numbers, wherever its rows' data ends.
  */
 export function pastInserts(c: Ctx, p: Range): Past | null {
+  if (c.base.entries.get(p.key)?.kind === "range") return null;
   return pastLine(c, p) ?? pastData(c, p.area, readsOnRow(writtenPart(p.text), p.area.top));
 }
 

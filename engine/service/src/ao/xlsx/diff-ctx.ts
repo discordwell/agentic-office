@@ -41,7 +41,7 @@ export interface Ctx {
 }
 
 /** The file's edits made `kept`, one by one: a call given a whole sheet's edits as arguments overflows the stack. */
-export function keepEdits(c: Ctx, kept: readonly SheetEdit[]): void {
+export function keepEdits(c: Pick<Ctx, "edits">, kept: readonly SheetEdit[]): void {
   c.edits.length = 0;
   for (const e of kept) c.edits.push(e);
 }

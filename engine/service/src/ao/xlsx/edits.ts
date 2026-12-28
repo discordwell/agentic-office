@@ -253,6 +253,8 @@ export interface Problem {
   readonly waits?: true;
   /** The agent took the sheet out of book.md, and it stays: a heading of it the agent took out too is laid out again. */
   readonly going?: true;
+  /** A fault of ao's reading, and of nothing the line says: who takes no file but a whole one takes none then. */
+  readonly fault?: true;
 }
 
 /** A new line's cell or note, or a formula that names new lines, which goes once the insert has made them. */

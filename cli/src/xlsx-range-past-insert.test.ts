@@ -200,4 +200,13 @@ describe("a range line whose end moves down by the rows the same save inserts", 
     ]);
     expect(receipt).toContain("on D2:D6 as the file now numbers it");
   });
+
+  it("is not read into a line that nobody wrote again, whose last row reads nothing", async () => {
+    const file = await book(["A1: Client", "B1: Net", "C1: Share", ...CREW.flatMap((name, k) => [`A${2 + k}: ${name}`, `B${2 + k}: ${10 * (k + 1)}`]), "A5: Total", "B5: =SUM(B2:B4)", "C2:C6: =B2/$B$5"]);
+    edited(file, "sheet", [[/(\n1 \| Client[^\n]*\n)/u, "$1insert 1 row before 4\n"]]);
+    const [exit, receipt] = await save(file);
+    expect(exit).toBe(0);
+    expect(saved(file, ["C2", "C3", "C4", "C5", "C6", "C7"]).map((c) => c.split(" ")[0])).toEqual([2, 3, 4, 5, 6, 7].map((n) => `=B${n}/$B$6`));
+    expect(receipt).not.toContain("is read as the rows after the insert");
+  });
 });

@@ -1010,3 +1010,20 @@ test("a range written from its lower cell up goes with its rows, and is written 
   const r = await changed(file, [{ into: "Fees", text: "insert 1 row after 1" }]);
   expect(partsOf(r.file).get("/xl/worksheets/sheet2.xml")).toContain("<f>SUM(Fees!B3:B4)</f><v>10</v>");
 });
+
+test("rows put in by a line move every reference below them, in a column that goes on past the total too", async () => {
+  const shares = (n: number): SheetGiven["rows"][number] => [null, null, { f: `B${n}/$B$5`, v: 0 }];
+  const file = book([
+    { name: "Fees", rows: [["Client", "Net", "Share"], ["Quay", 10, { f: "B2/$B$5", v: 10 / 60 }], ["Weir", 20, { f: "B3/$B$5", v: 20 / 60 }], ["Lock", 30, { f: "B4/$B$5", v: 0.5 }], ["Total", { f: "SUM(B2:B4)", v: 60 }, { f: "B5/$B$5", v: 1 }], shares(6)] },
+    { name: "Sum", rows: [["All", { f: "Fees!$B$5", v: 60 }]] },
+  ]);
+  for (const before of [3, 4, 5]) {
+    const r = await changed(file, [{ into: "Fees", text: `insert 1 row before ${before}` }]);
+    const read1 = await read(r.file);
+    if (!read1.ok || read1.format !== "workbook") throw new Error(JSON.stringify(read1));
+    const formulas = read1.cells.flatMap((c) => (c.formula === undefined || c.formula === null ? [] : [[`${c.sheet}!${c.cell}`, c.formula, c.value]]));
+    expect(formulas.filter(([at]) => String(at).startsWith("Fees!C")).map(([, f]) => f), `before ${before}`).toEqual([2, 3, 4, 5, 6, 7].map((n) => `=B${n}/$B$6`));
+    expect(formulas).toContainEqual(["Fees!C6", "=B6/$B$6", 1]);
+    expect(formulas).toContainEqual(["Sum!B1", "=Fees!$B$6", 60]);
+  }
+});

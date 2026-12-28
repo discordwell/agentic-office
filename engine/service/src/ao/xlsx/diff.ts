@@ -38,6 +38,7 @@ import { headedRows, headings, parseSheet, type Parsed } from "./parse.ts";
 import { rowDoubt, rowNumbers } from "./row-numbers.ts";
 import { pastInserts, readAsNew, rowInserts } from "./past-inserts.ts";
 import { underNoInsert } from "./no-insert.ts";
+import { nobodyWrote } from "./nobody-wrote.ts";
 import { newRowsNote, onNewRows, type NewRow } from "./plus-rows.ts";
 import {
   blockAbove,
@@ -351,6 +352,7 @@ export function sheetEdits(
   wordsTaken(c, writtenWhole(c));
   inDeletedLines(c);
   splitMerges(c);
+  nobodyWrote(c, parsed.filter((p) => !nl.fills.has(p.line)));
   const bold = boldSigns(c.edits);
   return { edits: linksParted(bold.edits), problems: c.problems, notes: [...c.notes, ...bold.notes], sorts: c.sorts };
 }
