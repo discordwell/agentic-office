@@ -196,6 +196,14 @@ export type ObjectEdit =
    */
   | (Place & { readonly contents: NewContents })
   /**
+   * The file's lists of contents and captions brought up to date with the call's other edits. `pages`, from a program that
+   * has drawn the file: the page of each line, by its `line` or its `para`, or by the w14:paraId of a paragraph in a cell
+   * or a control, as the place of the page in the file, counted from 1; ao writes the number that the page has there.
+   * Name every heading and the first line of each section, or simply every line: a number that the pages do not prove is
+   * not written, which a note, `pages_unknown`, says. A list whose numbers are all given asks no more on opening.
+   */
+  | { readonly refresh: "contents"; readonly pages?: Readonly<Record<string, number>> }
+  /**
    * A new caption, its words in the notation of a line's text. Its number is counted by Word's own field, and the
    * captions after it count on. It looks as the file's own captions do, else as Word's. `label` left out is that of the
    * file's captions of such things, else "Table" beside a table and "Figure" elsewhere. Captions whose number is typed

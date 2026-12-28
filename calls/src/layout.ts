@@ -91,7 +91,7 @@ export function atPlace<L extends Pick<Laid, "scope" | "path">>(lines: readonly 
   };
 }
 
-function elementOf({ source: s, kind }: ViewBlock): number {
+export function elementOf({ source: s, kind }: ViewBlock): number {
   switch (s.k) {
     case "p":
     case "object":

@@ -401,6 +401,17 @@ holds more than an entry does, as an equation. A list that the file has is not m
 it lists is named by a note, `contents_left`; `onlyAsked: false` brings it up to date with the edits of a call. The
 pending changes that hold the begin and the end of a tracked list are one, by one id, on each of its lines.
 
+A program that has drawn the file gives the lists their page numbers. `pages` has the place of the page, from 1, that a
+line is drawn on, by its `line` or its `para`, and the list shows the number that this page has there:
+
+```js
+const pages = { [quays]: 3, [sheds]: 3, [cranes]: 7 }; // every line, or the headings and the first line of each section
+await change(file, [{ refresh: "contents", pages }], { author: "Ann Teal" });
+```
+
+The lists take in what changed in the file too. A number that `pages` does not prove is not written, and the note
+`pages_unknown` names its heading. A list whose numbers are all given asks Word for no update on opening.
+
 A footnote or an endnote, the first of a file too, is an edit of its own. Its mark goes after the words `on` of the line,
 as the other edits leave them, or after all its words, and Word's numbers count on from it. It looks as most notes of
 the file do:
