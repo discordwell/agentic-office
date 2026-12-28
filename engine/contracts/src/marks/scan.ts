@@ -274,9 +274,11 @@ class Scanner {
     return this.starts() && LABEL_HEAD.test(rest.slice(1));
   }
 
-  /** Whether a paragraph's words start here. */
+  /** Whether a paragraph's words start here, after its spaces if it begins with some. */
   private starts(): boolean {
-    return this.base === 0 && (this.at === 0 || this.text[this.at - 1] === PARAGRAPH_BREAK);
+    let k = this.at;
+    while (this.text[k - 1] === " ") k--;
+    return this.base === 0 && (k === 0 || this.text[k - 1] === PARAGRAPH_BREAK);
   }
 
   /** A backslash before the sign after a paragraph's first number, as in "2\. Deliveries": the number is words. */

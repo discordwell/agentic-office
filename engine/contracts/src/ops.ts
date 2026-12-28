@@ -116,6 +116,7 @@ export const ReplaceTextSchema: Schema<ReplaceText> = z.strictObject({
   occurrence: opt(z.number().int().min(1)),
   exact: opt(z.boolean()),
   fields: opt(z.array(FIELD_TOKEN)),
+  words: opt(z.array(z.string().regex(new RegExp(`^${TOKEN_SOURCE}$`, "u")))),
 });
 export const LinkTargetSchema: Schema<LinkTarget> = z.union([
   z.strictObject({ url: z.string().min(1) }),
