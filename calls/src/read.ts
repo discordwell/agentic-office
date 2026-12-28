@@ -6,6 +6,7 @@ import { chartsOn } from "./objects/charts.ts";
 import { picturesOn } from "./objects/pictures.ts";
 import { styleOn } from "./objects/styles.ts";
 import { linesOf } from "./session.ts";
+import { struckLines, type Struck } from "./struck.ts";
 import type { ReadOptions, Refused, WordLine, WordReading } from "./types.ts";
 
 /** Lines of the caller's own: what is held of the file stays as it is, whatever is done with them. */
@@ -35,8 +36,19 @@ function given(layout: Layout, shown: readonly Laid[]): WordLine[] {
   });
 }
 
+/** The lines with those that wait to go, each at its place. `shown`: what is given of `lines`. */
+function withStruck({ lines: all }: Layout, lines: readonly Laid[], shown: readonly WordLine[], { standing, behind }: Struck, isAsked: (l: Laid) => boolean): WordLine[] {
+  const own = new Map(lines.map((l, k) => [l, shown[k]] as const));
+  return [null, ...all].flatMap((l) => {
+    const line = l === null ? undefined : own.get(l);
+    const some = (behind.get(l) ?? []).filter((s) => isAsked(s.line));
+    const gone = given(standing, some.map((s) => s.line)).map((x, k): WordLine => ({ ...x, line: some[k]?.name ?? x.line, struck: true, pending: (some[k]?.pending ?? []).map((p) => ({ ...p })) }));
+    return line === undefined ? gone : [line, ...gone];
+  });
+}
+
 /** A Word file's lines, in the order its folder has them, and its facts. */
-export async function readWord(file: Uint8Array, { part, find }: ReadOptions = {}): Promise<WordReading | Refused> {
+export async function readWord(file: Uint8Array, { part, find, struck }: ReadOptions = {}): Promise<WordReading | Refused> {
   const opened = await openedFile(file);
   if (!opened.ok) return { ok: false, refused: [opened.refused] };
   const layout = await linesOf(opened.file);
@@ -44,9 +56,11 @@ export async function readWord(file: Uint8Array, { part, find }: ReadOptions = {
   // Words sought may run over bold or a link, whose marks a line's text shows, or name what only its text shows.
   const holds = (text: string): boolean =>
     sought === undefined || [text, matchText(text)].some((t) => t.toLowerCase().includes(sought));
-  const lines = layout.lines.filter((l) => (part === undefined || l.part === part) && holds(l.text));
+  const isAsked = (l: Laid): boolean => (part === undefined || l.part === part) && holds(l.text);
+  const lines = layout.lines.filter(isAsked);
   await giveWay();
   const shown = given(layout, lines);
   await giveWay();
-  return { ok: true, format: "word", lines: shown, facts: factsOf(layout) };
+  const waiting = struck === true ? await struckLines(opened.file, layout) : null;
+  return { ok: true, format: "word", lines: waiting === null ? shown : withStruck(layout, lines, shown, waiting, isAsked), facts: factsOf(layout) };
 }
