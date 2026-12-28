@@ -24,6 +24,7 @@ import {
   type XmlSplice,
 } from "@agentic-office/service/core";
 import { hiddenEquations, hiddenRows, hiddenRuns } from "../check/word.ts";
+import { chartBooksBare } from "./copy-charts.ts";
 import { namesBare, planned, replaced, withoutStrays, type Asked, type Cleaned } from "./copy-office.ts";
 
 const gone = (n: Named, el: number): XmlSplice => ({ ...elementRange(n.t, el), text: "" });
@@ -133,6 +134,6 @@ export function cleanWord(given: OpenDocument, asked: Asked): Cleaned {
   if (!asked.keep.has("comments")) doc = withoutComments(doc);
   if (!asked.keep.has("hidden")) doc = withoutHidden(doc);
   if (!asked.keep.has("names")) doc = withoutNames(doc, asked);
-  const { doc: last, signed } = withoutStrays(doc);
+  const { doc: last, signed } = withoutStrays(chartBooksBare(doc, asked));
   return { bytes: savePackage(last), signed };
 }

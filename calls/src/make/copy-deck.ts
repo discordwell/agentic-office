@@ -4,6 +4,7 @@ import type { OpenDocument } from "@agentic-office/contracts";
 import { authored, DEFAULT_LIMITS, mainDocumentPart, openPackage, packageParts, relationshipsOf, savePackage } from "@agentic-office/service/core";
 import type { Held } from "../check/types.ts";
 import { changeDeck } from "../deck/change.ts";
+import { chartBooksBare } from "./copy-charts.ts";
 import { namesBare, planned, withoutStrays, type Asked, type Cleaned } from "./copy-office.ts";
 
 /** Its slides and boxes that the show leaves out, but for the last slide that a deck has. */
@@ -30,7 +31,8 @@ export async function cleanDeck(given: Uint8Array, holds: readonly Held[], slide
   let { doc } = opened;
   if (!asked.keep.has("comments")) doc = without(doc, /\/(?:comments|commentAuthors|authors)$/u);
   if (!asked.keep.has("hidden")) doc = without(doc, /\/notesSlide$/u);
+  if (!asked.keep.has("names")) doc = without(doc, /\/(?:changesInfo|revisionInfo)$/u);
   if (!asked.keep.has("names")) doc = authored(namesBare(doc), asked.author, asked.now);
-  const { doc: last, signed } = withoutStrays(doc);
+  const { doc: last, signed } = withoutStrays(chartBooksBare(doc, asked));
   return { bytes: savePackage(last), signed };
 }

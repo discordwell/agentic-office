@@ -23,6 +23,7 @@ import {
 } from "@agentic-office/service/core";
 import { PATH_VALUE, strayData } from "../check/office.ts";
 import type { Held } from "../check/types.ts";
+import type { Note } from "../types.ts";
 import type { CleanCopy } from "./types.ts";
 
 export interface Asked {
@@ -36,6 +37,7 @@ export interface Asked {
 export interface Cleaned {
   readonly bytes: Uint8Array;
   readonly signed: boolean;
+  readonly notes?: readonly Note[];
   /** Of the rows, columns and sheets that did not show, those that went and those that something that shows needs. */
   readonly hidden?: { readonly went: ReadonlySet<Held>; readonly stay: ReadonlySet<Held> };
 }

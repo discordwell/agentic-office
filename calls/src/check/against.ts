@@ -42,7 +42,7 @@ function lineAt(file: Reading): (at: string) => string | null {
       const sheet = sheets.find((s) => s === name.replace(/^["']|["']$/gu, "").replaceAll("''", "'"));
       if (sheet === undefined) return null;
       const quote = /^'/u.test(name) ? name : /[^\p{L}\p{N}_.]/u.test(sheet) ? `'${sheet.replaceAll("'", "''")}'` : sheet;
-      return cells === "" || parseA1(cells.replaceAll("$", "")) === null ? sheet : `${quote}!${cells.replaceAll("$", "")}`;
+      return cells === "" || !parseA1(cells.replaceAll("$", "")).ok ? sheet : `${quote}!${cells.replaceAll("$", "")}`;
     };
   }
   if (file.format === "deck") {

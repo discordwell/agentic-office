@@ -21,6 +21,7 @@ import {
   usedParts,
   type FileProperty,
 } from "@agentic-office/service/core";
+import { photoSays } from "./photo.ts";
 import type { Held } from "./types.ts";
 
 export type Path = Extract<Held, { kind: "path" }>;
@@ -133,6 +134,12 @@ export function pathsHeld(doc: OpenDocument, lineAt: LineAt): Path[] {
       if (LOCAL.test(path)) found.push({ path, as: m[1] === "Template" ? "template" : "folder", said: m[1] === "Template" ? "It was made from the template" : "Its links begin at", line: null });
     }
   }
+  for (const { name } of packageParts(doc)) {
+    const read = /\/printerSettings\d*\.bin$/iu.test(name) ? partBytes(doc, name) : undefined;
+    // A printer's settings begin with its name, 32 characters of two bytes each (DEVMODEW).
+    const printer = read?.ok === true ? new TextDecoder("utf-16le").decode(read.bytes.subarray(0, 64)).replace(/\0.*$/su, "") : "";
+    if (LOCAL.test(printer)) found.push({ path: printer, as: "other", said: "It was last printed on", line: null });
+  }
   return pathsOnce(found);
 }
 
@@ -206,11 +213,19 @@ export function leftHeld(doc: OpenDocument, lineAt: LineAt): Held[] {
   const sheets = parts.flatMap((p) => (/\/charts?\/[^/]*\.xml$/iu.test(p.name) || p.contentType?.includes("chart+xml") === true ? otherSheets(doc, p.name) : []));
   const addresses = parts.flatMap((p) => (p.xml === null ? [] : relationshipsOf(doc, p.name).filter((r) => r.external && !isNamed(p.xml?.text ?? "", r.id, p.name)).map((r) => readable(r.target))));
   const data = strayData(doc);
+  const photos = parts.flatMap(({ name }): Held[] => {
+    const read = used.has(partKey(name)) && /\.jpe?g$/iu.test(name) ? partBytes(doc, name) : undefined;
+    const says = read?.ok === true ? photoSays(read.bytes) : null;
+    if (says === null) return [];
+    const people = says.people.join(", ");
+    return [left(people, name.slice(1), `Its photo ${name.slice(1)} says${people === "" ? "" : ` whose it is, ${people}`}${people !== "" && says.place ? ", and" : ""}${says.place ? " where it was taken" : ""}.`)];
+  });
   return [
     ...[...new Set(addresses)].map((x) => left(x, "the address of a link that is gone", `It still holds the address of a link that is gone: ${x}.`)),
     ...data.map((d) => d.isQueries ? left("", d.part.slice(1), "It keeps the queries that fetch its data, with where they fetch it from.") : left(d.text, d.part.slice(1), `Its data part ${d.part.slice(1)}, which nothing in the text shows, says "${d.text}".`)),
     ...(preview ? [left("", "the preview picture", "It holds a picture of its first page as that was when somebody saved it.")] : []),
     ...strays,
+    ...photos,
     ...(cuts.length === 0 ? [] : [left("", "a picture that was cut to size", `${counted(cuts.length, "picture holds", "pictures hold")} the parts that were cut off.`, cuts.length, [...new Set(cuts.flatMap((l) => l ?? []))])]),
     ...(sheets.length === 0 ? [] : [left(sheets.join(", "), "the workbook behind a chart", `The workbook behind a chart holds ${counted(sheets.length, "sheet")} that it does not draw: ${sheets.join(", ")}.`, sheets.length)]),
   ];

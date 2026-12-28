@@ -26,6 +26,7 @@ import type { StoryScope } from "@agentic-office/types";
 import { openedFile, type WordFile } from "../file.ts";
 import type { Laid } from "../layout.ts";
 import { linesOf } from "../session.ts";
+import { chartBooksHeld } from "./chart-books.ts";
 import { counted, insideHeld, leftHeld, nameHeld, pathsHeld, pathsOnce, propertiesHeld, short, type LineAt } from "./office.ts";
 import { dotsIn, openingsHeld, type Opening } from "./marks.ts";
 import type { Held } from "./types.ts";
@@ -271,5 +272,6 @@ export async function wordHolds(given: WordFile): Promise<Held[]> {
     ...codesHeld(stories, lineOf),
     ...insideHeld(file.doc, lineAt),
     ...leftHeld(file.doc, lineAt),
+    ...chartBooksHeld(file.doc, lineAt),
   ];
 }

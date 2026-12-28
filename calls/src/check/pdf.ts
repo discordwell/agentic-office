@@ -1,8 +1,9 @@
 // What a PDF still holds that a person would want to know before it leaves the house: notes, empty fields, earlier states
 // of the file, layers that do not show, attached files, scripts and signatures. Read from its objects; no page is drawn.
-import { openObjects, refOf, type ObjectDoc, type PdfValue } from "@agentic-office/service/core/pdf/objects";
+import { dictOf, refOf, type ObjectDoc, type PdfValue } from "@agentic-office/service/core/pdf/objects";
 import { catalogLeft } from "@agentic-office/service/core/pdf/pages";
-import { annotsOf, at, catalogOf, layerNames, nameAt, nameTree, pageTree, pdfDate, readMeta, terminalFields, textAt } from "@agentic-office/service/core/pdf/read";
+import { annotsOf, arrayAt, at, catalogOf, layerNames, nameAt, nameTree, numAt, pageTree, pdfDate, readMeta, resolve, terminalFields, textAt } from "@agentic-office/service/core/pdf/read";
+import { objectsOf, refusalOf } from "../pdf/open.ts";
 import type { Refusal } from "../types.ts";
 import { counted, LOCAL, nameHeld, propertyHeld, short } from "./office.ts";
 import type { Held } from "./types.ts";
@@ -11,12 +12,13 @@ import type { Held } from "./types.ts";
 export const NOTES: ReadonlySet<string> = new Set(["Text", "FreeText", "Highlight", "Underline", "StrikeOut", "Squiggly", "Ink", "Stamp", "Square", "Circle", "Line", "Polygon", "PolyLine", "Caret", "FileAttachment", "Redact"]);
 
 interface Annot {
-  readonly ref: string;
+  /** The object that it is, or itself where the page has it written out. */
+  readonly it: PdfValue;
+  readonly ref: string | null;
   readonly page: number;
   readonly author: string;
   readonly date: string;
   readonly text: string;
-  readonly kind: string;
   /** The one it answers. */
   readonly to: string | null;
   /** A reviewer's word on the one it answers, "Completed", and no words of its own. */
@@ -24,13 +26,13 @@ interface Annot {
 }
 
 function notesOf(doc: ObjectDoc): Annot[] {
-  return annotsOf(doc, pageTree(doc)).flatMap(({ ref, subtype, page }) => {
-    if (!NOTES.has(subtype)) return [];
-    const a: PdfValue = { t: "ref", v: ref };
-    const irt = a.t === "ref" ? doc.get(ref) : null;
-    const to = irt?.t === "dict" ? refOf(irt.v.get("IRT")) : null;
-    return [{ ref, page: page + 1, author: textAt(doc, a, "T")?.trim() ?? "", date: pdfDate(textAt(doc, a, "M") ?? "") ?? "", text: textAt(doc, a, "Contents") ?? "", kind: subtype, to, state: textAt(doc, a, "State") }];
-  });
+  return pageTree(doc).flatMap((page, k) =>
+    arrayAt(doc, { t: "dict", v: page.dict }, "Annots").flatMap((it): Annot[] => {
+      if (!NOTES.has(nameAt(doc, it, "Subtype") ?? "")) return [];
+      const own = dictOf(resolve(doc, it));
+      return [{ it, ref: refOf(it), page: k + 1, author: textAt(doc, it, "T")?.trim() ?? "", date: pdfDate(textAt(doc, it, "M") ?? "") ?? "", text: textAt(doc, it, "Contents") ?? "", to: refOf(own?.get("IRT") ?? null), state: textAt(doc, it, "State") }];
+    }),
+  );
 }
 
 function commentsHeld(doc: ObjectDoc): Held[] {
@@ -38,7 +40,7 @@ function commentsHeld(doc: ObjectDoc): Held[] {
   const known = new Set(all.map((a) => a.ref));
   return all.flatMap((a): Held[] => {
     if (a.to !== null && known.has(a.to)) return [];
-    const under = all.filter((x) => x.to === a.ref);
+    const under = all.filter((x) => a.ref !== null && x.to === a.ref);
     const answers = under.filter((x) => x.state === null).map(({ author, date, text }) => ({ author, date, text }));
     const settled = under.some((x) => x.state === "Completed" || x.state === "Accepted");
     const more = answers.length === 0 ? "" : `, with ${counted(answers.length, "answer")}`;
@@ -73,12 +75,22 @@ function pathsHeld(doc: ObjectDoc): Held[] {
   });
 }
 
+/** What the form keeps out of sight: what a hidden field holds, and the whole of it once more as XFA. */
+function formLeft(doc: ObjectDoc): Held[] {
+  // The flags of a field's box that keep it off the screen (ISO 32000-1, table 165): hidden, and not viewed.
+  const HIDDEN = 2 | 32;
+  const fields = terminalFields(doc).flatMap((f): Held[] => {
+    const value = textAt(doc, { t: "ref", v: f.ref }, "V") ?? "";
+    if (value.trim() === "" || !f.widgets.every((w) => ((numAt(doc, { t: "ref", v: w }, "F") ?? 0) & HIDDEN) !== 0)) return [];
+    return [{ kind: "left_in_file", text: value, in: `the hidden field "${f.fullName}"`, count: 1, lines: [], said: `Its field "${f.fullName}", which does not show, holds "${short(value)}".` }];
+  });
+  const xfa = at(doc, at(doc, catalogOf(doc), "AcroForm"), "XFA") !== null;
+  return [...fields, ...(xfa ? [{ kind: "left_in_file" as const, text: "", in: "the second layer of its form (XFA)", count: 1, lines: [], said: "It keeps its form and what is filled in a second time, as XFA." }] : [])];
+}
+
 export async function pdfHolds(file: Uint8Array): Promise<Held[] | Refusal> {
-  const opened = await openObjects(file);
-  if (!opened.ok) {
-    const { reason } = opened.refusal;
-    return { edit: null, code: reason === "encrypted" ? "encrypted" : "file_unreadable", said: reason === "encrypted" ? "The file is encrypted: only its password opens it." : "The file does not read as a PDF." };
-  }
+  const opened = await objectsOf(file);
+  if (!opened.ok) return refusalOf(opened.refusal);
   const { doc } = opened;
   const meta = readMeta(doc);
   const left = catalogLeft(doc);
@@ -96,6 +108,7 @@ export async function pdfHolds(file: Uint8Array): Promise<Held[] | Refusal> {
     ...files.map((name): Held => ({ kind: "embedded", file: name, count: 1, lines: [], said: `A whole file is attached to it: ${name}.` })),
     ...(left.scripts ? [{ kind: "macros" as const, count: 1, lines: [], said: "It holds scripts." }] : []),
     ...(signed > 0 ? [{ kind: "signature" as const, count: signed, lines: [], said: `It is signed${signed === 1 ? "" : ` ${signed} times`}.` }] : []),
+    ...formLeft(doc),
     ...(earlier > 0 ? [{ kind: "left_in_file" as const, text: "", in: "earlier states of the file", count: earlier, lines: [], said: `It holds ${counted(earlier, "earlier state")} of itself, each with all that was in it then.` }] : []),
   ];
 }
