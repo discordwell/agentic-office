@@ -1,5 +1,5 @@
 // The lists of a sheet: its Excel tables, and rows under headings that are no table.
-import { isFilled, regionsOf, shownText } from "@agentic-office/service/core/regions";
+import { isFilled, regionsOf, shownText, TOTAL_LABEL } from "@agentic-office/service/core/regions";
 import type { Region, SheetModel, TableModel, WorkbookModel } from "@agentic-office/service/core/sml";
 import { tablesIn } from "@agentic-office/service/ao/xlsx";
 import { columnLetters, type Area } from "@agentic-office/types";
@@ -45,12 +45,18 @@ function ofTable(model: WorkbookModel, sheet: SheetModel, t: TableModel): List {
 function ofRegion(model: WorkbookModel, sheet: SheetModel, r: Region): List[] {
   const { headerRow: header, totalRow: total, data } = r;
   if (header === null) return [];
-  return tablesIn(sheet, { ...r.range, data }).flatMap((cols) => {
+  const tables = tablesIn(sheet, { ...r.range, data });
+  return tables.flatMap((cols) => {
     const [left, right] = [cols[0], cols.at(-1)];
     if (left === undefined || right === undefined) return [];
-    let last = data.last;
-    while (last > data.first && !cols.some((col) => isFilled(sheet.cells.get(last, col)))) last--;
-    return [listOf(model, sheet, { header, first: data.first, last, total }, { left, right }, null)];
+    if (tables.length < 2) return [listOf(model, sheet, { header, first: data.first, last: data.last, total }, { left, right }, null)];
+    // One of several side by side ends where its own columns do, and has a total of its own or none.
+    const filled = (row: number): boolean => cols.some((col) => isFilled(sheet.cells.get(row, col)));
+    let last = data.first;
+    while (filled(last + 1)) last++;
+    const own = cols.map((col) => sheet.cells.get(last, col)).find(isFilled);
+    const totalled = last > data.first && own !== undefined && TOTAL_LABEL.test(shownText(own, model).shown);
+    return [listOf(model, sheet, { header, first: data.first, last: totalled ? last - 1 : last, total: totalled ? last : null }, { left, right }, null)];
   });
 }
 

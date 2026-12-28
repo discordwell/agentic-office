@@ -31,7 +31,7 @@ async function insertSaid(line: string): Promise<string> {
 }
 
 it("says how many rows one insert takes", async () => {
-  expect(await insertSaid("insert 20000 rows after 2")).toMatch(/20000 rows in one insert; one takes 1 to 1000/u);
+  expect(await insertSaid("insert 2000000 rows after 2")).toMatch(/2000000 rows in one insert; one takes 1 to 1048576/u);
 });
 
 it("names the formula over several sheets that a new row would have read other cells", async () => {

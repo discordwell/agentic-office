@@ -1,23 +1,15 @@
 // Some lines of a Word file as a small one: they read as in the long file, with their numbers, notes, comments, tracked
 // changes, tables and paper, and `places` says where each stands there.
-import { DEFAULT_LIMITS, openPackage, packageParts, replaceParts, savePackage } from "@agentic-office/service/core";
-import type { PartName } from "@agentic-office/types";
+import { DEFAULT_LIMITS, openPackage, packageParts } from "@agentic-office/service/core";
 import { expect, test } from "vitest";
 import { cut, type Cut, type WordLine } from "../index.ts";
 import { linesOf, named, reading, texts } from "../testing/calls.ts";
-import { commented, control, field, HEADING, ITEM, link, noteMark, para, partOf, run, table, tracked, word } from "../testing/word.ts";
+import { commented, control, field, HEADING, ITEM, link, noteMark, para, partOf, replaced, run, table, tracked, word } from "../testing/word.ts";
 
 async function cutOf(file: Uint8Array, ...words: string[]): Promise<Cut> {
   const r = await cut(file, await Promise.all(words.map((w) => named(file, w))));
   if (!r.ok) throw new Error(JSON.stringify(r.refused));
   return r;
-}
-/** A file with one part's text made another. */
-function replaced(file: Uint8Array, part: string, to: (xml: string) => string): Uint8Array {
-  const r = openPackage(file, DEFAULT_LIMITS);
-  const made = r.ok ? replaceParts(r.doc, [{ part: part as PartName, text: to(partOf(file, part)) }]) : r;
-  if (!made.ok) throw new Error(made.refusal.detail);
-  return savePackage(made.doc);
 }
 const partsOf = (file: Uint8Array): string[] => {
   const r = openPackage(file, DEFAULT_LIMITS);
@@ -59,6 +51,29 @@ test("a few lines come out as a small file that reads as they do, and places say
   expect(partOf(small.file, "/word/_rels/document.xml.rels")).not.toContain("example.org/tar");
   expect(partsOf(small.file)).not.toContain("/word/header1.xml");
   expect(small.file.length).toBeLessThan(rules.length);
+});
+
+test("a line is asked for by its name, by Word's id of its paragraph or by the paragraph's number, and the cut is the same", async () => {
+  const by = async (...lines: Parameters<typeof cut>[1]): Promise<Cut> => {
+    const r = await cut(rules, lines);
+    if (!r.ok) throw new Error(JSON.stringify(r.refused));
+    return r;
+  };
+  const main = "/word/document.xml";
+  const named_ = await cutOf(rules, "swept", "Tern |");
+  for (const lines of [[{ partName: main, para: "1a2b3c4d" }, { partName: main, at: 10 }], [{ para: "1A2B3C4D" }, { at: 11 }], [await named(rules, "swept"), { at: 10 }]])
+    expect(Buffer.compare((await by(...lines)).file, named_.file)).toBe(0);
+  expect(await texts((await by({ partName: "/word/header1.xml", at: 0 })).file)).toContainEqual(expect.stringContaining("Heron Rowers"));
+  const twice = word(para(run("One."), { id: "1A2B3C4D" }) + para(run("Two."), { id: "1A2B3C4D" }));
+  const refused = async (file: Uint8Array, line: unknown): Promise<unknown> => {
+    const r = await cut(file, [{ at: 0 }, line as { at: number }]);
+    return r.ok ? r.places : r.refused.map((x) => [x.edit, x.code]);
+  };
+  expect(await refused(rules, { at: 99 })).toEqual([[1, "line_unknown"]]);
+  expect(await refused(rules, { para: "0BADF00D" })).toEqual([[1, "line_unknown"]]);
+  expect(await refused(rules, { partName: "/word/none.xml", at: 0 })).toEqual([[1, "line_unknown"]]);
+  expect(await refused(twice, { para: "1A2B3C4D" })).toEqual([[1, "para_twice"]]);
+  for (const line of [{ at: -1 }, { at: "3" }, { para: 7 }, {}, null, 7]) expect(await refused(rules, line)).toEqual([[1, "line_unread"]]);
 });
 
 test("items keep the numbers they have in the long file, also after a gap, and places names the list each new one is of", async () => {

@@ -79,12 +79,35 @@ export class Bookmarks {
     return made;
   }
 
-  /** One more shows under each open bookmark over it, up to a closed one, which counts it alone. */
-  private count(parent: ObjRef): void {
+  /** The bookmarks of a line that is worded otherwise, on its page, say what it says now; those of one that is taken out go, but for one with others under it. */
+  retitle(was: string, now: string, page: ObjRef): void {
+    for (const b of this.all.filter((x) => was.trim() !== "" && titled(x.title) === titled(was) && destPage(x.dest) === page)) {
+      if (now.trim() !== "") this.set(b.ref, "Title", pdfStr(textBytes(now)));
+      else this.remove(b.ref);
+    }
+  }
+
+  private remove(ref: ObjRef): void {
+    const it = dictOf(this.now(ref));
+    const [parent, prev, next] = ["Parent", "Prev", "Next"].map((k) => refOf(it?.get(k)));
+    if (parent == null || it?.has("First") === true) return;
+    const join = (at: ObjRef, key: string, to: ObjRef | null | undefined): void => {
+      const d = new Map(dictOf(this.now(at)) ?? []);
+      if (to == null) d.delete(key);
+      else d.set(key, pdfRef(to));
+      this.changed.set(at, pdfDict([...d]));
+    };
+    join(prev ?? parent, prev == null ? "First" : "Next", next);
+    join(next ?? parent, next == null ? "Last" : "Prev", prev);
+    this.count(parent, -1);
+  }
+
+  /** One more shows under each open bookmark over it, up to a closed one, which counts it alone; one fewer with `by` -1. */
+  private count(parent: ObjRef, by: 1 | -1 = 1): void {
     let at: ObjRef | null = parent;
     for (let k = 0; at !== null && k < DEEP; k++) {
       const n: number = numOf(this.valueAt(at, "Count")) ?? 0;
-      this.set(at, "Count", pdfNum(n < 0 ? n - 1 : n + 1));
+      this.set(at, "Count", pdfNum(n < 0 ? n - by : n + by));
       if (n < 0) return;
       at = refOf(dictOf(this.now(at))?.get("Parent"));
     }

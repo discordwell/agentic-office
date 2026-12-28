@@ -16,7 +16,7 @@ import {
   type SheetProposalEntry,
 } from "@agentic-office/contracts";
 import type { FileId, IdempotencyKey, OpId, SheetKey, VersionId } from "@agentic-office/types";
-import { checkAtOpen, type TrustCheck } from "../../core/calc/index.ts";
+import { checkAtOpen, keyOf, NOT_ASKED, trustWhenAsked, type TrustCheck } from "../../core/calc/index.ts";
 import { openPackage, reopenPackage, savePackage } from "../../core/opc/index.ts";
 import { takesDefault } from "../../core/printing/index.ts";
 import { mended, verifySheetEffect } from "../../core/sheet-write/index.ts";
@@ -35,7 +35,8 @@ import { replaySheet } from "./replay.ts";
 import { resolveCall } from "./resolve-call.ts";
 import { statementOf } from "./statement.ts";
 import { landedOf } from "./targets.ts";
-import { carried, trustOf } from "./turn.ts";
+import { carried, trustedIn } from "./turn.ts";
+import { whoseOf } from "./whose.ts";
 import { NO_TURN, type SheetCall, type SheetState, type SheetView } from "./types.ts";
 import { wireOf } from "./wire.ts";
 
@@ -95,9 +96,10 @@ export function sheetCore(deps: DocSessionDeps): SheetCore {
       actor: view.actor,
       firstOp,
       calculator: deps.calculator,
+      whose: whoseOf(deps),
       deadlineMs: calcDeadlineOf(deps.policy, CALC_DEADLINES.batchMs),
       today: todayOf(deps),
-      trustAt: (at: Parameters<typeof trustOf>[1]) => trustOf(view, at),
+      trusted: trustedIn(view),
       baseFlag: view.base.model.calc.fullCalcOnLoad,
       classes: arm.classes,
       expectOptional: arm.expect === "optional",
@@ -116,18 +118,18 @@ export function sheetCore(deps: DocSessionDeps): SheetCore {
     async open(bytes, version, limits) {
       const r = bookMended(openPackage(bytes, limits, ["spreadsheet"]));
       if (!r.ok) return r;
-      const open =
-        checked.get(version) ??
-        (await checkAtOpen(
-          r.book.doc,
-          r.book.model,
-          deps.calculator,
-          calcDeadlineOf(deps.policy, CALC_DEADLINES.openMs),
-        ));
+      const { doc, model } = r.book;
+      const openMs = (): number => calcDeadlineOf(deps.policy, CALC_DEADLINES.openMs);
+      // A whole save reads no formula to anybody: only those it reaches are checked, as it reaches them.
+      const all = deps.policy.wholeSave !== true;
+      const open = checked.get(version) ?? (all ? await checkAtOpen(doc, model, deps.calculator, openMs(), whoseOf(deps)) : NOT_ASKED);
       checked.set(version, open);
       const state: SheetState = {
         ...r.book,
         open,
+        trusted: all
+          ? () => Promise.resolve((at) => open.trust.get(keyOf(at)))
+          : trustWhenAsked(doc, model, deps.calculator, openMs, whoseOf(deps)),
         engine: new Map(),
         turn: NO_TURN,
         facts: null,

@@ -33,7 +33,16 @@ export interface XmlTokens {
   readonly parent: Int32Array;
   /** The root element's start or empty tag. */
   readonly root: number;
+  /**
+   * Behind each block of a Word document's body, and each row, stand ROOM empty text tokens, which say nothing. An edit
+   * that adds tokens uses them up and one that takes some away leaves them (again.ts), so that the blocks after it stay
+   * at the tokens they were at.
+   */
+  readonly roomy: boolean;
 }
+const ROOM = 4;
+/** Whether token i is room for an edit. */
+export const isRoom = (t: XmlTokens, i: number): boolean => t.kind[i] === TOKEN.text && t.start[i] === t.start[i + 1];
 
 export interface XmlFault {
   readonly reason: "doctype_present" | "xml_malformed";
@@ -123,6 +132,7 @@ class Tokenizer {
   private root = -1;
   /** How many elements are open round the whole text. */
   private around = 0;
+  private roomy = false;
   attributes = 0;
   visited = 0;
 
@@ -178,6 +188,7 @@ class Tokenizer {
       pair: this.pair.slice(0, k),
       parent: this.parent.slice(0, k),
       root: this.root,
+      roomy: this.roomy,
     };
   }
 
@@ -448,6 +459,7 @@ class Tokenizer {
     this.pair[top] = i;
     this.pair[i] = top;
     this.parent[i] = this.parent[top] ?? -1;
+    if (this.roomy && (this.open.length === 2 || expected === "w:tr")) for (let k = 0; k < ROOM; k++) this.push(TOKEN.text, q, q);
     return q;
   }
 
@@ -501,7 +513,10 @@ class Tokenizer {
       q = v + 1;
     }
     const i = this.push(empty ? TOKEN.empty : TOKEN.start, p, nameEnd);
-    if (this.root === -1) this.root = i;
+    if (this.root === -1) {
+      this.root = i;
+      this.roomy = s.startsWith("w:document", p + 1) && nameEnd === p + 11;
+    }
     const declared = this.namespaces(p, colon);
     if (empty) {
       this.pair[i] = i;

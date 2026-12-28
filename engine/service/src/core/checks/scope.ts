@@ -11,7 +11,8 @@ import type {
 import type { AnchorId, PartName } from "@agentic-office/types";
 import { boundOf, listedSets, movable } from "../comments/threads.ts";
 import { compareDocs } from "../compare/compare.ts";
-import { packageParts, partBytes } from "../opc/index.ts";
+import { packageParts, partBytes, type PackagePart } from "../opc/index.ts";
+import { sameBytes } from "../opc/packed.ts";
 import {
   byAnchor,
   differences,
@@ -28,31 +29,31 @@ const result = (check: CheckResult["check"], statements: CheckStatement[]): Chec
   statements,
 });
 
-function sameBytes(a: Uint8Array | undefined, b: Uint8Array | undefined): boolean {
-  if (a === undefined || b === undefined) return a === b;
-  return a.length === b.length && a.every((x, i) => x === b[i]);
-}
+type Parts = ReadonlyMap<string, PackagePart>;
+const partsOf = (state: DocState): Parts => new Map(packageParts(state.doc).map((p) => [p.name, p]));
 
-function partContent(state: DocState, name: string): string | Uint8Array | undefined {
-  const part = packageParts(state.doc).find((p) => p.name === name);
-  if (part?.xml !== null && part?.xml !== undefined) return part.xml.text;
+function contentOf(state: DocState, parts: Parts, name: string): string | Uint8Array | undefined {
+  const xml = parts.get(name)?.xml ?? null;
+  if (xml !== null) return xml.text;
   const bytes = partBytes(state.doc, name);
   return bytes?.ok === true ? bytes.bytes : undefined;
 }
+
+const sameContent = (a: string | Uint8Array | undefined, b: string | Uint8Array | undefined): boolean =>
+  a instanceof Uint8Array && b instanceof Uint8Array ? sameBytes(a, b) : a === b;
 
 function rewrittenParts(
   base: DocState,
   draft: DocState,
   declared: readonly PartName[],
 ): PartName[] {
+  const [was, now] = [partsOf(base), partsOf(draft)];
   const names = new Set([...packageParts(base.doc), ...packageParts(draft.doc)].map((p) => p.name));
   const out: PartName[] = [];
   for (const name of names) {
-    if (declared.includes(name)) continue;
-    const a = partContent(base, name);
-    const b = partContent(draft, name);
-    const same = typeof a === "string" || typeof b === "string" ? a === b : sameBytes(a, b);
-    if (!same) out.push(name);
+    // A part no write touched is the same object in both.
+    if (declared.includes(name) || was.get(name) === now.get(name)) continue;
+    if (!sameContent(contentOf(base, was, name), contentOf(draft, now, name))) out.push(name);
   }
   return out;
 }

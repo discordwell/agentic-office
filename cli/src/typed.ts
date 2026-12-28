@@ -50,6 +50,7 @@ const POLICY: DocPolicy = {
   pdfArm: () => CONTROL_PDF_ARM,
   maxOpsPerTurn: Number.MAX_SAFE_INTEGER,
   closing: "built",
+  literalText: true,
 };
 
 /** The format's table, whose names a refusal's own calls are written with. */

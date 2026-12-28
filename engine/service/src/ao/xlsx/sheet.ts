@@ -114,12 +114,7 @@ function noteLines(o: Out, sheet: SheetModel, row: number): void {
         author: n.author,
         text: escaped(n.text),
       } as const;
-      put(
-        o,
-        `  note on ${cellKey(row, n.at.col)}${byLine(n.author)}: ${escaped(n.text)}`,
-        entry,
-        noteKey(entry),
-      );
+      put(o, noteText(entry), entry, noteKey(entry));
     }
 }
 
@@ -139,7 +134,7 @@ function linkLines(o: Out, sheet: SheetModel, row: number): void {
   for (const h of linksOf(sheet).slice(0, LINKS))
     if (h.at.top === row) {
       const entry = { kind: "note", row, col: h.at.left, author: "", text: escaped(linkGoes(h)), link: true } as const;
-      put(o, `  ${besideAt(entry, cellKey(row, h.at.left))}: ${entry.text}`, entry, noteKey(entry));
+      put(o, noteText(entry), entry, noteKey(entry));
     }
 }
 
@@ -151,6 +146,72 @@ const linksPast = (sheet: SheetModel): string[] => {
     ? []
     : [`# ${more.length} more cells have a link, from ${cellKey(first.at.top, first.at.left)} to ${cellKey(last.at.top, last.at.left)}: a line \`  link on ${cellKey(first.at.top, first.at.left)}: https://…\` changes one, with nothing after the colon takes it off`];
 };
+
+/** A sheet's notes and links, a line each as its file has them, by row. */
+export function besideLines(sheet: SheetModel): readonly Placed[] {
+  const rows = new Set([...sheet.notes.map((n) => n.at.row), ...linksOf(sheet).slice(0, LINKS).map((h) => h.at.top)]);
+  const o: Out = { lines: [], entries: [] };
+  for (const row of [...rows].toSorted((a, b) => a - b)) {
+    noteLines(o, sheet, row);
+    linkLines(o, sheet, row);
+  }
+  return o.entries;
+}
+/** A note's or a link's line. */
+export const noteText = (e: Extract<SheetEntry, { kind: "note" }>): string =>
+  e.link === true ? `  ${besideAt(e, cellKey(e.row, e.col))}: ${e.text}` : `  note on ${cellKey(e.row, e.col)}${byLine(e.author)}: ${e.text}`;
+
+/** The texts of a row's cells in its block's row line, without the empty ones at its end. */
+function rowCellTexts(model: WorkbookModel, sheet: SheetModel, b: Block, row: number): string[] {
+  const cells: string[] = [];
+  for (let col = b.left; col <= b.right; col++) {
+    const c = sheet.cells.get(row, col);
+    if (c === undefined || !filled(c)) cells.push("");
+    else if (b.formulas.some((f) => f.col === col && f.first <= row && row <= f.last))
+      cells.push(`→ ${barred(cellText(c, model).split(ARROW).slice(1).join(ARROW))}`.trimEnd());
+    else cells.push(barred(textOf(c, model)));
+  }
+  while (cells.at(-1) === "") cells.pop();
+  return cells;
+}
+const rowText = (row: number, cells: readonly string[]): string => `${row} |${cells.map((t) => ` ${t}`).join(" |")}`;
+
+/** Which line of its sheet's file a cell stands on, by the line's key, and a row's line, with no other line laid out. */
+export interface LinePlaces {
+  keyOf(row: number, col: number): string;
+  /** Null for a row in no block, whose cells have a line each, and for one that holds nothing. */
+  rowLine(row: number): { readonly text: string } | null;
+}
+
+export function linePlaces(model: WorkbookModel, sheet: SheetModel): LinePlaces {
+  const blocks = blocksOf(sheet, model);
+  const blockAt = (row: number): Block | undefined => blocks.find((b) => b.top <= row && row <= b.bottom);
+  // The runs of the rows between two blocks, or before the first or after the last.
+  const runs = new Map<Block | undefined, readonly Area[]>();
+  const looseRuns = (row: number): readonly Area[] => {
+    const above = blocks.findLast((b) => b.bottom < row);
+    const had = runs.get(above);
+    if (had !== undefined) return had;
+    const below = blocks.find((b) => b.top > row)?.top ?? Infinity;
+    const rows = sheet.cells.rowNumbers().filter((r) => r > (above?.bottom ?? 0) && r < below);
+    const found = [...runsOf(sheet, new Set(rows), rows, above).values()];
+    runs.set(above, found);
+    return found;
+  };
+  return {
+    keyOf(row, col) {
+      const b = blockAt(row);
+      if (b !== undefined && b.left <= col && col <= b.right) return rowKey(row);
+      const run = b === undefined ? looseRuns(row).find((a) => a.top <= row && row <= a.bottom && a.left <= col && col <= a.right) : undefined;
+      return run === undefined ? cellKey(row, col) : a1(run);
+    },
+    rowLine(row) {
+      const b = blockAt(row);
+      const cells = b === undefined ? [] : rowCellTexts(model, sheet, b, row);
+      return b === undefined || cells.length === 0 ? null : { text: rowText(row, cells) };
+    },
+  };
+}
 
 /** A block's lines; `after` is the rows laid out between it and the next block, which its header may head too. */
 function blockLines(
@@ -171,7 +232,6 @@ function blockLines(
     null,
   );
   for (const line of listsSaid(b.lists, b.bottom)) put(o, line, null);
-  const lined = new Set(b.formulas.flatMap((f) => range(f.first, f.last).map((row) => cellKey(row, f.col))));
   const formulaLines = (): void => {
     for (const { col, first, last } of b.formulas) {
       const area = { top: first, left: col, bottom: last, right: col };
@@ -183,22 +243,14 @@ function blockLines(
   };
   if (b.header === null) formulaLines();
   for (let row = b.top; row <= b.bottom; row++) {
-    const cells: string[] = [];
-    for (let col = b.left; col <= b.right; col++) {
-      const c = sheet.cells.get(row, col);
-      if (c === undefined || !filled(c)) cells.push("");
-      else if (lined.has(cellKey(row, col)))
-        cells.push(`→ ${barred(cellText(c, model).split(ARROW).slice(1).join(ARROW))}`.trimEnd());
-      else cells.push(barred(textOf(c, model)));
-    }
-    while (cells.at(-1) === "") cells.pop();
+    const cells = rowCellTexts(model, sheet, b, row);
     const notes = sheet.notes.some(
       (n) => n.at.row === row && n.at.col >= b.left && n.at.col <= b.right,
     );
     if (cells.length > 0 || notes)
       put(
         o,
-        `${row} |${cells.map((t) => ` ${t}`).join(" |")}`,
+        rowText(row, cells),
         { kind: "row", row, left: b.left, cells },
         rowKey(row),
       );
@@ -207,9 +259,6 @@ function blockLines(
     if (row === b.header) formulaLines();
   }
 }
-
-const range = (from: number, to: number): number[] =>
-  Array.from({ length: to - from + 1 }, (_, k) => from + k);
 
 /** A formula cell that may share a range line: its own, plainly stored. */
 const groupable = (c: CellModel): boolean =>

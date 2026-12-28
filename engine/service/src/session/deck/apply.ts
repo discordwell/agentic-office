@@ -130,6 +130,7 @@ export interface ApplyDeps {
   /** The deck this one was made in the look of, for what no layout holds; null for none. */
   readonly like?: () => LikeDeck | null;
   readonly onlyAsked?: true;
+  readonly literal?: true;
 }
 
 export type ComposeResult =
@@ -285,7 +286,7 @@ export async function composeBatch(
   let used = new Set(ctx.usedParts);
   for (const phase of ORDER)
     for (const run of runsOf(ops.filter((n) => PHASE_OF[n.op.op] === phase))) {
-      const r = runOne(phase, state, start, run, { ...ctx, usedParts: used, ...(deps.like === undefined ? {} : { like: deps.like }), ...(deps.onlyAsked === undefined ? {} : { onlyAsked: deps.onlyAsked }) }, images);
+      const r = runOne(phase, state, start, run, { ...ctx, usedParts: used, ...(deps.like === undefined ? {} : { like: deps.like }), ...(deps.onlyAsked === undefined ? {} : { onlyAsked: deps.onlyAsked }), ...(deps.literal === undefined ? {} : { literal: deps.literal }) }, images);
       if (!("phase" in r)) return { ok: false, reason: r.reason, index: r.index };
       runs.push(r);
       state = r.next;

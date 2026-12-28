@@ -2,7 +2,7 @@
 // again by the next one. What is kept is bounded, and nobody can tell it is: the same text reads the same.
 
 /** The text on its own, not as a part of the document it was cut from, which it would hold in memory. */
-const apart = (text: string): string => (text.length < 13 ? text : ` ${text}`.slice(1));
+export const apart = (text: string): string => (text.length < 13 ? text : ` ${text}`.slice(1));
 
 /**
  * `read`, its answers kept for the texts asked for last, of `chars` characters or up to twice that. Only for a function

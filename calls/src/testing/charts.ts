@@ -24,6 +24,8 @@ export interface MadeChart {
   readonly series: readonly Series[];
   /** Where its figures come from: the workbook in the file, one outside it, which Word reads anew with "reloaded", or none. */
   readonly book?: "packed" | "linked" | "reloaded" | "none";
+  /** Left out: its figures stand in a table, as in a workbook that Word makes. */
+  readonly table?: false;
   /** More cells of its sheet, or others in the place of its figures', "=…" a formula with what it shows after a bar: "=1-B2|0.4". */
   readonly cells?: Readonly<Record<string, string | number>>;
 }
@@ -98,7 +100,7 @@ const relations = (all: string): string => `<Relationships xmlns="${REL}">${all}
 const related = (id: string, kind: string, target: string, more = ""): string => `<Relationship Id="${id}" Type="${NS.r}/${kind}" Target="${target}"${more}/>`;
 
 /** The workbook of a chart: its figures in a table from A1, its values in a cell format of their own, and a second sheet. */
-function bookOf({ categories, series, cells = {} }: MadeChart): Uint8Array {
+function bookOf({ categories, series, cells = {}, table: headed }: MadeChart): Uint8Array {
   const doc = opened(xlsxStarter(), "spreadsheet");
   const held = new Map<string, string | number | null>([
     ["A1", " "],
@@ -119,17 +121,16 @@ function bookOf({ categories, series, cells = {} }: MadeChart): Uint8Array {
   const table = `<table xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" id="1" name="Table1" displayName="Table1" ref="A1:${col(series.length)}${categories.length + 1}" totalsRowShown="0"><tableColumns count="${series.length + 1}">${names}</tableColumns></table>`;
   const type = (part: string, kind: string): string => `<Override PartName="${part}" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.${kind}+xml"/>`;
   const edits: readonly (readonly [string, string])[] = [
-    ["/xl/worksheets/sheet1.xml", sheet(rows.map(([r, all]) => `<row r="${r}">${all.map(([at, v]) => cell(at, v)).join("")}</row>`).join(""), '<tableParts count="1"><tablePart r:id="rId1"/></tableParts>')],
+    ["/xl/worksheets/sheet1.xml", sheet(rows.map(([r, all]) => `<row r="${r}">${all.map(([at, v]) => cell(at, v)).join("")}</row>`).join(""), headed === false ? "" : '<tableParts count="1"><tablePart r:id="rId1"/></tableParts>')],
     ["/xl/worksheets/sheet2.xml", sheet('<row r="1"><c r="A1"><v>7</v></c></row>')],
-    ["/xl/worksheets/_rels/sheet1.xml.rels", relations(related("rId1", "table", "../tables/table1.xml"))],
-    ["/xl/tables/table1.xml", table],
+    ...(headed === false ? [] : ([["/xl/worksheets/_rels/sheet1.xml.rels", relations(related("rId1", "table", "../tables/table1.xml"))], ["/xl/tables/table1.xml", table]] as const)),
     ["/xl/workbook.xml", textOf(doc, "/xl/workbook.xml").replace("</sheets>", '<sheet name="Notes" sheetId="2" r:id="rIdNotes"/></sheets>')],
     ["/xl/styles.xml", textOf(doc, "/xl/styles.xml").replace(/<cellXfs count="\d+">(.*?)<\/cellXfs>/u, '<cellXfs count="2">$1<xf numFmtId="4" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs>')],
   ];
   return saved(doc, [
     ...edits.map(([part, xml]) => ({ part: part as PartName, text: xml })),
     adding(doc, "/xl/_rels/workbook.xml.rels", related("rIdNotes", "worksheet", "worksheets/sheet2.xml")),
-    adding(doc, CONTENT_TYPES_PART, type("/xl/worksheets/sheet2.xml", "worksheet") + type("/xl/tables/table1.xml", "table")),
+    adding(doc, CONTENT_TYPES_PART, type("/xl/worksheets/sheet2.xml", "worksheet") + (headed === false ? "" : type("/xl/tables/table1.xml", "table"))),
   ]);
 }
 
@@ -187,6 +188,14 @@ export function cellsOf(file: Uint8Array, book: string = BOOK): Readonly<Record<
   );
 }
 export const bookPart = (file: Uint8Array, part: string, book: string = BOOK): string => textOf(booked(file, book), part);
+
+/** The file with a part written otherwise: its chart's, unless `part` names another. */
+export function rewrote(file: Uint8Array, write: (xml: string) => string, part: string = CHART): Uint8Array {
+  const doc = opened(file);
+  const [was, now] = [textOf(doc, part), write(textOf(doc, part))];
+  if (now === was) throw new Error(`nothing of ${part} is written otherwise`);
+  return saved(doc, [{ part: part as PartName, text: now }]);
+}
 
 /** The parts whose bytes are others in the two files. */
 export function partsChanged(was: Uint8Array, now: Uint8Array): string[] {

@@ -4,7 +4,7 @@ import type { Refused } from "../types.ts";
 import { changesOf, pairsOf, type Pair } from "./compare.ts";
 import { linesOf } from "./lines.ts";
 import { objectsOf, opened, refusalOf, type PagesOf, type Read } from "./open.ts";
-import { facesOf, pairPages, unlike, type PagesPaired } from "./same-pages.ts";
+import { facesOf, pairPages, unlike, withBlack, type PagesPaired } from "./same-pages.ts";
 import { withFields } from "./touched.ts";
 import type { PdfChange, PdfCompared, PdfLine } from "./types.ts";
 
@@ -45,7 +45,7 @@ export async function statesOf(files: readonly Uint8Array[]): Promise<{ readonly
 }
 
 export function between(old: State, now: State): Difference {
-  const pages = pairPages(facesOf(old.read.doc, old.lines), facesOf(now.read.doc, now.lines));
+  const pages = withBlack(pairPages(facesOf(old.read.doc, old.lines), facesOf(now.read.doc, now.lines)), old.read, now.read);
   const pairs = pairsOf(old.lines, now.lines, pages);
   return { pages, pairs, found: changesOf(old.lines, now.lines, pages, pairs) };
 }

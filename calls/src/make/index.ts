@@ -1,4 +1,5 @@
 // make: a new file out of what others hold, its maker found by what is asked.
+import { handedOver } from "../open.ts";
 import type { Refused } from "../types.ts";
 import { pdfBundle } from "./bundle.ts";
 import { cleanCopy } from "./copy.ts";
@@ -22,6 +23,10 @@ export function make(ask: PdfBundle): Promise<MadePdf | Refused>;
 export function make(ask: FromOld): Promise<MadeFromOld | Refused>;
 export function make(ask: WordNew | BookNew | DeckNew): Promise<MadeBase | Refused>;
 export async function make(ask: MakeAsk): Promise<Made | Refused> {
+  return handedOver(await madeOf(ask), []);
+}
+
+async function madeOf(ask: MakeAsk): Promise<Made | Refused> {
   if ("fill" in ask) return wordFilled(ask);
   if ("parts" in ask) return wordJoined(ask);
   if ("papers" in ask) return pdfBundle(ask);

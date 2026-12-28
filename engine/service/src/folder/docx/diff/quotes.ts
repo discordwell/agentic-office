@@ -66,9 +66,13 @@ function count(text: string, chars: string): number {
  * Each kind is typed curly unless the document's own text, fields and code aside, holds more straight ones of it than
  * curly ones: a text with none of a kind takes Word's default, curly. `onlyAsked`: it stays as typed there.
  */
-export function quoteKinds(base: FolderBase, onlyAsked = false): QuoteKinds {
-  const text = [...base.blocks.values()]
-    .flatMap(({ block }) => ("text" in block && !CODE_STYLE.test(block.style) ? [block.text] : []))
+export const quoteKinds = (base: FolderBase, onlyAsked = false): QuoteKinds =>
+  quotesOf([...base.blocks.values()].flatMap(({ block }) => ("text" in block ? [block] : [])), onlyAsked);
+
+/** The same of the texts of a document, each with its style's name. */
+export function quotesOf(texts: readonly { readonly text: string; readonly style: string }[], onlyAsked: boolean): QuoteKinds {
+  const text = texts
+    .flatMap((b) => (CODE_STYLE.test(b.style) ? [] : [b.text]))
     .join("\n")
     .replace(TOKENS, "");
   const unseen = new Set(['"', "'"].filter((q) => count(text, q === '"' ? '"“”' : "'‘’") === 0));
@@ -164,6 +168,9 @@ function typedIn(
   said.unseen ||= c.unseen;
   return c.count === 0 ? null : out;
 }
+
+/** The tokens of a line typed for a place that has none, in the document's quotes. */
+export const inQuotes = (now: readonly InlineToken[], kinds: QuoteKinds): InlineToken[] => typedIn(now, null, kinds, { unseen: false }) ?? [...now];
 
 /** A line is code where its style is named for code or its font is a monospace one: its tag, its block's, or the like's. */
 function codeLine(view: BaseView, seq: Seq, k: number, line: BlockLine): boolean {

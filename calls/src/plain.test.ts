@@ -3,9 +3,9 @@
 // ⇥ or ↵: they are its tab and its line break, however they are written.
 import { ESCAPABLE } from "@agentic-office/contracts/marks";
 import { expect, test } from "vitest";
-import { plain } from "./index.ts";
+import { plain, words as wordsOf } from "./index.ts";
 import { changed, linesOf, named } from "./testing/calls.ts";
-import { HEADING, ITEM, para, partOf, run, table, word } from "./testing/word.ts";
+import { field, HEADING, ITEM, link, para, partOf, run, table, word } from "./testing/word.ts";
 
 const clubs = word(
   para(run("Loft rules"), { props: HEADING }) +
@@ -49,4 +49,36 @@ test.each([
       expect(now).toHaveLength(lines.length + (fresh ? 1 : 0));
       expect(kind(now[at + (fresh ? 1 : 0)]?.text ?? "")).toBe(kind(lines[at]?.text ?? ""));
     }
+});
+
+test.each([
+  ["a paragraph", (t: string) => t, (t: string) => t],
+  ["a paragraph with its look", (t: string) => `[centered · 6 pt after] ${t}`, (t: string) => t],
+  ["a heading", (t: string) => `## ⟨2.1⟩ ${t}`, (t: string) => t],
+  ["an item", (t: string) => `  - ⟨(a)⟩ ${t}`, (t: string) => t],
+  ["a cell", (t: string) => `| Berth | [centered] ${t} ¶ ${t} | 4 |`, (t: string) => `Berth\t${t}\n${t}\t4`],
+  ["a page head", (t: string) => `[section 1 · first-page header · Arial 9 pt] [Header] ${t}`, (t: string) => t],
+  ["a footnote", (t: string) => `[^1]: ${t}`, (t: string) => t],
+])("words gives back what was given to plain in %s", (_, written, read) => {
+  for (const typed of [...signs, ...starts, "Berth\t4"]) expect(wordsOf(written(plain(typed)))).toBe(read(typed));
+});
+
+test("words gives a line of read as a person sees it", async () => {
+  const [head, linked, , boats, page, sum] = await linesOf(
+    word(
+      para(run("Loft rules"), { props: HEADING }) +
+        para(run("See ") + link("rIdList", run("the 2*3 list")) + run(", ") + "<w:r><w:rPr><w:b/></w:rPr><w:t>today</w:t></w:r>" + run(".")) +
+        table([["North", "Skiff"]]) +
+        para(run("Page ") + field("PAGE", "3")) +
+        para('<m:oMath xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math"><m:r><m:t>a=b</m:t></m:r></m:oMath>'),
+      { links: { rIdList: "https://tern.example/list" } },
+    ),
+  );
+  expect([head, linked, boats, page, sum].map((l) => wordsOf(l?.text ?? ""))).toEqual([
+    "Loft rules",
+    "See the 2*3 list, today.",
+    "North\tSkiff",
+    "Page 3",
+    "a=b",
+  ]);
 });

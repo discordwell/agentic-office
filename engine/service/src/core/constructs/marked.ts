@@ -291,7 +291,9 @@ export function markOutcome(
  * The languages the styles and runs are marked with besides the document's, in the order the styles part and then
  * the stories first name each; a style or a run counted once per language. Empty when every mark is the default's.
  */
-export function markedLanguages(doc: OpenDocument): MarkedLanguage[] {
-  const use = languageUse(doc);
-  return use === undefined ? [] : [...markOutcome(doc, use, { changes: [] }).left];
-}
+export const markedLanguages = (doc: OpenDocument): readonly MarkedLanguage[] =>
+  languagesBy(doc, [], () => {
+    const use = languageUse(doc);
+    return use === undefined ? [] : [...markOutcome(doc, use, { changes: [] }).left];
+  });
+const languagesBy = keptWith<readonly MarkedLanguage[]>();

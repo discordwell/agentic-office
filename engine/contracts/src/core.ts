@@ -238,6 +238,12 @@ export interface DocPolicy {
    */
   readonly onlyAskedLayout?: boolean;
   /**
+   * Whose Excel a workbook's formulas are worked out for: the country, as "DE", by whose habits it reads and writes
+   * numbers and days in words, and the day and time there as a serial, for TODAY and NOW. Left out, that of the United
+   * States, by the engine's own clock.
+   */
+  readonly excelOf?: { readonly country: string | null; readonly now: number | null };
+  /**
    * A deletion takes a block content control whole and a section break on a line of its own. Absent: false, and both
    * are refused as kept as is. The agentic office's folder gives true: its lines show them to delete.
    */
@@ -264,6 +270,8 @@ export interface DocPolicy {
    * office's folder gives true: it says the deck's own together, by how many there are.
    */
   readonly everyLook?: boolean;
+  /** Nobody reads what the turn's close says of its files: it is not worked out. Absent: it is. */
+  readonly unstated?: true;
   /**
    * A deck's write does what its ops ask and nothing beside: no row, column, box, caption, empty place or text scale
    * that no op names changes to suit it. Absent: they do, as an agent that sees no slide would have to ask for each.
@@ -346,6 +354,8 @@ export interface DocSession {
   readonly session: SessionId;
   readonly turn: TurnId;
   readonly actor: ToolActor;
+  /** The session's documents, each by its id and its file name. */
+  documents(): Promise<readonly { readonly file: FileId; readonly name: string }[]>;
   outline(input: unknown, call: CallId): Promise<OutlineOutput | Refused>;
   read(input: unknown, call: CallId): Promise<ReadOutput | Refused>;
   /** Every story of the draft whole, its tables with their grids, as a folder lays them out: reads with no window. */

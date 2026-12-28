@@ -24,10 +24,13 @@ export function pagesTouched(doc: ObjectDoc, edits: readonly unknown[], { from, 
   };
   const lines = new Map([...pageOf].map(([ref, page]) => [markName(ref), page] as const));
   for (const f of fields) if (dictOf(at(doc, at(doc, { t: "ref", v: f.ref }, "AA"), "C")) !== null) add(f.widgets);
+  if (edits.some((e) => typeof e === "object" && e !== null && typeof (e as Raw)["blackOut"] === "string" && (e as Raw)["page"] === undefined)) return undefined;
   // A mark put back stands on the page it had, which is found by its object's number, and else by its place.
   const pages = new Map(pageTree(doc).map((p, i) => [p.key, i] as const));
   const { list } = pageList([...edits.entries()], pages.size, counts);
   for (const p of list === null ? [] : changedBy(list)) out.add(p);
+  // Copies of the file's own pages are told from them by all that both print.
+  if (list?.items.some((i) => "from" in i && i.from.length === doc.bytes.length)) for (const p of pages.values()) out.add(p);
   for (const [k, { model }] of from) {
     const mark = model.notes.find((n) => markName(n.ref) === (edits[k] as Raw)["back"]);
     if (mark !== undefined) out.add(pages.get(mark.page) ?? model.pages.findIndex((p) => p.key === mark.page));

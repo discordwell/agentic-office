@@ -48,7 +48,16 @@ export function objectDoc(
     if (value !== null) read.set(num, value);
     return value;
   };
+  // A file's objects are asked for again and again, each by a reference that is a text.
+  const known = new Map<ObjRef, PdfValue | null>();
   const get = (ref: ObjRef): PdfValue | null => {
+    const had = known.get(ref);
+    if (had !== undefined) return had;
+    const value = found(ref);
+    if (reading.size === 0) known.set(ref, value);
+    return value;
+  };
+  const found = (ref: ObjRef): PdfValue | null => {
     if (!inUse(ref)) return null;
     const { num, gen } = refParts(ref);
     if (decrypted !== null) return decrypted.values.get(num) ?? null;

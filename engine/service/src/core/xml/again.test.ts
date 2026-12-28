@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { nameElements } from "../wml/names.ts";
 import { earlier, madeFrom, tokenizeAgain } from "./again.ts";
-import { tokenizeXml, type XmlTokens } from "./tokenize.ts";
+import { isRoom, tokenizeXml, type XmlTokens } from "./tokenize.ts";
 
 const W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 const p = (k: number, words = `Clause ${k} stands as it was agreed between the two of them, and nothing in it is new.`): string =>
@@ -13,6 +13,15 @@ const whole = (text: string): XmlTokens => {
   if (!r.ok) throw new Error(r.fault.detail);
   return r.tokens;
 };
+
+/** The tokens without the room for edits, each naming the others by their places among these; and the names they have. */
+function read(t: XmlTokens): unknown {
+  const said = Array.from({ length: t.count }, (_, i) => i).filter((i) => !isRoom(t, i));
+  const at = new Map(said.map((i, k) => [i, k]));
+  const n = nameElements(t);
+  const of = (i: number | undefined): number => at.get(i ?? -1) ?? -1;
+  return said.map((i) => [t.kind[i], t.start[i], t.nameEnd[i], of(t.pair[i]), of(t.parent[i]), n.name[i], n.scope[i]]);
+}
 
 describe("a part tokenized again where its text changed", () => {
   const was = all(400);
@@ -31,11 +40,26 @@ describe("a part tokenized again where its text changed", () => {
     nameElements(old);
     const again = tokenizeAgain(old, now);
     if (again === null) throw new Error("the change is inside the root");
-    expect(again.tokens).toEqual(whole(now));
     madeFrom(again.tokens, old, again.copied);
-    const [mine, theirs] = [nameElements(again.tokens), nameElements(whole(now))];
-    expect(mine.name).toEqual(theirs.name);
-    expect(mine.scope).toEqual(theirs.scope);
+    expect(read(again.tokens)).toEqual(read(whole(now)));
+    expect(again.tokens.start.at(-1)).toBe(now.length);
+  });
+
+  it("takes one of three like elements side by side out of a long stretch that changed at its start too", () => {
+    const old = whole(all(400, (k) => (k === 300 ? p(k).repeat(3) : p(k))));
+    const now = all(400, (k) => (k === 3 ? p(k, "New.") : k === 300 ? p(k).repeat(2) : p(k)));
+    const again = tokenizeAgain(old, now);
+    expect(again === null ? null : read(again.tokens)).toEqual(read(whole(now)));
+  });
+
+  it("leaves the blocks after an edit at the tokens they were at", () => {
+    const old = whole(was);
+    const struck = was.replace("Clause 7 stands", "Clause 7 </w:t></w:r><w:del><w:r><w:delText>stands</w:delText></w:r></w:del><w:r><w:t>");
+    const there = tokenizeAgain(old, struck);
+    const back = there === null ? null : tokenizeAgain(there.tokens, was);
+    expect(there?.copied.at(-1)).toMatchObject({ from: there?.copied.at(-1)?.at, to: old.count });
+    expect(back?.copied.at(-1)).toMatchObject({ from: back?.copied.at(-1)?.at, to: old.count });
+    expect(back === null ? null : read(back.tokens)).toEqual(read(old));
   });
 
   it("says over two changes what is still where it was", () => {

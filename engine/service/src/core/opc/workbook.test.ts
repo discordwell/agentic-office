@@ -130,7 +130,8 @@ describe("lazy tokenizing", () => {
   });
 
   test("an edit of one worksheet leaves every other worksheet untokenized", () => {
-    const doc = openWorkbook(workbook({ sheets: 3 }));
+    // A workbook no other test opens: bytes opened a second time are the document they were, with what was read of it.
+    const doc = openWorkbook(workbook({ sheets: 5 }));
     const r = replaceParts(doc, [{ part: SHEET1, text: sheetXml(4) }]);
     if (!r.ok) throw new Error(r.refusal.detail);
     const meter = workMeter();

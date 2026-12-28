@@ -32,7 +32,7 @@ import { callRenderer } from "@agentic-office/tools";
 import { regexRunner } from "@agentic-office/tools/regex";
 import type { CallId, TurnId } from "@agentic-office/types";
 import { MemoryDoor } from "../door.ts";
-import { openFile } from "../open.ts";
+import type { OpenFile } from "../open.ts";
 
 /** What the session calls the file: a name of its format. */
 const NAME = "file.pptx";
@@ -51,6 +51,8 @@ const POLICY: DocPolicy = {
   pdfArm: () => CONTROL_PDF_ARM,
   maxOpsPerTurn: Number.MAX_SAFE_INTEGER,
   closing: "built",
+  literalText: true,
+  unstated: true,
   wholeRead: true,
   everyLook: true,
 };
@@ -84,13 +86,10 @@ export interface PlaceOptions {
   readonly pictures?: ReadonlyMap<string, Uint8Array>;
 }
 
-/** `given`: held as a copy, as a caller may write into its bytes while a call runs. */
 export function placeOf(
-  given: Uint8Array,
+  held: OpenFile,
   { author = "", now = new Date(0), onlyAsked = true, pictures = new Map() }: PlaceOptions = {},
 ): MemoryPlace {
-  const held = openFile(given);
-  const { bytes } = held;
   const only = onlyAsked ? ({ onlyAsked: true } as const) : {};
   const clock: Clock = { now: () => now };
   const file = newId<"file">(clock, ENTROPY);
@@ -140,6 +139,6 @@ export function placeOf(
     there: (name) => pictures.has(name),
     wrote: () => undefined,
     putBack: (version: VersionId) => Promise.resolve(door.putBack(version)),
-    written: () => (door.now().bytes === bytes ? null : door.now().bytes),
+    written: () => (door.now().bytes === held.bytes ? null : door.now().bytes),
   };
 }

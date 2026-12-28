@@ -5,6 +5,7 @@ import type { ShownCell } from "@agentic-office/contracts";
 import { readsAsLiteral, TEXT_FLAG } from "@agentic-office/contracts/sheet-view";
 import { formatA1, type StyleClassId, type XfIndex } from "@agentic-office/types";
 import type { CellModel, SheetModel, WorkbookModel } from "../sml/model.ts";
+import { AMERICAN_HABITS, type Habits } from "../sml/habits.ts";
 import { renderNumber } from "../sml/numfmt.ts";
 import { valueOf } from "./grid.ts";
 
@@ -18,6 +19,9 @@ export function rawText(n: number): string {
   return n.toFixed(4).replace(/0+$/u, "").replace(/\.$/u, "");
 }
 
+/** The built-in number format that is the short date of the system Excel runs on. */
+const SHORT_DATE = 14;
+
 export interface ShowContext {
   readonly model: WorkbookModel;
   readonly sheet: SheetModel;
@@ -25,17 +29,18 @@ export interface ShowContext {
   readonly untrusted: ReadonlySet<string>;
 }
 
+/** `habits`: those of the country whose Excel shows it; of the United States where they are left out. */
 export function shownText(
   c: CellModel,
   model: WorkbookModel,
+  habits: Habits = AMERICAN_HABITS,
 ): { shown: string; rendered: boolean } {
   const v = valueOf(c);
   if (v === null) return { shown: "", rendered: true };
-  if (v.kind !== "number") {
-    const r = renderNumber(v, model.styles.xf(c.xf)?.code ?? "General", model.date1904);
-    return { shown: "shown" in r ? r.shown : v.kind === "text" ? v.s : "", rendered: true };
-  }
-  const r = renderNumber(v, model.styles.xf(c.xf)?.code ?? "General", model.date1904);
+  const xf = model.styles.xf(c.xf);
+  const code = xf?.numFmtId === SHORT_DATE ? habits.shortDate : (xf?.code ?? "General");
+  const r = renderNumber(v, code, model.date1904, habits);
+  if (v.kind !== "number") return { shown: "shown" in r ? r.shown : v.kind === "text" ? v.s : "", rendered: true };
   return "shown" in r
     ? { shown: r.shown, rendered: true }
     : { shown: rawText(v.n), rendered: false };

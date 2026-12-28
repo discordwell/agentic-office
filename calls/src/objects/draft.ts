@@ -1,6 +1,6 @@
 // The draft of a call as its typed edits write it: batches of the engine's operations, each operation from one edit,
 // with what they wrote kept for the changes and the notes. A refusal is of the edit whose operation it is.
-import type { Applied, Refused as NotApplied } from "@agentic-office/contracts";
+import type { Applied, Refused as NotApplied, RefusalReason } from "@agentic-office/contracts";
 import { reasonLines } from "@agentic-office/contracts/results";
 import type { AnchorId, CallId, DocOp } from "@agentic-office/types";
 import type { Layout } from "../layout.ts";
@@ -26,8 +26,8 @@ export class Unwritten extends Error {
 
 export class Draft {
   readonly receipts: Applied[] = [];
-  /** The edit that made or first changed a block, and all that wrote anything. */
-  readonly by: Map<AnchorId, number> = new Map();
+  /** The edits that made or changed a block, and all that wrote anything. */
+  readonly by: Map<AnchorId, readonly number[]> = new Map();
   readonly wrote: Set<number> = new Set();
   /** The edit that gave a section its page, by the block that named the section. */
   readonly pages: Map<AnchorId, number> = new Map();
@@ -41,6 +41,11 @@ export class Draft {
     this.#s = s;
     this.#layout = layout;
     this.#call = call;
+  }
+
+  /** The edit had a part in this block. */
+  mark(block: AnchorId, edit: number): void {
+    this.by.set(block, [...(this.by.get(block) ?? []), edit].sort((a, b) => a - b));
   }
 
   /** The operations written in one batch, and the anchors each one's receipt names; none for one that changes nothing. */
@@ -74,7 +79,9 @@ export class Draft {
       if (op.op === "set_section") {
         if (op.make === undefined && op.own === undefined) this.pages.set(op.anchor, edit);
       } else if (op.op !== "make_style" && !(op.op === "set_paragraph" && op.ofStyle !== undefined))
-        for (const a of op.op === "insert_blocks" ? anchors : "anchor" in op ? [op.anchor] : []) if (!this.by.has(a)) this.by.set(a, edit);
+        for (const a of op.op === "insert_blocks" ? anchors : "anchor" in op ? [op.anchor] : [])
+          // A chart is written after the pictures, whichever edit is first.
+          this.mark(a, edit);
     return out;
   }
 
@@ -90,8 +97,13 @@ export class Draft {
   #refusal({ reason }: NotApplied, of: Op | null): Unwritten {
     const edit = of?.edit ?? null;
     if (reason.code === "contents_refused" && of !== null) return new Unwritten({ edit, ...listRefused(reason, of.op, this.#layout) });
-    const said = reasonLines(reason)[0]?.text ?? reason.code;
-    const problem = { code: "core" as const, at: null, reason, capability: null, said, wrote: null, instead: null };
-    return new Unwritten({ edit, code: reason.code, said: problemSaid(problem, [], this.#layout.lines) });
+    return new Unwritten({ edit, ...notWritten(reason, this.#layout) });
   }
+}
+
+/** Why the engine did not write an operation, as a caller is told it. */
+export function notWritten(reason: RefusalReason, { lines }: Layout): Pick<Refusal, "code" | "said"> {
+  const said = reasonLines(reason)[0]?.text ?? reason.code;
+  const problem = { code: "core" as const, at: null, reason, capability: null, said, wrote: null, instead: null };
+  return { code: reason.code, said: problemSaid(problem, [], lines) };
 }

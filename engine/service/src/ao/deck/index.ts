@@ -59,6 +59,7 @@ export {
   type FolderPiece,
   HIDES_MASTER,
   labelOf,
+  listItem,
   oneLine,
   ownWords,
   PUT_BACK,
