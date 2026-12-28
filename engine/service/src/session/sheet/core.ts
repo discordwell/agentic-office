@@ -143,8 +143,11 @@ export function sheetCore(deps: DocSessionDeps): SheetCore {
     },
     save: (state) => savePackage(state.doc),
     closing: (view) => {
-      const state = withOrphansBlanked(view, deps.limits) ?? view.state;
-      return { ...state, doc: bookRecorded(state.doc, state.model) };
+      const blanked = withOrphansBlanked(view, deps.limits);
+      const state = blanked ?? view.state;
+      const doc = bookRecorded(state.doc, state.model);
+      // The state as it is was checked already.
+      return doc === state.doc ? blanked : { ...state, doc };
     },
     saved: async () => undefined,
     async reopen(next) {
