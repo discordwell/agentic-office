@@ -17,12 +17,13 @@ import { spliceXml } from "../xml/patch.ts";
 import { tokenizeXml, type XmlTokens } from "../xml/tokenize.ts";
 import { mergeBody, ownActs, sourceOf } from "./body.ts";
 import type { ChartAsk } from "./chart.ts";
+import type { DiagramAsk } from "./diagrams.ts";
 import { without } from "./carry.ts";
 import { Comments } from "./comments.ts";
 import { behindOwn, isInPlace, orderIn, type Merge } from "./merge.ts";
-import { wroteOnSlide } from "./wrote.ts";
+import { newRemarks, wroteOnSlide } from "./wrote.ts";
 import { dropGrounds } from "./ground.ts";
-import { mergeSheet, type SheetMerged } from "./pieces.ts";
+import { mergeSheet, outer, type SheetMerged } from "./pieces.ts";
 import { wantedKeys } from "./words.ts";
 
 /** A slide's own children by what they are, its transition inside an mc:AlternateContent too. */
@@ -47,6 +48,7 @@ interface ListedSlide {
 export class Slides {
   readonly m: Merge;
   readonly charts: ChartAsk[] = [];
+  readonly diagrams: DiagramAsk[] = [];
   readonly comments: Comments;
   /** Slides of theirs that now took out and that come back, as theirs is preferred. */
   readonly #back = new Set<number>();
@@ -84,9 +86,11 @@ export class Slides {
       // Now took the slide out: what theirs did on it has nowhere to go.
       const own = ["format", "notes"].flatMap((x) => this.m.act(d, x) ?? []);
       const acts = [...own, ...(d.notes === null || typeof d.notes === "string" ? [] : this.m.actsInBody(d.notes)), ...d.sheet.pieces.flatMap((p) => this.m.actsIn(p)), ...d.sheet.added.flatMap((p) => this.m.act(p, "added") ?? []), ...d.comments.flatMap((c) => this.m.act(c, "comment") ?? [])];
-      const wrote = wroteOnSlide(d) && acts.some((a) => a.kind === "text" || a.kind === "added") ? "theirs" : null;
+      // A comment is something written on it too.
+      const remarks = newRemarks(d.comments.filter((c) => this.m.act(c, "comment") !== null));
+      const wrote = remarks.length > 0 || (wroteOnSlide(d) && acts.some((a) => a.kind === "text" || a.kind === "added")) ? "theirs" : null;
       for (const a of acts)
-        if (this.m.clash(a, null, wrote) && !this.#back.has(d.b)) {
+        if ((a.kind === "moved" ? this.m.carried.goes(a) : true) && this.m.clash(a, null, wrote, { comments: a.kind === "comment" ? remarks : [] }) && !this.#back.has(d.b)) {
           this.#back.add(d.b);
           this.#name(d.b);
         }
@@ -95,8 +99,14 @@ export class Slides {
     const n = this.m.n.diff.slides.find((s) => s.a === d.a) ?? null;
     const [base, theirs, now] = [this.slideOf("base", d.a), this.slideOf("theirs", d.b), this.slideOf("now", to)];
     const isSame = n === null || (n.sheet.pairs.size === 0 && n.sheet.added.length === 0);
-    const merged = mergeSheet(this.m, d.sheet, isSame ? null : n.sheet, sheetOf(this.m.rule.a, base), sheetOf(this.m.theirs, theirs), sheetOf(this.m.now, now), to, now.key);
+    const theirRemarks = d.comments.flatMap((c) => {
+      const act = c.a === null && c.b !== null ? this.m.act(c, "comment") : null;
+      return act === null || c.b === null ? [] : [{ on: c.b.on, text: c.b.text, act }];
+    });
+    const ownRemarks = (n?.comments ?? []).flatMap((c) => (c.a === null && c.b !== null ? [{ on: c.b.on, text: c.b.text }] : []));
+    const merged = mergeSheet(this.m, d.sheet, isSame ? null : n.sheet, sheetOf(this.m.rule.a, base), sheetOf(this.m.theirs, theirs), sheetOf(this.m.now, now), to, now.key, theirRemarks, ownRemarks);
     this.charts.push(...merged.charts);
+    this.diagrams.push(...merged.diagrams);
     this.mergeOwn(d, n, theirs, now, to, merged);
     this.mergeNotes(d, n, base, theirs, now, to);
     const all = { base: commentsOf(this.m.rule.a, base, authorsOf(this.m.rule.a)), theirs: commentsOf(this.m.theirs, theirs, this.#authors[0]), now: commentsOf(this.m.now, now, this.#authors[1]) };
@@ -221,7 +231,8 @@ export class Slides {
       if (act === null || to === null) continue;
       const own = m.n.diff.slides.find((s) => s.a === a);
       const isChanged = own !== undefined && (own.props.length + own.sheet.pieces.length + own.sheet.gone.length + own.sheet.added.length + own.comments.length > 0 || own.notes !== null);
-      if (isChanged && !m.clash(act, { slide: to, unit: "slide", path: [] }, wroteOnSlide(own) ? "now" : null)) continue;
+      const remarks = newRemarks(own?.comments ?? []);
+      if (isChanged && !m.clash(act, { slide: to, unit: "slide", path: [] }, wroteOnSlide(own) || remarks.length > 0 ? "now" : null, { comments: remarks })) continue;
       const slide = this.slideOf("now", to);
       cut.add(to);
       e.cut(entries[to]?.el ?? -1);
@@ -229,6 +240,11 @@ export class Slides {
       for (const x of descendants(t, t.root, "sld", P)) if (nsAttr(t, x, R, "id") === slide.rel) e.cut(x);
       m.plan.unrelate(deck.part, slide.rel);
       this.#unlink(slide.part);
+    }
+
+    for (const { slide, piece } of m.carried.cut) {
+      const own = m.edit(this.slideOf("now", slide).part);
+      own.cut(outer(own.t, piece.piece.src.token));
     }
 
     if (cut.size > 0) {
@@ -342,10 +358,16 @@ export class Slides {
     this.m.carrier.set(part, this.m.carrier.nameFor(part));
   }
 
+  /** By theirs' new slides, those of now that are the same, each for one. */
+  readonly #twins = new Map<number, number>();
   /** Whether now put in the same slide by itself. */
   #has(b: number): boolean {
+    if (this.#twins.has(b)) return true;
     const own = this.m.theirs.tokens(this.slideOf("theirs", b).part).source;
-    return this.m.n.diff.added.some((k) => this.m.now.tokens(this.slideOf("now", k).part).source === own);
+    const taken = new Set(this.#twins.values());
+    const twin = this.m.n.diff.added.find((k) => !taken.has(k) && this.m.now.tokens(this.slideOf("now", k).part).source === own);
+    if (twin !== undefined) this.#twins.set(b, twin);
+    return twin !== undefined;
   }
 
   /** The links of now's slides that lead to one that goes. */

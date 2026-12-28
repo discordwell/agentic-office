@@ -14,7 +14,7 @@ import { bodySeen, shapeSeen } from "./seen.ts";
 import { bytesKey } from "./side.ts";
 import { BODY, PICTURE, SHAPE } from "./stated.ts";
 import { compareTables, type TableDiff } from "./table.ts";
-import { compareBodies, listSaid, outOfOrder, type BodyDiff } from "./text.ts";
+import { bodyAlone, compareBodies, listSaid, outOfOrder, type BodyDiff } from "./text.ts";
 
 /** A tree of pieces: a slide's, or a layout's or master's, with no slide. */
 export interface Sheet {
@@ -157,7 +157,9 @@ export function heldSaid(x: Sheet, p: PieceModel): string {
   return (p.kept?.parts ?? [])
     .map((part) => {
       if (packagePart(doc, part)?.xml == null) return bytesKey(doc, part);
-      return p.kind === "smartart" && !/data\d*\.xml$/u.test(part) ? "" : canon(x.side.spelling(part), x.side.tokens(part).root);
+      const said = p.kind === "smartart" && !/data\d*\.xml$/u.test(part) ? "" : canon(x.side.spelling(part), x.side.tokens(part).root);
+      // By which id a slide leads to a diagram's drawing is no matter.
+      return said.replace(/(dataModelExt [^>]*?\brelId=)[^\s>]*/gu, "$1");
     })
     .sort()
     .join("");
@@ -247,11 +249,11 @@ function comparePieces(ctx: Ctx, x: Sheet, y: Sheet, p: PieceAt, q: PieceAt, pai
     props: [
       // A name that came with another id is the program's: a hand that gives a box a name leaves its id.
       ...ctx.differing("box", pieceProperties(ctx, x, p, names[0]), pieceProperties(ctx, y, q, names[1])).filter((d) => d.key !== "box name" || a.fileId === b.fileId),
-      ...ctx.differing("body", bodyProperties(ctx, x, p), bodyProperties(ctx, y, q)),
+      ...(text === null ? [] : ctx.differing("body", bodyProperties(ctx, x, p), bodyProperties(ctx, y, q))),
     ],
     body:
       text === null
-        ? null
+        ? bodyAlone(a.text, b.text)
         : compareBodies(
             ctx,
             { side: x.side, part: x.part, slide: x.slide, at: { piece: p.path }, body: text[0] },
@@ -297,6 +299,23 @@ function idNames(pairs: ReadonlyMap<PieceAt, PieceAt>, xs: readonly PieceAt[], y
   return [(id) => a.get(id) ?? "none", (id) => b.get(id) ?? "none"];
 }
 
+const GROUNDS = new WeakMap<Ctx, boolean>();
+/** Whether boxes that state the same look the same in both decks: one set of masters, read once for both, is under them. */
+function isOneGround(ctx: Ctx): boolean {
+  const had = GROUNDS.get(ctx);
+  if (had !== undefined) return had;
+  const [a, b] = [ctx.a.s.deck, ctx.b.s.deck];
+  const made = !ctx.rewritten && a.masters.length === b.masters.length && a.masters.every((m, k) => m === b.masters[k]) && JSON.stringify(a.defaultTextStyle) === JSON.stringify(b.defaultTextStyle);
+  GROUNDS.set(ctx, made);
+  return made;
+}
+/** Whether two boxes on one ground are written alike to the letter, and name nothing beside them. */
+function writtenAlike(x: Sheet, y: Sheet, { piece: p, parent }: PieceAt, { piece: q, parent: other }: PieceAt): boolean {
+  if (parent !== null || other !== null || !(p.kind === "text" || p.kind === "shape") || p.kind !== q.kind || x.slide?.layout !== y.slide?.layout || p.src.to - p.src.from !== q.src.to - q.src.from) return false;
+  const own = x.side.tokens(p.src.part).source.slice(p.src.from, p.src.to);
+  return own === y.side.tokens(q.src.part).source.slice(q.src.from, q.src.to) && !/\sr:|<a:(?:stCxn|endCxn)\b/u.test(own);
+}
+
 export function compareSheets(ctx: Ctx, x: Sheet, y: Sheet): SheetDiff {
   const [xs, ys] = [piecesIn(x.pieces), piecesIn(y.pieces)];
   const pairs = pairPieces(ctx.a, ctx.b, xs, ys, !ctx.rewritten, x.slide === null ? null : (ctx.news?.on.get(x.slide.key)?.boxes ?? null));
@@ -311,14 +330,19 @@ export function compareSheets(ctx: Ctx, x: Sheet, y: Sheet): SheetDiff {
   const isSeen = (p: PieceAt): boolean => !(ctx.rewritten && isBlank(p.piece));
   const [gone, added] = [xs.filter((p) => !pairs.has(p) && isSeen(p)), ys.filter((q) => !taken.has(q) && isSeen(q))];
   const same = ctx.rewritten ? redrawn(gone, added) : new Set<PieceAt>();
+  /** Of a group that a diagram was redrawn as, the shapes in it are no pieces of their own. */
+  const isOfSame = (p: PieceAt | null): boolean => p !== null && (same.has(p) || isOfSame(p.parent));
   return {
     pairs,
     pieces: [...pairs]
       .sort(([p], [q]) => xs.indexOf(p) - xs.indexOf(q))
-      .map(([p, q]) => comparePieces(ctx, x, y, p, q, pairs, movedOf(p, q), names))
-      .filter(differs),
-    gone: gone.filter((p) => !same.has(p)),
-    added: added.filter((q) => !same.has(q)),
+      .flatMap(([p, q]) => {
+        const moved = movedOf(p, q);
+        const d = moved === null && isOneGround(ctx) && writtenAlike(x, y, p, q) ? null : comparePieces(ctx, x, y, p, q, pairs, moved, names);
+        return d !== null && differs(d) ? [d] : [];
+      }),
+    gone: gone.filter((p) => !isOfSame(p)),
+    added: added.filter((q) => !isOfSame(q)),
     redrawn: [...same],
     names,
   };

@@ -26,6 +26,8 @@ import type { Layout } from "./layout.ts";
 import { holdsMacros, isSigned } from "./kept.ts";
 import { stylesOf } from "./objects/styles.ts";
 import { openFile, type OpenFile } from "./open.ts";
+import { openPlaces } from "./places.ts";
+import { repeatsOf } from "./repeats.ts";
 import type { Head, HeadPages, Refusal, Section, WordFacts } from "./types.ts";
 
 export const ENTROPY: Entropy = { bytes: (n) => new Uint8Array(randomBytes(n)) };
@@ -158,5 +160,7 @@ export function factsOf(layout: Layout): WordFacts {
     language: documentLanguages(doc)?.val || null,
     sections: structuredClone(sectionsOf(layout)) as Section[],
     styles: stylesOf(layout),
+    repeats: repeatsOf(layout),
+    places: openPlaces(layout),
   };
 }

@@ -2,9 +2,12 @@
 // file they give, read from it anew.
 import type { PagesFacts, PdfApplied } from "@agentic-office/contracts";
 import { lineNamed } from "@agentic-office/service/ao/pdf";
+import { Telling } from "@agentic-office/service/core/pdf/black";
 import { wholeOf } from "@agentic-office/service/core/pdf/notes";
 import { unsigned } from "@agentic-office/service/core/pdf/sig";
+import { wordEdits } from "@agentic-office/service/core/pdf/words";
 import type { ChangeOptions, Note, Refusal, Refused } from "../types.ts";
+import { aboutChanges } from "./about.ts";
 import { blackedOut, type BlackMade } from "./black.ts";
 import { changesOf, type Pair } from "./compare.ts";
 import { askedOf, type Asked } from "./edits.ts";
@@ -17,7 +20,7 @@ import { pagesTouched, type Beside } from "./touched.ts";
 import { namesOf, refusalOf, refuse } from "./said.ts";
 import { openTurn, type By } from "./session.ts";
 import { wordsWritten } from "./words.ts";
-import type { PdfChange, PdfChanged, PdfLine } from "./types.ts";
+import type { PdfChange, PdfChanged, PdfHeld, PdfLine } from "./types.ts";
 
 type Numbered = readonly (readonly [number, unknown])[];
 
@@ -128,13 +131,12 @@ interface Made {
   readonly pages: PagesFacts | null;
   /** What somebody should know of the printed words and of what is blacked out. */
   readonly notes: readonly Note[];
-  /** What is blacked out on each page of the file made, from 0. */
-  readonly black: BlackMade["black"];
+  readonly blacked: Pick<BlackMade, "black" | "words" | "besides">;
 }
 
 /** The edits made: first what stands on the pages, then what they print, then the pages themselves. */
 async function written(file: Uint8Array, read: Read, asked: Asked, by: By): Promise<Made> {
-  const marked = await onPages({ file, read, refused: [], applied: null, laid: new Map(), pages: null, notes: [], black: [] }, asked, by);
+  const marked = await onPages({ file, read, refused: [], applied: null, laid: new Map(), pages: null, notes: [], blacked: { black: [], words: [], besides: false } }, asked, by);
   if (marked.refused.length > 0) return marked;
   const on = asked.words.any ? { ...marked, ...(await wordsWritten(asGiven(marked.read), asked.words, by)) } : marked;
   if (on.refused.length > 0) return on;
@@ -145,8 +147,8 @@ async function written(file: Uint8Array, read: Read, asked: Asked, by: By): Prom
     const at = items === undefined ? page : items.findIndex((i) => "own" in i && i.own === page);
     return at < 0 ? null : at;
   };
-  const done = await blackedOut(paged.file, asGiven(paged.read), asked.black, now);
-  return { ...paged, ...done, notes: [...paged.notes, ...done.notes] };
+  const { file: black, read: last, refused, notes, ...blacked } = await blackedOut(paged.file, asGiven(paged.read), asked.black, now, paged.file === file);
+  return { ...paged, file: black, read: last, refused, notes: [...paged.notes, ...notes], blacked };
 }
 
 async function pagesMade(on: Made, list: PageList, by: By): Promise<Made> {
@@ -205,40 +207,56 @@ function answer(file: Uint8Array, given: Read, before: readonly PdfLine[], made:
     if (was !== null && now?.part === "words" && !of.has(was.line)) return words.by(now, was.page);
     return was === null ? undefined : of.get(was.line);
   };
-  const changes = changesOf(before, after, paired).map(({ change, pair }): PdfChange => {
-    const edit = editOf(pair) ?? blackBy(change, pair, made.black, paired.was);
-    return { ...change, ...(edit === undefined ? { followed: true as const } : { edit }) };
+  const dark = new Telling(made.blacked.words.map((w) => w.words));
+  const changes = changesOf(before, after, paired, made.file === file ? [] : aboutChanges(given, made.read)).map(({ change, pair }): PdfChange => {
+    const edit = editOf(pair) ?? blackBy(change, pair, made.blacked, paired.was);
+    const told = { ...change, ...(edit === undefined ? { followed: true as const } : { edit }) };
+    return edit !== undefined && black.asked.some((a) => a.k === edit) ? hidden(told, dark) : told;
   });
-  // New lines that stand together may be read as one, and are then one change.
-  const printed = new Set(words.fresh.map((f) => f.k));
+  // New lines that stand together may be read as one, and are then one change. Words may have gone from the properties alone.
+  const did = new Set([...words.fresh, ...made.blacked.words].map((f) => f.k));
   const idle = edits
-    .filter(([k]) => !printed.has(k) && !changes.some((c) => c.edit === (joined.get(k) ?? k)))
+    .filter(([k]) => !did.has(k) && !changes.some((c) => c.edit === (joined.get(k) ?? k)))
     .map(([k]): Note => ({ code: "nothing_to_change", line: null, said: `Edit ${k} changed nothing: ${pages === null || pages.gone.size === 0 ? "the file has already what it asks for" : "the file has already what it asks for, or what it is of is out with its page"}.` }));
-  const same = changes.length === 0;
+  const same = changes.length === 0 && !made.blacked.besides;
   return {
     ok: true,
     format: "pdf",
     file: same ? file : made.file,
     changes,
-    notes: [...idle, ...pastEdge(changes, after), ...(made.applied === null ? [] : fillNotes(made.applied, after)), ...made.notes, ...(made.pages === null ? [] : pageNotes(made.pages))],
+    notes: [...idle, ...pastEdge(changes, after), ...(made.applied === null ? [] : fillNotes(made.applied, after, given.model)), ...made.notes, ...(made.pages === null ? [] : pageNotes(made.pages))],
     refused,
     written: same ? "as_given" : starts(made.file, file) ? "added" : "whole",
   };
 }
 
-/** The edit that blacked out what a change is of: the one whose box it stands under, or the first where what went was said elsewhere too. */
-function blackBy(change: PdfChange, [was]: Pair, black: BlackMade["black"], from: readonly (number | null)[]): number | undefined {
-  if (black.length === 0 || was === null) return undefined;
+/** The edit that blacked out what a change is of: the one whose box it stands under, or whose words it says, or else the first. */
+function blackBy(change: PdfChange, [was]: Pair, { black, words }: Made["blacked"], from: readonly (number | null)[]): number | undefined {
+  if (black.length + words.length === 0 || change.was === null) return undefined;
+  const told = words.find((s) => new Telling([s.words]).by(change.was ?? ""));
+  if (was === null) return told?.k;
   const here = black.filter((b) => (from[b.page] ?? -1) === was.page - 1);
   const under = here.find(({ box: [x, y, w, h] }) => was.box !== null && x < was.box[0] + was.box[2] && was.box[0] < x + w && y < was.box[1] + was.box[3] && was.box[1] < y + h);
-  return (under ?? (was.part === "pages" ? here[0] : change.kind === "removed" || was.part !== "words" ? black[0] : undefined))?.k;
+  if (under !== undefined || was.part === "pages") return (under ?? here[0])?.k;
+  return change.kind !== "removed" && was.part === "words" ? undefined : (told ?? black[0] ?? words[0])?.k;
+}
+
+/** A change without what went black in it, "\u2026" in its place, so that an answer that is passed on does not say it. */
+function hidden(change: PdfChange, words: Telling): PdfChange {
+  const { part, was, now, held } = change;
+  if (was === null) return change;
+  if (part === "words" || part === "pages") return { ...change, was: words.without((wordEdits(was, now ?? "", false) ?? []).sort((a, b) => b.from - a.from).reduce((t, e) => (e.text === "" ? `${t.slice(0, e.from)}${/^\s/u.test(t.slice(e.from)) ? " " : ""}\u2026${/\s$/u.test(t.slice(e.from, e.to)) ? " " : ""}${t.slice(e.to)}` : t), was)) };
+  // Of a field its value went, and of a mark what it said.
+  const end = part === "marks" ? was.indexOf(": ") : held === null || held.shown === "" ? -1 : was.length - held.shown.length - 2;
+  const none = (v: PdfHeld["value"]): PdfHeld["value"] => (typeof v === "string" ? "\u2026" : Array.isArray(v) ? v.map(() => "\u2026") : v);
+  return { ...change, was: words.without(now === null && end >= 0 ? `${was.slice(0, end)}: \u2026` : was), held: held === null ? null : { value: none(held.value), shown: held.shown === "" ? "" : "\u2026" } };
 }
 
 /** Marks that go on past the page they stand on, where nobody sees them. */
 function pastEdge(changes: readonly PdfChange[], after: readonly PdfLine[]): Note[] {
   const pages = after.filter((l) => l.part === "pages");
   return changes.flatMap(({ part, kind, edit, line, page, box }): Note[] => {
-    const on = pages[page - 1];
+    const on = page === null ? undefined : pages[page - 1];
     if ((part !== "marks" && part !== "running") || kind === "removed" || edit === undefined || box === null || on === undefined) return [];
     const [x, y, w, h] = box;
     if (x > -2 && y > -2 && x + w < on.width + 2 && y + h < on.height + 2) return [];
@@ -247,13 +265,16 @@ function pastEdge(changes: readonly PdfChange[], after: readonly PdfLine[]): Not
 }
 
 /** What a fill leaves that somebody should know of. */
-function fillNotes(a: PdfApplied, after: readonly PdfLine[]): Note[] {
+function fillNotes(a: PdfApplied, after: readonly PdfLine[], { form }: Read["model"]): Note[] {
   const names = new Map([...a.fields, ...a.computed, ...a.shared, ...a.notComputed].map((f) => [f.anchor, f.fullName] as const));
   const note = (code: string, anchor: (typeof a.fields)[number]["anchor"], said: (name: string) => string): Note => {
     const name = names.get(anchor) ?? "";
     return { code, line: after.find((l) => l.field === name)?.line ?? null, said: said(name) };
   };
+  // The layer stays where it has scripts of its own, also when it has no place for a value.
+  const placeless = a.secondLayer.state === "in_step" ? a.fields.filter((x) => !x.skipped && form?.fields.find((f) => f.anchor === x.anchor)?.xfaNode.kind !== "bound") : [];
   return [
+    ...placeless.map((x) => note("form_layer_lacks", x.anchor, (n) => `The form keeps its values in a second layer (XFA) too, which has no place for that of "${n}": Acrobat and Reader draw that layer and do not show it, and every other viewer does.`)),
     ...a.cut.map((c) => note("value_cut", c.anchor, (n) => `"${n}" does not show the whole of its value: ${c.what}.`)),
     ...a.notComputed.map((c) => note("not_worked_out", c.anchor, (n) => `A script of the form works out "${n}" from what changed. No script is run here, so it stays "${c.shown.replace(/^"|"$/gu, "")}" until a viewer runs it.`)),
     ...(a.secondLayer.state === "taken_out"

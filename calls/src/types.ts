@@ -148,11 +148,6 @@ export interface CallOptions {
   readonly signal?: AbortSignal;
 }
 
-export interface CompareOptions extends CallOptions {
-  /** The country, as "DE", as whose Excel shows a workbook's cells in `held` and `holds`. Left out, as in the United States. */
-  readonly country?: string;
-}
-
 /** What `cut` takes beside the file and the lines. */
 export interface CutOptions extends CallOptions {
   /**
@@ -160,6 +155,11 @@ export interface CutOptions extends CallOptions {
    * long file: an editor can then give them to a line, and `join` leaves the line with the style.
    */
   readonly styles?: "all" | readonly string[];
+}
+
+export interface CompareOptions extends CallOptions {
+  /** The country, as "DE", as whose Excel shows a workbook's cells in `held` and `holds`. Left out, as in the United States. */
+  readonly country?: string;
 }
 
 /** Three versions of one document, all of one format. */
@@ -198,7 +198,10 @@ export interface JoinOptions extends CallOptions {
   readonly timeZone?: string;
   /** The most a workbook's formulas may take that read changes of both sides, as in `change`: 20,000 where it is left out. */
   readonly limitMs?: number;
-  /** Of a PDF: words that nothing of `theirs` may bring over, as those that were blacked out of `now`. */
+  /**
+   * Of a PDF: words that nothing of `theirs` may bring over, as those that were blacked out of `now`. A note, `kept_out`,
+   * tells of each change that did not come over for them, and the texts of the answer have "…" where they would stand.
+   */
   readonly never?: { readonly words: readonly string[] };
 }
 
@@ -395,6 +398,43 @@ export interface WordFacts {
   readonly sections: readonly Section[];
   /** The paragraph styles that the file's paragraphs have, the most used first. */
   readonly styles: readonly Style[];
+  /** The parts of a form that stand once for each thing they list. */
+  readonly repeats: readonly Repeat[];
+  /** What is still to be filled in, by its name and its mark. */
+  readonly places: readonly OpenPlace[];
+}
+
+/**
+ * A place to fill in that nobody has filled: a field of a form that holds nothing, a merge field, or a mark that people
+ * type, as "[Client]", "«Client»", "<<Client>>", "{{Client}}", "{Client}" or a row of dots.
+ */
+export interface OpenPlace {
+  /** The words in its brackets, what its maker called a field, or the words before a row of dots; "" for none. */
+  readonly name: string;
+  readonly place: "field" | "merge" | "typed";
+  /** It as it stands: "[Client]", a field's hint, "……". */
+  readonly mark: string;
+  /** False: words in brackets that read as an editor's, "[sic]", or as a clause that somebody may choose. */
+  readonly sure: boolean;
+  readonly count: number;
+  /** The lines it stands on, as `read` names them. */
+  readonly lines: readonly string[];
+  /** False: no `{ place, value }` fills it, as in a field its maker locked, a control kept as it is or what a field shows. */
+  readonly open: boolean;
+  /** Of fields: their ids, which `{ field, value }` takes. */
+  readonly fields?: readonly string[];
+}
+
+/** A part of a form that stands once for each thing it lists, as a table's row for each boat: Word's repeating section. */
+export interface Repeat {
+  readonly id: string;
+  /** What its maker called it: its title, else its tag; "" for none. */
+  readonly name: string;
+  readonly tag: string;
+  /** From the top: what `itemAfter` and `removeItem` name, the lines that show each, and the ids of its fields. */
+  readonly items: readonly { readonly id: string; readonly lines: readonly string[]; readonly fields: readonly string[] }[];
+  /** False: it takes no new item here and loses none, as one its maker locked or one whose items the file keeps elsewhere. */
+  readonly open: boolean;
 }
 
 export interface WordReading extends ReadingBase {
@@ -449,6 +489,21 @@ export type WordEdit =
   | { readonly columnAfter: string; readonly column: number; readonly values: readonly (string | null)[] }
   /** The `column`th column goes, from 1; a joined cell that reaches over it gets narrower. */
   | { readonly removeColumn: string; readonly column: number }
+  /**
+   * Every open place of this name (`facts.places`), whatever its brackets, takes the value in the look of its mark; those
+   * of one mark alone where `place` is that mark, "[Client]", and those of one line where `line` names it. `nth` picks
+   * one of all these, from 1 in the order of the file, as the second of three "[●]". A row of dots without a name goes by
+   * its mark, "____". A number and a day, `{ date: "2027-03-02" }`, are written as the document writes them, in a merge
+   * field as its switches say, and in a field as `{ field, value }` has it.
+   */
+  | { readonly place: string; readonly value: string | number | boolean | { readonly date: string }; readonly line?: string; readonly nth?: number }
+  /**
+   * A new item of a repeating section right after the one of this id (`facts.repeats`), which it is like, its fields
+   * empty but for `values`, by their names, each a value as `{ field, value }` takes it.
+   */
+  | { readonly itemAfter: string; readonly values?: Readonly<Record<string, string | number | boolean>> }
+  /** The item of this id goes; a section keeps one at least. */
+  | { readonly removeItem: string }
   /** The comment goes with its answers, or the answer alone. */
   | { readonly uncomment: string }
   /**
@@ -600,11 +655,11 @@ export interface Place {
   /** The number of its first paragraph in the cut. */
   readonly cutAt: number;
   /**
-   * How many paragraphs it has, in both. 0 in the answer of a `join`: lines that were taken out stood there, and lines
-   * that come back between the same two of the cut go there.
+   * How many paragraphs it has, in both. 0 in the answer of a `join`: lines that were taken out stood there, and each goes
+   * there when it comes back. What is typed beside a line of the cut stands beside it.
    */
   readonly count: number;
-  /** Where `count` is 0: by which `join` knows the lines that stood there, should they come back. */
+  /** Where `count` is 0: by which `join` knows the lines that stood there, in their order, should they come back. */
   readonly gone?: readonly string[];
 }
 
@@ -675,8 +730,13 @@ export interface WordCompared extends ComparedBase {
 export interface WordClash extends ClashBase {
   readonly part: Part | null;
   readonly para: string | null;
-  /** The words of the new comments for which a line stands that the other side took out; left out where there is none. */
+  /** What somebody wrote in comments since, for which a line or a comment stands that the other side took out; left out where there is none. */
   readonly comments?: readonly string[];
+  /**
+   * The comment in the file given back that this is about, where one side took a comment off its line or both wrote it
+   * anew: `base`, `theirs` and `now` are that with its answers, a line for each.
+   */
+  readonly comment?: string;
 }
 
 export interface WordJoined extends JoinedBase {

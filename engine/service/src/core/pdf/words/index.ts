@@ -323,5 +323,5 @@ export async function changeWords(
 export { lettersIn, missesNone, newlyMissed, type Missed, type TwoReads } from "./missed.ts";
 export { asPlanned, sameOutside } from "./shown.ts";
 export { unshownIn, type Unshown } from "./unshown.ts";
-export { joinedWords };
+export { joinedWords, wordEdits, type Edit };
 export type { PlannedLetter, StandIn };

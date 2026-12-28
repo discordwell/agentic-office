@@ -2,7 +2,7 @@
 import { expect, test } from "vitest";
 import { change } from "../index.ts";
 import { changed, latin1, part, reading, refused, said } from "./testing/calls.ts";
-import { BOX_LOOKS, checkbox, pdf, textField } from "./testing/pdf.ts";
+import { BOX_LOOKS, checkbox, pdf, stream, textField } from "./testing/pdf.ts";
 
 const FORM = pdf(
   [
@@ -41,6 +41,12 @@ test("a text, a tick and a choice are set by the field's name, and the answer ha
   ]);
   expect(part(await reading(r.file), "fields").map((f) => f.value).slice(0, 3)).toEqual(["Curlew", true, "b"]);
   expect(r.changes[0]).toMatchObject({ part: "fields", field: "boat.name", page: 1, box: [120, 88, 200, 16] });
+  // The values alone stand beside the lines.
+  expect(r.changes.map((c) => [c.held, c.holds])).toEqual([
+    [{ value: "Heron", shown: "Heron" }, { value: "Curlew", shown: "Curlew" }],
+    [{ value: false, shown: "" }, { value: true, shown: "checked" }],
+    [{ value: null, shown: "" }, { value: "b", shown: "Berth B" }],
+  ]);
 });
 
 test("what a new value replaces is nowhere in the file, and a value put in an empty field is added after the bytes given", async () => {
@@ -223,4 +229,41 @@ test("fields that share one name are set together, and read says which fields ar
   const r = await changed(file, [{ field: "name", value: "Heron" }]);
   expect(part(await reading(r.file), "fields").map((f) => [f.value, f.fixed === null])).toEqual([["Heron", true], ["Heron", true], [null, false]]);
   expect(r.changes.map((c) => c.edit)).toEqual([0, 0]);
+});
+
+/** A form whose values stand in its XFA data as well, which is `data` in the blank file. */
+function twice(data: string): Uint8Array {
+  const at = "form1[0].Page1[0].";
+  const field = (name: string): string => `<field name="${name}"/>`;
+  const boat = `<subform name="Boat">${field("name")}${field("name")}</subform>`;
+  const template = `<template xmlns="http://www.xfa.org/schema/xfa-template/3.3/"><subform name="form1"><subform name="Page1"><bind match="none"/>${field("owner")}${boat}${boat}${field("berth")}</subform></subform></template>`;
+  return pdf(
+    [{ on: ["owner[0]", "Boat[0].name[0]", "Boat[1].name[0]", "Boat[1].name[1]", "berth[0]"].map((name, k) => ({ box: [120, 88 + 30 * k, 200, 16] as const, keys: textField(`${at}${name}`, name === "Boat[1].name[0]" ? "Heron" : "") })) }],
+    {
+      catalog: "/AcroForm << /Fields [{m0} {m1} {m2} {m3} {m4}] /XFA [(template) {o0} (datasets) {o1}] /DA (/Helv 0 Tf 0 g) /DR << /Font << /Helv 3 0 R >> >> >>",
+      objects: [stream("", template), stream("", `<xfa:datasets xmlns:xfa="http://www.xfa.org/schema/xfa-data/1.0/">${data}<dd:dataDescription xmlns:dd="http://ns.adobe.com/data-description/"/></xfa:datasets>`)],
+    },
+  );
+}
+const dataIn = (file: Uint8Array): string => /.*(<xfa:data[ >].*<\/xfa:data>)/su.exec(latin1(file))?.[1] ?? "";
+
+test.each(["<xfa:data/>", "<xfa:data></xfa:data>", "", "<xfa:data><form1/></xfa:data>", "<xfa:data>\n<form1></form1></xfa:data>"])("the first values of a form that keeps them twice have their places made in its data: %s", async (data) => {
+  const at = "form1[0].Page1[0].";
+  const one = await changed(twice(data), [{ field: `${at}Boat[1].name[1]`, value: "Curlew" }, { field: `${at}owner[0]`, value: "Ann <Teal>" }]);
+  expect([one.notes, part(await reading(one.file), "fields").map((f) => f.value)]).toEqual([[], ["Ann <Teal>", null, "Heron", "Curlew", null]]);
+  // A field without a place takes the nearest of its name, so all places are made, each with what its field has.
+  expect(dataIn(one.file).replaceAll("\n", "")).toBe("<xfa:data><form1><owner>Ann &lt;Teal&gt;</owner><Boat><name></name><name></name></Boat><Boat><name>Heron</name><name>Curlew</name></Boat><berth></berth></form1></xfa:data>");
+  const two = await changed(one.file, [{ field: `${at}berth[0]`, value: "North" }, { field: `${at}Boat[0].name[0]`, value: "Gull" }]);
+  expect(dataIn(two.file).replaceAll("\n", "")).toBe("<xfa:data><form1><owner>Ann &lt;Teal&gt;</owner><Boat><name>Gull</name><name></name></Boat><Boat><name>Heron</name><name>Curlew</name></Boat><berth>North</berth></form1></xfa:data>");
+});
+
+test("a place that the data lacks comes after the others of its name", async () => {
+  const r = await changed(twice("<xfa:data><form1><Boat><name>Gull</name><name/></Boat></form1></xfa:data>"), [{ field: "form1[0].Page1[0].Boat[1].name[0]", value: "Curlew" }]);
+  expect(dataIn(r.file)).toBe("<xfa:data><form1><owner></owner><Boat><name>Gull</name><name/></Boat><Boat><name>Curlew</name><name></name></Boat><berth></berth></form1></xfa:data>");
+});
+
+test("a form whose second layer has no data part at all is filled, and the layer that could not follow is out", async () => {
+  const none = latin1(twice("<xfa:data/>")).replace("(datasets)", "(localeSet)").replace("<xfa:datasets", "<xfa:localeset").replace("</xfa:datasets", "</xfa:localeset");
+  const r = await changed(Uint8Array.from(none, (c) => c.charCodeAt(0)), [{ field: "form1[0].Page1[0].owner[0]", value: "Ann Teal" }]);
+  expect([part(await reading(r.file), "fields")[0]?.value, r.notes.map((n) => n.code)]).toEqual(["Ann Teal", ["form_layer_taken_out"]]);
 });

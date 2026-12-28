@@ -272,6 +272,9 @@ function* readTable(r: BlockReader, tbl: number): Steps<WTable> {
   return { k: "tbl", at: tbl, styleId, rows };
 }
 
+/** What a control holds, but the marks that its own tags are inserted or deleted (17.13.5.4 to 17.13.5.7). */
+const insideOf = (n: Named, content: number): readonly number[] => children(n, content).filter((c) => !/^w:customXml(?:Ins|Del)Range/u.test(n.name[c] ?? ""));
+
 /**
  * The blocks of a cell; those of one a control stands round, as Word puts a field in an empty cell, by held.ts, and the
  * control beside them where they do not read as holding it.
@@ -280,7 +283,7 @@ function heldCell(n: Named, tc: number, blocks: readonly WBlock[]): Pick<WCell, 
   const content = n.t.parent[tc] ?? -1;
   const sdt = n.name[content] === "w:sdtContent" ? (n.t.parent[content] ?? -1) : -1;
   const [only, more] = blocks;
-  if (sdt < 0 || children(n, content).length !== 1) return { blocks };
+  if (sdt < 0 || insideOf(n, content).length !== 1) return { blocks };
   const props = controlProps(n, sdt);
   if (only?.k === "p" && more === undefined && holdsLine(props)) return { blocks: [heldLine(only, sdt, props)] };
   return { blocks, control: { at: sdt, props } };
@@ -289,7 +292,7 @@ function heldCell(n: Named, tc: number, blocks: readonly WBlock[]): Pick<WCell, 
 /** A block-level content control; one round one paragraph may read as that paragraph holding it (held.ts). */
 function* readSdtBlock(r: BlockReader, sdt: number): Steps<WBlock> {
   const props = controlProps(r.n, sdt);
-  const inner = props.content < 0 ? [] : children(r.n, props.content);
+  const inner = props.content < 0 ? [] : insideOf(r.n, props.content);
   const only = inner.length === 1 && r.n.name[inner[0] ?? -1] === "w:p" ? (inner[0] ?? -1) : -1;
   const block = (blocks: readonly WBlock[]): WSdtBlock => ({
     k: "sdt",

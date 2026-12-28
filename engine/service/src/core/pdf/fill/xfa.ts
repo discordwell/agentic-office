@@ -1,8 +1,10 @@
 // The second layer kept in step: each filled field's bound datasets node gets the field's value (text as stored, a
 // checkbox's on or off item, a choice's export values one a line, an exclusion group's chosen button's item), every
 // AcroForm field bound to the same node follows it, and a node the data lacks is inserted where the merge would
-// make it: under its data group, after the nodes of the fields before it in template order. The packet is spliced
-// at token ranges, so every other byte of it stays.
+// make it: under its data group, which is made with it where the data has none, as in a form nobody has filled in yet,
+// and after the nodes of the fields before it in template order. All that the data lacks are made at once, as a field
+// without a node takes one of its name that another left. The packet is spliced at token ranges, so every other byte of
+// it stays.
 import { zlibSync } from "fflate";
 import type { FieldModel } from "@agentic-office/contracts";
 import type { AnchorId, ObjRef } from "@agentic-office/types";
@@ -25,6 +27,7 @@ import {
   elementRange,
   encodeXmlText,
   escapeText,
+  lastChild,
   localName,
   replaceTokens,
   spliceXml,
@@ -41,14 +44,13 @@ import type { Stored } from "./types.ts";
 /** What a hybrid form's fill reads of its second layer. */
 export interface XfaContext {
   readonly read: XfaRead;
-  /** Each field's full name: its template field's SOM name on a hybrid form. */
-  readonly names: ReadonlyMap<AnchorId, string>;
   readonly datasets: {
     readonly ref: ObjRef;
     readonly text: string;
     readonly encoding: XmlEncoding;
     readonly tokens: XmlTokens;
-    readonly data: number | null;
+    /** The packet's element, which holds the data and may hold what describes it. */
+    readonly element: number;
   } | null;
   readonly template: {
     readonly tokens: XmlTokens;
@@ -61,30 +63,24 @@ export function xfaContext(doc: ObjectDoc, fields: readonly FieldModel[]): XfaCo
     doc,
     fields.map((f) => ({ anchor: f.anchor, fullName: f.fullName, kind: f.kind })),
   );
-  const names = new Map(fields.map((f) => [f.anchor, f.fullName]));
   const sources = xfaSources(doc);
   if (sources === null || !sources.ok || read.layer.kind !== "hybrid")
-    return { read, names, datasets: null, template: null };
+    return { read, datasets: null, template: null };
   const template = { tokens: sources.template.tokens, fields: read.template };
   const ds = sources.datasets;
   const bytes = ds === null ? null : doc.decoded(ds.ref);
   const text = bytes instanceof Uint8Array ? decodeXmlBytes(bytes) : null;
   const tokens = text?.ok === true ? tokenizeXml(text.text) : null;
   if (ds === null || text?.ok !== true || tokens?.ok !== true)
-    return { read, names, datasets: null, template };
-  const data =
-    childElements(tokens.tokens, ds.element).find(
-      (c) => localName(tagName(tokens.tokens, c)) === "data",
-    ) ?? null;
+    return { read, datasets: null, template };
   return {
     read,
-    names,
     datasets: {
       ref: ds.ref,
       text: text.text,
       encoding: text.encoding,
       tokens: tokens.tokens,
-      data,
+      element: ds.element,
     },
     template,
   };
@@ -138,11 +134,10 @@ export function sharerStored(x: XfaContext, f: FieldModel, value: string): Store
   return { k: "state", state: bare(on) === value ? on : "/Off" };
 }
 
-/** A path's steps under data: "data/form1/Contact[1]/Alternate" is form1[0], Contact[1], Alternate[0]. */
+/** A path's steps under the packet: "data/form1/Contact[1]" is data[0], form1[0], Contact[1]. */
 function steps(path: string): { name: string; n: number }[] {
   return path
     .split("/")
-    .slice(1)
     .map((s) => {
       const m = /^(.*?)(?:\[(\d+)\])?$/u.exec(s);
       return { name: m?.[1] ?? s, n: Number(m?.[2] ?? "0") };
@@ -153,60 +148,124 @@ const named = (t: XmlTokens, el: number, name: string): number[] =>
   childElements(t, el).filter((c) => localName(tagName(t, c)) === name);
 
 /** The splice that sets an existing node's text. */
-function setNode(t: XmlTokens, el: number, value: string): XmlSplice {
-  const text = escapeText(value);
-  if (t.kind[el] === TOKEN.empty) {
-    const tag = tagName(t, el);
-    const open = t.source.slice(t.start[el] ?? 0, t.start[el + 1] ?? 0).replace(/\s*\/>$/u, ">");
-    return replaceTokens(t, el, el + 1, `${open}${text}</${tag}>`);
+const setNode = (t: XmlTokens, el: number, value: string): XmlSplice =>
+  t.kind[el] === TOKEN.empty
+    ? lastChild(t, el, escapeText(value))
+    : replaceTokens(t, el + 1, t.pair[el] ?? el + 1, escapeText(value));
+
+const XFA_DATA = "http://www.xfa.org/schema/xfa-data/1.0/";
+
+/** An element that the data lacks: its text, or the elements in it by their names. */
+interface Made {
+  /** It holds elements, though none may be there yet. */
+  readonly group: boolean;
+  readonly kids: Map<string, Made[]>;
+  text: string;
+  /** The place in the template of the field it was made for first. */
+  readonly order: number;
+}
+
+/** The elements that a packet has and those that are made in it, by the name of each. */
+class Data {
+  /** The new elements under each one there is. */
+  readonly made = new Map<number, Map<string, Made[]>>();
+  private readonly t: XmlTokens;
+  private readonly packet: number;
+  private readonly there = new Map<number, Map<string, number[]>>();
+  constructor(t: XmlTokens, packet: number) {
+    this.t = t;
+    this.packet = packet;
   }
-  return replaceTokens(t, el + 1, t.pair[el] ?? el + 1, text);
-}
 
-/** Where a missing node goes in `parent`: after the last child bound to a field earlier in template order. */
-function insertAt(t: XmlTokens, parent: number, before: ReadonlySet<number>): number {
-  const kids = childElements(t, parent);
-  const after = kids.filter((c) => before.has(c)).at(-1);
-  if (after !== undefined) return elementRange(t, after).to;
-  return t.kind[parent] === TOKEN.empty ? -1 : (t.start[parent + 1] ?? t.source.length);
-}
+  named(el: number, name: string): readonly number[] {
+    const had = this.there.get(el) ?? Map.groupBy(childElements(this.t, el), (c) => localName(tagName(this.t, c)));
+    this.there.set(el, had);
+    return had.get(name) ?? [];
+  }
 
-/** The splice that inserts a missing node, and any data groups its path needs, under the deepest group there is. */
-function addNode(
-  t: XmlTokens,
-  data: number,
-  path: string,
-  value: string,
-  before: ReadonlySet<number>,
-): XmlSplice | null {
-  let at = data;
-  const path_ = steps(path);
-  for (const [i, s] of path_.entries()) {
-    const next = named(t, at, s.name)[s.n];
-    if (next !== undefined && i < path_.length - 1) {
-      at = next;
-      continue;
+  /** Makes what the path of a node lacks. A step to the third of its name makes the first two as well, as a place in the data is counted. */
+  make(w: NodeWrite): void {
+    let at: number | null = this.packet;
+    let kids = new Map<string, Made[]>();
+    let last: Made | undefined;
+    const path = steps(w.path);
+    for (const [i, s] of path.entries()) {
+      const had: readonly number[] = at === null ? [] : this.named(at, s.name);
+      const there = had[s.n];
+      if (there !== undefined) {
+        at = there;
+        continue;
+      }
+      if (at !== null) {
+        kids = this.made.get(at) ?? new Map<string, Made[]>();
+        this.made.set(at, kids);
+        at = null;
+      }
+      const own = kids.get(s.name) ?? [];
+      kids.set(s.name, own);
+      while (had.length + own.length <= s.n) own.push({ group: i < path.length - 1, kids: new Map(), text: "", order: w.order });
+      last = own[s.n - had.length];
+      kids = last?.kids ?? kids;
     }
-    if (next !== undefined || s.n > named(t, at, s.name).length) return null;
-    const rest = path_.slice(i);
-    const leaf = rest.at(-1)?.name ?? s.name;
-    const inner = `<${leaf}>${escapeText(value)}</${leaf}>`;
-    const xml = rest.slice(0, -1).reduceRight((acc, g) => `<${g.name}>${acc}</${g.name}>`, inner);
-    const where = insertAt(t, at, before);
-    return where < 0 ? null : { from: where, to: where, text: xml };
+    if (last !== undefined) last.text = w.value;
   }
-  return null;
 }
+
+/** New elements of one name. `says`: what each has in its tag. A group with nothing in it says that it is one, or it would be read as an empty value. */
+const madeXml = (tag: string, all: readonly Made[], says = ""): string =>
+  all.map((m) => {
+    const group = m.group && m.kids.size === 0 ? ` xmlns:xfa="${XFA_DATA}" xfa:dataNode="dataGroup"` : "";
+    return `<${tag}${says}${group}>${m.group ? [...m.kids].map(([name, kids]) => madeXml(name, kids)).join("") : escapeText(m.text)}</${tag}>`;
+  }).join("");
 
 export interface NodeWrite {
-  readonly anchor: AnchorId;
+  /** Null for a field of the template that the form has no field of its own for. */
+  readonly anchor: AnchorId | null;
   readonly path: string;
   readonly value: string;
   /** The node's element, or null when the fill creates it. */
   readonly node: number | null;
+  /** The field's place in the template. */
+  readonly order: number;
 }
 
-/** The datasets stream with every node write spliced in; null when nothing changes or a node cannot be placed. */
+/** What a field of the template is that holds no text: a node for one would take its picture or its caption off. */
+const NO_TEXT = ["imageEdit", "button", "signature", "barcode"];
+
+/** What a field of the template has of itself; null for one that holds no text. */
+function preset(t: XmlTokens, f: XfaTemplateField): string | null {
+  const kids = new Map(childElements(t, f.element).map((c) => [localName(tagName(t, c)), c] as const));
+  const [ui, value] = [kids.get("ui"), kids.get("value")];
+  if (ui !== undefined && childElements(t, ui).some((c) => NO_TEXT.includes(localName(tagName(t, c))))) return null;
+  return f.kind === "field" && value !== undefined ? textContent(t, value).trim() : "";
+}
+
+/**
+ * The writes; and where one of them makes a node, every other that the data lacks, each with what its field holds or the
+ * template sets it. A program lets a field without a node take the nearest of its name, so one alone would be read as
+ * another field's.
+ */
+export function withLacking(
+  x: XfaContext,
+  writes: readonly NodeWrite[],
+  fields: ReadonlyMap<AnchorId, FieldModel>,
+  now: (f: FieldModel) => Stored,
+): readonly NodeWrite[] {
+  if (x.template === null || writes.every((w) => w.node !== null)) return writes;
+  const all = new Map(writes.map((w) => [w.path, w]));
+  const owners = new Map([...x.read.bindings].flatMap(([a, b]) => (b.kind === "bound" ? [[b.path, a] as const] : [])));
+  for (const f of x.template.fields.values()) {
+    const b = f.binding;
+    const own = b.kind === "bound" && b.node === null && !all.has(b.path) ? preset(x.template.tokens, f) : null;
+    if (b.kind !== "bound" || own === null) continue;
+    const owner = fields.get(owners.get(b.path) ?? ("" as AnchorId));
+    const value = owner === undefined ? "" : nodeValue(x, owner, now(owner));
+    all.set(b.path, { anchor: owner?.anchor ?? null, path: b.path, value: value === "" ? own : value, node: null, order: f.order });
+  }
+  return [...all.values()];
+}
+
+/** The datasets stream with every node write spliced in; null when nothing changes. */
 export function splicedDatasets(
   doc: ObjectDoc,
   x: XfaContext,
@@ -214,26 +273,33 @@ export function splicedDatasets(
 ): { readonly ref: ObjRef; readonly value: PdfValue } | { readonly failed: string } | null {
   const ds = x.datasets;
   if (writes.length === 0) return null;
-  if (ds === null || ds.data === null)
-    return { failed: "the form's datasets packet cannot be read" };
-  const order = (a: AnchorId): number => x.template?.fields.get(x.names.get(a) ?? "")?.order ?? -1;
-  const splices: XmlSplice[] = [];
-  const seen = new Set<string>();
-  for (const w of writes) {
-    if (seen.has(w.path)) continue;
-    seen.add(w.path);
-    if (w.node !== null) {
-      splices.push(setNode(ds.tokens, w.node, w.value));
+  if (ds === null) return { failed: "the form's datasets packet cannot be read" };
+  const t = ds.tokens;
+  const data = new Data(t, ds.element);
+  for (const w of writes.filter((n) => n.node === null).sort((a, b) => a.order - b.order)) data.make(w);
+  const splices = writes.flatMap((w) => (w.node === null ? [] : [setNode(t, w.node, w.value)]));
+  const tag = tagName(t, ds.element);
+  const prefix = tag.slice(0, -localName(tag).length);
+  const root = data.named(ds.element, "data")[0];
+  // The data itself has the packet's prefix; what it holds is the form's own and is in no namespace.
+  const xml = (parent: number, name: string, all: readonly Made[]): string => {
+    if (parent !== ds.element) return madeXml(name, all, parent === root && prefix === "" ? ' xmlns=""' : "");
+    const inner = all.flatMap((m) => [...m.kids]).map(([kid, kids]) => madeXml(kid, kids, prefix === "" ? ' xmlns=""' : "")).join("");
+    return `<${prefix}${name}>${inner}</${prefix}${name}>`;
+  };
+  const bound = [...(x.template?.fields.values() ?? [])].flatMap((f) => (f.binding.kind === "bound" && f.binding.node !== null ? [{ node: f.binding.node, order: f.order }] : []));
+  for (const [parent, made] of data.made) {
+    if (t.kind[parent] === TOKEN.empty) {
+      splices.push(lastChild(t, parent, [...made].map(([name, all]) => xml(parent, name, all)).join("")));
       continue;
     }
-    const earlier = new Set(
-      [...x.read.bindings].flatMap(([a, b]) =>
-        b.kind === "bound" && b.node !== null && order(a) < order(w.anchor) ? [b.node] : [],
-      ),
-    );
-    const added = addNode(ds.tokens, ds.data, w.path, w.value, earlier);
-    if (added === null) return { failed: `the data node ${w.path} cannot be placed` };
-    splices.push(added);
+    // Each goes after the last one of its name, else after the last that is or holds the node of a field before it, else first.
+    const kids = childElements(t, parent).map((c) => ({ c, first: bound.reduce((n, b) => (b.node >= c && b.node <= (t.pair[c] ?? c) ? Math.min(n, b.order) : n), Infinity) }));
+    for (const [name, all] of made) {
+      const after = data.named(parent, name).at(-1) ?? kids.findLast((k) => k.first < (all[0]?.order ?? 0))?.c;
+      const at = after === undefined ? (t.start[parent + 1] ?? t.source.length) : elementRange(t, after).to;
+      splices.push({ from: at, to: at, text: xml(parent, name, all) });
+    }
   }
   const text = spliceXml(ds.text, splices);
   return { ref: ds.ref, value: streamOf(doc, ds.ref, encodeXmlText(text, ds.encoding)) };
@@ -282,9 +348,9 @@ function streamOf(doc: ObjectDoc, ref: ObjRef, data: Uint8Array): PdfValue {
   return { t: "stream", v: { dict, raw: flate ? zlibSync(data) : data } };
 }
 
-/** The element a data path names under the data element, or null. */
-export function nodeAt(t: XmlTokens, data: number, path: string): number | null {
-  let at = data;
+/** The element a data path names under the packet's, or null. */
+function nodeAt(t: XmlTokens, packet: number, path: string): number | null {
+  let at = packet;
   for (const s of steps(path)) {
     const next = named(t, at, s.name)[s.n];
     if (next === undefined) return null;
@@ -302,11 +368,9 @@ export function datasetsValues(
   const ds = sources !== null && sources.ok ? sources.datasets : null;
   if (ds === null) return { failed: "the file has no datasets packet" };
   const t = ds.tokens;
-  const data = childElements(t, ds.element).find((c) => localName(tagName(t, c)) === "data");
-  if (data === undefined) return { failed: "the datasets packet has no data element" };
   return new Map(
     paths.map((p) => {
-      const el = nodeAt(t, data, p);
+      const el = nodeAt(t, ds.element, p);
       return [p, el === null ? null : textContent(t, el)] as const;
     }),
   );

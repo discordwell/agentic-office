@@ -233,7 +233,7 @@ function likeOf(
 }
 
 /** An insertion into a story the model may not change. */
-function storyClosed(c: Context, t: Target): RefusalReason | null {
+export function storyClosed(c: Context, t: Target): RefusalReason | null {
   const editable = editabilityOf(t.story.story.editable, t.block.scope, c.parts);
   if (editable.edit) return null;
   return editable.why === "read_only_scope"

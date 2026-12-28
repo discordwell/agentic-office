@@ -123,12 +123,12 @@ export const KEEP_LINES = "keep lines together";
 /** One item of a line read into `s`, true when it is a spacing or look word (a line's own look reads these too). */
 export function spacingWord(item: string, s: Written): boolean {
   if (lookWord(item, s)) return true;
-  const pt = /^(\d+(?:\.\d+)?) pt (before|after)$/u.exec(item);
+  const pt = /^(-?\d+(?:\.\d+)?) pt (before|after)$/u.exec(item);
   if (pt !== null) {
     s[pt[2] === "before" ? "before" : "after"] = Number(pt[1]);
     return true;
   }
-  const line = /^line (\d+(?:\.\d+)?)$/u.exec(item);
+  const line = /^line (-?\d+(?:\.\d+)?)$/u.exec(item);
   if (line !== null) s.line = Number(line[1]);
   if (item === "keep with next") s.keep = true;
   if (item === NOT_KEPT) s.keep = false;

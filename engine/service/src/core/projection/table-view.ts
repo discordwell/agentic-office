@@ -173,9 +173,11 @@ function carryRow(h: TableHost, row: WRow): void {
   for (const c of row.cells) h.countGone(c.blocks);
 }
 
-/** The paragraphs of rows' cells, those of a table in a cell left out. */
-const cellParas = (rows: readonly WRow[]): WPara[] =>
-  rows.flatMap((r) => r.cells.flatMap((c) => c.blocks.filter((b): b is WPara => b.k === "p")));
+/** The paragraphs of rows' cells, those of a table or a control in a cell too, which go with the row. */
+const cellParas = (rows: readonly WRow[]): WPara[] => {
+  const of = (blocks: readonly WBlock[]): WPara[] => blocks.flatMap((b) => (b.k === "p" ? [b] : b.k === "sdt" ? of(b.blocks) : cellParas(b.rows)));
+  return rows.flatMap((r) => r.cells.flatMap((c) => of(c.blocks)));
+};
 
 /** For each grid column, the view index of the cell above that a vertical merge there would continue. */
 type Above = Map<number, number>;

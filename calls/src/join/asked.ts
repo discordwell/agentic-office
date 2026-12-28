@@ -140,7 +140,10 @@ function chosen(B: Layout, T: Layout, pairs: Pairs, did: Difference, back: Diffe
       const read = (text: string | null): string => (text ?? "").replace(/\[\^[^\]]+\]/gu, "[^]");
       const [other, own] = side === "theirs" ? [holds.was, holds.now] : [holds.now, holds.was];
       if (other !== null && read(other) === read((own ?? "").replace(mark, ""))) take(holds);
-      else apart.push([c.id, [holds.id]]);
+      else {
+        apart.push([c.id, [holds.id]]);
+        (side === "theirs" ? theirs : base).delete(l);
+      }
     } else if (l.kind === "row") {
       const table = all.find(([, o]) => o?.kind === "table" && o.scope === l.scope && o.path.join(".") === l.path.slice(0, -1).join("."))?.[0];
       if (table !== undefined && !named(table)) apart.push([c.id, [table.id]]);

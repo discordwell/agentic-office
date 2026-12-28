@@ -1,7 +1,8 @@
 // What stands of a line that two people changed, each in a file of their own: one rule for every format. No sum, day or
 // number comes out that neither of them wrote, so a word is never made of two, and changes of both stand only where they
 // are clearly apart. Everything else is a clash, and one side's words stand for all of it.
-import { diffOf, type Edit, type Keyed } from "./diff.ts";
+import { diffOf, editsOf, type Edit, type Keyed } from "./diff.ts";
+import { coreOf, FIGURE, valuesIn } from "./values.ts";
 
 export interface Word extends Keyed {
   /**
@@ -9,6 +10,10 @@ export interface Word extends Keyed {
    * between words. "space": what is between words. "object": a picture, a note's mark, which reads as no word.
    */
   readonly kind: "word" | "sign" | "space" | "object";
+  /** A place of its own that it stands in, as a field of a form: a change there is clearly apart from any outside. */
+  readonly place?: string;
+  /** What it reads, where `key` says more. */
+  readonly text?: string;
 }
 export type Span = readonly [from: number, to: number];
 /** Words that a side or both have otherwise than `base`, by their places in the three rows. */
@@ -22,8 +27,19 @@ export interface Stretch {
   readonly wrote: "theirs" | "now" | null;
 }
 
-/** So many words that nobody changed stand between two changes that are clearly apart, and no digit. */
+/**
+ * So many words that nobody changed stand between two changes that are clearly apart, and never a digit. Fewer do where
+ * neither side changed a figure: two, or a comma or the end of a sentence.
+ */
 const APART = 3;
+const APART_IN_WORDS = 2;
+/** So many other words are at most between two parts of one value. */
+const GOES_ON = 3;
+/** What parts a line, at the end of a word. */
+const PAUSE = /[,;:.!?…]["'’”»)\]]*$/u;
+const FULL_STOP = /[.!?…]["'’”»)\]]*$/u;
+/** "a.m." and "z.B." end no sentence. */
+const SHORTENED = /^\P{L}*(?:\p{L}\.){2,}$/u;
 /** Signs of scripts that set no space between words; two of them count as a word. */
 export const UNSPACED: RegExp = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]/u;
 /** A space that is not to be broken holds one word together, as "1 250". */
@@ -41,12 +57,14 @@ interface Unit extends Keyed {
   readonly word: number;
   /** The space as it is written. */
   readonly before: string;
+  readonly place: string;
+  readonly text: string;
 }
 function unitsOf(row: readonly Word[]): Unit[] {
   const out: Unit[] = [];
   let space = 0;
   const add = (key: string, kind: Unit["kind"], word: number): void => {
-    out.push({ key, kind, space, word, before: reads(row.slice(space, word)) });
+    out.push({ key, kind, space, word, before: reads(row.slice(space, word)), place: row[word]?.place ?? "", text: row[word]?.text ?? key });
     space = word + 1;
   };
   row.forEach((w, i) => {
@@ -71,15 +89,19 @@ interface Side {
   /** An edit that leaves the words as they read: a picture, a note's mark, a tab or a space within what stood there. */
   readonly wordless: (e: Edit) => boolean;
 }
-function sideOf(base: readonly Unit[], row: readonly Word[]): Side {
+/** Which word of a side a word of `base` is, by their places, where the file itself says so; -1 for none. */
+export type Placed = (word: number) => number;
+function sideOf(base: readonly Unit[], row: readonly Word[], placed: Placed | null): Side {
   const units = unitsOf(row);
+  const by = new Map(units.map((u, k) => [u.word, k] as const));
+  const known = placed === null ? null : editsOf(Int32Array.from(base, (u, k) => (k === base.length - 1 ? units.length - 1 : (by.get(placed(u.word)) ?? -1))), units.length);
   // Words put in or taken out beside the same words can lie to either side of them: two hands' one edit is found at one place.
   const edits: Edit[] = [];
-  for (const e of diffOf(base, units, lettersOf).edits) {
+  for (const e of known ?? diffOf(base, units, lettersOf).edits) {
     let { from, to, a, b } = e;
     const least = (edits.at(-1)?.to ?? -1) + 1;
     const last = (): string | undefined => (from === to ? units[b - 1]?.key : base[to - 1]?.key);
-    if (from === to || a === b) while (from > least && last() === base[from - 1]?.key) [from, to, a, b] = [from - 1, to - 1, a - 1, b - 1];
+    if (known === null && (from === to || a === b)) while (from > least && last() === base[from - 1]?.key) [from, to, a, b] = [from - 1, to - 1, a - 1, b - 1];
     edits.push({ from, to, a, b });
   }
   const at = new Int32Array(base.length).fill(-1);
@@ -92,10 +114,10 @@ function sideOf(base: readonly Unit[], row: readonly Word[]): Side {
   return { units, edits, at, spaced, wordless: (e) => lettersIn(base.slice(e.from, e.to)) === lettersIn(units.slice(e.a, e.b)) };
 }
 
-/** The changed stretches of a line, in their order. */
-export function stretchesOf(base: readonly Word[], theirs: readonly Word[], now: readonly Word[]): Stretch[] {
+/** The changed stretches of a line, in their order. `placed`: where a side's own marks say which word is which. */
+export function stretchesOf(base: readonly Word[], theirs: readonly Word[], now: readonly Word[], placed: { readonly theirs: Placed | null; readonly now: Placed | null } = { theirs: null, now: null }): Stretch[] {
   const B = unitsOf(base);
-  const [T, N] = [sideOf(B, theirs), sideOf(B, now)];
+  const [T, N] = [sideOf(B, theirs, placed.theirs), sideOf(B, now, placed.now)];
   const written = (s: Side, e: Edit): string => s.units.slice(e.a, e.b).map((u, k) => (k === 0 ? u.key : `${u.before}\u0001${u.key}`)).join("\u0001");
   const twin = new Map<Edit, Edit>();
   for (const t of T.edits) {
@@ -107,16 +129,70 @@ export function stretchesOf(base: readonly Word[], theirs: readonly Word[], now:
   const [still, digits] = [[0], [0]];
   B.forEach((u, i) => {
     still.push((still[i] ?? 0) + (changed.has(i) ? 0 : weigh(u)));
-    digits.push((digits[i] ?? 0) + (writes([u]) && DIGIT.test(u.key) ? 1 : 0));
+    digits.push((digits[i] ?? 0) + (writes([u]) && DIGIT.test(u.text) ? 1 : 0));
   });
   const between = (of: readonly number[], from: number, to: number): number => (of[to] ?? 0) - (of[from] ?? 0);
   /** Whether something that is no word is in the way of a change from `from` to `to`: inside it, or taken out by it. */
   const within = (e: Edit, from: number, to: number): boolean => (e.from < e.to ? e.from < to && e.to > from : from < e.from && e.to < to);
+  /** 1 where the word at that end of an edit is the one that stood there, but for the signs on it. */
+  const kept = (s: Side, e: Edit, at: "first" | "last"): number => {
+    const [was, is] = at === "first" ? [B[e.from], s.units[e.a]] : [B[e.to - 1], s.units[e.b - 1]];
+    return e.from < e.to && e.a < e.b && was?.kind === "word" && is?.kind === "word" && coreOf(was.key) !== "" && coreOf(was.key) === coreOf(is.key) ? 1 : 0;
+  };
+  /** Whether a comma or a full stop that nobody changed is between an edit and what begins at `to`. */
+  const paused = (s: Side, e: Edit, to: number): boolean => {
+    const own = PAUSE.exec(B[e.to - 1]?.key ?? "")?.[0];
+    if (e.from < e.to && e.a < e.b && own !== undefined && PAUSE.exec(s.units[e.b - 1]?.key ?? "")?.[0] === own) return true;
+    return B.slice(e.to, to).some((u) => u.kind === "word" && PAUSE.test(u.key));
+  };
+  const plainWords = (from: number, to: number): number => B.slice(from, to).filter((u, k) => u.kind === "word" && !changed.has(from + k)).length;
+  const figures = (s: Side, e: Edit): boolean => [...B.slice(e.from + kept(s, e, "first"), e.to), ...s.units.slice(e.a + kept(s, e, "first"), e.b)].some((u) => writes([u]) && FIGURE.test(u.key));
+  let valueAt: ReturnType<typeof valuesIn> | null = null;
+  /**
+   * Whether both edits took out a part of a value in one sentence, one of them in words: together they would make a third.
+   * A figure and a word are parts of one only where it goes on from one to the other, as in "the 14th day of May".
+   */
+  const oneValue = (first: Edit, second: Edit, p: number, q: number): boolean => {
+    const value = (valueAt ??= valuesIn(B.map((u) => (u.kind === "word" || u.kind === "sign" ? u.key : ""))));
+    const took = (from: number, to: number): readonly [figure: boolean, words: boolean] => {
+      const at = Array.from({ length: Math.max(0, to - from) }, (_, k) => from + k).filter((i) => writes([B[i] as Unit]));
+      return [at.some((i) => FIGURE.test(B[i]?.key ?? "")), at.some((i) => value(i) === "value")];
+    };
+    const [a, b] = [took(first.from, Math.min(first.to, p)), took(Math.max(second.from, q), second.to)];
+    if (!((a[1] && (b[0] || b[1])) || (b[1] && a[0]))) return false;
+    if (!(a[1] && b[1])) {
+      let apart = 0;
+      for (let i = p; i < q; i++) {
+        apart = FIGURE.test(B[i]?.key ?? "") || value(i) !== null ? 0 : apart + (writes([B[i] as Unit]) ? 1 : 0);
+        if (apart > GOES_ON) return false;
+      }
+    }
+    return !B.slice(first.from, second.from).some((u, k, some) => {
+      const next = (some[k + 1] ?? B[second.from])?.key ?? "";
+      return FULL_STOP.test(u.key) && !SHORTENED.test(u.key) && !/^\P{L}*\p{Ll}/u.test(next);
+    });
+  };
+  /** The one place that a change stands in; null for one that goes over several. */
+  const placeOf = (s: Side, e: Edit): string | null => {
+    const all = new Set([...B.slice(e.from, e.to), ...s.units.slice(e.a, e.b)].filter((u) => u.kind !== "end").map((u) => u.place));
+    return all.size === 1 ? ([...all][0] ?? null) : null;
+  };
   const near = (t: Edit, n: Edit): boolean => {
+    const [its, mine] = [placeOf(T, t), placeOf(N, n)];
+    if (its !== null && mine !== null && its !== mine) return false;
     if (T.wordless(t)) return within(t, n.from, n.to) || within(n, t.from, t.to);
     if (N.wordless(n)) return within(n, t.from, t.to);
     const [end, start] = [Math.min(t.to, n.to), Math.max(t.from, n.from)];
-    return start <= end || between(still, end, start) < APART || between(digits, end, start) > 0;
+    if (t.from < n.to && n.from < t.to) return true;
+    const [[L, first], [R, second]] = t.from < n.from || (t.from === n.from && t.to <= n.to) ? ([[T, t], [N, n]] as const) : ([[N, n], [T, t]] as const);
+    if (first.from === second.from && first.to === second.to) return true;
+    // A word that only got or lost a sign, or words behind it, is the word it was.
+    const [p, q] = [end - kept(L, first, "last"), start + kept(R, second, "first")];
+    if (between(digits, p, q) > 0) return true;
+    const [words, pause] = [between(still, end, start) + (end - p) + (q - start), paused(L, first, second.from)];
+    if (start <= end && !pause && words < APART_IN_WORDS) return true;
+    if (words < APART && !((plainWords(end, start) + (end - p) + (q - start) >= APART_IN_WORDS || pause) && !figures(L, first) && !figures(R, second))) return true;
+    return oneValue(first, second, p, q);
   };
   const sides = [T, N] as const;
   let clashes: Span[] = [];

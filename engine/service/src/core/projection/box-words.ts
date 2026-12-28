@@ -1,10 +1,10 @@
 // The words of a text box or a block content control as its line shows them: each paragraph's as a reader sees it, once
 // its pending changes are accepted, a table's cell by cell, and those of a box inside it after the paragraph that
-// holds it. A link shows as [words](address), a field its stored result, and a tab or a line break is a space. A
-// paragraph with no words is left out. A paragraph of a text box itself that is text and links alone is plain: a save
+// holds it. A link shows as [words](address), a field its stored result, a check box the sign of its state, an older
+// list its choice, and a tab or a line break is a space. A paragraph with no words is left out. A paragraph of a text box itself that is text and links alone is plain: a save
 // can change its words, and where its links lead, by the line (constructs/box.ts), in each form the file holds the box
 // in.
-import { linkedForm, linkedWords, wordsAlone, type LinkedWords } from "@agentic-office/contracts/marks";
+import { BOX_OFF, BOX_ON, linkedForm, linkedWords, wordsAlone, type LinkedWords } from "@agentic-office/contracts/marks";
 import { removes } from "../revisions/read/shape.ts";
 import {
   blockReader,
@@ -39,14 +39,16 @@ export interface BoxPart {
 /** Signs a line writes otherwise, or that would end its quotes or its token. */
 export const UNQUOTABLE: RegExp = /[⟦⟧⇥↵\r\n\t]|" · "/u;
 
+const signOf = (checked: boolean): string => (checked ? BOX_ON : BOX_OFF);
+
 function wordsOf(pieces: readonly Piece[]): string {
   return pieces
     .map((p): string => {
       if (p.k === "mark") return "";
       if (p.k === "link") return wordsOf(p.children);
       if (removes(p.revs)) return "";
-      if (p.k === "control") return wordsOf(p.children);
-      if (p.k === "field") return wordsOf(p.result);
+      if (p.k === "control") return p.props.box === null ? wordsOf(p.children) : signOf(p.props.box.checked);
+      if (p.k === "field") return p.box !== undefined ? signOf(p.box) : p.form?.k === "list" ? (p.form.entries[p.form.chosen] ?? "") : wordsOf(p.result);
       if (p.props.vanish === true || p.k === "object") return "";
       return p.k === "text" ? p.text : " ";
     })

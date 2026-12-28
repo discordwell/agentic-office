@@ -10,7 +10,7 @@ import { atOnce, type Steps } from "@agentic-office/contracts/turns";
 import type { PartName, RevisionKey } from "@agentic-office/types";
 import { packagePart, replaceParts } from "../../opc/index.ts";
 import { revisionsOf, type RawEntry, type RawRegistry } from "../registry/index.ts";
-import { attr, nameElements, placesOf, type Named } from "../../wml/index.ts";
+import { attr, nameElements, placesOf, readDocument, type Named } from "../../wml/index.ts";
 import { viewSteps } from "../../projection/view.ts";
 import { spliceXml } from "../../xml/index.ts";
 import { joinedRuns, seamsOf, type Seams } from "./joined-runs.ts";
@@ -68,8 +68,8 @@ function firstPass(
   emptiedBy: Map<PartName, Emptied>,
 ): readonly string[] {
   const n = named(pass.doc, part);
-  const d = decidePart(n, targets);
-  emptiedBy.set(part, emptied(n, d.removed, targets.map((t) => t.found.el)));
+  const d = decidePart(n, targets, (id) => readDocument(pass.doc).comments.get(id)?.date ?? null);
+  emptiedBy.set(part, emptied(n, d.removed, targets.map((t) => t.found.el), targets[0]?.choice === "accept"));
   const s = new Survivors(n);
   s.remove(n, d.removed);
   pass.survivors.set(part, s);

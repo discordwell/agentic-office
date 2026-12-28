@@ -497,7 +497,7 @@ class Flattener implements TableHost {
 
   private sdt(s: WSdtBlock, path: BlockPath, cell: CellContext | null): number[] {
     if (goneWhole(s, this.wdoc)) {
-      for (const b of s.blocks) if (b.k === "p") this.paragraph(b, path, cell);
+      for (const p of parasOf(s.blocks)) this.paragraph(p, path, cell);
       return [];
     }
     const held = this.countLists(s.blocks, []);
@@ -623,10 +623,15 @@ function deletedWhole(p: WPara, pres: Presented): boolean {
   return !pres.content || struckWithin(p);
 }
 
-/** A control every paragraph of which a pending change deletes whole: Accept takes it with them. */
+/** The paragraphs of a control, those of the controls in it too. */
+const parasOf = (blocks: readonly WBlock[]): WPara[] => blocks.flatMap((b) => (b.k === "p" ? [b] : b.k === "sdt" ? parasOf(b.blocks) : []));
+/** The paragraphs of a control that a pending change deletes whole or put in: a decision can take them with their comments, and leave the control. */
+export const goneIn = (s: WSdtBlock, wdoc: WDoc): WPara[] => parasOf(s.blocks).filter((p) => p.mark?.kind === "ins" || deletedWhole(p, present(p.pieces, wdoc)));
+
+/** A control every paragraph of which, and of the controls in it, a pending change deletes whole: Accept takes it with them. */
 const goneWhole = (s: WSdtBlock, wdoc: WDoc): boolean =>
   s.blocks.length > 0 &&
-  s.blocks.every((b) => b.k === "p" && deletedWhole(b, present(b.pieces, wdoc)));
+  s.blocks.every((b) => (b.k === "p" ? deletedWhole(b, present(b.pieces, wdoc)) : b.k === "sdt" && goneWhole(b, wdoc)));
 
 const tocIn = (pieces: readonly Piece[]): boolean =>
   pieces.some((p) =>

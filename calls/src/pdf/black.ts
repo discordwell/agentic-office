@@ -1,14 +1,15 @@
 // The edits of a call that black something out: words wherever the file has them, or what stands under boxes. They are
 // made last, on the file as the other edits leave it, and either all of what they name is gone from it or nothing is done.
-import { blackOut, wordsAt, wordsOf, type BlackRefusal, type Copy } from "@agentic-office/service/core/pdf/black";
+import { blackOut, saidBesides, wordsAt, wordsOf, type BlackRefusal, type Copy } from "@agentic-office/service/core/pdf/black";
 import { forbiddenFor } from "@agentic-office/service/core/pdf/fill";
 import { displaySize, pageTree } from "@agentic-office/service/core/pdf/read";
 import { readOnce } from "@agentic-office/service/session/pdf";
 import type { Rect } from "@agentic-office/types";
 import type { Box, Note, Refusal } from "../types.ts";
-import { boxOf, linesOf } from "./lines.ts";
+import { boxOf, linesOf, pageName } from "./lines.ts";
 import { shown, type Raw } from "./marks.ts";
 import { readOf, type Read } from "./open.ts";
+import { facesOf, pairPages, unlike } from "./same-pages.ts";
 import { namesOf, refusalOf, refuse } from "./said.ts";
 
 /** What one edit blacks out; `page`: of the file given, from 0. */
@@ -57,14 +58,31 @@ export interface BlackMade {
   readonly notes: readonly Note[];
   /** What was blacked out on each page of the file made, from 0, with the edit that asked for it. */
   readonly black: readonly { readonly k: number; readonly page: number; readonly box: Box }[];
+  /** The words that were asked for and are gone, each with its edit. */
+  readonly words: readonly { readonly k: number; readonly words: string }[];
+  /** Something went that no line tells of: from the properties, a bookmark, what a program kept in the file. */
+  readonly besides: boolean;
 }
 
 /** Characters that a typeface gives no meaning, so many together that they may be words. */
 const UNTOLD = /[\u0000-\u0008\u000e-\u001f\ue000-\uf8ff\ufffd]{3}/u;
 
-/** `now`: where a page of the file given stands in this one, both from 0; null where it is out. */
-export async function blackedOut(file: Uint8Array, last: Read, { asked }: Black, now: (page: number) => number | null): Promise<BlackMade> {
-  const none = { file, read: last, notes: [], black: [] };
+/** Why nobody can tell whether words stand on a page. */
+const BLIND = {
+  scan: "is a scan, whose words cannot be searched",
+  letters: "has letters that the file gives no meaning, so that nobody can tell whether the words are among them",
+} as const;
+type Blind = keyof typeof BLIND;
+const blindSaid = (page: number, why: Blind): string => `Page ${page + 1} ${BLIND[why]}: \`{ blackOut: [box], page: ${page + 1} }\` blacks out what stands in a box on it`;
+
+/** So many letters in a longer word are likely the word itself with an ending; fewer stand in many. */
+const ENDED = 4;
+
+const meet = (a: Rect, b: Rect): boolean => a.x0 < b.x1 && b.x0 < a.x1 && a.top < b.bottom && b.top < a.bottom;
+
+/** `now`: where a page of the file given stands in this one, both from 0; null where it is out. `alone`: no other edit was made in it. */
+export async function blackedOut(file: Uint8Array, last: Read, { asked }: Black, now: (page: number) => number | null, alone: boolean): Promise<BlackMade> {
+  const none = { file, read: last, notes: [], black: [], words: [], besides: false };
   // All pages are read, but where every edit names its own.
   const { engine } = last;
   const { only } = engine;
@@ -75,7 +93,7 @@ export async function blackedOut(file: Uint8Array, last: Read, { asked }: Black,
   const { doc, model } = opened.state;
   const refused: Refusal[] = [];
   const black: { k: number; page: number; box: Box; rect: Rect }[] = [];
-  const unsearched = new Set<number>();
+  const [pictures, longer, blind] = [new Set<number>(), new Set<number>(), new Map<number, Blind>()];
   const bare = await engine.open(doc.plain, 20_000);
   if ("refused" in bare) return { ...none, refused: [refuse(null, "check_failed", "The file does not read again")] };
   try {
@@ -90,14 +108,24 @@ export async function blackedOut(file: Uint8Array, last: Read, { asked }: Black,
         const p = model.pages[page];
         const chars = await bare.chars(page);
         if (p === undefined) continue;
-        if (p.text === "scanned" || UNTOLD.test(chars.map((c) => c.ch).join(""))) refused.push(refuse(a.k, "page_unsearched", `Page ${page + 1} ${p.text === "scanned" ? "is a scan, whose words cannot be searched" : "has letters that the file gives no meaning, so that nobody can tell whether the words are among them"}: \`{ blackOut: [box], page: ${page + 1} }\` blacks out what stands in a box on it, and \`{ blackOut: words, page }\` the words on another page alone`));
-        else if (p.images.length > 0) unsearched.add(page + 1);
+        const why = p.text === "scanned" ? "scan" : UNTOLD.test(chars.map((c) => c.ch).join("")) ? "letters" : null;
+        if (why !== null && a.page !== null) refused.push(refuse(a.k, "page_unsearched", `${blindSaid(page, why)}, and \`{ blackOut: words }\`, with no \`page\`, the words wherever else the file has them`));
+        else if (why !== null) blind.set(page, why);
+        else if (p.images.length > 0 || (p.text === "none" && !p.blank)) pictures.add(page + 1);
+        if (a.words.replace(/[^\p{L}]/gu, "").length >= ENDED && wordsAt(p, chars, a.words, true).length > 0) longer.add(page + 1);
         for (const spot of wordsAt(p, chars, a.words)) black.push(...spot.boxes.map((rect) => ({ k: a.k, page, box: boxOf(rect), rect })));
       }
     }
     for (const a of asked) if ("words" in a && a.page === null) for (const { page, rect } of await overPages(readOf(opened.state, engine), a.words, (p) => bare.chars(p))) black.push({ k: a.k, page, box: boxOf(rect), rect });
   } finally {
     bare.close();
+  }
+  // Words that are nowhere are more often written otherwise than gone already.
+  for (const a of asked) {
+    if ("boxes" in a || black.some((b) => b.k === a.k) || refused.some((r) => r.edit === a.k) || (a.page === null && saidBesides(doc, a.words))) continue;
+    const [page] = blind.keys();
+    if (page === undefined) refused.push(refuse(a.k, "words_not_found", `${a.page === null ? "The file" : `Page ${a.page + 1}`} does not have the words "${a.words}"${longer.size === 0 ? "" : ` but in longer ones on page ${[...longer].join(", ")}, which are blacked out by all of their letters`}${pictures.size === 0 ? "" : `, and nobody looked for them in the pictures and drawings on page ${[...pictures].join(", ")}`}`));
+    else refused.push(refuse(a.k, "page_unsearched", `Nothing that can be searched in the file has the words "${a.words}". ${blindSaid(page, blind.get(page) ?? "scan")}, and this edit is then left out${blind.size === 1 ? "" : `. The same holds for page ${[...blind.keys()].slice(1).map((p) => p + 1).join(", ")}`}`));
   }
   if (refused.length > 0) return { ...none, refused };
   const byPage = (all: typeof black): Map<number, Rect[]> => new Map([...Map.groupBy(all, (b) => b.page)].map(([page, on]) => [page, on.map((b) => b.rect)] as const));
@@ -106,26 +134,54 @@ export async function blackedOut(file: Uint8Array, last: Read, { asked }: Black,
   // Words that are asked for on one page alone may stand on others.
   const words = asked.flatMap((a) => ("words" in a ? [{ words: a.words, page: a.page === null ? null : now(a.page) }] : []));
   const onPages = new Map([...Map.groupBy(words.filter((w) => w.page !== null), (w) => w.page as number)].map(([page, all]) => [page, all.map((w) => w.words)] as const));
-  const missing = asked.find((a) => "words" in a && !black.some((b) => b.k === a.k));
   const made = await blackOut(doc, model, engine, { areas, boxed, words: words.flatMap((w) => (w.page === null ? [w.words] : [])), onPages }).catch(() => null);
   // A file that PDFium gives up on, drawing a picture of it, is one that nothing can be shown of.
   if (made === null) return { ...none, refused: [refuse(asked[0]?.k ?? null, "not_provable", "The file cannot be drawn, so that nobody can tell what stands under the black")] };
-  if (missing !== undefined && "words" in missing && (missing.page !== null || (made.ok && made.copies.size === 0 && !made.marks)))
-    return { ...none, refused: [refuse(missing.k, "words_not_found", `${missing.page === null ? "The file" : `Page ${missing.page + 1}`} does not have the words "${missing.words}"`)] };
   if (!made.ok) {
     const [first] = asked;
     return { ...none, refused: made.refused.map((r) => refuse(black.find((b) => "page" in r && b.page === r.page)?.k ?? first?.k ?? null, ...said(r))) };
   }
-  engine.only = only;
+  // Every other page is drawn from what it was, and was searched.
+  const [, written] = unlike(doc, made.doc, pairPages(facesOf(doc, []), facesOf(made.doc, [])));
+  engine.only = alone && only === undefined ? written.union(made.pages) : only;
   const again = await readOnce(made.doc, engine);
   if (!again.ok) return { ...none, refused: [refuse(null, "check_failed", "The file does not read again")] };
+  const still = await stillOn(readOf(again.state, engine), asked.flatMap((a) => ("words" in a && a.page === null ? [a] : [])), made.pages);
+  if (still !== null) return { ...none, refused: [refuse(still.k, "not_provable", `Page ${still.page + 1} would still say some of it, so the file is not given back`)] };
+  // Under a box on a picture nobody here reads what goes, so that a title or a bookmark that says it is not known either.
+  const unread = words.some((w) => w.page === null) || (model.meta.title === null && model.outline.length === 0) ? [] : [...boxed].flatMap(([page, rects]) => {
+    const p = model.pages[page];
+    return p !== undefined && rects.some((r) => p.images.some((i) => meet(i.rect, r)) && !p.lines.some((l) => meet(l.rect, r))) ? [page] : [];
+  });
   const notes = [
+    ...[...blind].map(([page, why]): Note => ({ code: "page_unsearched", line: pageName(page + 1), said: `The words may still stand on page ${page + 1}. ${blindSaid(page, why)}.` })),
+    ...unread.map((page): Note => ({ code: "picture_unread", line: pageName(page + 1), said: `What went black on page ${page + 1} is a part of a picture, whose words are not read here, so nobody looked whether the title or a bookmark says them too: \`{ blackOut: words }\` takes them out there.` })),
     ...[...made.copies].map((c): Note => ({ code: `${c}_out`, line: null, said: COPIES[c] })),
     ...(made.elsewhere ? [{ code: "words_elsewhere", line: null, said: "Other fields or marks of the file say what was blacked out too: only what was asked for is gone." }] : []),
+    ...(made.numbered ? [{ code: "typeface_numbered", line: null, said: "A typeface in the file numbers its letters in the order in which they were first used, and that was in what went black: whoever takes the typeface apart may still make it out. A PDF made anew without these words has none of it." }] : []),
     ...(made.pictures ? [{ code: "picture_elsewhere", line: null, said: "A picture that is black in part now is drawn at another place of the file too, and is whole there." }] : []),
-    ...(unsearched.size > 0 ? [{ code: "pictures_not_searched", line: null, said: `Nobody looked for the words in the pictures on page ${[...unsearched].join(", ")}.` }] : []),
+    ...[...longer].map((page): Note => ({ code: "longer_words", line: pageName(page), said: `Page ${page} has the words within longer ones too, as a name with an ending is: these stay, and are blacked out by all of their letters.` })),
+    ...(pictures.size > 0 ? [{ code: "pictures_not_searched", line: null, said: `Nobody looked for the words in the pictures and drawings on page ${[...pictures].join(", ")}.` }] : []),
   ];
-  return { file: made.bytes, read: readOf(again.state, engine), refused: [], notes, black: black.map(({ k, page, box }) => ({ k, page, box })) };
+  return { file: made.bytes, read: readOf(again.state, engine), refused: [], notes, black: black.map(({ k, page, box }) => ({ k, page, box })), words: asked.flatMap((a) => ("words" in a ? [{ k: a.k, words: a.words }] : [])), besides: made.copies.size > 0 || made.marks };
+}
+
+/** The first of the pages that were written that still has words asked for, searched again as whoever gets the file would; null where none has. */
+async function stillOn({ doc, model, engine }: Read, all: readonly { readonly k: number; readonly words: string }[], pages: ReadonlySet<number>): Promise<{ readonly k: number; readonly page: number } | null> {
+  const opened = all.length === 0 ? null : await engine.open(doc.plain, 20_000);
+  if (opened === null) return null;
+  if ("refused" in opened) return { k: all[0]?.k ?? 0, page: 0 };
+  try {
+    for (const [page, p] of model.pages.entries()) {
+      if (!pages.has(page)) continue;
+      const chars = await opened.chars(page);
+      const a = all.find((w) => wordsAt(p, chars, w.words).length > 0);
+      if (a !== undefined) return { k: a.k, page };
+    }
+    return null;
+  } finally {
+    opened.close();
+  }
 }
 
 /** Words that begin at the end of what a page says and go on at the beginning of the next. */
@@ -171,6 +227,11 @@ const KEYS: Readonly<Record<string, string>> = {
   Order: "in the list of its layers",
   Pattern: "in a pattern that its pages are painted with",
   XObject: "in a drawing that its pages are made of",
+  N: "in the name of a choice",
+  AS: "in the name of a choice",
+  V: "in the name of a choice",
+  Separation: "in the name of a colour",
+  stream: "in what it keeps packed",
 };
 
 const boxSaid = (r: Rect): string => `[${[r.x0, r.top, r.x1 - r.x0, r.bottom - r.top].map((n, i) => (i < 2 ? Math.floor(n) - 1 : Math.ceil(n) + 3)).join(", ")}]`;

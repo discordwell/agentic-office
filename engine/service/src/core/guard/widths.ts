@@ -74,7 +74,7 @@ function written(
   tableOf: (anchor: AnchorId) => AnchorId | undefined,
 ): Set<AnchorId> {
   const out = new Set<AnchorId>();
-  for (const x of [...(effect.reshaped ?? []), ...effect.inserted]) {
+  for (const x of [...(effect.reshaped ?? []), ...effect.inserted.filter((i) => i.copied !== true)]) {
     const table = tableAt(after, x.anchor) === null ? tableOf(x.anchor) : x.anchor;
     if (table !== undefined) out.add(table);
   }

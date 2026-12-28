@@ -89,17 +89,6 @@ test("a country or a time zone that is none is refused, and nothing is done", as
   expect((await read(file, { now: NOW, timeZone: "Berlin" })).ok).toBe(false);
 });
 
-test("compare and join show cells, and join works formulas out, as the Excel of the country does", async () => {
-  const of = (n: number, hours: number): Uint8Array => book([{ name: "Loft", rows: [[{ v: n, s: MONEY }, { v: hours }, { f: '(A1*B1)&" m"', v: `${String(n * hours).replace(".", ",")} m` }]] }]);
-  const [base, theirs, now] = [of(1.5, 1), of(2.5, 1), of(1.5, 3)];
-  const seen = await compare(base, theirs, { country: "DE" });
-  expect(seen.ok && seen.format === "workbook" && seen.changes[0]?.holds[0]?.shown).toBe("2,50");
-  const r = await join({ base, theirs, now }, { author: "Ann Teal", country: "DE", date: NOW });
-  if (!r.ok || r.format !== "workbook") throw new Error(JSON.stringify(r));
-  expect(r.changes.map((c) => c.holds[0]?.value)).toEqual([2.5, "7,5 m"]);
-  expect(await compare(base, theirs, { country: "Atlantis" })).toMatchObject({ ok: false, refused: [{ code: "country_unknown" }] });
-});
-
 test("a criterion is read once, wherever it comes from, and a number sought among texts that countries read apart is left for Excel", async () => {
   const ask = async (rows: readonly (readonly Given[])[], formula: string, country?: string): Promise<unknown> => {
     const r = await changed(book([{ name: "Loft", rows }]), [{ cell: "Loft!H1", formula }], country === undefined ? {} : { country });
@@ -149,4 +138,15 @@ test("in a line for the United States a day is typed month first, and with no co
   const line = [{ line: "Loft!A1", text: "A1: 03/04/2027" }];
   expect((await changed(file, line, { country: "US" })).changes[0]?.holds[0]).toMatchObject({ value: { date: "2027-03-04" } });
   expect((await changed(file, line, {})).changes[0]?.holds[0]).toMatchObject({ value: "03/04/2027" });
+});
+
+test("compare and join show cells, and join works formulas out, as the Excel of the country does", async () => {
+  const of = (n: number, hours: number): Uint8Array => book([{ name: "Loft", rows: [[{ v: n, s: MONEY }, { v: hours }, { f: '(A1*B1)&" m"', v: `${String(n * hours).replace(".", ",")} m` }]] }]);
+  const [base, theirs, now] = [of(1.5, 1), of(2.5, 1), of(1.5, 3)];
+  const seen = await compare(base, theirs, { country: "DE" });
+  expect(seen.ok && seen.format === "workbook" && seen.changes[0]?.holds[0]?.shown).toBe("2,50");
+  const r = await join({ base, theirs, now }, { author: "Ann Teal", country: "DE", date: NOW });
+  if (!r.ok || r.format !== "workbook") throw new Error(JSON.stringify(r));
+  expect(r.changes.map((c) => c.holds[0]?.value)).toEqual([2.5, "7,5 m"]);
+  expect(await compare(base, theirs, { country: "Atlantis" })).toMatchObject({ ok: false, refused: [{ code: "country_unknown" }] });
 });

@@ -214,3 +214,22 @@ test("a comment is on the line its words begin on, though its marks begin before
   const r = await changed(round, [{ after: await named(round, "Rent"), text: "Another matter." }]);
   expect(await onIn(r.file)).toEqual(["Rent is due."]);
 });
+
+test("a table that holds another with a comment is struck and given back whole", async () => {
+  const inner = table([["Keys", "Inner"]]).replace(run("Keys"), commented(1, run("Keys")));
+  const file = word(table([["Outer", "Shed"]]).replace(para(run("Outer")), para(run("Outer")) + inner + para(run("After"))) + para(run("End")), { comments: { 1: "Which shed?" } });
+  const [whole] = await linesOf(file);
+  const struck = await changed(file, [{ remove: whole?.line ?? "" }], { tracked: true });
+  expect((await linesOf(struck.file)).flatMap((l) => l.comments.map((c) => c.text))).toEqual(["Which shed?"]);
+  expect(partOf(await decided(struck.file, "reject"))).toBe(partOf(file));
+  expect(partOf(await decided(struck.file, "accept"))).not.toContain("comment");
+});
+
+test("a struck row that is accepted leaves the comments that began above it on the rows above, each with its own mark", async () => {
+  const [open, close] = [(k: number): string => `<w:commentRangeStart w:id="${k}"/>`, (k: number): string => `<w:commentRangeEnd w:id="${k}"/><w:r><w:commentReference w:id="${k}"/></w:r>`];
+  const file = word(table([["What", "Where"], ["Oars", "Shed"], ["Keys", "Loft"]]).replace(run("What"), open(1) + run("What")).replace(run("Oars"), open(2) + run("Oars")).replace(run("Loft"), run("Loft") + close(1) + close(2)) + para(run("End")), { comments: { 1: "Which?", 2: "Whose?" } });
+  const struck = await changed(file, [{ remove: await named(file, "Loft") }], { tracked: true });
+  const on = async (of: Uint8Array): Promise<unknown[]> => (await linesOf(of)).flatMap((l) => l.comments.map((c) => [c.text, c.on]));
+  expect(await on(await decided(struck.file, "accept"))).toEqual([["Which?", "What\nWhere\nOars\nShed"], ["Whose?", "Oars\nShed"]]);
+  expect(partOf(await decided(struck.file, "reject"))).toBe(partOf(file));
+});
