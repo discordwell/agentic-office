@@ -91,9 +91,15 @@ export interface PdfPaper {
 export interface PdfBundle extends AskBase {
   readonly as: "pdf";
   readonly papers: readonly PdfPaper[];
-  /** A list of the papers in front, each linked to its first page, under this title. */
+  /** The new file's title in its properties; that of the list where it is left out. */
+  readonly title?: string;
+  /** A list of the papers in front, each linked to its first page, under this title; and a bookmark for each paper. */
   readonly contents?: { readonly title: string };
-  /** A line with the page's number on each page, as the first page shows it: "1", "Page 1 of 9". */
+  /**
+   * The number on each page, the list's too, as the first page shows it: "1", "Page 1", "Page 1 of 9", where the count of
+   * all pages is the file's own. At the foot in the middle where `at` is left out, a little higher or lower where the
+   * page prints words there.
+   */
   readonly numbers?: { readonly first: string; readonly at?: PageEdge };
 }
 

@@ -477,17 +477,44 @@ await make({ as: "word", like: await readFile("house.docx"), text: "# Notice\nTh
 under that one's heads. What does not come along, as macros or a protection, stands in `notes`. A new file has the styles,
 paper and heads of `like` and none of its words; with no `like` it is plain, on the paper of its language.
 
+A copy to send has none of what its reader is not meant to get:
+
+```js
+const copy = await make({ as: "copy", of: await readFile("offer.docx"), changes: "accept" });
+
+copy.took.map((h) => h.said); // ["3 tracked changes by Karl Wren are not decided.", "These words are hidden: …", …]
+copy.left; // what a person would still find in it, as `check` gives it: a link to a file on your disk, its title
+```
+
+`changes: "reject"` takes them back and `"keep"` leaves them. `keep: ["comments", "names", "hidden"]` names what stays
+all the same.
+
+PDFs are bound into one, with a list of them in front, each line of it a link, and a number on each page:
+
+```js
+const bound = await make({
+  as: "pdf",
+  papers: [
+    { file: await readFile("rules.pdf"), name: "House rules" },
+    { file: await readFile("minutes.pdf"), name: "Minutes of May", pages: [1, 3] },
+  ],
+  contents: { title: "Papers" },
+  numbers: { first: "Page 1 of 9" }, // the count of all pages is worked out
+});
+bound.papers[1]; // { name: "Minutes of May", page: 14, pages: 2 }
+```
+
+ao draws nothing here: a file of another kind goes in as the PDF that its own program makes of it.
+
 The types of the kinds below stand. Until a version serves them, `make` answers with the code `not_served`:
 
 | Asked | Given |
 | ----- | ----- |
-| `{ as: "copy", of, changes: "accept" }` | A copy to send: no tracked changes, comments, hidden words, names of authors or earlier paths |
-| `{ as: "pdf", papers: [{ file, name, pages }, …], contents: { title }, numbers: { first: "1" } }` | One PDF of others' pages, with a linked list in front and page numbers |
 | `{ as: "workbook", sheets: [{ name, columns, rows }] }` | A workbook of rows with values of their kinds |
 | `{ as: "deck", like, text }` | A new deck in the look of another |
 | `{ as: "word", from, convert }` | A file of today's kind from a `.doc`, `.odt`, `.xls` and so on, by a program of yours, with what differs |
 
-`check` comes after them. It says what a file holds beside what its reader sees, as data and without advice:
+`check` says what a file holds beside what its reader sees, as data and without advice:
 
 ```js
 const seen = await check(made.file);
@@ -496,7 +523,8 @@ for (const h of seen.holds) console.log(h.kind, h.said);
 // name The file names Karl Wren as its author.
 ```
 
-With `against`, the file as it was, `found` also says what a change since lost or broke, as `ao check` does.
+It reads Word files so far. With `against`, the file as it was, `found` will also say what a change since lost or broke,
+as `ao check` does.
 
 ### What else it uses
 
