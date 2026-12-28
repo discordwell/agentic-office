@@ -307,8 +307,8 @@ export class Marks {
     if (theirs === undefined) throw new Unread("line_not_found", `The file in \`from\` has no mark "${line}"`);
     const page = pagesHere(from, this.read);
     const here = twinOf(theirs, from, this.read, page);
-    // One that was taken off comes back with the answers that went with it.
-    const all = here === undefined ? [theirs, ...this.answersTo(theirs, from.model.notes).filter((a) => twinOf(a, from, this.read, page) === undefined)] : [theirs];
+    // One that was taken off comes back with the answers that went with it, where it is not to come alone.
+    const all = here === undefined && e["alone"] !== true ? [theirs, ...this.answersTo(theirs, from.model.notes).filter((a) => twinOf(a, from, this.read, page) === undefined)] : [theirs];
     for (const mark of all) {
       const name = markName(mark.ref);
       const other = this.backs.get(name);

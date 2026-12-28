@@ -173,7 +173,7 @@ const FORMS: readonly (readonly [name: string, beside: readonly string[]])[] = [
   ["running", ["pages", "at", "numbered", "size"]],
   ["pages", []],
   ["blackOut", ["page"]],
-  ["back", ["from"]],
+  ["back", ["from", "alone"]],
   ["answer", ["words"]],
   ["mark", ["page", "at", "on", "nth", "words", "width", "colour"]],
   ["tick", ["page", "at", "size", "colour"]],

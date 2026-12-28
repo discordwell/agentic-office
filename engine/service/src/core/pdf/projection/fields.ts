@@ -12,7 +12,7 @@ import type {
 } from "@agentic-office/contracts";
 import { ONE_LAYER, plural } from "@agentic-office/contracts/pdf-view";
 import type { AnchorId } from "@agentic-office/types";
-import { NO_TEMPLATE_FIELD } from "../form/index.ts";
+import { NO_PLACE } from "../form/index.ts";
 import type { PdfModel } from "../read/index.ts";
 import { isBox, shownValue } from "./shown.ts";
 
@@ -177,7 +177,7 @@ function calcText(
  */
 function xfaFacts(f: FieldModel, hybrid: boolean): string[] {
   const n = f.xfaNode;
-  if (n.kind === "unresolved" && n.why !== NO_TEMPLATE_FIELD)
+  if (n.kind === "unresolved" && !NO_PLACE.has(n.why))
     return ["not fillable here: its node in the XFA data is not found"];
   const placeless = (hybrid && n.kind === "none") || n.kind === "unresolved";
   const written =

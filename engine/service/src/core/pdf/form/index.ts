@@ -8,5 +8,5 @@ export { findLabel } from "./labels.ts";
 export { readForm } from "./read.ts";
 export { blankOnStates, colorOf, onStatesOf, opsOf, PAINTS, parseDa } from "./widgets.ts";
 export type { XfaBindingRead, XfaTemplateField } from "./xfa/bind.ts";
-export { NO_TEMPLATE_FIELD, readXfa, type XfaField, type XfaRead } from "./xfa/layer.ts";
+export { NO_PLACE, readXfa, type XfaField, type XfaRead } from "./xfa/layer.ts";
 export { xfaSources, type XfaPacket, type XfaSources } from "./xfa/packets.ts";

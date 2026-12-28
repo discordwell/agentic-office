@@ -37,14 +37,16 @@ import { copiesOut, Edited, listLess, saidIn, stillDrawn, stillSaid, type Copy }
 import { blackened, isBlack } from "./pictures.ts";
 import { prepared } from "./prepare.ts";
 import { elementsQuieted, marksOwn, partOf, quieted, stillLoud } from "./quiet.ts";
+import { wordsLeft } from "./last.ts";
 import { lookSays, refsIn } from "./said.ts";
 import { meets, underOn, type Area, type Kept, type Origin, type Under } from "./take.ts";
-import { Telling } from "./telling.ts";
+import { Telling, wordsOf } from "./telling.ts";
 import { unusedOut } from "./unused.ts";
 
 export { wordsAt, type Spot } from "./find.ts";
 export type { Copy } from "./copies.ts";
 export { userBox } from "../notes/space.ts";
+export { wordsLeft } from "./last.ts";
 export { lookSays } from "./said.ts";
 export { Telling, wordsOf } from "./telling.ts";
 
@@ -103,25 +105,37 @@ export function blackAreas(doc: ObjectDoc, node: PageNode): Area[] {
 
 /**
  * The words that another state of the file has where this one is black, by the place of its pages from 0: whole words,
- * a run of them for each line. So a black box tells what may not come back, and holds nothing of it itself.
+ * those that stand together as one text, and with them those of each line and each box alone where these are several. So a
+ * black box tells what may not come back, and holds nothing of it itself. `bare`: the places where it has none.
  */
-export async function wordsUnder(doc: ObjectDoc, engine: PdfEngine, areas: ReadonlyMap<number, readonly Area[]>): Promise<string[]> {
+export async function wordsUnder(doc: ObjectDoc, engine: PdfEngine, areas: ReadonlyMap<number, readonly Area[]>): Promise<{ readonly words: readonly string[]; readonly bare: ReadonlyMap<number, readonly Area[]> }> {
   const nodes = pageTree(doc);
   const opened = areas.size === 0 ? null : await engine.open(doc.plain, OPEN_MS);
-  if (opened === null || "refused" in opened) return [];
+  if (opened === null || "refused" in opened) return { words: [], bare: areas };
   try {
-    const texts: string[] = [];
+    const [texts, bare]: [string[], Map<number, Area[]>] = [[], new Map()];
     for (const [index, at] of areas) {
       const node = nodes[index];
       if (node === undefined) continue;
       const boxes = at.map((a) => boxOn(node, a));
       const chars = await opened.chars(index);
-      const on = chars.map((c) => boxes.some((b) => inside(c, b)));
+      // The box each letter stands under, and the rest of its word with it.
+      const under = chars.map((c) => boxes.findIndex((b) => inside(c, b)));
       const goesOn = (i: number): boolean => /[\p{L}\p{N}]/u.test(chars[i]?.ch ?? "");
-      for (const step of [1, -1]) for (let i = step > 0 ? 1 : chars.length - 2; i >= 0 && i < chars.length; i += step) if (on[i - step] === true && goesOn(i) && goesOn(i - step)) on[i] = true;
-      texts.push(chars.map((c, i) => (on[i] === true ? c.ch : c.ch.trim() === "" ? " " : "\n")).join(""));
+      for (const step of [1, -1]) for (let i = step > 0 ? 1 : chars.length - 2; i >= 0 && i < chars.length; i += step) if (under[i] === -1 && goesOn(i) && goesOn(i - step)) under[i] = under[i - step] ?? -1;
+      const blank = (c: Char): boolean => c.ch.trim() === "";
+      bare.set(index, at.filter((_, k) => !chars.some((c) => !blank(c) && inside(c, boxes[k] as Rect))));
+      texts.push(...runsOf([chars.map((c, i) => (blank(c) ? " " : under[i] === -1 ? "\n" : c.ch)).join("")]));
+      let last = -1;
+      const apart = chars.map((c, i) => {
+        if (blank(c)) return /[\r\n]/u.test(c.ch) ? "\n" : " ";
+        const was = last;
+        last = under[i] ?? -1;
+        return last === -1 ? "\n" : last === was ? c.ch : `\n${c.ch}`;
+      });
+      texts.push(...runsOf([apart.join("")]).filter((r) => wordsOf(r).length > 1));
     }
-    return runsOf(texts);
+    return { words: [...new Set(texts.map((r) => r.trim()))], bare };
   } finally {
     opened.close();
   }
@@ -264,13 +278,18 @@ function heldBy(doc: ObjectDoc, ref: ObjRef): string[] {
   return [ref, ...(parent === null ? [] : [parent])].flatMap((r) => ["V", "Contents"].flatMap((k) => textAt(doc, doc.get(r), k) ?? []));
 }
 
-/** Whether a mark or a link says the words. */
-function tellsMark(doc: ObjectDoc, ref: ObjRef, said: Telling): boolean {
+/** Whether a mark or a link says the words, in what it shows or in what a viewer keeps with it. */
+export function tellsMark(doc: ObjectDoc, ref: ObjRef, said: Telling): boolean {
   // What a mark shows may be nowhere but in its drawing.
   const d = dictOf(doc.get(ref));
   if (d === null || nameOf(d.get("Subtype")) === "Widget") return false;
-  const action = dictOf(resolve(doc, d.get("A")));
-  return said.drawn(lookSays(doc, doc.get(ref))) || ["Contents", "RC", "Subj"].some((k) => said.by(saidIn(textAt(doc, doc.get(ref), k) ?? ""))) || (action !== null && [...action].some(([k]) => said.by(decodeURI_(textAt(doc, { t: "dict", v: action }, k) ?? ""))));
+  const [action, attached] = [dictOf(resolve(doc, d.get("A"))), resolve(doc, d.get("FS"))];
+  return (
+    said.drawn(lookSays(doc, doc.get(ref))) ||
+    ["Contents", "RC", "Subj"].some((k) => said.by(saidIn(textAt(doc, doc.get(ref), k) ?? ""))) ||
+    (attached !== null && textsIn(doc, pdfArray([attached, ...(dictOf(attached)?.values() ?? [])])).some((t) => said.by(t))) ||
+    (action !== null && [...action].some(([k]) => said.by(decodeURI_(textAt(doc, { t: "dict", v: action }, k) ?? ""))))
+  );
 }
 const decodeURI_ = (s: string): string => {
   try {
@@ -430,7 +449,7 @@ async function proven({ was, now, model, engine, ask, areasOf, taken, marks, tel
   const pages = new Set(nodes.flatMap((n) => contentStreams(now, n)));
   const said = new Telling(ask.words);
   const found = stillSaid(now, tells, pages);
-  const words = said.any ? [...stillSaid(now, said, pages), ...stillDrawn(now, said)] : [];
+  const words = said.any ? [...stillSaid(now, said, pages), ...stillDrawn(now, said), ...wordsLeft(now, ask.words).map((key) => ({ key }))] : [];
   const still = [...found.filter((s) => s.on === "other"), ...words][0];
   if (still !== undefined) refused.push({ why: "said", key: still.key });
   return { refused, elsewhere: found.some((s) => s.on === "field" || s.on === "mark") };
