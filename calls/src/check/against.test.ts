@@ -11,6 +11,7 @@ import { para, run, table, word } from "../testing/word.ts";
 async function found(file: Uint8Array, against: Uint8Array): Promise<readonly Found[]> {
   const r = await check(file, { against });
   if (!r.ok) throw new Error(r.refused[0]?.said);
+  expect(r.notes).toEqual([]);
   return r.found;
 }
 async function changed(file: Uint8Array, edits: Parameters<typeof change>[1]): Promise<Uint8Array> {
@@ -81,6 +82,13 @@ test("a field is found by its whole label, and words cut off at a page's edge by
   const form = (boat: string): Uint8Array => pdf([{ text: [{ at: [72, 90], words: "Boat owner" }, { at: [72, 130], words: "Boat" }], on: [{ box: [172, 78, 200, 20], keys: textField("Boat owner", "Tove Berg") }, { box: [172, 118, 200, 20], keys: textField("Boat", boat) }] }]);
   const r = await read(form(""), { part: "fields" });
   expect((await found(form(""), form("Heron"))).map((f) => f.line)).toEqual([r.ok ? r.lines[1]?.line : ""]);
+});
+
+test("formulas that there was no time to work out are said to be passed over", async () => {
+  const fees = (gig: number): Uint8Array => book([{ name: "Fees", rows: [["Boat", "Fee"], ["Gig", gig], ["Yawl", 40], ["Sum", { f: "SUM(B2:B3)", v: 67 }]] }]);
+  const r = await check(fees(30), { against: fees(27), limitMs: 0 });
+  expect(r.ok ? r.notes.map((n) => n.code) : []).toEqual(["formulas_not_worked_out"]);
+  expect((await found(fees(30), fees(27))).map((f) => f.line)).toContain("Fees!B4");
 });
 
 test("two equal files have nothing between them, and one of another format is refused", async () => {

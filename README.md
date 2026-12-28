@@ -995,7 +995,8 @@ const { found } = await check(now, { against: before });
 found[0]; // { code: "untrue_sum", line: "Fees!B9", said: "Fees!B9 (…): \"67\" was the sum of the rows … and no longer is …" }
 ```
 
-`code` tells one kind of finding from another, and `line` is the one it stands on, or null for the whole file.
+`code` tells one kind of finding from another, and `line` is the one it stands on, or null for the whole file. What was not
+looked at, as formulas that took longer than `limitMs`, is in `notes`.
 
 ### What else it uses
 

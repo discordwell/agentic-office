@@ -1,6 +1,6 @@
 // What a program gets of `check`: what a file still holds that a person would want to know before it leaves the house, as
 // data and without advice, and, held against the file as it was, what a change lost or broke.
-import type { Format, Reason } from "../types.ts";
+import type { Format, Note, Reason } from "../types.ts";
 
 interface HeldBase {
   /** How many of it there are: tracked changes of one author, rows of one run. */
@@ -72,13 +72,15 @@ export type PlaceKind = "field" | "merge" | "typed";
 
 /** What a rule of ao finds in a file held against the file as it was. */
 export interface Found extends Reason {
-  /** The line it is about, as `read` names it; null for the whole file, or where it is of no one line. */
+  /** The line it is about, as `read` names it, or in a workbook the first of its cells; null for the whole file, or where it is of no one line. */
   readonly line: string | null;
 }
 
 export interface CheckOptions {
   /** The file as it was. With it `found` says what was lost, broken or left behind since. */
   readonly against?: Uint8Array;
+  /** How long the formulas of a workbook may take to be worked out with `against`: 20 s where it is left out. */
+  readonly limitMs?: number;
 }
 
 export interface Checked {
@@ -87,4 +89,6 @@ export interface Checked {
   readonly holds: readonly Held[];
   /** The worst first; empty where no `against` was given. */
   readonly found: readonly Found[];
+  /** What was not looked at, and why: nothing is passed over in silence. */
+  readonly notes: readonly Note[];
 }

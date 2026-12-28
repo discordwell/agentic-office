@@ -48,9 +48,9 @@ export async function holdsOf(file: Uint8Array): Promise<{ readonly ok: true; re
 }
 
 /** What the file holds beside what its reader sees, as data and without advice. Nothing is changed. */
-export async function check(file: Uint8Array, { against }: CheckOptions = {}): Promise<Checked | Refused> {
+export async function check(file: Uint8Array, { against, limitMs }: CheckOptions = {}): Promise<Checked | Refused> {
   const held = await holdsOf(file);
-  if (!held.ok || against === undefined) return held.ok ? { ...held, found: [] } : held;
-  const found = await foundSince(file, held.format, against);
-  return "ok" in found ? found : { ...held, found };
+  if (!held.ok || against === undefined) return held.ok ? { ...held, found: [], notes: [] } : held;
+  const since = await foundSince(file, held.format, against, limitMs);
+  return "ok" in since ? since : { ...held, ...since };
 }

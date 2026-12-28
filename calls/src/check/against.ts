@@ -13,21 +13,29 @@ import { engineHere } from "../pdf/open.ts";
 import type { BookReading } from "../book/types.ts";
 import type { DeckReading } from "../deck/types.ts";
 import type { PdfReading } from "../pdf/types.ts";
-import type { Format, Reading, Refused } from "../types.ts";
-import type { Found } from "./types.ts";
+import type { Format, Note, Reading, Refused } from "../types.ts";
+import type { Checked, Found } from "./types.ts";
 
-/** What the formulas of a workbook may take. */
+/** What the formulas of a workbook may take, where the caller does not say. */
 const LIMIT_MS = 20_000;
 
-const BETWEEN: Readonly<Record<Format, (pair: Pair) => Promise<readonly FoundAmong[] | null>>> = {
+/** The rules over the two files, and what they did not come to. */
+type Since = (pair: Pair, limitMs: number, notes: Note[]) => Promise<readonly FoundAmong[] | null>;
+const BETWEEN: Readonly<Record<Format, Since>> = {
   word: wordBetween,
-  workbook: (pair) => bookBetween(pair, (now, was) => workedOut(now, was, calculator(), LIMIT_MS)),
-  deck: (pair) => deckBetween(pair, LAID_RULES, async (read) => {
-    const [was, now] = [openedDeck(pair.was), openedDeck(pair.now)];
-    if (!was.ok || !now.ok) return [];
-    const [old, own] = [await was.file.laid(), await now.file.laid()];
-    return deckUntrue({ laid: { was: old.layout.base, now: own.layout.base }, read, today: pair.today });
-  }),
+  workbook: (pair, limitMs, notes) =>
+    bookBetween(pair, async (now, was) => {
+      const worked = await workedOut(now, was, calculator(), limitMs);
+      if (worked.notRun !== null) notes.push({ code: "formulas_not_worked_out", line: null, said: `What the formulas come to was not looked at: ${worked.notRun}.` });
+      return worked;
+    }),
+  deck: (pair) =>
+    deckBetween(pair, LAID_RULES, async (read) => {
+      const [was, now] = [openedDeck(pair.was), openedDeck(pair.now)];
+      if (!was.ok || !now.ok) return [];
+      const [old, own] = [await was.file.laid(), await now.file.laid()];
+      return deckUntrue({ laid: { was: old.layout.base, now: own.layout.base }, read, today: pair.today });
+    }),
   pdf: (pair) => pdfBetween(pair, (file, beside) => pdfRead(file, engineHere(), beside)),
 };
 
@@ -81,7 +89,7 @@ function inPdf(file: PdfReading): LineOf {
   const fields = file.lines.filter((l) => l.part === "fields");
   /** A field by the words beside it, cut short where these are long; of several of one name, the one that is as the finding says. */
   const fieldOf = (label: string, isCut: boolean, isEmpty: boolean): string | undefined => {
-    const own = fields.filter((l) => [l.label ?? "", l.field].some((t) => (isCut ? t.startsWith(label) : t === label)));
+    const own = fields.filter((l) => [l.label ?? "", l.field, l.text.replace(/ (?:\(label uncertain\)|\[).*$|:.*$/su, "")].some((t) => (isCut ? t.startsWith(label) : t === label)));
     return (own.length > 1 ? own.find((l) => (l.value === null || l.value === "") === isEmpty) : undefined)?.line ?? own[0]?.line;
   };
   return ({ at, seen }) => {
@@ -108,16 +116,18 @@ function lineAt(file: Reading): LineOf {
 const upper = (t: string): string => (/^(?:'|[^\s"']+!)/u.test(t) ? t : t.charAt(0).toUpperCase() + t.slice(1));
 
 /** What is found in `file` that was not so in `was`, the worst first, or why the two cannot be held against each other. */
-export async function foundSince(file: Uint8Array, format: Format, was: Uint8Array): Promise<readonly Found[] | Refused> {
+export async function foundSince(file: Uint8Array, format: Format, was: Uint8Array, limitMs: number = LIMIT_MS): Promise<Pick<Checked, "found" | "notes"> | Refused> {
   const refused = (code: string, said: string): Refused => ({ ok: false, refused: [{ edit: null, code, said }] });
   const other = formatOf(was);
   if (other !== null && other !== format) return refused("other_format", "The file in `against` is of another format: give this one as it was.");
-  if (Buffer.compare(file, was) === 0) return [];
-  const all = await BETWEEN[format]({ was, now: file, today: new Date().toISOString().slice(0, 10), failed: () => undefined });
+  if (Buffer.compare(file, was) === 0) return { found: [], notes: [] };
+  const notes: Note[] = [];
+  const failed = (rule: string): void => void notes.push({ code: "rule_failed", line: null, said: `One rule, ${rule}, failed on these files, and what it looks for was not looked at.` });
+  const all = await BETWEEN[format]({ was, now: file, today: new Date().toISOString().slice(0, 10), failed }, limitMs, notes);
   if (all === null) return refused("file_unreadable", "The file in `against` does not read.");
-  if (all.length === 0) return [];
+  if (all.length === 0) return { found: [], notes };
   const now = await read(file, {});
   const lineOf = now.ok ? lineAt(now) : () => null;
   const once = new Map(all.toSorted((a, b) => a.rank - b.rank).map((f) => [`${f.key} ${f.at}`, f] as const));
-  return [...once.values()].map((f): Found => ({ code: findingCode(f.key), line: lineOf(f), said: `${upper(f.at)}: ${f.seen}.` }));
+  return { found: [...once.values()].map((f): Found => ({ code: findingCode(f.key), line: lineOf(f), said: `${upper(f.at)}: ${f.seen}.` })), notes };
 }
