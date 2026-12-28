@@ -45,6 +45,7 @@ export function rowsOf(some: readonly { readonly atoms: readonly Atom[]; readonl
   return { tokens, tail: rows.at(-1)?.tail ?? [] };
 }
 
+const PLACED_TAB = /^<w:ptab\b([^>]*?)\/?>/u;
 const NONE: ReadonlySet<string> = new Set();
 type Whole = (a: Atom) => ReturnType<typeof wholeAt>;
 type Key = (a: Extract<Atom, { k: "item" }>) => string | { readonly key: string; readonly field: Filled };
@@ -87,7 +88,12 @@ export function rowOf(atoms: readonly Atom[], keyOf: Key, whole: Whole = () => n
     }
     if (a.k !== "char") {
       const key = a.k === "item" ? keyOf(a) : "¶";
-      if (typeof key === "string") add(key, [a]);
+      const place = a.k === "item" ? PLACED_TAB.exec(a.xml)?.[1] : undefined;
+      if (place !== undefined) {
+        // A tab to a place on the line is another one than a tab to another place, though both read as a tab.
+        tokens.push({ key: `\t${place}`, reads: "\t", atoms: [a], marks });
+        marks = [];
+      } else if (typeof key === "string") add(key, [a]);
       else add(key.key, [a], key.field);
       i++;
       continue;
@@ -201,6 +207,18 @@ export function cutAlike(rows: readonly Row[]): Row[] {
       }
       i += Math.max(0, some.length - 1);
     }
+  // A word in which somebody pressed Enter is in two pieces there, and is cut where it is whole.
+  for (const { tokens } of rows)
+    tokens.forEach((t, i) => {
+      if (t.key !== ENDS) return;
+      let from = i;
+      while (from > 0 && isWord(tokens[from - 1] as Token) && tokens[from - 1]?.place === tokens[i - 1]?.place) from--;
+      const [left, right] = [tokens.slice(from, i), wordAt(tokens, i + 1)];
+      if (left.length === 0 || right.length === 0) return;
+      const own = cuts.get(reads([...left, ...right])) ?? new Set<number>();
+      cuts.set(reads([...left, ...right]), own);
+      [...left, ...right].reduce((sum, x) => (own.add(sum), sum + x.atoms.length), 0);
+    });
   if (cuts.size === 0) return [...rows];
   return rows.map(({ tokens, tail }) => {
     const out: Token[] = [];

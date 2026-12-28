@@ -5,7 +5,7 @@ import { join, type Edit, type JoinOptions, type Versions, type WordJoined } fro
 import { brokenMarks } from "./join/marks.ts";
 import { laidOut } from "./compare/compare.ts";
 import { changed, decided, linesOf, named, NOW, texts } from "./testing/calls.ts";
-import { commented, marked, para, partOf, run, word } from "./testing/word.ts";
+import { commented, edited, marked, para, partOf, run, table, word } from "./testing/word.ts";
 
 async function joined(v: Versions, more: Partial<JoinOptions> = {}): Promise<WordJoined> {
   const r = await join(v, { author: "Ann Teal", date: NOW, tracked: false, ...more });
@@ -163,4 +163,33 @@ test("what one side does to a part of a word on which the other put a comment co
   expect(await texts(r.file)).toEqual(["The fee is **50**0 a month."]);
   expect(await said(r.file)).toEqual([["Fifty?", "50", false]]);
   expect(r.clashes).toEqual([]);
+});
+
+test("Enter within a word, waiting as a tracked change, marks the end that it put in and nothing else", async () => {
+  const from = word(para(run("The fee is 500 a month."), { id: "1B000002" }) + para(run("The term is a year.")));
+  const mark = '<w:rPr><w:ins w:id="9" w:author="Lena" w:date="2027-03-02T09:00:00Z"/></w:rPr>';
+  const theirs = word(para(run("The fee is 5"), { id: "1B000002", props: mark }) + para(run("00 a month.")) + para(run("The term is a year.")));
+  for (const tracked of [false, true]) {
+    const r = await joined({ base: from, theirs, now: from }, { tracked });
+    expect(partOf(r.file).match(/<w:ins /gu)).toHaveLength(1);
+    expect(await texts(await decided(r.file, "accept"))).toEqual(["The fee is 5", "00 a month.", "The term is a year."]);
+    expect(await texts(await decided(r.file, "reject"))).toEqual(["The fee is 500 a month.", "The term is a year."]);
+  }
+});
+
+test("of two tabs to places of the line the one goes that theirs took out", async () => {
+  const tab = (to: string): string => `<w:r><w:ptab w:relativeTo="margin" w:alignment="${to}" w:leader="none"/></w:r>`;
+  const line = (...tabs: readonly string[]): Uint8Array => word(para(run("Bakery") + tabs.map(tab).join("") + run("Page")));
+  const r = await joined({ base: line("center", "right"), theirs: line("right"), now: line("center", "right") });
+  expect([...partOf(r.file).matchAll(/w:alignment="(\w+)"/gu)].map((m) => m[1])).toEqual(["right"]);
+});
+
+test("a sign is the same however a file spells it, so what one side took out goes", async () => {
+  const from = word(para(run("The Buyer's name")) + table([["it's", "4"], ['the "Buyer"', "6"]]) + para(run("The end.")));
+  const spelt = edited(from, "/word/document.xml", (xml) => xml.replace(/>([^<]*)</gu, (_, text: string) => `>${text.replaceAll("'", "&apos;").replaceAll('"', "&#x22;")}<`).replace(/ (w:\w+)="([^"']*)"/gu, " $1='$2'"));
+  for (const [base, now] of [[from, spelt], [spelt, from]] as const) {
+    const r = await joined({ base, theirs: word(para(run("The end."))), now });
+    expect(await texts(r.file)).toEqual(["The end."]);
+    expect(r.clashes).toEqual([]);
+  }
 });
