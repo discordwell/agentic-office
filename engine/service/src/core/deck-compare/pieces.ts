@@ -299,6 +299,23 @@ function idNames(pairs: ReadonlyMap<PieceAt, PieceAt>, xs: readonly PieceAt[], y
   return [(id) => a.get(id) ?? "none", (id) => b.get(id) ?? "none"];
 }
 
+const GROUNDS = new WeakMap<Ctx, boolean>();
+/** Whether boxes that state the same look the same in both decks: one set of masters, read once for both, is under them. */
+function isOneGround(ctx: Ctx): boolean {
+  const had = GROUNDS.get(ctx);
+  if (had !== undefined) return had;
+  const [a, b] = [ctx.a.s.deck, ctx.b.s.deck];
+  const made = !ctx.rewritten && a.masters.length === b.masters.length && a.masters.every((m, k) => m === b.masters[k]) && JSON.stringify(a.defaultTextStyle) === JSON.stringify(b.defaultTextStyle);
+  GROUNDS.set(ctx, made);
+  return made;
+}
+/** Whether two boxes on one ground are written alike to the letter, and name nothing beside them. */
+function writtenAlike(x: Sheet, y: Sheet, { piece: p, parent }: PieceAt, { piece: q, parent: other }: PieceAt): boolean {
+  if (parent !== null || other !== null || !(p.kind === "text" || p.kind === "shape") || p.kind !== q.kind || x.slide?.layout !== y.slide?.layout || p.src.to - p.src.from !== q.src.to - q.src.from) return false;
+  const own = x.side.tokens(p.src.part).source.slice(p.src.from, p.src.to);
+  return own === y.side.tokens(q.src.part).source.slice(q.src.from, q.src.to) && !/\sr:|<a:(?:stCxn|endCxn)\b/u.test(own);
+}
+
 export function compareSheets(ctx: Ctx, x: Sheet, y: Sheet): SheetDiff {
   const [xs, ys] = [piecesIn(x.pieces), piecesIn(y.pieces)];
   const pairs = pairPieces(ctx.a, ctx.b, xs, ys, !ctx.rewritten, x.slide === null ? null : (ctx.news?.on.get(x.slide.key)?.boxes ?? null));
@@ -319,8 +336,11 @@ export function compareSheets(ctx: Ctx, x: Sheet, y: Sheet): SheetDiff {
     pairs,
     pieces: [...pairs]
       .sort(([p], [q]) => xs.indexOf(p) - xs.indexOf(q))
-      .map(([p, q]) => comparePieces(ctx, x, y, p, q, pairs, movedOf(p, q), names))
-      .filter(differs),
+      .flatMap(([p, q]) => {
+        const moved = movedOf(p, q);
+        const d = moved === null && isOneGround(ctx) && writtenAlike(x, y, p, q) ? null : comparePieces(ctx, x, y, p, q, pairs, moved, names);
+        return d !== null && differs(d) ? [d] : [];
+      }),
     gone: gone.filter((p) => !isOfSame(p)),
     added: added.filter((q) => !isOfSame(q)),
     redrawn: [...same],

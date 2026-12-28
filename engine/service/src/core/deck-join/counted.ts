@@ -15,10 +15,12 @@ import { packagePart } from "../opc/index.ts";
 import type { Clashed } from "./merge.ts";
 
 /** A line of a deck: its words, and where it stands. */
-interface Line {
+interface Line extends SlideLine {
+  readonly slide: number;
+}
+interface SlideLine {
   readonly words: readonly string[];
   readonly key: string;
-  readonly slide: number;
   readonly unit: "paragraph" | "alt" | "diagram" | "chart" | "comment";
   readonly path: readonly number[];
   readonly cell: readonly [row: number, col: number] | null;
@@ -31,20 +33,36 @@ const wordsIn = (text: string): string[] => wordsOf(text.replaceAll("↵", " "))
 /** What a field shows is made anew, and an equation has no words. */
 const textOf = (p: ParagraphModel): string => p.runs.map((r) => (r.kind === "text" ? r.text : " ")).join("");
 
+const lineOf = (text: string, unit: Line["unit"], path: readonly number[], at = 0, cell: Line["cell"] = null): SlideLine[] => {
+  const words = wordsIn(text);
+  return words.length === 0 ? [] : [{ words, key: words.join(" "), unit, path, cell, at }];
+};
+const OWN = new WeakMap<SlideModel, readonly SlideLine[]>();
+/** The lines that stand in a slide's own part and in its notes. */
+function ownLines(s: SlideModel): readonly SlideLine[] {
+  const had = OWN.get(s);
+  if (had !== undefined) return had;
+  const made = [
+    ...piecesIn(s.pieces).flatMap(({ piece, path }) => [
+      ...(piece.text?.paragraphs ?? []).flatMap((p, at) => lineOf(textOf(p), "paragraph", path, at)),
+      ...(piece.table?.rows ?? []).flatMap((row, r) => row.cells.flatMap((cell, c) => cell.text.paragraphs.flatMap((p, at) => lineOf(textOf(p), "paragraph", path, at, [r, c])))),
+      ...lineOf(piece.alt ?? "", "alt", path),
+    ]),
+    ...(s.notes?.body?.paragraphs ?? []).flatMap((p, at) => lineOf(textOf(p), "paragraph", [-1], at)),
+  ];
+  OWN.set(s, made);
+  return made;
+}
+
 /** The lines of a deck, but for the slides `same`. */
 function linesOf({ doc, asRead: deck }: DeckSide, same: ReadonlySet<SlideModel>): Lines {
   const all: Line[] = [];
-  const add = (text: string, slide: number, unit: Line["unit"], path: readonly number[], at = 0, cell: Line["cell"] = null): void => {
-    const words = wordsIn(text);
-    if (words.length > 0) all.push({ words, key: words.join(" "), slide, unit, path, cell, at });
-  };
+  const add = (text: string, slide: number, unit: Line["unit"], path: readonly number[], at = 0): void => void all.push(...lineOf(text, unit, path, at).map((l) => ({ ...l, slide })));
   const slideOf = new Map(deck.slides.map((s: SlideModel, k) => [s.key, k] as const));
   for (const [k, s] of deck.slides.entries()) {
     if (same.has(s)) continue;
+    for (const l of ownLines(s)) all.push({ ...l, slide: k });
     for (const { piece, path } of piecesIn(s.pieces)) {
-      for (const [at, p] of (piece.text?.paragraphs ?? []).entries()) add(textOf(p), k, "paragraph", path, at);
-      for (const [r, row] of (piece.table?.rows ?? []).entries()) for (const [c, cell] of row.cells.entries()) for (const [at, p] of cell.text.paragraphs.entries()) add(textOf(p), k, "paragraph", path, at, [r, c]);
-      add(piece.alt ?? "", k, "alt", path);
       const chart = chartPart(piece);
       const drawn = chart === null || packagePart(doc, chart)?.xml == null ? null : readChart(tokensOf({ doc }, chart));
       if (drawn !== null)
@@ -52,7 +70,6 @@ function linesOf({ doc, asRead: deck }: DeckSide, same: ReadonlySet<SlideModel>)
       // What viewers show of a diagram is a drawing beside its data.
       if (piece.kind === "smartart") for (const [at, text] of [...diagramPoints(doc, piece).map((p) => p.text), ...drawnLines(doc, piece)].entries()) add(text.replaceAll("\n", " "), k, "diagram", path, at);
     }
-    for (const [at, p] of (s.notes?.body?.paragraphs ?? []).entries()) add(textOf(p), k, "paragraph", [-1], at);
   }
   for (const c of deckThreads(doc, deck)) for (const r of [c, ...c.answers]) add(r.text.replaceAll("\n", " "), slideOf.get(c.slide) ?? -1, "comment", []);
   return Map.groupBy(all, (l) => l.key);
