@@ -23,6 +23,8 @@ export interface AttachEntry {
 export interface BaseView {
   readonly base: FolderBase;
   readonly entries: ReadonlyMap<AnchorId, BaseEntry>;
+  /** The lines known to have moved (FolderSwitches.went). */
+  readonly went?: ReadonlySet<AnchorId>;
   readonly groups: ReadonlyMap<string, readonly BaseEntry[]>;
   readonly attach: ReadonlyMap<string, readonly AttachEntry[]>;
   /** Each sequence's files, in order. */

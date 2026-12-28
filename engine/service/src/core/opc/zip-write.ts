@@ -48,6 +48,8 @@ function sizeless(extra: Uint8Array): Uint8Array {
   return Uint8Array.from([...kept, ...extra.subarray(p)]);
 }
 
+const PACKED = /\.(?:png|jpe?g|gif)$/iu;
+
 function rewrite(
   w: Extract<WriteEntry, { kind: "data" }>,
   meter: WorkMeter | undefined,
@@ -56,7 +58,8 @@ function rewrite(
   readonly central: Uint8Array;
 } {
   const like = w.like;
-  const packed = (like?.method ?? 8) === 8 ? deflateRawSync(w.data, { level: 6 }) : null;
+  // A picture's file is packed already: to pack it again takes long and saves nothing.
+  const packed = (like?.method ?? (PACKED.test(w.name) ? 0 : 8)) === 8 ? deflateRawSync(w.data, { level: 6 }) : null;
   // A picture of one colour packs so small that a reader takes it for a trap: a new part goes in as it is then.
   const stored = packed === null || (like === null && w.data.length > packed.length * DEFAULT_LIMITS.maxRatio);
   const [method, compressed] = stored ? [like?.method ?? 0, w.data] : [8, packed];

@@ -64,9 +64,12 @@ function drawing(n: Named, i: number): ObjectFacts {
 
 /** The elements VML draws a shape by, one that most pictures are first. */
 export const VML_SHAPES: readonly string[] = ["v:shape", "v:group", "v:rect", "v:roundrect", "v:oval", "v:line"];
-/** The shape an older picture is, or -1. */
+/** The shape whose alt text an older picture shows, or -1. */
 export const vmlShape = (n: Named, el: number): number =>
   VML_SHAPES.map((name) => descendant(n, el, name)).find((s) => s >= 0) ?? -1;
+/** The shape that sizes an older picture, or -1: a group's own, as those in it are measured in its units. */
+export const vmlFrame = (n: Named, el: number): number =>
+  VML_SHAPES.map((name) => descendant(n, el, name)).reduce((least, s) => (s >= 0 && (least < 0 || s < least) ? s : least), -1);
 
 /** A VML w:pict: a text box when it holds one, otherwise a picture. */
 function pict(n: Named, i: number): ObjectFacts {

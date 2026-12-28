@@ -7,6 +7,7 @@ import type { Laid } from "./layout.ts";
 import { chartKeptSaid } from "./objects/chart-asked.ts";
 
 const IN_A_CALL: readonly (readonly [RegExp, string])[] = [
+  [/\bA picture is not text, and a save cannot add one\b/gu, "A new picture goes in with { after, picture }, and one of the file is moved by taking its line out and putting the same text in after another"],
   [/ To keep its point, add it again on kept words, or say it in your reply\.?/gu, ""],
   [/,? and say in your reply that ((?:they|it) (?:are|is)|their link is) (\w+(?: off)? in Word)/gu, "; $1 $2"],
   [/,? (?:and|or) (?:tell the user|name it in notDone|say (?:so )?in your reply)\b[^:;.]*/gu, ""],
@@ -92,7 +93,7 @@ function reasonSaid(r: RefusalReason, lines: readonly Laid[]): string | null {
 /** Why the save refused an edit. `named`: the lines of the file that the edit names, or that go with them; `lines`: all. */
 export function problemSaid(p: FolderProblem, named: readonly Laid[], lines: readonly Laid[]): string {
   const pending = named.flatMap((l) => l.pending.map((x) => x.id));
-  if (p.reason?.code !== "overlaps_foreign_revision" || pending.length === 0)
+  if ((p.reason?.code !== "overlaps_foreign_revision" && !/ write ↳ accept /u.test(p.said)) || pending.length === 0)
     return (p.reason === null ? null : reasonSaid(p.reason, lines)) ?? sentence(problemText(p) ?? p.said);
   const [change, it] = pending.length === 1 ? ["a tracked change", "it"] : ["tracked changes", "each of them"];
   return `The words hold ${change} that nobody has decided yet (${pending.join(", ")}): \`accept\` or \`reject\` ${it} in a call before this one, or leave the line as it is.`;

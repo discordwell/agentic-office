@@ -14,8 +14,9 @@ import { writeSections } from "./sections.ts";
 export interface Wrote {
   readonly ok: true;
   readonly receipts: readonly Applied[];
-  /** The blocks that edits made or changed, each with its edit. */
-  readonly by: Draft["by"];
+  /** The edit that made or first changed a block, and all that wrote anything. */
+  readonly by: ReadonlyMap<AnchorId, number>;
+  readonly wrote: ReadonlySet<number>;
   /** The edit that gave a section its page, by the block that named the section. */
   readonly pages: ReadonlyMap<AnchorId, number>;
 }
@@ -55,11 +56,14 @@ export async function writeObjects(
 ): Promise<Wrote | { readonly ok: false; readonly refused: readonly Refusal[] }> {
   const draft = new Draft(s, layout, call);
   try {
-    await draft.write(asked.flatMap((a) => (isPictured(a) ? pictureOps(s, a, places) : a.k === "chart" ? chartOps(a) : [])));
+    // A part keeps its last paragraph, empty, where an edit takes it out; with a new object there it goes after all.
+    const empty = asked.flatMap((a) => (a.k === "new_picture" && places.emptied.has(a.after.line) ? [{ anchor: a.after.line, edit: a.edit }] : []));
+    const gone = empty.slice(0, 1).map(({ anchor, edit }): Op => ({ edit, op: { op: "delete_blocks", targets: [{ anchor, expect: "" }] } }));
+    await draft.write([...asked.flatMap((a) => (isPictured(a) ? pictureOps(s, a, places) : a.k === "chart" ? chartOps(a) : [])), ...gone]);
     await writeSections(draft, layout, asked, places, writing.onlyAsked);
   } catch (e) {
     if (e instanceof Unwritten) return { ok: false, refused: [e.refusal] };
     throw e;
   }
-  return { ok: true, receipts: draft.receipts, by: draft.by, pages: draft.pages };
+  return { ok: true, receipts: draft.receipts, by: draft.by, wrote: draft.wrote, pages: draft.pages };
 }

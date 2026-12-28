@@ -33,7 +33,7 @@ test("a line's charts say their title, kind, categories and figures, under the i
   expect(await only(FILE)).toEqual({ id: lines[1]?.pictures[0]?.id, title: "Boats", kind: "column", categories: SEASONS, series: BOATS.series, readOnly: null });
   const { id } = await only(FILE);
   const r = await changed(FILE, [{ picture: id, width: 150 }, { chart: id, title: "Berths" }]);
-  expect(whats(r.changes)).toEqual([["format", 1, 'chart 300 × 200 pt → 150 × 100 pt · chart "Boats": title "Boats" → "Berths"']]);
+  expect(whats(r.changes)).toEqual([["format", 0, 'chart 300 × 200 pt → 150 × 100 pt · chart "Boats": title "Boats" → "Berths"']]);
   expect(r.notes).toEqual([]);
 });
 

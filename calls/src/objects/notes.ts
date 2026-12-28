@@ -4,50 +4,40 @@ import type { AnchorId } from "@agentic-office/types";
 import type { Laid, Layout } from "../layout.ts";
 import type { Told } from "../notes.ts";
 import type { Asked } from "./asked.ts";
-import { chartsOn, formulasSaid, labelsLeft, noWorkbook } from "./charts.ts";
+import { chartNotes } from "./chart-notes.ts";
 import { outgrown } from "./pages.ts";
 import { picturesOn, type PictureAt } from "./pictures.ts";
-import type { Wrote } from "./write.ts";
+
+type Pictured = Extract<Asked, { k: "picture" | "new_picture" | "chart" }>;
 
 /** `by`: the block each edit made. `was`: a line's own in the file given. `lineNow`: the line of the file given back that a block is on. */
 export function objectNotes(
   asked: readonly Asked[],
-  by: Wrote["by"],
+  by: ReadonlyMap<AnchorId, number>,
   before: Layout,
   after: Layout,
   lineNow: (anchor: AnchorId) => Laid | undefined,
   was: ReadonlyMap<Laid, Laid>,
   tracked: boolean,
 ): Told[] {
-  const now = (a: Asked): PictureAt | undefined => {
-    const made = by.findLast(([, edit]) => edit === a.edit)?.[0];
+  const now = (a: Pictured): PictureAt | undefined => {
+    const made = a.k !== "new_picture" ? a.of.anchor : [...by].find(([, edit]) => edit === a.edit)?.[0];
     const line = made === undefined ? undefined : lineNow(made);
     const on = line === undefined ? [] : (picturesOn(after).get(line) ?? []);
-    if (a.k !== "picture" && a.k !== "chart") return on[0];
     // A row's pictures are those of its cells' paragraphs, each of which counts its own.
-    const own = [...on].filter((p) => p.nth === a.of.nth);
-    return own[(picturesOn(before).get(a.of.line) ?? []).filter((p) => p.nth === a.of.nth).findIndex((p) => p.picture.id === a.of.picture.id)];
+    return a.k !== "new_picture" ? on[(picturesOn(before).get(a.of.line) ?? []).findIndex((p) => p.picture.id === a.of.picture.id)] : on[0];
   };
   const pictures = asked.flatMap((a): Told[] => {
     if (a.k !== "picture" && a.k !== "new_picture" && a.k !== "chart") return [];
     const p = now(a);
     if (p === undefined) return [];
+    if (a.k === "chart") return chartNotes(a, before, after, p, tracked);
     const { width, height } = p.picture;
     const line = p.line.line;
-    if (a.k === "chart") {
-      const chart = chartsOn(after).get(p.line)?.find((c) => c.picture.id === p.picture.id);
-      const figures = chart !== undefined && (a.categories !== undefined || a.series !== undefined);
-      const left = figures ? noWorkbook(after, chart) : null;
-      const labels = figures ? labelsLeft(a.of, chart) : null;
-      return [
-        ...(left === null ? [] : [{ code: "chart_no_workbook", line, said: left }]),
-        ...(labels === null ? [] : [{ code: "chart_labels_left", line, said: labels }]),
-        ...(figures ? formulasSaid(before, a.of, after, chart).map((x) => ({ ...x, line })) : []),
-        ...(tracked ? [{ code: "not_tracked", line, said: "Word tracks no change of a chart, so `reject` leaves this one as it is now." }] : []),
-      ];
-    }
-    const less = a.width !== undefined && width < a.width - 0.5;
-    const fitted = `The picture is ${width} × ${height} pt and not ${a.width} pt wide: the text there has no more room.`;
+    const high = a.k === "picture" ? a.height : undefined;
+    const less = (a.width !== undefined && width < a.width - 0.5) || (high !== undefined && height < high - 0.5);
+    const asks = [a.width === undefined ? [] : [`${a.width} pt wide`], high === undefined ? [] : [`${high} pt high`]].flat().join(" and ");
+    const fitted = `The picture is ${width} × ${height} pt and not ${asks}: the text there has no more room.`;
     const drawn = a.k === "picture" && tracked && (a.bytes !== null || a.width !== undefined || a.height !== undefined);
     return [
       ...(less ? [{ code: "picture_fitted", line, said: fitted, edit: a.edit }] : []),

@@ -25,8 +25,9 @@ export class Unwritten extends Error {
 
 export class Draft {
   readonly receipts: Applied[] = [];
-  /** The blocks that edits made or changed, each with its edit: a block's picture and its chart may have one each. */
-  readonly by: (readonly [AnchorId, number])[] = [];
+  /** The edit that made or first changed a block, and all that wrote anything. */
+  readonly by: Map<AnchorId, number> = new Map();
+  readonly wrote: Set<number> = new Set();
   /** The edit that gave a section its page, by the block that named the section. */
   readonly pages: Map<AnchorId, number> = new Map();
   readonly #s: Session;
@@ -44,7 +45,7 @@ export class Draft {
     let left = ops;
     while (left.length > 0) {
       const r = await this.#apply(left);
-      if (r.outcome === "applied") return this.#wrote(r, left);
+      if (r.outcome === "applied") return this.#written(r, left);
       const { reason } = r;
       // What is as asked already is no operation: another size of the size a picture has.
       if (reason.code !== "no_change" || left[reason.index] === undefined) throw await this.#unwritten(r, left);
@@ -62,14 +63,15 @@ export class Draft {
     return result;
   }
 
-  #wrote(r: Applied, ops: readonly Op[]): ReadonlyMap<Op, readonly AnchorId[]> {
+  #written(r: Applied, ops: readonly Op[]): ReadonlyMap<Op, readonly AnchorId[]> {
     this.receipts.push(r);
+    for (const { edit } of ops) this.wrote.add(edit);
     const out = new Map(ops.map((o, k) => [o, r.asked[k]?.anchors ?? []] as const));
     for (const [{ op, edit }, anchors] of out)
       if (op.op === "set_section") {
         if (op.make === undefined && op.own === undefined) this.pages.set(op.anchor, edit);
       } else
-        for (const a of op.op === "insert_blocks" ? anchors : "anchor" in op ? [op.anchor] : []) this.by.push([a, edit]);
+        for (const a of op.op === "insert_blocks" ? anchors : "anchor" in op ? [op.anchor] : []) if (!this.by.has(a)) this.by.set(a, edit);
     return out;
   }
 

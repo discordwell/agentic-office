@@ -252,7 +252,8 @@ await change(file, [
 A picture is a PNG, a JPEG, a GIF or a TIFF, or an SVG with a PNG of it as `png`. It stands in a paragraph of its own, no
 wider than the text column. Of a picture the file has, `width`, `height`, `file` and `alt` change what each names: one
 side of its size follows the other, and another file takes the same frame, whole. To move a picture, take its line out
-with `remove` and put its text in after another line.
+with `remove` and put its text in after another line; one that floats goes with the line it stands beside, so both are taken
+out and put in. Pictures inside a text box, a content control or a field are not among a line's.
 
 A picture that is a chart has its figures among the line's `charts`, under the same id: a title, a `kind` such as "column"
 or "line", the names of its categories, and a value of each series for each category. An edit gives it others:

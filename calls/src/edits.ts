@@ -22,8 +22,9 @@ export interface Written {
   readonly decided: readonly Decided[];
   /** The edit that gives a line of the file its words, or takes it out. */
   readonly named: ReadonlyMap<Laid, number>;
-  /** The lines that go, with what they show. */
+  /** The lines that go, with what they show; `moved`: those that an edit puts in elsewhere as they were. */
   readonly gone: ReadonlySet<Laid>;
+  readonly moved: ReadonlySet<Laid>;
   /** The edit a line of `files` comes from. */
   editAt(at: LineAt): number | undefined;
   /** The edit whose new line holds this text. */
@@ -157,6 +158,8 @@ function laidOut(
     for (const x of lines) {
       if (!within(x, l)) continue;
       const own = named.get(x);
+      // One that another edit takes out by its own name goes all the same.
+      if (own !== undefined && own !== edit && goneBy.has(x)) continue;
       if (own !== undefined && own !== edit) refused.push(goneToo(own, x));
       named.set(x, edit);
     }
@@ -167,10 +170,18 @@ function laidOut(
   });
   // A line taken out and put in elsewhere as it was goes there itself, by its name, with all that its words do not show.
   const left = [...gone].filter((l) => !PLACE.test(l.text));
-  const itself = (n: New): New => {
+  const moved = new Set<Laid>();
+  const under = new Map(files.map((f) => [f.path, f.text.split("\n")] as const));
+  const itself = (n: New): New[] => {
     const at = left.findIndex((l) => l.text === n.text);
     const [l] = at < 0 ? [] : left.splice(at, 1);
-    return l === undefined ? n : { ...n, text: `{${l.line}} ${n.text}` };
+    if (l === undefined) return [n];
+    moved.add(l);
+    const on = l.kind === "opaque" ? lines.find((x) => x.scope === l.scope && x.path.join() === l.path.slice(0, -1).join()) : undefined;
+    if (on !== undefined && !gone.has(on)) refused.push({ edit: n.edit, code: "moves_with", said: movesWith(l, on) });
+    // Its comments and tracked changes stand under it, and go with it.
+    const along = (under.get(l.file) ?? []).slice(l.at + 1, l.end).filter((t) => UNDER.test(t));
+    return [{ ...n, text: `{${l.line}} ${n.text}` }, ...along.map((text) => ({ ...n, text }))];
   };
   const texts = new Map<string, string>();
   const from = new Map<string, (number | undefined)[]>();
@@ -213,7 +224,7 @@ function laidOut(
           else out.push({ text, ...(own === undefined || UNDER.test(text) ? {} : { edit: own.edit }) });
         }
       }
-      out.push(...[...(on.get(l)?.next ?? []), ...(last.get(l) ?? [])].map(itself));
+      out.push(...[...(on.get(l)?.next ?? []), ...(last.get(l) ?? [])].flatMap(itself));
       k = l.end - 1;
     }
     texts.set(f.path, out.map((l) => l.text).join("\n"));
@@ -231,6 +242,7 @@ function laidOut(
     decided: kept,
     named,
     gone,
+    moved,
     editAt: ({ file, line }) => from.get(file)?.[line - 1],
     editNew: (text) => fresh.get(text),
     beside: (edit) => {
@@ -239,6 +251,9 @@ function laidOut(
     },
   };
 }
+
+const movesWith = (l: Laid, on: Laid): string =>
+  `The object of the line ${l.line} floats beside the words of the line ${on.line} and goes where they go: take out both lines and put both in, those words first.`;
 
 export const goneToo = (edit: number, l: Laid): Refusal => ({
   edit,

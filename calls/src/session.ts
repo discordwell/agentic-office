@@ -20,7 +20,7 @@ import { attributeValues, DEFAULT_LIMITS, packageParts, revisionsIn, unreadPart,
 import { folderFile, openFolderSession, renderDraft, type OpenedFolderSession, type Rendered } from "@agentic-office/service/folder";
 import { openDocSession } from "@agentic-office/service/session";
 import { regexRunner } from "@agentic-office/tools/regex";
-import type { AnchorMap, CallId, TurnId } from "@agentic-office/types";
+import type { AnchorId, AnchorMap, CallId, TurnId } from "@agentic-office/types";
 import { ENTROPY, type WordFile } from "./file.ts";
 import { layoutOf, type Layout } from "./layout.ts";
 
@@ -147,6 +147,8 @@ export interface Session {
   readonly doc: DocSession;
   readonly folder: OpenedFolderSession;
   readonly store: MemoryFolder;
+  /** The lines the edits moved, which a save goes by (FolderSwitches.went). */
+  readonly went: Set<AnchorId>;
   /** Keeps a file for the session's operations to name. */
   bring(bytes: Uint8Array): FileId;
   /** The file as it stands: the bytes given until a save has written others. */
@@ -237,14 +239,15 @@ export async function openSession(file: WordFile, writing: Writing): Promise<Ses
   const turn = openTurn(file, writing);
   await turn.sidecar.putAnchorMap(turn.door.now().version, start.anchors);
   const store = new MemoryFolder();
+  const went = new Set<AnchorId>();
   const mode = writing.tracked ? ("tracked" as const) : ("direct" as const);
   const folder = await openFolderSession(
     turn.doc,
     store,
-    { ...LAID_OUT, ...(writing.onlyAsked ? { onlyAsked: true as const } : {}) },
+    { ...LAID_OUT, went, ...(writing.onlyAsked ? { onlyAsked: true as const } : {}) },
     undefined,
     undefined,
     () => ({ ...start.rendered, header: { ...start.rendered.header, mode, editAuthor: writing.author } }),
   );
-  return { file: file.id, doc: turn.doc, folder, store, bring: (bytes) => turn.brought.add(bytes), bytes: () => turn.door.now().bytes, anchors: () => anchorsOf(turn) };
+  return { file: file.id, doc: turn.doc, folder, store, went, bring: (bytes) => turn.brought.add(bytes), bytes: () => turn.door.now().bytes, anchors: () => anchorsOf(turn) };
 }

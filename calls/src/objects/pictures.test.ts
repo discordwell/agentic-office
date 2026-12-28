@@ -1,10 +1,13 @@
 // Pictures as a program reads and changes them: a new one, another size, another file, a move, and what is refused.
 import { expect, test } from "vitest";
-import { changed, linesOf, named, refused, said, texts, decided } from "../testing/calls.ts";
+import { changed, decided, linesOf, named, pendingIn, refused, said, texts } from "../testing/calls.ts";
 import { media, png, tiff } from "../testing/pictures.ts";
-import { para, partOf, run, table, word } from "../testing/word.ts";
+import { commented, para, partOf, run, table, word } from "../testing/word.ts";
 import type { Edit, Picture } from "../types.ts";
 
+/** A drawing in the line of 20 × 10 pt, named by its number. */
+const DRAWN = (n: number): string =>
+  `<w:r><w:drawing><wp:inline xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"><wp:extent cx="254000" cy="127000"/><wp:docPr id="${n}" name="Mark ${n}"/><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"/></a:graphic></wp:inline></w:drawing></w:r>`;
 const LINES = ["The quay is mended.", "The crane stands.", "Boats pay by length.", "The gate is shut."];
 const PLAIN = word(LINES.map((t) => para(run(t))).join(""));
 const picturesIn = async (file: Uint8Array): Promise<Picture[]> => (await linesOf(file)).flatMap((l) => l.pictures);
@@ -104,7 +107,7 @@ test("a picture's line taken out and put in elsewhere is moved, and a tracked mo
 });
 
 test("an SVG goes in with a PNG beside it, and a TIFF of one colour at the size its resolution gives", async () => {
-  const svg = new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"><rect width="40" height="20"/></svg>');
+  const svg = new TextEncoder().encode('<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "svg11.dtd"><!-- bar --><svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"><rect width="40" height="20"/></svg>');
   const drawn = png(40, 20);
   const r = await added(PLAIN, "quay", { file: svg, png: drawn, alt: "A bar" });
   expect(new Set(media(r.file).values())).toEqual(new Set([drawn, svg]));
@@ -140,4 +143,74 @@ test("what cannot be made is refused by its edit, with what would work", async (
   expect(await codes(SHOWN, [{ picture: id, width: 0 }])).toEqual([[0, "size_unread"]]);
   expect(await codes(SHOWN, [{ picture: id, width: 20 }, { picture: id, alt: "x" }])).toEqual([[1, "picture_named_twice"]]);
   expect(await codes(SHOWN, [{ remove: line }, { picture: id, width: 20 }])).toEqual([[1, "line_removed"]]);
+});
+
+const at = async (file: Uint8Array): Promise<Line> => {
+  const line = (await linesOf(file)).find((l) => l.pictures.length > 0);
+  if (line === undefined) throw new Error("no picture");
+  return line;
+};
+type Line = Awaited<ReturnType<typeof linesOf>>[number];
+
+test("two pictures of one line change in one call, each by its edit, and none where another edit changes the pictures of the line", async () => {
+  const both = word(para(run("Left ") + DRAWN(1) + run(" and ") + DRAWN(2) + run(" right.")) + para(run("End.")));
+  const { line, text, pictures } = await at(both);
+  const [a, b] = [pictures[0]?.id ?? "", pictures[1]?.id ?? ""];
+  const r = await changed(both, [{ picture: a, width: 40 }, { picture: b, width: 60 }]);
+  expect((await at(r.file)).pictures.map((p) => p.width)).toEqual([40, 60]);
+  expect([r.changes.length, r.notes]).toEqual([1, []]);
+  const less = await refused(both, [{ line, text: text.replace(/⟦[^⟧]*⟧ and /u, "") }, { picture: b, width: 60 }]);
+  expect(less.refused.map((x) => [x.edit, x.code])).toEqual([[1, "line_changed"]]);
+  const words = await changed(both, [{ line, text: text.replace("Left", "West") }, { picture: b, width: 60 }]);
+  expect((await at(words.file)).pictures.map((p) => p.width)).toEqual([20, 60]);
+});
+
+test("a picture moved takes the comment on it along, and a tracked move to the end is one change", async () => {
+  const file = word(para(commented(1, DRAWN(1))) + para(run("Two.")) + para(run("End.")), { comments: { 1: "Is this the old quay?" } });
+  const { line, text } = await at(file);
+  const edits = [{ remove: line }, { after: await named(file, "End."), text }];
+  for (const tracked of [false, true]) {
+    const r = await changed(file, edits, { tracked });
+    expect(partOf(r.file, "/word/comments.xml")).toContain("Is this the old quay?");
+    expect(partOf(r.file)).toContain("<w:commentReference");
+    if (!tracked) continue;
+    expect([...new Set(r.changes.map((c) => c.id))]).toEqual(await pendingIn(r.file));
+    expect(await texts(await decided(r.file, "reject"))).toEqual(await texts(file));
+    expect(await texts(await decided(r.file, "accept"))).toEqual(["Two.", "End.", text]);
+  }
+});
+
+test("a picture moved past one line is the line that moved", async () => {
+  const file = word(para(run("One.")) + para(run("Two.")) + para(DRAWN(1)) + para(run("End.")));
+  const { line, text } = await at(file);
+  const edits = [{ remove: line }, { after: await named(file, "One."), text }];
+  expect((await changed(file, edits)).changes.map((c) => [c.kind, c.was, c.edit])).toEqual([["moved", text, 1]]);
+  const tracked = (await changed(file, edits, { tracked: true })).changes;
+  expect(tracked.map((c) => [c.kind, c.was ?? c.now, c.edit])).toEqual([["added", text, 1], ["removed", text, 0]]);
+});
+
+test("a file in the inks of print goes in, new and in the place of another, and its line says so", async () => {
+  const r = await added(PLAIN, "quay", { file: tiff(60, 30, true), alt: "A plate" });
+  expect((await at(r.file)).text).toBe('⟦picture "Picture 1", print colours (CMYK) with no colour profile, alt text "A plate"⟧');
+  const { id } = await only(r.file);
+  expect((await at((await changed(r.file, [{ picture: id, file: png(20, 10) }])).file)).text).toBe('⟦picture "Picture 1", alt text "A plate"⟧');
+});
+
+test("an older group of shapes has the size it is drawn at", async () => {
+  const group =
+    '<w:r><w:pict xmlns:v="urn:schemas-microsoft-com:vml"><v:group id="g" style="width:200pt;height:100pt" coordsize="3000,1500"><v:shape id="s" style="width:3000;height:1500"/></v:group></w:pict></w:r>';
+  const file = word(para(group) + para(run("End.")));
+  const { id, width, height } = await only(file);
+  expect([width, height]).toEqual([200, 100]);
+  expect(partOf((await changed(file, [{ picture: id, width: 100 }])).file)).toContain('style="width:100pt;height:50pt"');
+});
+
+test("a picture among text that runs from right to left, and one in the place of a file's only line", async () => {
+  const right = word(para(run("שלום לכולם."), { props: "<w:bidi/>" }) + para(run("עוד שורה."), { props: "<w:bidi/>" }));
+  const r = await changed(right, [{ after: (await linesOf(right))[0]?.line ?? "", picture: { file: png(20, 10), alt: "" } }]);
+  expect(partOf(r.file)).toMatch(/<w:bidi\/>(?:(?!<\/w:p>).)*<w:drawing>/u);
+  const one = word(para(run("[LOGO]")));
+  const line = await named(one, "LOGO");
+  const logo = await changed(one, [{ remove: line }, { after: line, picture: { file: png(20, 10), alt: "Our mark" } }]);
+  expect(await texts(logo.file)).toEqual(['⟦picture "Picture 1", alt text "Our mark"⟧']);
 });
