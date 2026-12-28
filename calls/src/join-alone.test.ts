@@ -66,6 +66,14 @@ test("a line that theirs left as it was keeps its markup, though the lines round
   expect(seen(r.file)).toEqual([LOFT, TAR, GATE, `§ ${KEYS}`]);
 });
 
+test("of two lines with a floating picture alone that are made one both pictures stay", async () => {
+  const picture = (id: number): string =>
+    `<w:r><w:drawing><wp:anchor simplePos="0" relativeHeight="1" behindDoc="0" locked="0" layoutInCell="1" allowOverlap="1" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"><wp:extent cx="9" cy="9"/><wp:wrapNone/><wp:docPr id="${id}" name="Boat"/><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/chart"/></a:graphic></wp:anchor></w:drawing></w:r>`;
+  const [base, theirs] = [word(first + line(2, picture(1)) + line(3, picture(2)) + last), word(first + line(2, picture(1) + picture(2)) + last)];
+  const { file } = await joined(base, theirs);
+  expect(partOf(file).match(/<w:p[ >].*?<\/w:p>/gsu)?.map((p) => p.split("<w:drawing>").length - 1)).toEqual([0, 2, 0]);
+});
+
 test("a heading that is joined to a line through a cut, and taken back, is a heading in the whole file", async () => {
   const file = word(two("", HEADING));
   const base = await cutOf(file, "tar", "gate");

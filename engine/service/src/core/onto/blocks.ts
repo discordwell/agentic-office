@@ -745,7 +745,7 @@ export class Blocks {
       gT.flatMap((y) => {
         const x = fromT.get(y);
         const z = x === undefined ? undefined : toN.get(x);
-        const isAsBefore = x !== undefined && z !== undefined && !this.#holds.base.has(x) && !this.#holds.theirs.has(y) && b.marksIn(x).join("|") === t.marksIn(y).join("|") && !this.#ask.remarked.has(y);
+        const isAsBefore = x !== undefined && z !== undefined && !this.#holds.base.has(x) && !this.#holds.theirs.has(y) && this.#words(b, x, true) === this.#words(t, y, true) && heldIn(b.source(x)) === heldIn(t.source(y)) && b.leads(x) === t.leads(y) && b.marksIn(x).join("|") === t.marksIn(y).join("|") && !this.#ask.remarked.has(y);
         return isAsBefore ? [[y, z] as const] : [];
       }),
     );
@@ -958,8 +958,7 @@ export class Blocks {
   }
   #brought(y: number, into: number): string {
     if (this.#t.n.name[y] === "w:p" && MOVED.test(this.#t.source(y))) return this.#stamped(this.#withMarks(y, this.#carry.element(this.#t.n, this.#t.story.part, y, this.#n.story.part)));
-    // One that `theirs` made has the look that it has there; what a program puts into every line it writes is none of that.
-    const own = this.#ask.whole(() => (this.#ask.anew ? this.#likeNeighbour(y) : null) ?? this.#carry.element(this.#t.n, this.#t.story.part, y, this.#n.story.part));
+    const own = this.#ask.whole(() => this.#likeNeighbour(y) ?? this.#carry.element(this.#t.n, this.#t.story.part, y, this.#n.story.part));
     const xml = this.#t.n.name[y] === "w:tr" ? this.#fit(own, into) : own;
     return this.#stamped(xml);
   }

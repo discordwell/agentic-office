@@ -798,8 +798,9 @@ class Dress {
   }
   /** Words of `theirs`: `beside` is a run whose look they are told from, and `like` what that run is in `now`; `decided`: they were there. */
   brought(tokens: readonly Token[], beside: { readonly run: Run; readonly look: Look } | null, like: Run | null, decided = false): Atom[][] {
+    // A run without words, as one with the mark of a field, shows no look that could be told from another's.
     const runOf = (r: Run): Run =>
-      beside === null || like === null
+      beside === null || like === null || this.#theirs.look(runEl(r)).size === 0
         ? { ...r, key: `t|${r.key}`, open: "<w:r>", rPr: this.mapped({ name: "w:rPr", xml: r.rPr }) }
         : this.runAs(like, { rPr: beside.run.rPr, look: beside.look }, { rPr: r.rPr, look: this.#theirs.look(runEl(r)) }, "theirs", null);
     return tokens.map((t) =>
