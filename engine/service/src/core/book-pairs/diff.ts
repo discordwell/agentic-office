@@ -98,8 +98,8 @@ export function mergesIn(s: SheetModel): ReadonlyMap<number, SheetModel["merges"
 const RESULT = 1e-9;
 /** How far apart a typed figure is that a program wrote with one digit less. */
 const TYPED = 1e-14;
-/** Whether two typed figures are one, of which a program wrote the last digit otherwise. */
-export const sameFigure = (a: number, b: number): boolean => near(a, b, TYPED);
+/** Whether two typed figures are one, of which a program wrote the last digit otherwise, or a time to the thousandth of a second. */
+export const sameFigure = (a: number, b: number): boolean => near(a, b, TYPED) || Math.abs(a - b) < MOMENT;
 const near = (a: number, b: number, by: number): boolean => a === b || Math.abs(a - b) <= by * Math.max(Math.abs(a), Math.abs(b)) || (by === RESULT && Math.abs(a - b) < 1e-12);
 
 const empty = (v: CellValue | null): boolean => v === null || (v.kind === "text" && v.s === "");

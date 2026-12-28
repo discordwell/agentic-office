@@ -56,8 +56,8 @@ export function pairSheets(old: WorkbookModel, now: WorkbookModel): Map<SheetMod
     const key = out.has(a) ? undefined : numbered(a);
     if (key === undefined || taken.has(key)) continue;
     const kept = likeness(a, key, true);
-    // Of a small one half of the columns may be gone, where no other sheet holds more of it.
-    if (kept >= RENAMED || (kept >= NUMBERED && now.sheets.every((b) => b === key || taken.has(b) || likeness(a, b, true) < kept))) pair(a, key);
+    // Of a small one half of the columns may be gone, where no other sheet, as a copy of it, holds clearly more of it.
+    if (kept >= RENAMED || (kept >= NUMBERED && now.sheets.every((b) => b === key || taken.has(b) || likeness(a, b, true) < kept + CLEARLY))) pair(a, key);
   }
   const free = now.sheets.filter((b) => !taken.has(b));
   for (const a of old.sheets) {

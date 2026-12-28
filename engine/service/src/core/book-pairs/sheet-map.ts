@@ -357,7 +357,9 @@ function withoutOthers(cols: AxisMap, old: readonly Line[], now: readonly Line[]
     if (!isText(many) || (!isText(few) && few.size > 1) || x.heading === y.heading || many.size < 3 || isReworded(x.heading, y.heading)) return false;
     let both = 0;
     for (const [sign, n] of x.bag) if (sign !== FORMULA) both += Math.min(n, y.bag.get(sign) ?? 0);
-    return both === 0 && !x.bag.has(FORMULA) && !y.bag.has(FORMULA);
+    // Two columns of formulas may be one: only what was typed in them tells.
+    const isTyped = (c: Col): boolean => (c.bag.get(FORMULA) ?? 0) * 2 <= c.size;
+    return both === 0 && isTyped(x) && isTyped(y);
   };
   const gone = new Set([...had.values()].filter((x) => { const y = has.get(cols.to(x.n) ?? 0); return y !== undefined && isOther(x, y); }).map((x) => x.n));
   if (gone.size === 0) return cols;
