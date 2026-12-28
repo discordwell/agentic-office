@@ -3,11 +3,7 @@ import type { OpenDocument } from "@agentic-office/contracts";
 import { partBytes, slotOf } from "./package.ts";
 import type { ZipEntry } from "./zip-read.ts";
 
-const sameBytes = (x: Uint8Array, y: Uint8Array): boolean => {
-  if (x.length !== y.length) return false;
-  for (let k = 0; k < x.length; k++) if (x[k] !== y[k]) return false;
-  return true;
-};
+export const sameBytes = (x: Uint8Array, y: Uint8Array): boolean => Buffer.compare(x, y) === 0;
 
 /** Whether two entries hold the same bytes packed alike, so what one inflates to the other does. */
 export function samePacked(a: ZipEntry, b: ZipEntry): boolean {

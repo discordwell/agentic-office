@@ -35,7 +35,7 @@ import { elementRange, tokenText, type XmlSplice } from "../xml/index.ts";
 import type { Definition } from "../styles/define.ts";
 import type { HeldBreak } from "./held-break.ts";
 import { besideHanded, handedBy, heldBack, markOf, REFERENCE, type Handed } from "./section-handed.ts";
-import { madeStories, writeMade, type MadeStory } from "./section-made.ts";
+import { madeStories, writeEvenPages, writeMade, type MadeStory } from "./section-made.ts";
 import { pageOf, roomProblem, setupChildren, withNumbering } from "./section-markup.ts";
 import { kindsOf, ownCopies, writeCopies, type OwnCopy } from "./section-own.ts";
 import { goneWith } from "./stories-gone.ts";
@@ -69,6 +69,8 @@ export interface SectionPlan {
   readonly beside: readonly number[];
   /** The headers and footers it is given new (section-made.ts), and the styles they add. */
   readonly made: readonly MadeStory[];
+  /** The document gets Different Odd & Even Pages with them. */
+  readonly even: boolean;
   readonly defines: readonly Definition[];
   /** Its references that follow the section before's (wml/sections.ts) and that a copy's reference replaces. */
   readonly replaced: readonly number[];
@@ -260,14 +262,15 @@ export function resolveSection(
         ? given.problem
         : setupProblem(c, at, roomProblem(page), unlink, tracked);
   if (problem !== null) return refuse(sectionRefusal(index, ...problem));
-  const copies = "copies" in owned ? owned.copies : [];
-  const handed = copies.map((copy) => handedBy(c, at.n, follows, at.sect, copy));
-  const { stories: made, firstPage } =
-    "stories" in given ? given : { stories: [], firstPage: null };
+  const taken = "copies" in owned ? owned.copies : [];
+  const { stories: made, copies: begun, firstPage, even } =
+    "stories" in given ? given : { stories: [], copies: [], firstPage: null, even: false };
+  const copies = [...taken, ...begun];
+  const handed = copies.map((copy, k) => (k < taken.length ? handedBy(c, at.n, follows, at.sect, copy) : null));
+  // One its pages did not show goes with what it held.
   const replaced = referencesOf(at.n, at.sect).filter((r) =>
     [...copies, ...made].some(
       (x) =>
-        follows.has(r) &&
         REFERENCE[at.n.name[r] ?? ""] === x.which &&
         (attr(at.n, r, "w", "type") ?? "default") === x.kind,
     ),
@@ -306,9 +309,10 @@ export function resolveSection(
     handed,
     beside: besideHanded(c, at.n, follows, at.sect, handed, [...copies, ...made]),
     made,
+    even,
     defines,
     replaced,
-    gone: goneWith(c, at, unlink).map((x) => ({ op: id, ...x })),
+    gone: goneWith(c, at, [...unlink, ...replaced.filter((r) => !follows.has(r))]).map((x) => ({ op: id, ...x })),
     mark: markOf(c, at.sect),
     notes:
       tracked && renumbered
@@ -423,6 +427,7 @@ export function writeSection(w: Writer, wdoc: WDoc, plan: SectionPlan): void {
     if (b.mark !== null)
       w.effect.changed.push({ op: plan.op, anchor: b.mark, before: "", after: "" });
   }
+  if (plan.even && w.constructs !== null) writeEvenPages(w.constructs, plan.part);
   w.effect.deleted.push(...plan.gone);
   if (plan.mark !== null)
     w.effect.changed.push({ op: plan.op, anchor: plan.mark, before: "", after: "" });

@@ -19,7 +19,7 @@ function partOf(layout: Layout, p: PictureAt): PartName | null {
 function sameFile(before: Layout, p: PictureAt, after: Layout, q: PictureAt): boolean {
   const [a, b] = [partOf(before, p), partOf(after, q)];
   if (a === null || b === null) return a === b;
-  if (a === b && samePart(before.doc, after.doc, a)) return true;
+  if (a === b && (samePart(before.doc, after.doc, a) || partBytes(before.doc, a) === undefined)) return true;
   const [old, now] = [partBytes(before.doc, a), partBytes(after.doc, b)];
   return old?.ok === true && now?.ok === true && old.bytes.length === now.bytes.length && old.bytes.every((x, i) => x === now.bytes[i]);
 }

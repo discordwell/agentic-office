@@ -1,5 +1,8 @@
 // A Word file's bytes opened, or why they are not, and the facts of the file.
+import { randomBytes } from "node:crypto";
 import type { OpenDocument, PackageRefusal } from "@agentic-office/contracts";
+import type { FileId } from "@agentic-office/files";
+import { newId, type Entropy } from "@agentic-office/ids";
 import { tracksChanges } from "@agentic-office/service/ao";
 import {
   DEFAULT_LIMITS,
@@ -7,13 +10,18 @@ import {
   mainDocumentPart,
   namedPart,
   openPackage,
+  packageParts,
   protectionOf,
   relationshipsOf,
   sectionProps,
   setupOf,
+  viewOf,
 } from "@agentic-office/service/core";
 import type { Layout } from "./layout.ts";
-import type { Facts, Refusal, Section } from "./types.ts";
+import { openFile, type OpenFile } from "./open.ts";
+import type { Head, Refusal, Section, WordFacts } from "./types.ts";
+
+export const ENTROPY: Entropy = { bytes: (n) => new Uint8Array(randomBytes(n)) };
 
 const SIGNED = /\/digital-signature\/origin$/u;
 const OTHER_FORMATS: ReadonlySet<PackageRefusal["reason"]> = new Set([
@@ -23,13 +31,29 @@ const OTHER_FORMATS: ReadonlySet<PackageRefusal["reason"]> = new Set([
 ]);
 const isZip = (bytes: Uint8Array): boolean => bytes[0] === 0x50 && bytes[1] === 0x4b;
 
+/** A Word file held open. */
+export interface WordFile {
+  readonly open: OpenFile;
+  /** What the sessions over it call it. */
+  readonly id: FileId;
+  readonly doc: OpenDocument;
+}
 export type Opened =
-  | { readonly ok: true; readonly doc: OpenDocument }
+  | { readonly ok: true; readonly file: WordFile }
   | { readonly ok: false; readonly refused: Refusal };
 
 export function openedFile(bytes: Uint8Array): Opened {
+  const open = openFile(bytes);
+  return open.held("word file", () => openedAnew(open));
+}
+
+function openedAnew(open: OpenFile): Opened {
+  const { bytes } = open;
   const read = openPackage(bytes, DEFAULT_LIMITS);
-  if (read.ok) return read;
+  if (read.ok) {
+    for (const p of packageParts(read.doc)) open.weight += p.xml?.text.length ?? 0;
+    return { ok: true, file: { open, id: newId<"file">({ now: () => new Date(0) }, ENTROPY), doc: read.doc } };
+  }
   const { reason, detail } = read.refusal;
   const refused = (code: string, said: string): Opened => ({ ok: false, refused: { edit: null, code, said } });
   if (reason === "encrypted") return refused("encrypted", "The file is encrypted: only its password opens it.");
@@ -42,13 +66,31 @@ export const isSigned = (doc: OpenDocument): boolean => relationshipsOf(doc, nul
 
 const points = (twips: number): number => twips / 20;
 
+/** The headers and footers each section shows, by its place from 1. */
+function headsOf({ doc, lines }: Layout): Map<number, Head[]> {
+  const out = new Map<number, Head[]>();
+  for (const s of viewOf(doc).stories)
+    for (const { section, pages, linked } of s.shows ?? []) {
+      const head: Head = {
+        head: s.scope.startsWith("hdr") ? "header" : "footer",
+        pages: pages === "first" || pages === "even" ? pages : "all",
+        lines: lines.flatMap((l) => (l.scope === s.scope ? [l.line] : [])),
+        own: !linked,
+      };
+      out.set(section, [...(out.get(section) ?? []), head]);
+    }
+  return out;
+}
+
 /** Each section's pages. The line that ends one shows the break its paragraph holds. */
-function sectionsOf({ doc, lines }: Layout): Section[] {
+export function sectionsOf(layout: Layout): Section[] {
+  const { doc, lines } = layout;
   const n = namedPart(doc, mainDocumentPart(doc));
   if (n === null) return [];
   const breaks = new Map(lines.flatMap((l) => (l.kind === "section_mark" && l.scope === "body" ? [[l.el, l.line] as const] : [])));
-  return sectionProps(n).map((sect): Section => {
-    const { width, height, margins: m, columns, start } = setupOf(n, sect);
+  const heads = headsOf(layout);
+  return sectionProps(n).map((sect, k): Section => {
+    const { width, height, margins: m, columns, start, numbersFrom } = setupOf(n, sect);
     let para = n.t.parent[sect] ?? -1;
     while (para >= 0 && n.name[para] !== "w:p") para = n.t.parent[para] ?? -1;
     return {
@@ -58,11 +100,13 @@ function sectionsOf({ doc, lines }: Layout): Section[] {
       height: points(height),
       margins: { top: points(m.top), right: points(m.right), bottom: points(m.bottom), left: points(m.left) },
       columns,
+      numbersFrom,
+      heads: heads.get(k + 1) ?? [],
     };
   });
 }
 
-export function factsOf(layout: Layout): Facts {
+export function factsOf(layout: Layout): WordFacts {
   const { doc } = layout;
   const lock = protectionOf(doc);
   return {

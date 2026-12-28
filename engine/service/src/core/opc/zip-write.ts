@@ -1,7 +1,7 @@
 // The container writer. An untouched entry is copied as its raw local record, compressed bytes and data
 // descriptor included, and its central record changes only in its local header offset. A rewritten
 // entry keeps the method, flags, times and extra fields of the entry it replaces.
-import { deflateSync } from "fflate";
+import { deflateRawSync } from "node:zlib";
 import { encodeUtf8 } from "../xml/codec.ts";
 import type { WorkMeter } from "../xml/meter.ts";
 import { crc32 } from "./crc32.ts";
@@ -56,7 +56,7 @@ function rewrite(
   readonly central: Uint8Array;
 } {
   const like = w.like;
-  const packed = (like?.method ?? 8) === 8 ? deflateSync(w.data, { level: 6 }) : null;
+  const packed = (like?.method ?? 8) === 8 ? deflateRawSync(w.data, { level: 6 }) : null;
   // A picture of one colour packs so small that a reader takes it for a trap: a new part goes in as it is then.
   const stored = packed === null || (like === null && w.data.length > packed.length * DEFAULT_LIMITS.maxRatio);
   const [method, compressed] = stored ? [like?.method ?? 0, w.data] : [8, packed];

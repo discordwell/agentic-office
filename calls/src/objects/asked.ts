@@ -4,8 +4,10 @@ import { pictureFile, type NoPicture } from "@agentic-office/service/core";
 import { betweenRows, endsTable, goneToo } from "../edits.ts";
 import type { Laid, Layout } from "../layout.ts";
 import type { Refusal } from "../types.ts";
+import { pagesAsked, type AskedPages } from "./asked-pages.ts";
 import { chartAsked, type AskedChart } from "./chart-asked.ts";
 import { picturesOn, type PictureAt } from "./pictures.ts";
+import { no, only, record, UNHELD, type Given, type Read } from "./unread.ts";
 
 /** The bytes an operation names: the picture itself, and the SVG it stands in for. */
 export interface Bytes {
@@ -30,22 +32,16 @@ export type Asked =
       readonly width: number | undefined;
       readonly height: number | undefined;
     }
-  | AskedChart;
+  | AskedChart
+  | AskedPages;
 
-type Given = Readonly<Record<string, unknown>>;
-type Read<T> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly code: string; readonly said: string };
-const no = (code: string, said: string): { ok: false; code: string; said: string } => ({ ok: false, code, said });
-
-const record = (x: unknown): Given | null => (typeof x === "object" && x !== null && !Array.isArray(x) ? (x as Given) : null);
-
+const KEYS = ["picture", "chart", "head", "page", "section"] as const;
 /** Whether an edit is one of these: it is told by the key that names what it is of. */
-export const isObject = (edit: unknown): boolean => ["picture", "chart"].some((key) => record(edit)?.[key] !== undefined);
+export const isObject = (edit: unknown): boolean => KEYS.some((k) => record(edit)?.[k] !== undefined);
 
 const FORMS =
   "An edit of a picture is { after, picture: { file, alt, width? } } for a new one, or { picture, width?, height?, file?, alt? } with the id that `read` gives it.";
 
-/** A character that no XML, and so no Word file, can hold. */
-const UNHELD = /[^\t\n\r\u{20}-\u{D7FF}\u{E000}-\u{FFFD}\u{10000}-\u{10FFFF}]/u;
 /** Word's largest page, in points. */
 const MOST = 1584;
 
@@ -90,8 +86,6 @@ function altIn(e: Given, needed: boolean): Read<string | undefined> {
   return { ok: true, value: alt };
 }
 
-const only = (e: Given, keys: readonly string[]): boolean => Object.keys(e).every((k) => keys.includes(k));
-
 function newPicture(edit: number, e: Given, picture: Given, { lines }: Layout): Read<Asked> {
   if (!only(e, ["after", "picture"]) || typeof e["after"] !== "string" || !only(picture, ["file", "png", "alt", "width"])) return no("edit_unread", FORMS);
   const after = lines.find((l) => l.line === e["after"]);
@@ -120,6 +114,12 @@ function changedPicture(edit: number, e: Given, id: string, layout: Layout): Rea
   return { ok: true, value: { k: "picture", edit, of, bytes: bytes.value, alt: alt.value, width: width.value, height: height.value } };
 }
 
+function pictureAsked(edit: number, e: Given, layout: Layout): Read<Asked> {
+  const { picture } = e;
+  const fresh = record(picture);
+  return typeof picture === "string" ? changedPicture(edit, e, picture, layout) : fresh !== null ? newPicture(edit, e, fresh, layout) : no("edit_unread", FORMS);
+}
+
 /** `gone`: the lines another edit takes out. The edits read, in their order; two that ask one thing of one picture are not both made. */
 export function objectsAsked(
   layout: Layout,
@@ -129,17 +129,17 @@ export function objectsAsked(
   const [asked, refused]: [Asked[], Refusal[]] = [[], []];
   for (const [edit, given] of edits) {
     const e = record(given) ?? {};
-    const picture = e["picture"];
-    const fresh = record(picture);
-    const r = e["chart"] !== undefined ? chartAsked(edit, e, layout) : typeof picture === "string" ? changedPicture(edit, e, picture, layout) : fresh !== null ? newPicture(edit, e, fresh, layout) : no("edit_unread", FORMS);
-    if (!r.ok) refused.push({ edit, code: r.code, said: r.said });
-    else if (r.value.k !== "new_picture" && gone.has(r.value.of.line)) refused.push(goneToo(edit, r.value.of.line));
-    else {
-      const { value } = r;
-      const twice = value.k !== "new_picture" && asked.some((x) => x.k === value.k && x.of.picture.id === value.of.picture.id);
-      if (twice) refused.push({ edit, code: `${value.k}_named_twice`, said: `Another edit changes the ${value.k} ${value.of.picture.id} already: ask all of one ${value.k} in one edit.` });
-      else asked.push(value);
+    const r = e["chart"] !== undefined ? chartAsked(edit, e, layout) : e["picture"] === undefined ? pagesAsked(edit, e, layout) : pictureAsked(edit, e, layout);
+    if (!r.ok) {
+      refused.push({ edit, code: r.code, said: r.said });
+      continue;
     }
+    const { value } = r;
+    if (value.k !== "picture" && value.k !== "chart") asked.push(value);
+    else if (gone.has(value.of.line)) refused.push(goneToo(edit, value.of.line));
+    else if (asked.some((x) => x.k === value.k && x.of.picture.id === value.of.picture.id))
+      refused.push({ edit, code: `${value.k}_named_twice`, said: `Another edit changes the ${value.k} ${value.of.picture.id} already: ask all of one ${value.k} in one edit.` });
+    else asked.push(value);
   }
   return { asked, refused };
 }

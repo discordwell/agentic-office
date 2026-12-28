@@ -53,7 +53,7 @@ export function pictureAt(c: Context, op: SetPicture | SetChart, index: number):
   if (at === undefined || story === undefined || block === undefined)
     return refuse(issue(`ops[${index}].anchor`, `{${op.anchor}} is not a block`, "a block's anchor"));
   const target: Target = { anchor: op.anchor, story, index: at.block, block };
-  const own = block.source.k === "object" && !shutBox(story.story, c.parts);
+  const own = (block.source.k === "object" || story.story.lock === "letterhead") && !shutBox(story.story, c.parts);
   const closed = own ? unsafeShape(c.state, op.anchor) : notEditable(c, target);
   if (closed !== null) return refuse(closed);
   const n = namedOf(c, target);

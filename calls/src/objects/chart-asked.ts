@@ -4,6 +4,7 @@ import type { RefusalReason } from "@agentic-office/contracts";
 import type { Layout } from "../layout.ts";
 import { chartsOn, type ChartAt } from "./charts.ts";
 import type { Chart, ChartSeries } from "./types.ts";
+import { no, record, UNHELD, type Given, type Read } from "./unread.ts";
 
 export interface AskedChart {
   readonly k: "chart";
@@ -13,15 +14,11 @@ export interface AskedChart {
   readonly categories: readonly string[] | undefined;
   readonly series: readonly ChartSeries[] | undefined;
 }
-type No = { readonly ok: false; readonly code: string; readonly said: string };
-type Read<T> = { readonly ok: true; readonly value: T } | No;
-const no = (code: string, said: string): No => ({ ok: false, code, said });
+type No = ReturnType<typeof no>;
 
 const FORMS =
   "An edit of a chart is { chart, title?, categories?, series? } with the id that `read` gives it, `categories` a list of names and `series` a list of { name, values }, of a scatter { name, x, values }.";
 
-/** A character that no XML, and so no Word file, can hold. */
-const UNHELD = /[^\t\n\r\u{20}-\u{D7FF}\u{E000}-\u{FFFD}\u{10000}-\u{10FFFF}]/u;
 const many = (n: number, one: string, more: string): string => `${n} ${n === 1 ? one : more}`;
 const valuesSaid = (n: number): string => many(n, "value", "values");
 const categoriesSaid = (n: number): string => many(n, "category", "categories");
@@ -32,7 +29,7 @@ function seriesIn(given: unknown): Read<readonly ChartSeries[]> {
   if (!Array.isArray(given)) return no("edit_unread", FORMS);
   const out: ChartSeries[] = [];
   for (const [k, s] of (given as readonly unknown[]).entries()) {
-    const { name, values, x, ...more } = (typeof s === "object" && s !== null ? s : {}) as Readonly<Record<string, unknown>>;
+    const { name, values, x, ...more } = record(s) ?? {};
     if (typeof name !== "string" || Object.keys(more).some((key) => key !== "sizes")) return no("edit_unread", FORMS);
     if (!isPoints(values) || (x !== undefined && !isPoints(x)))
       return no("chart_unread", `The values of series ${k + 1}, "${name}", are a list of numbers, null where the chart is to draw none.`);
@@ -85,7 +82,7 @@ export function chartKeptSaid({ why, detail }: Extract<RefusalReason, { code: "c
 }
 
 /** The edit `e`, which has a `chart`, read. */
-export function chartAsked(edit: number, e: Readonly<Record<string, unknown>>, layout: Layout): Read<AskedChart> {
+export function chartAsked(edit: number, e: Given, layout: Layout): Read<AskedChart> {
   const { chart: id, title, categories, series, ...more } = e;
   if (typeof id !== "string" || Object.keys(more).length > 0 || Object.keys(e).length < 2) return no("edit_unread", FORMS);
   if (title !== undefined && title !== null && typeof title !== "string") return no("edit_unread", FORMS);

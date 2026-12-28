@@ -1,4 +1,5 @@
-// What a program reads and asks of what a Word file holds beside its words: its pictures and its charts.
+// What a program reads and asks of what a Word file holds beside its words: its pictures and charts, its pages, their
+// heads and feet.
 
 /** Something drawn that a line shows. */
 export interface Picture {
@@ -61,6 +62,34 @@ export interface NewPicture extends PictureFile {
   readonly width?: number;
 }
 
+/** Which pages of a section a header or footer is on: "first" and "even" are apart where the section has one for them. */
+export type HeadPages = "all" | "first" | "even";
+
+/** A header or a footer that a section's pages show. */
+export interface Head {
+  readonly head: "header" | "footer";
+  readonly pages: HeadPages;
+  /** Its lines, by the names they have among the file's. */
+  readonly lines: readonly string[];
+  /** The section has it for itself; else it shows the section before's, and a change of it is one of both. */
+  readonly own: boolean;
+}
+
+/** What is given of a section's page changes, all lengths in points. */
+export interface Page {
+  /** Its paper by name, or its two sides. */
+  readonly paper?: "A3" | "A4" | "A5" | "Letter" | "Legal" | { readonly width: number; readonly height: number };
+  /** Turned, a page's margins turn with it, as Word turns them. */
+  readonly orientation?: "portrait" | "landscape";
+  readonly margins?: { readonly top?: number; readonly right?: number; readonly bottom?: number; readonly left?: number };
+  /** Columns of text, 1 to 16. */
+  readonly columns?: number;
+  /** The number its first page shows; null: its numbers go on from the section before's. */
+  readonly numbersFrom?: number | null;
+  /** How it starts after the section before it. */
+  readonly start?: "nextPage" | "continuous" | "evenPage" | "oddPage";
+}
+
 export type ObjectEdit =
   /** A new picture after a line of the file. */
   | { readonly after: string; readonly picture: NewPicture }
@@ -85,4 +114,20 @@ export type ObjectEdit =
       readonly title?: string | null;
       readonly categories?: readonly string[];
       readonly series?: readonly ChartSeries[];
-    };
+    }
+  /**
+   * A header or footer where the file, or the section named, has none of its own: a line of `text` is a paragraph, and
+   * `⟦field PAGE⟧` and `⟦field NUMPAGES⟧` are the page's number and how many there are. With no `section` it is the whole
+   * file's, or for "first" the file's first page's; with one, by its place from 1, that section's alone. What any other
+   * page shows stays as it was. One that is there is changed by its lines, as any other line.
+   */
+  | {
+      readonly head: "header" | "footer";
+      readonly text: string;
+      readonly pages?: HeadPages;
+      readonly section?: number;
+    }
+  /** Another page for a section of the file, by its place from 1. */
+  | { readonly section: number; readonly page: Page }
+  /** A new section from this line of the body on, to where the section it stands in ends, with this page or the same. */
+  | { readonly before: string; readonly section: Page };

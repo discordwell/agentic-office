@@ -38,7 +38,11 @@ function* declarationsIn(text: string): Generator<readonly [string, string]> {
 export function namedOtherwise(text: string): boolean {
   const m = ROOT.exec(text);
   const own = [...declarationsIn(m?.[2] ?? "")].find(([prefix]) => prefix === (m?.[1] ?? ""));
-  if (own === undefined || !ROOTS.test(OFFICE_PREFIXES.get(own[1]) ?? "")) return false;
+  return own !== undefined && ROOTS.test(OFFICE_PREFIXES.get(own[1]) ?? "") && declaresOtherwise(text);
+}
+
+/** Whether a declaration in the text binds a prefix otherwise than Office does. */
+export function declaresOtherwise(text: string): boolean {
   for (const [prefix, uri] of declarationsIn(text)) {
     const office = OFFICE_PREFIXES.get(uri);
     if (office === undefined ? OFFICE.has(prefix) : office !== prefix) return true;

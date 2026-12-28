@@ -97,7 +97,7 @@ test("a new row inside a merge down a column says what to write there", async ()
   ]);
   const top = await named(file, "Skiff");
   const { refused: why } = await refused(file, [{ after: top, text: "| North quay | Barge |" }]);
-  expect(why[0]?.said).toMatch(/^Cell 1 of this row stands in a merge .* write ⟨merged above⟩ for it/u);
+  expect(why[0]?.said).toMatch(/^Cell 1 of this row continues the vertical merge .* write ⟨merged above⟩ for it/u);
   const r = await changed(file, [{ after: top, text: "| ⟨merged above⟩ | Barge |" }]);
   expect((await texts(r.file)).slice(2, 5)).toEqual(["| North quay | Skiff |", "| ⟨merged above⟩ | Barge |", "| ⟨merged above⟩ | Gig |"]);
 });

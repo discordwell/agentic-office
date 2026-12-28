@@ -2,14 +2,10 @@
 // facts.
 import { xlsxStarter } from "@agentic-office/service/core";
 import { expect, test } from "vitest";
-import { read, type Line, type Reading } from "./index.ts";
+import { read, type Line } from "./index.ts";
+import { reading } from "./testing/calls.ts";
 import { HEADING, ITEM, para, run, table, tracked, word } from "./testing/word.ts";
 
-async function reading(file: Uint8Array, options = {}): Promise<Reading> {
-  const r = await read(file, options);
-  if (!r.ok) throw new Error(JSON.stringify(r.refused));
-  return r;
-}
 const texts = (lines: readonly Line[]): string[] => lines.map((l) => l.text);
 
 test("a file's lines are its paragraphs, items and rows as the folder writes them, in their order", async () => {
@@ -91,7 +87,7 @@ test("the facts of a file: whether it tracks changes, how it is locked, whether 
   const plain = await reading(word(para(run("The beam is tarred."))));
   expect(plain.facts).toMatchObject({ tracks: false, locked: null, signed: false, language: "en-US" });
   const a4 = { width: 595.3, height: 841.9, margins: { top: 72, right: 72, bottom: 72, left: 72 }, columns: 1 };
-  expect(plain.facts.sections).toEqual([{ line: null, start: "nextPage", ...a4 }]);
+  expect(plain.facts.sections).toEqual([{ line: null, start: "nextPage", ...a4, numbersFrom: null, heads: [] }]);
 
   const origin = "http://schemas.openxmlformats.org/package/2006/relationships/digital-signature/origin";
   const held = await reading(
@@ -126,4 +122,9 @@ test("what is no Word file is refused with a code, and nothing is read", async (
   expect(await code(xlsxStarter())).toBe("format_not_served");
   expect(await code(new TextEncoder().encode("%PDF-1.7\n"))).toBe("format_not_served");
   expect(await code(word(para(run("The beam."))).slice(0, 900))).toBe("file_unreadable");
+});
+
+test("words that begin with a dash are shown with no backslash where nothing could take the dash for an item", async () => {
+  const file = word(table([["Berth", "Dues"], ["-", "-5"]]) + para(run("-5 °C is no frost.")) + para(run("- 4"), { props: ITEM }));
+  expect(texts((await reading(file)).lines).slice(1)).toEqual(["| Berth | Dues |", "| - | -5 |", "-5 °C is no frost.", "- ⟨1.⟩ - 4"]);
 });

@@ -5,12 +5,14 @@ export {
   folderNames,
   openFolderSession,
   readsAsFolder,
+  renderDraft,
   type OpenedFolderSession,
+  type Rendered,
 } from "./session/index.ts";
 export type { Layout } from "./docx/render/index.ts";
 export { inFolderOrder } from "./docx/render/split.ts";
 export { readProperties } from "./docx/render/properties.ts";
-export { readCommentLine, readCommentWords } from "./docx/render/attach.ts";
+export { listedUnder, readCommentLine, readCommentWords } from "./docx/render/attach.ts";
 export { formedLine } from "./docx/parse/attach.ts";
 export { NOTE_WORDS } from "./docx/diff/table-keep.ts";
 export { onlyOwnLines } from "./docx/diff/own-lines.ts";
@@ -19,3 +21,4 @@ export { placesOf } from "./docx/diff/rejected-words.ts";
 export { saidNow } from "./results/line-said.ts";
 export { untrackedIn } from "./results/form-words.ts";
 export { PAPERS } from "./docx/render/sections.ts";
+export { typedLines, type TypedLines } from "./docx/new-lines.ts";

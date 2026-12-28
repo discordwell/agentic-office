@@ -86,7 +86,7 @@ export function newRevisions(
       if (id === "" || !mine.has(id)) return;
       const round = up(n, i);
       const k = round.findIndex((at) => shown.has(at));
-      const line = shown.get(round[k] ?? -1) ?? null;
+      const line = shown.get(round[k] ?? -1) ?? (round.some((at) => n.name[at] === "w:sectPr") ? (after.end?.line ?? null) : null);
       const el = round.slice(0, k < 0 ? round.length : k).findLast((at) => n.name[at] === "w:p" || n.name[at] === "w:tr");
       // A paragraph struck in a cell that stays is on its row's line.
       if (el === undefined || (n.name[el] === "w:p" && line?.kind === "row")) {
