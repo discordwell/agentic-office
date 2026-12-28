@@ -457,3 +457,27 @@ test("a row that one hand put in has its words in a column that the other took o
       expect([both.clashes.map((c) => c.stands), [...partOf(both.file, SLIDE(1)).matchAll(/<a:t>([^<]*)/gu)].map((m) => m[1]).slice(1)]).toEqual([[stands], ["Boat", "Fee", "Gig", "120", "Raft", "20"]]);
     }
 });
+
+test("an answer to a comment, or other words in it, keep the comment where the other hand took it out", async () => {
+  const edited = async (file: Uint8Array, edit: DeckEdit, author = "Ann Teal"): Promise<Uint8Array> => {
+    const done = await change(file, [edit], { author });
+    if (!done.ok) throw new Error(JSON.stringify(done.refused));
+    return done.file;
+  };
+  const threads = async (file: Uint8Array): Promise<unknown[]> => {
+    const r = await read(file);
+    return r.ok && r.format === "deck" ? r.lines.flatMap((l) => (l.comments ?? []).map((c) => [c.text, c.answers.map((a) => a.text)])) : [];
+  };
+  const first = await read(harbour());
+  const line = first.ok && first.format === "deck" ? (first.facts.slides[1]?.line ?? "") : "";
+  const base = await edited(harbour(), { comment: line, text: "Are these right?" });
+  const r = await read(base);
+  const id = r.ok && r.format === "deck" ? (r.lines.flatMap((l) => l.comments ?? [])[0]?.id ?? "") : "";
+  const [answered, gone] = [await edited(base, { answer: id, text: "Yes, since May" }, "Bo Reed"), await edited(base, { uncomment: id })];
+  for (const [theirs, now, stands] of [[answered, gone, "theirs"], [gone, answered, "now"]] as const)
+    for (const prefer of ["now", "theirs"] as const) {
+      const both = await joined(base, theirs, now, { prefer });
+      expect([await threads(both.file), both.clashes.map((c) => [c.stands, c.comments])]).toEqual([[["Are these right?", ["Yes, since May"]]], [[stands, ["Yes, since May"]]]]);
+      expect((await joined(base, theirs, both.file, { prefer })).changes).toEqual([]);
+    }
+});
