@@ -1,11 +1,11 @@
 // The comments of a Word file: the line each is on, the edits that write one as operations, and how those of two files
 // differ. ao's own sessions keep a comment's w:id, so one id is one comment in the file given and in the one given back.
 import { matchText } from "@agentic-office/contracts/marks";
-import { commentsListed, expectSpans, present, struckRanges, wordsOverLines, type DocView } from "@agentic-office/service/core";
+import { commentsListed, expectSpans, present, struckRanges, underComments, type DocView } from "@agentic-office/service/core";
 import type { ProjectedBlock } from "@agentic-office/contracts";
 import type { AnchorId, CommentKey, DocOp } from "@agentic-office/types";
 import { atPlace, type Laid, type Layout } from "./layout.ts";
-import type { Asks, BlockOf, Fault } from "./things.ts";
+import type { Asks, Fault, Now } from "./things.ts";
 import type { Answer, Comment, CommentChange } from "./types.ts";
 
 /** An id of a comment: no name of a line reads so, and `remove` takes both. */
@@ -34,14 +34,24 @@ export function commentsBy(view: DocView, lines: readonly Pick<Laid, "line" | "s
     return at;
   };
   const answers = Map.groupBy([...wdoc.comments.keys()].filter((id) => first(id) !== id), first);
-  const [struck, over] = [struckRanges(wdoc), wordsOverLines(wdoc)];
+  const [struck, under] = [struckRanges(wdoc), underComments(wdoc)];
+  const blocks = view.stories.flatMap((s) => s.blocks);
+  const holds = (para: number, scope: string) => blocks.find((b) => b.source.k === "p" && b.scope === scope && b.source.para.at === para);
   const told = new Set<string>();
-  for (const b of view.stories.flatMap((s) => s.blocks)) {
+  for (const b of blocks) {
     for (const { id, quote } of commentsListed(b.body)) {
-      const line = lineAt(b.scope, b.path)?.line;
+      const living = under.get(id);
+      const gone = struck.get(id);
+      // Beside struck words a comment has one living word where ao let it reach that, for Word shows it on no struck one.
+      const isStruck = gone !== undefined && living?.ahead !== true && !/\S\s+\S/u.test(gone.kept ?? "");
+      // One that starts at the end of the paragraph before, or outside every one, stands on none of its words.
+      const later = living !== undefined && b.source.k === "p" && living.para !== b.source.para.at ? holds(living.para, b.scope) : undefined;
+      const over = !isStruck && living !== undefined && (living.words.includes("\n") || later !== undefined || gone !== undefined);
+      const at = (over ? later : undefined) ?? b;
+      const line = lineAt(at.scope, at.path)?.line;
       if (line === undefined || told.has(id) || first(id) !== id) continue;
       told.add(id);
-      const on = plain(struck.get(id)?.quote ?? over.get(id) ?? quote);
+      const on = plain(isStruck ? gone.quote : over ? living.words : quote);
       const settled = wdoc.comments.get(id)?.resolved ?? false;
       out.set(line, [...(out.get(line) ?? []), { ...answer(id), on, settled, answers: (answers.get(id) ?? []).map(answer) }]);
     }
@@ -70,12 +80,15 @@ export function commentAsked(e: Readonly<Record<string, unknown>>, before: Layou
   if (has("comment") && has("text") && only("comment", "text", "on", "nth")) {
     const [name, on, nth] = [String(e["comment"]), e["on"], e["nth"]];
     if (on !== undefined && (typeof on !== "string" || on.trim() === "")) return { code: "edit_unread", said: "`on` is the words of the line that the comment stands on; left out, it stands on the whole line." };
-    if (nth !== undefined && !(typeof nth === "number" && Number.isInteger(nth) && nth > 0)) return { code: "edit_unread", said: "`nth` says which of the places that hold the words `on` is meant, from 1." };
+    if (nth !== undefined && (on === undefined || !(typeof nth === "number" && Number.isInteger(nth) && nth > 0)))
+      return { code: "edit_unread", said: "`nth` goes with `on`, and says which of the places that hold those words is meant, from 1." };
     const line = before.lines.find((l) => l.line === name);
     if (line === undefined) return { code: "line_unknown", said: `The file has no line ${name}.` };
     if (text.trim() === "") return empty;
     if (inMargin(line)) return IN_MARGIN;
-    return { line, of: null, does: "adds", ops: (blockOf) => added(blockOf, line, signed(text), on, nth) };
+    // Quoted whole, as `read` gives it with its marks, the line is meant.
+    const words = typeof on === "string" && on.trim() !== line.text.trim() ? on : undefined;
+    return { line, of: null, does: "adds", ops: (now) => added(now, line, signed(text), words, nth) };
   }
   const verb = (["answer", "reword", "settle", "reopen", "remove"] as const).find(has);
   const worded = verb === "answer" || verb === "reword";
@@ -90,10 +103,12 @@ export function commentAsked(e: Readonly<Record<string, unknown>>, before: Layou
     line,
     of: { thing: does === "settles" ? of.id : id, within: of.id },
     does,
-    ops: (blockOf) => {
-      const anchor = holderOf(blockOf, line, of.id);
+    ops: (now) => {
+      const anchor = now.listing(id as CommentKey);
       const made = anchor === undefined ? null : op(anchor);
-      return anchor === undefined ? { code: "line_removed", said: `Another edit takes the comment ${id} out with its line.` } : made === null ? [] : [made];
+      if (anchor === undefined && does !== "removes")
+        return { code: "line_removed", said: `Another edit of this call takes the comment ${id} out with its line: leave out one of the two.` };
+      return made === null ? [] : [made];
     },
   });
   if (worded && text.trim() === "") return empty;
@@ -104,7 +119,7 @@ export function commentAsked(e: Readonly<Record<string, unknown>>, before: Layou
     case "answer":
       return asks("adds", (anchor) => ({ op: "reply_comment", anchor, ...one, text: signed(text) }));
     case "reword":
-      return asks("rewords", (anchor) => (said.text === text ? null : { op: "reword_comment", anchor, key: one.key, text: signed(text) }));
+      return asks("rewords", (anchor) => (said.text === plain(signed(text)) ? null : { op: "reword_comment", anchor, key: one.key, text: signed(text) }));
     case "settle":
       return asks("settles", (anchor) => (of.settled ? null : { op: "resolve_comment", anchor, ...one }));
     case "reopen":
@@ -115,17 +130,23 @@ export function commentAsked(e: Readonly<Record<string, unknown>>, before: Layou
 }
 
 /** The blocks of a line as the call has left them: its own and, of a row, its cells' paragraphs. */
-const blocksOf = (blockOf: BlockOf, { line }: Laid): ProjectedBlock[] =>
+const blocksOf = ({ blockOf }: Now, { line }: Laid): ProjectedBlock[] =>
   [line, ...(blockOf(line)?.cells ?? []).flat()].flatMap((a) => blockOf(a)?.block ?? []);
 
-/** The block of a line that lists the comment. */
-const holderOf = (blockOf: BlockOf, line: Laid, id: string): AnchorId | undefined =>
-  blocksOf(blockOf, line).find((b) => "comments" in b && b.comments?.some((c) => (c.own ?? c.key) === id))?.anchor;
+/** The ⟦…⟧ of a text that a stretch of it lies in, and not all of it; undefined for none. */
+const tokenRound = (text: string, { from, to }: { readonly from: number; readonly to: number }): string | undefined =>
+  [...text.matchAll(/⟦(?:[^⟦⟧]|⟦[^⟦⟧]*⟧)*⟧/gu)].find((m) => {
+    const end = m.index + m[0].length;
+    return (from > m.index && from < end) || (to > m.index && to < end);
+  })?.[0];
+/** The words a token shows, as "4.2" of ⟦field REF: "4.2"⟧. */
+const shownIn = (token: string): string => /"((?:[^"]|"(?!⟧$))*)"⟧$/u.exec(token)?.[1] ?? "";
 
 /** A new comment on a line's words `on`, the `nth` place of them, or on all of its first paragraph that has some. */
-function added(blockOf: BlockOf, line: Laid, text: string, on?: string, nth?: number): readonly DocOp[] | Fault {
-  const blocks = blocksOf(blockOf, line);
-  if (blocks.length === 0) return { code: "line_removed", said: `Another edit takes the line ${line.line} out.` };
+function added(now: Now, line: Laid, text: string, on?: string, nth?: number): readonly DocOp[] | Fault {
+  const blocks = blocksOf(now, line);
+  if (blocks.length === 0 || now.takenOut(line))
+    return { code: "line_removed", said: `Another edit of this call takes the line ${line.line} out: comment on it in a call before this one, or on a line that stays.` };
   const paras = blocks.flatMap((b) => ("text" in b ? [b] : []));
   if (on === undefined) {
     const whole = paras.find((p) => p.text.trim() !== "");
@@ -135,8 +156,16 @@ function added(blockOf: BlockOf, line: Laid, text: string, on?: string, nth?: nu
     return [{ op: "add_comment", anchor: whole.anchor, expect: whole.text, exact: true, occurrence: 1, text }];
   }
   for (const expect of new Set([signed(on), matchText(on)])) {
-    const places = paras.flatMap((p) => expectSpans(p.text, expect, false).map((_, k) => ({ anchor: p.anchor, occurrence: k + 1 })));
-    if (places.length === 0) continue;
+    const spans = paras.flatMap((p) => expectSpans(p.text, expect, false).map((at, k) => ({ p, at, k })));
+    if (spans.length === 0) continue;
+    const inside = spans.map(({ p, at }) => tokenRound(p.text, at));
+    const [token] = inside;
+    // Words that a field alone shows are the field, which a comment stands on whole.
+    if (token !== undefined && inside.every((x) => x === token)) {
+      if (matchText(shownIn(token)) === expect || shownIn(token) === expect) return added(now, line, text, token, nth);
+      return { code: "words_inside", said: `"${on}" stands inside ${token}, which a comment stands on whole: give that as \`on\`.` };
+    }
+    const places = spans.map(({ p, k }) => ({ anchor: p.anchor, occurrence: k + 1 }));
     const place = places.length === 1 && nth === undefined ? places[0] : places[(nth ?? 0) - 1];
     if (place !== undefined) return [{ op: "add_comment", ...place, expect, text }];
     const times = places.length === 1 ? "once" : `${places.length} times`;
@@ -145,7 +174,7 @@ function added(blockOf: BlockOf, line: Laid, text: string, on?: string, nth?: nu
   // Words a tracked deletion strikes are in no line's text, and a comment can stand on them.
   const struck = paras.find((p) => p.pending.some((x) => x.text.includes(matchText(on))));
   if (struck !== undefined) return [{ op: "add_comment", anchor: struck.anchor, expect: matchText(on), text }];
-  return { code: "words_unknown", said: `The line does not hold "${on}": quote words of it as \`read\` gives them, or leave \`on\` out for the whole line.` };
+  return { code: "words_unknown", said: `The line does not hold "${on}": quote words of it as the page shows them, without the signs before an item or between a row's cells, or leave \`on\` out for the whole line.` };
 }
 
 /** What a call asked of comments: the edit that asked for a kind of change of one, by both. */

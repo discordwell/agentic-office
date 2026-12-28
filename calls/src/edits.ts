@@ -22,6 +22,8 @@ export interface Written {
   readonly decided: readonly Decided[];
   /** The edit that gives a line of the file its words, or takes it out. */
   readonly named: ReadonlyMap<Laid, number>;
+  /** The lines the edits take out. */
+  readonly removed: ReadonlySet<Laid>;
   /** The edit a line of `files` comes from. */
   editAt(at: LineAt): number | undefined;
   /** The edit whose new line holds this text. */
@@ -209,6 +211,7 @@ function laidOut(
     refused,
     decided: kept,
     named,
+    removed: gone,
     editAt: ({ file, line }) => from.get(file)?.[line - 1],
     editNew: (text) => fresh.get(text),
     beside: (edit) => {

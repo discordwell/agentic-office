@@ -68,8 +68,8 @@ export function fieldAsked(e: Readonly<Record<string, unknown>>, before: Layout)
     line,
     of: { thing: id, within: id },
     does: "fills",
-    ops: (blockOf) => {
-      if (blockOf(line.line) === undefined) return { code: "line_removed", said: `Another edit takes the field ${id} out with its line.` };
+    ops: (now) => {
+      if (now.blockOf(line.line) === undefined || now.takenOut(line)) return { code: "line_removed", said: `Another edit takes the field ${id} out with its line.` };
       return read === f.value ? [] : [{ op: "set_field", anchor, field: f.key, value: read }];
     },
   };

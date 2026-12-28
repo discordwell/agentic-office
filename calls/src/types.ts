@@ -141,8 +141,8 @@ export type Edit =
   | { readonly accept: string }
   | { readonly reject: string }
   /**
-   * A new comment on a line, or on the words `on` of it as the call's other edits leave it: the `nth` of them, from 1,
-   * where the line holds them more than once. A comment's text is plain words, no notation.
+   * A new comment on a line, of a table's row on its first cell with words, or on the words `on` of it as the call's
+   * other edits leave it: the `nth` of them, from 1, where the line holds them more than once. A comment's text is plain words, no notation.
    */
   | { readonly comment: string; readonly text: string; readonly on?: string; readonly nth?: number }
   /** An answer to the comment of this id. */

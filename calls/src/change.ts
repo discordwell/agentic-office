@@ -177,7 +177,7 @@ async function linesSaved({ s, before }: Opened, asked: Written): Promise<LinesS
 async function saved(file: Uint8Array, { s, before }: Opened, asked: Written | null, things: readonly Thing[], writing: Writing): Promise<Outcome> {
   const lines = asked === null ? null : await linesSaved({ s, before }, asked);
   if (lines !== null && "ok" in lines) return lines;
-  const done = await thingsWritten(s, things, before);
+  const done = await thingsWritten(s, things, before, asked?.removed ?? new Set());
   if (!done.ok) return done;
   if (!(await closed(s))) return { ok: false, refused: [] };
   const bytes = s.bytes();
@@ -214,6 +214,7 @@ async function saved(file: Uint8Array, { s, before }: Opened, asked: Written | n
   });
   const notes = [
     ...noted(lineNow),
+    ...done.notes.map(({ anchor, said }): Told => ({ code: "comment_reaches", line: lineNow(anchor)?.line ?? null, said })),
     ...untrackedNotes(lines?.report.lines ?? [], before, after, lineNow),
   ];
   return { ok: true, made: { file: last, changes, notes: [...notes, ...(writing.onlyAsked ? contentsLeft(before, changes) : [])], did: done.did } };

@@ -1,7 +1,6 @@
 // Edits of a thing the file holds, and of no line's words: a comment, a field of a form. Each becomes operations of ao's core on the file as
 // the call's other edits leave it, written through the door that a save writes by.
 import type { Applied, OpBatch, RefusalReason } from "@agentic-office/contracts";
-import type { FolderBaseBlock } from "@agentic-office/contracts/folder";
 import type { AnchorId, CallId, DocOp } from "@agentic-office/types";
 import type { Numbered } from "./change.ts";
 import { askedKey, commentAsked, type AskedOf } from "./comments.ts";
@@ -13,8 +12,11 @@ import type { CommentChange, Refusal } from "./types.ts";
 
 const CALL = "things" as CallId;
 
-/** A block as the call has left it. */
-export type BlockOf = (anchor: AnchorId) => FolderBaseBlock | undefined;
+/** The file as the call's other edits have left it. */
+export interface Now extends Pick<Session["folder"], "blockOf" | "listing"> {
+  /** Whether one of them takes the line out, though it may stand in a tracked file still. */
+  takenOut(line: Laid): boolean;
+}
 export type Fault = Pick<Refusal, "code" | "said">;
 
 /** What one edit asks of a thing on a line. */
@@ -24,7 +26,7 @@ export interface Asks {
   readonly of: { readonly thing: string; readonly within: string } | null;
   readonly does: "adds" | "rewords" | "settles" | "removes" | "fills";
   /** Its operations; none where the file has already what it asks for. */
-  readonly ops: (blockOf: BlockOf) => readonly DocOp[] | Fault;
+  readonly ops: (now: Now) => readonly DocOp[] | Fault;
 }
 export interface Thing extends Asks {
   readonly edit: number;
@@ -58,10 +60,22 @@ export type ThingsWritten =
       readonly receipts: readonly Applied[];
       /** The edits that changed something, those of comments by what each did, and the line whose words one changed. */
       readonly did: ReadonlySet<number>;
+      readonly notes: readonly WidenedNote[];
       readonly asked: AskedOf;
       readonly lines: ReadonlyMap<Laid, number>;
     }
   | { readonly ok: false; readonly refused: readonly Refusal[] };
+
+/** A comment that reaches on to words beside those it stood on, by the block that lists it. */
+export interface WidenedNote {
+  readonly anchor: AnchorId;
+  readonly said: string;
+}
+const notesOf = (receipts: readonly Applied[]): WidenedNote[] =>
+  receipts.flatMap((r) => r.notes).flatMap((n) => (n.note !== "thread_moved" ? [] : [{
+    anchor: n.anchor,
+    said: `The words this comment is on are struck, and Word shows no comment on struck words alone: it reaches "${n.words}" beside them as well now, so that it is seen.`,
+  }]));
 
 /** The change an operation makes of a comment. */
 function kindOf(op: DocOp): CommentChange["kind"] | null {
@@ -82,19 +96,22 @@ function kindOf(op: DocOp): CommentChange["kind"] | null {
 }
 
 /** The things' edits written in the session, whose lines are saved. */
-export async function thingsWritten(s: Session, things: readonly Thing[], before: Layout): Promise<ThingsWritten> {
+export async function thingsWritten(s: Session, things: readonly Thing[], before: Layout, removed: ReadonlySet<Laid>): Promise<ThingsWritten> {
   const refused: Refusal[] = [];
   const all: { readonly edit: number; readonly op: DocOp }[] = [];
   const lines = new Map<Laid, number>();
-  for (const { edit, ops, does, line } of things) {
-    const made = ops((a) => s.folder.blockOf(a));
+  const asked = new Map<string, number>();
+  const now: Now = { ...s.folder, takenOut: (line) => removed.has(line) };
+  for (const { edit, ops, does, line, of } of things) {
+    const made = ops(now);
+    // A comment that went with its line is gone as this edit asks too.
+    if (does === "removes" && of !== null && !("code" in made) && made.length === 0) asked.set(askedKey("uncommented", of.thing), edit);
     if ("code" in made) refused.push({ edit, ...made });
     else all.push(...made.map((op) => ({ edit, op })));
     if (does === "fills" && !("code" in made) && made.length > 0 && !lines.has(line)) lines.set(line, edit);
   }
   if (refused.length > 0) return { ok: false, refused };
   const receipts: Applied[] = [];
-  const asked = new Map<string, number>();
   const batchOf = (ops: readonly { readonly op: DocOp }[]): OpBatch => {
     const draft = s.doc.drafts().find((d) => d.file === s.file)?.draft;
     if (draft === undefined) throw new Error("the session has no draft of the file");
@@ -116,7 +133,7 @@ export async function thingsWritten(s: Session, things: readonly Thing[], before
   // One batch reads the file once. Where that is refused, each alone tells which edit is at fault, and those that no
   // batch takes together are written one after the other.
   const reason = all.length === 0 ? null : await apply(all);
-  const written = (): ThingsWritten => ({ ok: true, receipts, did: new Set(all.map((x) => x.edit)), asked, lines });
+  const written = (): ThingsWritten => ({ ok: true, receipts, did: new Set([...all.map((x) => x.edit), ...asked.values()]), notes: notesOf(receipts), asked, lines });
   if (reason === null) return written();
   if (all.length === 1) return no(0, reason);
   const tried = await s.doc.trial(s.file, all.map((x) => batchOf([x])), CALL);

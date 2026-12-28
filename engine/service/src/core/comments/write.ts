@@ -24,7 +24,6 @@ import { definitionEdits } from "../styles/define.ts";
 import { endsAfterDeletion } from "./end-after.ts";
 import { DURABLE_LIMIT, HexIds, PARA_LIMIT, usedIds } from "./ids.ts";
 import { commentLook, initialsOf } from "./look.ts";
-import { keptStart, type KeptStart } from "./visible.ts";
 import { NS } from "./names.ts";
 import { commentPartEdits, type MarkedComment, type NewComment, type PartText, type RewordedComment } from "./parts.ts";
 import type { AddPlan, CommentPlan, ReplyPlan, ResolvePlan, RewordPlan, UnthreadPlan } from "./resolve.ts";
@@ -161,21 +160,9 @@ function lastMarker(n: Named, name: string, ids: readonly string[]): number {
 }
 
 /**
- * The thread's start markers moved before the kept words with the reply's start, Word drawing the thread there; with
- * `ends`, its end markers moved after the kept words that follow, with the reply's end.
+ * A reply's markers sit right after its thread's own, so it is listed where the thread is, after its replies. On struck
+ * words alone the thread then reaches one living word (widen.ts), so that Word shows it.
  */
-function moveThread(s: StoryWork, kept: KeptStart, id: string): void {
-  const n = s.n;
-  const marks = kept.starts.map((m) => elementRange(n.t, m));
-  for (const m of marks) s.offsets.push({ ...m, text: "" });
-  const moved = marks.map((m) => n.t.source.slice(m.from, m.to)).join("");
-  const range = elementRange(n.t, kept.run);
-  const at = kept.ends === true ? range.to : range.from;
-  const role = kept.ends === true ? "endOnly" : "start";
-  s.offsets.push({ from: at, to: at, text: `${moved}${markerXml(role, id, n, kept.run)}` });
-}
-
-/** A reply's markers sit right after its thread's own, so it is listed where the thread is, after its replies. */
 function writeReply(w: Writer, plan: ReplyPlan): boolean {
   const root = plan.root;
   const parent = paraIdOf(w, root, `${w.ctx.proposal}:${plan.op}:parent`);
@@ -193,15 +180,11 @@ function writeReply(w: Writer, plan: ReplyPlan): boolean {
     const offset = elementRange(n.t, el).to;
     s.offsets.push({ from: offset, to: offset, text: markerXml(role, id, n, el) });
   };
-  const kept = keptStart(n, ids);
-  if (kept !== null && (kept.ends === true ? start : end) >= 0) {
-    moveThread(s, kept, id);
-    after(kept.ends === true ? start : end, kept.ends === true ? "start" : "endOnly");
-  } else if (start >= 0 && end >= 0) {
+  if (start >= 0 && end >= 0) {
     after(start, "start");
     after(end, "endOnly");
   }
-  const refAt = kept?.ends === true ? kept.run : run >= 0 ? run : end >= 0 ? end : start;
+  const refAt = run >= 0 ? run : end >= 0 ? end : start;
   if (refAt < 0) return false;
   after(refAt, "ref");
   return true;

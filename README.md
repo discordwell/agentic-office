@@ -236,7 +236,7 @@ const [line] = found.lines;
 await change(
   file,
   [
-    { comment: line.line, on: "a day", text: "Is a day enough?" }, // without `on`, on the whole line
+    { comment: line.line, on: "a day", text: "Is a day enough?" }, // without `on`, on the whole line, or a row's first cell
     { answer: "cmt:3", text: "It is, in winter." },
     { settle: "cmt:3" }, // and { reopen: "cmt:3" }
     { reword: "cmt:7", text: "Two days, please." }, // a comment or an answer of the call's own author

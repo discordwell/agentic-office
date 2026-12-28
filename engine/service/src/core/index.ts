@@ -16,7 +16,7 @@ export * from "./compare/index.ts";
 export * from "./bring/index.ts";
 export * from "./checks/index.ts";
 export * from "./card/index.ts";
-export { struckRanges, wordsOverLines } from "./comments/index.ts";
+export { struckRanges, underComments } from "./comments/index.ts";
 export { titleOfSlide, titleText } from "./deck-refs/app-props.ts";
 export {
   contentsBehind,

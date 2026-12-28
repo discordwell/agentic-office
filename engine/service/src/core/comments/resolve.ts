@@ -25,7 +25,6 @@ import { elementRange } from "../xml/index.ts";
 import { endMarker, startMarker, type Marker } from "./place.ts";
 import { struckSpan } from "./struck.ts";
 import { listedUnder, rootOf, threadOf, withReplies } from "./threads.ts";
-import { keptStart } from "./visible.ts";
 
 interface PlanBase {
   readonly index: number;
@@ -319,19 +318,5 @@ export function resolveComment(
       : found({ ...base, k: "resolve", notes: [], root, thread: threadOf(c.wdoc, root.id), done });
   }
   const bad = textProblem(op.text, index, c.literal);
-  const n = c.wdoc.stories.find((s) => s.part === base.part)?.named;
-  const ids = threadOf(c.wdoc, root.id).map((x) => x.id);
-  const kept = n === undefined ? null : keptStart(n, ids);
-  const notes: ReceiptNote[] =
-    kept === null
-      ? []
-      : [
-          {
-            note: "thread_moved",
-            anchor: t.anchor,
-            words: kept.words.trim(),
-            ...(kept.ends === true ? { ends: true as const } : {}),
-          },
-        ];
-  return bad ?? found({ ...base, k: "reply", notes, text: op.text, root });
+  return bad ?? found({ ...base, k: "reply", notes: [], text: op.text, root });
 }
