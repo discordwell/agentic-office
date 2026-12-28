@@ -167,3 +167,14 @@ test("a file that is no Word document is refused by name", async () => {
   expect(await compare(rules, xlsxStarter())).toMatchObject({ ok: false, refused: [{ edit: null, code: "formats_differ" }] });
   expect(await compare(rules, new Uint8Array([1, 2]))).toMatchObject({ ok: false, refused: [{ edit: null, code: "format_not_served" }] });
 });
+
+test("a level that the style says already, and a new page said by a break or by the look of the next line, are no changes", async () => {
+  const head = (props: string): string => para(run("What you pay"), { props: `${HEADING}${props}` });
+  const [style, twice] = [word(head("")), word(head('<w:outlineLvl w:val="0"/>'))];
+  const [by, look] = [word(para(run("Handed over.") + '<w:r><w:br w:type="page"/></w:r>') + head("")), word(para(run("Handed over.")) + head("<w:pageBreakBefore/>"))];
+  for (const [old, now] of [[style, twice], [by, look]] as const) {
+    expect((await compared(old, now)).changes).toEqual([]);
+    expect((await compared(now, old)).changes).toEqual([]);
+  }
+  expect((await compared(by, word(para(run("Handed over.")) + head("")))).changes).toHaveLength(1);
+});
