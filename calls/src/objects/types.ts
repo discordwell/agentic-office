@@ -191,13 +191,15 @@ export type ObjectEdit =
   /**
    * A new list of contents, in the look of the file's own contents styles or Word's, its entries written with their words,
    * numbers and links. Page numbers are known only to a program that draws the pages: an entry shows none until Word
-   * brings the list up to date, which a note, `pages_unknown`, says.
+   * brings the list up to date, which a note, `pages_unknown`, says. A note, `entry_short`, names each heading that holds
+   * what no entry here does, as an equation.
    */
   | (Place & { readonly contents: NewContents })
   /**
    * A new caption, its words in the notation of a line's text. Its number is counted by Word's own field, and the
    * captions after it count on. It looks as the file's own captions do, else as Word's. `label` left out is that of the
-   * file's captions of such things, else "Table" beside a table and "Figure" elsewhere.
+   * file's captions of such things, else "Table" beside a table and "Figure" elsewhere. Captions whose number is typed
+   * are not counted, which a note, `captions_typed`, says.
    */
   | (Place & { readonly caption: string; readonly label?: string })
   /**

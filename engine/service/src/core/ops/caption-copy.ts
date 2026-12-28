@@ -3,6 +3,7 @@
 // chapter's number in "Figure 2-1" is a copy of such a caption's STYLEREF field in the same way.
 import { captionNumber } from "@agentic-office/contracts/marks";
 import { countsIn, seriesNamed } from "../contents/captions.ts";
+import { removes } from "../revisions/read/shape.ts";
 import type { Piece, Story, WBlock, WPara } from "../wml/index.ts";
 import { fieldName } from "../wml/index.ts";
 import { copyOf, type Field } from "./field-copy.ts";
@@ -16,7 +17,7 @@ const labelOf = (before: string): string => wordOf(before).toLowerCase();
 /** The fields that number a caption. */
 const NUMBERS: ReadonlySet<string> = new Set(["SEQ", "STYLEREF"]);
 
-function* parasIn(blocks: readonly WBlock[]): Generator<WPara> {
+export function* parasIn(blocks: readonly WBlock[]): Generator<WPara> {
   for (const b of blocks) {
     if (b.k === "p") yield b;
     else if (b.k === "sdt") yield* parasIn(b.blocks);
@@ -48,6 +49,25 @@ export const captionsIn = (story: Story | undefined): Caption[] =>
       return { p, f, at, label: at < 0 ? "" : wordOf(shown(p.pieces.slice(0, at))), series: seriesNamed(f.instr) };
     }),
   );
+
+const ORDER = new WeakMap<Story, ReadonlyMap<number, number>>();
+/** The paragraphs of the story that no pending change takes out, each with its place among them. */
+function orderIn(story: Story): ReadonlyMap<number, number> {
+  const hit = ORDER.get(story);
+  if (hit !== undefined) return hit;
+  const standing = [...parasIn(story.blocks)].filter((p) => p.mark === null || !removes([p.mark]));
+  const order = new Map(standing.map((p, k) => [p.at, k] as const));
+  ORDER.set(story, order);
+  return order;
+}
+
+/** The captions `all` of the story, the nearest to the place `at` first, by the paragraphs between that no change takes out. */
+export function nearestTo(story: Story, all: readonly Caption[], at: number): Caption[] {
+  const nth = orderIn(story);
+  const to = [...nth.keys()].filter((p) => p < at).length - 0.5;
+  const far = (c: Caption): number => Math.abs((nth.get(c.p.at) ?? Number.POSITIVE_INFINITY) - to);
+  return all.map((c) => [far(c), c] as const).sort(([a], [b]) => (a === b ? 0 : a - b)).map(([, c]) => c);
+}
 
 /** The labels of the story's captions, each once. */
 export const captionLabels = (story: Story | undefined): string[] => [

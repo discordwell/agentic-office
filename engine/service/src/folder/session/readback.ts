@@ -105,7 +105,7 @@ function notesGone(now: Lines, drawn: ReadonlySet<string>): string[] {
   });
 }
 
-const REF = /⟦field (?:REF|(?:SEQ|STYLEREF)(?: [^⟦⟧]*?)?): "[^"⟧]*"⟧/gu;
+const REF = /⟦field (?:REF|NOTEREF|(?:SEQ|STYLEREF)(?: [^⟦⟧]*?)?): "[^"⟧]*"⟧/gu;
 const REFERENCE = "⟦field REF⟧";
 
 /** A text with these words, outside its tokens, as references. */
@@ -404,6 +404,11 @@ export function readsAsFolder(
       listed: rendered.styleListed?.has(l.anchor as AnchorId) === true,
     };
   };
+  /** The mark a note's line shows before its words where the file's paragraph has none. */
+  const opens = (base: FolderBase, l: Shown): string => {
+    const b = base.blocks.get(l.anchor as AnchorId)?.block;
+    return b !== undefined && "text" in b && b.opens !== undefined ? b.opens : "";
+  };
   const plainStyles = markerDefaults([...(before?.blocks.values() ?? [])].map((b) => b.block));
   const problems: FolderProblem[] = [];
   for (let i = 0; i < Math.max(wrote.length, lines.length); i++) {
@@ -430,7 +435,7 @@ export function readsAsFolder(
               ? styleOf(r).now
               : untagged(a, before, plainStyles),
           })
-        : decidedDiffers(a, r, text, notes);
+        : decidedDiffers(a, r, { before: `${opens(before ?? rendered, a)}${text.before}`, after: `${opens(rendered, r)}${text.after}` }, notes);
     const d = seen ?? refDiffers(a, r, o.refreshed);
     const number = d === null ? numberDiffers(a, r, o.numbers) : null;
     if (number !== null) problems.push(number);

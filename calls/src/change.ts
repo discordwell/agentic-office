@@ -6,7 +6,7 @@ import { callUnread } from "./asked.ts";
 import { changesOf, toldChanges, type SaidChange, type Saved } from "./changes.ts";
 import { pairsOf } from "./compare/compare.ts";
 import { toldMoves } from "./compare/moves.ts";
-import { contentsBrought, contentsLeft } from "./contents.ts";
+import { contentsBrought, contentsLeft, linesBrought } from "./contents.ts";
 import { PartNotRead } from "./door.ts";
 import { written, type Written } from "./edits.ts";
 import { openedFile, type WordFile } from "./file.ts";
@@ -213,7 +213,7 @@ async function saved(file: Uint8Array, { s, before }: Opened, { edits, texts, wr
     entries,
     lineNow,
     receipts,
-    contents: (contents?.wrote ?? []).flatMap((e) => after.lineAt(e.scope, e.path) ?? []),
+    contents: contents === null ? [] : linesBrought(contents, after),
     said: lines?.report.lines ?? [],
     written: asked,
     typed,

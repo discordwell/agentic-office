@@ -473,7 +473,7 @@ export interface WordChange extends ChangeBase {
   readonly oldAt: number | null;
   /** Of an added or a moved line, the line of the newer file that it stands after; null for the first of its part. */
   readonly after?: string | null;
-  /** Where several edits by words changed the line: all of them, of which `edit` is the first. */
+  /** Where several edits changed the line, as two by words, or one of its text and one of its picture: all of them. */
   readonly edits?: readonly number[];
   /** What changed where the two texts do not show it, as "12 pt before → 6 pt before", "picture 200 × 100 pt → 300 × 150 pt" or `chart "Boats": North Q1 120 → 135`. */
   readonly what?: string;

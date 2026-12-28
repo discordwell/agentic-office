@@ -4,7 +4,7 @@ import { contentsBefore, updateContents } from "@agentic-office/service/ao";
 import { contentsMissed } from "@agentic-office/service/core";
 import type { AnchorId, AnchorMap, CallId } from "@agentic-office/types";
 import type { WordFile } from "./file.ts";
-import type { Layout } from "./layout.ts";
+import type { Laid, Layout } from "./layout.ts";
 import { openSession, type Writing } from "./session.ts";
 import type { Note } from "./types.ts";
 
@@ -40,14 +40,23 @@ export async function contentsBrought(
   return { bytes: s.bytes(), map: { ...map, entries }, wrote: wrote.flatMap(at) };
 }
 
+/** The body's line that shows the element at this token. */
+export const bodyLine = ({ lines }: Layout, at: number): string | null =>
+  lines.findLast((l) => l.scope === "body" && l.el >= 0 && l.el <= at)?.line ?? null;
+
 const CONTENTS = /⟦(?:field TOC|table of contents)/u;
+
+/** The lines that the lists brought up to date may have changed: what they wrote, and each control round one, whose line says no words of it. */
+export const linesBrought = ({ wrote }: Pick<Brought, "wrote">, after: Layout): Laid[] => [
+  ...wrote.flatMap((e) => after.lineAt(e.scope, e.path) ?? []),
+  ...after.lines.filter((l) => l.kind === "opaque" && CONTENTS.test(l.text)),
+];
 
 /** The lists of the file given that no longer show what they list, for a heading or a caption that changed. */
 export function contentsLeft(before: Layout, after: Layout): Note[] {
   if (before.doc === after.doc || !before.lines.some((l) => CONTENTS.test(l.text))) return [];
-  const body = after.lines.filter((l) => l.scope === "body" && l.el >= 0);
   return contentsMissed(before.doc, after.doc).map(({ at, captions, left }) => {
-    const line = body.reduce<string | null>((last, l) => (l.el <= at ? l.line : last), null);
+    const line = bodyLine(after, at);
     const [what, list] = captions === null ? ["heading", "contents"] : ["caption", "captions"];
     const how = left === null ? ", and so does `onlyAsked: false`" : ` (ao does not: ${left})`;
     return { code: "contents_left", line, said: `A ${what} that this list of ${list} takes in changed, and the list was left as it is: F9 in Word brings it up to date${how}.` };
