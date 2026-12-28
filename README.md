@@ -543,9 +543,9 @@ for (const c of done.changes) console.log(c.kind, `${c.was} ⇒ ${c.now}`, c.fol
 | `{ rows, into }`, `{ rows, after }` | New rows by the list's headings, or in the order of its columns, at the end of a list or under one row. Formula columns fill themselves, and totals, tables and names take the rows in. |
 | `{ rows, into, once }`, `{ removeDoubles, by }` | Only rows the list does not have yet, told apart by the headings in `once`; or doubles taken out. A note says where the other one stands and what only the one left out held. |
 | `{ sort, by }`, `{ filter, off }`, `{ choices, of }`, `{ table, over }` | A list in another order, its filter buttons, the words that may be typed into cells, a table made or sized. |
-| `{ copy, to }`, `{ move, to }` | Cells with their looks. Formulas are copied by their distance; what read moved cells reads them where they went. |
+| `{ copy, to }`, `{ move, to }` | Cells with their looks. Formulas are copied by their distance. Cells that move are cut as in Excel: formulas, names, rules and charts that read them read them where they go, and on their own sheet comments, links, rules, joined cells and a whole table go along. |
 | `{ width, of }`, `{ height, of }`, `{ hide }`, `{ show }`, `{ freeze }` | Whole rows, columns and sheets, and the panes that stay in view. |
-| `{ name, refers }` | A name for cells or a formula: `{ name: "Rate", refers: "=0.19" }`; `null` takes it out. |
+| `{ name, refers }` | A name for cells or a formula: `{ name: "Rate", refers: "=0.19" }`, `{ name: "Fees", refers: "Hires!D2:D40" }`. Its cells are fixed ones, with or without `$`; `null` takes a name out that nothing reads. |
 | `{ addSheet, after, copyOf, empty }`, `{ renameSheet, to }`, `{ moveSheet, after }` | A new sheet, or a copy of one; another name or place for one. |
 
 Every formula that reads a changed cell is worked out again. The answer lists each cell whose value is another one now,

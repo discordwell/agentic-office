@@ -13,6 +13,7 @@ import { keptRefers, type KeptBlock } from "../refusals.ts";
 import { childNamed, tokensOf } from "../sheet-xml.ts";
 import { reaches } from "../span.ts";
 import { namesSheet, tabName } from "./sheet-change.ts";
+import { objectAreas } from "./objects.ts";
 import { pivotStands } from "./pivots.ts";
 import type { AnyChange, HolderBook, HolderChange, TabChange } from "../types.ts";
 
@@ -83,11 +84,15 @@ function unheld(book: HolderBook, c: AnyChange): KeptBlock | null {
     for (const local of UNHELD) {
       const el = childNamed(t, t.root, local);
       if (el === undefined) continue;
-      if (!own && "kind" in c) {
+      // A sheet's new name is one for its objects too, and reaches those alone that say it.
+      if ("kind" in c && (!own || c.kind === "rename")) {
         const r = elementRange(t, el);
         const text = decodeAttribute(t.source.slice(r.from, r.to));
-        if (!namesSheet(text, tabName(c))) continue;
+        // A macro's own name may hold that of its sheet.
+        if (own ? !namesSheet(text, `${tabName(c)}!`) && !namesSheet(text, `${tabName(c)}'!`) : !namesSheet(text, tabName(c))) continue;
       }
+      const areas = "kind" in c ? null : objectAreas(book, sheet, t, el);
+      if (areas !== null && !("kind" in c) && !areas.some((a) => reaches(a, c))) continue;
       const part: PartName = sheet.part;
       return {
         part,
@@ -95,7 +100,7 @@ function unheld(book: HolderBook, c: AnyChange): KeptBlock | null {
         description: `<${local}> on ${sheet.name}, which no reference holder rewrites`,
         reads: [],
         occupies: [],
-        free: null,
+        free: areas === null || "kind" in c ? null : freeLine(areas, c),
       };
     }
   }

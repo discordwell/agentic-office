@@ -3,7 +3,7 @@
 import { expect, test } from "vitest";
 import { change, compare, read, type BookChanged, type BookEdit, type ChangeOptions, type Refused } from "../index.ts";
 import { book, BOLD, DAY, MONEY, OPEN, partsOf, withChart, withLink, type Given, type SheetGiven } from "../testing/book.ts";
-import { over } from "../testing/over.ts";
+import { over, related } from "../testing/over.ts";
 
 const BY: ChangeOptions = { author: "Ann Teal", now: new Date("2027-03-02T09:00:00Z") };
 async function wrote(file: Uint8Array, edits: readonly BookEdit[], more: Partial<ChangeOptions> = {}, by = BY): Promise<BookChanged> {
@@ -873,4 +873,21 @@ test.each<[string, BookEdit, string]>([
     expect(r.changes.find((c) => c.line === line)?.edit).toBe(edits.indexOf(edit as never));
     expect(r.notes).toEqual([]);
   }
+});
+
+test("a sheet with a button takes rows where they do not move it, and another name", async () => {
+  const R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+  const DRAWING = "http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing";
+  const corner = (name: string, row: number): string => `<${name}><xdr:col>3</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>${row}</xdr:row><xdr:rowOff>0</xdr:rowOff></${name}>`;
+  const button = `<controls xmlns:r="${R}" xmlns:xdr="${DRAWING}"><control shapeId="1025" r:id="rIdB" name="Go"><controlPr linkedCell="$E$1"><anchor>${corner("from", 0)}${corner("to", 1)}</anchor></controlPr></control></controls>`;
+  const file = over(book([{ name: "Dues", rows: [["Boat", "Fee"], ["Gig", 1], ["Punt", 2]] }]), {
+    "/xl/worksheets/sheet1.xml": (xml) => xml.replace("</worksheet>", `${button}</worksheet>`),
+    "/xl/worksheets/_rels/sheet1.xml.rels": related(`<Relationship Id="rIdB" Type="${R}/ctrlProp" Target="../ctrlProps/ctrlProp1.xml"/>`),
+    "/xl/ctrlProps/ctrlProp1.xml": '<formControlPr xmlns="http://schemas.microsoft.com/office/spreadsheetml/2009/9/main" objectType="Button"/>',
+  });
+  expect((await changed(file, [{ rows: [["Yawl", 3]], into: "Dues" }])).changes.map((c) => c.cells)).toEqual(["4:4"]);
+  expect((await changed(file, [{ into: "Dues", text: "insert 1 row after 2" }])).moved).toHaveLength(1);
+  expect((await changed(file, [{ renameSheet: "Dues", to: "Fees" }])).changes).toHaveLength(1);
+  const not = (await refused(file, [{ into: "Dues", text: "insert 1 row before 2" }])).refused[0];
+  expect([not?.code, not?.said]).toEqual(["kept_part_refers", expect.stringMatching(/from 3 on/u)]);
 });
