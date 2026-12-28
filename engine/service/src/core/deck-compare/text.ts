@@ -87,11 +87,13 @@ export function pairParagraphs(a: TextBody, b: TextBody, news: Said | null): Map
     if (back !== undefined) pairs.set(back.index, j);
   }
   const taken = new Set(pairs.values());
-  // One that went elsewhere has its words still, or most of them.
+  // One that went elsewhere has its words still, or most of them, or most of those the other version gave it.
+  const becameOf = new Map([...(news?.was ?? [])].map(([is, was]) => [was, is] as const));
   for (const enough of [1, 0.6])
     for (const x of xs) {
       if (pairs.has(x.index) || x.text.trim() === "") continue;
-      const alike = (q: Item): number => (q.text === x.text ? 1 : similarity(bagOf(x.text), bagOf(q.text)) * 0.99);
+      const said = [x.text, becameOf.get(x.text) ?? x.text];
+      const alike = (q: Item): number => (q.text === x.text ? 1 : Math.max(...said.map((text) => similarity(bagOf(text), bagOf(q.text)))) * 0.99);
       const y = ys.filter((q) => !taken.has(q.index) && alike(q) >= enough).sort((p, q) => alike(q) - alike(p))[0];
       if (y === undefined) continue;
       pairs.set(x.index, y.index);
@@ -211,7 +213,7 @@ const wordsAlone = (k: ParaPair): ParaPair => ({ ...k, looks: [], props: [] });
 
 /** `own`: the program that wrote one of the decks anew gives these words looks of its own, as those of all notes. */
 export function compareBodies(ctx: Ctx, x: BodyAt, y: BodyAt, own = false): BodyDiff {
-  const pairs = pairParagraphs(x.body, y.body, ctx.news?.lines ?? null);
+  const pairs = pairParagraphs(x.body, y.body, x.slide === null ? null : (ctx.news?.on.get(x.slide.key)?.lines ?? null));
   const moved = outOfOrder([...pairs]);
   const taken = new Set(pairs.values());
   const at = (n: number): number[] => Array.from({ length: n }, (_, k) => k);

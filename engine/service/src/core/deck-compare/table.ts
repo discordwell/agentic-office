@@ -175,7 +175,8 @@ function tableProperties(x: TableAt): Properties {
 }
 
 export function compareTables(ctx: Ctx, x: TableAt, y: TableAt): TableDiff {
-  const [byRow, byCol] = [linesOf(x, y, "row", ctx.news?.cells ?? null), linesOf(x, y, "col", ctx.news?.cells ?? null)];
+  const news = x.slide === null ? null : (ctx.news?.on.get(x.slide.key)?.cells ?? null);
+  const [byRow, byCol] = [linesOf(x, y, "row", news), linesOf(x, y, "col", news)];
   const cols = withLike(x, y, "col", byCol, byRow);
   const rows = withLike(x, y, "row", byRow, cols);
   const cells = [...rows.pairs].flatMap(([row, rowB]) =>

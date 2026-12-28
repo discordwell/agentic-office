@@ -247,3 +247,30 @@ test("a picture that is taken out leaves no image in the file, and a whole line 
   const bold = await joined(club, rewritten(club, SLIDE(3), (xml) => xml.replace("<a:r><a:t>North pier", '<a:r><a:rPr b="1"/><a:t>North pier')), said(club, 3, "North pier", "North pier in June"));
   expect((await changes(club, bold.file)).at(-1)?.now).toContain("**North pier in June**");
 });
+
+test("what stands in the deck already is not taken for something else when more of the other version comes, or it comes again", async () => {
+  const lines = (...words: readonly string[]): Uint8Array => deck([{ id: 256, shapes: title("Boat club") + bullets(...words) }]);
+  const words = async (file: Uint8Array): Promise<unknown> => {
+    const r = await read(file);
+    return r.ok && r.format === "deck" ? r.lines.filter((l) => l.kind === "paragraph").map((l) => l.words) : null;
+  };
+  const twice = async (base: Uint8Array, theirs: Uint8Array, now: Uint8Array, prefer: "now" | "theirs" = "now"): Promise<unknown> => {
+    const first = await joined(base, theirs, now, { prefer });
+    expect((await joined(base, theirs, first.file, { prefer })).changes).toEqual([]);
+    return words(first.file);
+  };
+  // A new line of one hand that the other's begins with is no part of it.
+  expect(await twice(lines("One", "Two"), lines("One", "Fee 125", "Two"), lines("One", "Fee 12", "Two"))).toEqual(["One", "Fee 12", "Fee 125", "Two"]);
+  expect(await twice(lines("Text is left aligned", "Two", "Three"), lines("Gig is left aligned", "Two", "Three"), lines("Two", "Text is left alone", "Three"))).toEqual(["Two", "Gig is left alone", "Three"]);
+  expect(await twice(lines("My Bar Chart", "Two"), lines("My Chart", "Two"), lines("My new Bar Chart", "Two"), "theirs")).toEqual(["My new Chart", "Two"]);
+  // A slide that theirs took out, and of which now has a copy.
+  const [first, second, third] = SLIDES as readonly [Slide, Slide, Slide];
+  const both = await joined(club, deck([second, third]), deck([first, second, third, { ...first, id: 300 }]));
+  expect((await joined(club, deck([second, third]), both.file)).changes).toEqual([]);
+  // A row and a column of theirs, one after the other: the cell that is new in both ways has its words.
+  const fees = (rows: readonly (readonly string[])[]): Uint8Array => deck([{ id: 257, shapes: title("Fees") + table(4, rows) }]);
+  const [base, theirs] = [fees([["Boat", "Fee"], ["Gig", "120"]]), fees([["Boat", "Fee", "Days"], ["Gig", "120", "2"], ["Yawl", "180", "5"]])];
+  let now = base;
+  for (const c of await changes(base, theirs)) now = (await joined(base, theirs, now, { only: [c.id] })).file;
+  expect(await changes(theirs, now)).toEqual([]);
+});

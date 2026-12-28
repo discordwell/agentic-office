@@ -1,7 +1,7 @@
 // Which slide of one deck is which of the other, and what of a pair differs beside its pieces: its layout, whether it is
 // hidden, its background, how it comes in and what moves on it, its notes and its comments. A slide's id tells two
 // apart in decks one program wrote; one that writes a deck anew counts them again, so what stands on them speaks too.
-import type { PartName } from "@agentic-office/types";
+import type { PartName, SlideKey } from "@agentic-office/types";
 import { bagOf, similarity, type Bag } from "../compare/align.ts";
 import { plainText } from "../pieces/text.ts";
 import { relationshipsOf } from "../opc/index.ts";
@@ -83,8 +83,10 @@ export function pairSlides(a: SideCtx, b: SideCtx, rewritten: boolean, news: New
       if (j !== undefined && y !== undefined && sameBytes(a.s, x.part, b.s, y.part)) take(i, j);
     });
   const left = xs.flatMap((x, i) => (pairs.has(i) ? [] : [{ i, at: traitsOf(a, x) }]));
+  // Of a slide that the other version took out, one under another id is a copy, and stays.
+  const isCopyOfGone = (i: number, j: number): boolean => news?.gone.has(xs[i]?.key as SlideKey) === true && xs[i]?.key !== ys[j]?.key;
   const right = ys.flatMap((y, j) => (taken.has(j) || isNew[j] === true ? [] : [{ j, at: traitsOf(b, y) }]));
-  const scored = left.flatMap(({ i, at }) => right.map(({ j, at: other }) => ({ i, j, n: alike(at, other, !rewritten), off: Math.abs(i - j) }))).filter((s) => s.n >= ENOUGH);
+  const scored = left.flatMap(({ i, at }) => right.map(({ j, at: other }) => ({ i, j, n: alike(at, other, !rewritten), off: Math.abs(i - j) }))).filter((s) => s.n >= ENOUGH && !isCopyOfGone(s.i, s.j));
   scored.sort((p, q) => q.n - p.n || p.off - q.off);
   // A slide keeps its id: one with a new id that says more of the same is a copy of it, made before it was written in.
   // Under another title it is another slide, that got the id where two hands each put one in.

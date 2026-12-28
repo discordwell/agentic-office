@@ -145,6 +145,10 @@ export function mergeTable(m: Merge, d: TableDiff, n: TableDiff | null, format: 
   });
   const rowSaid = (g: Grid, r: number, k: 0 | 1): string => sharedCols.map((c) => wordsOf(g, r, c[k])).join("\t");
   const ownRows = new Set((n?.rows.added ?? []).map((r) => rowSaid(gn, r, 1)));
+  // Theirs' new rows and columns that now has already, by now's: a cell that is new in both ways is theirs.
+  const alikeIn = (own: readonly number[], news: readonly number[], said: (g: Grid, k: number, of: 0 | 1) => string): Map<number, number> =>
+    new Map(own.flatMap((k): [number, number][] => news.filter((x) => said(gt, x, 0) === said(gn, k, 1)).slice(0, 1).map((x) => [k, x])));
+  const [colAlike, rowAlike] = [alikeIn(n?.cols.added ?? [], d.cols.added, (g, c, of) => colWords(g, c, sharedRows, of)), alikeIn(n?.rows.added ?? [], d.rows.added, rowSaid)];
   const behind = (lines: Lines, own: Lines | null, at: number, inNow_: (a: number) => number | null, gone: ReadonlySet<number>): number | null => {
     const back = new Map([...lines.pairs].map(([a, b]) => [b, a] as const));
     for (let k = at - 1; k >= 0; k--) {
@@ -160,7 +164,7 @@ export function mergeTable(m: Merge, d: TableDiff, n: TableDiff | null, format: 
     const cells = gn.table.cols.map((_, c): string => {
       if (goneCols.has(c)) return "";
       const a = backCols.get(c);
-      const from = a === undefined ? undefined : d.cols.pairs.get(a);
+      const from = a === undefined ? colAlike.get(c) : d.cols.pairs.get(a);
       const cell = from === undefined ? undefined : gt.table.rows[r]?.cells[from];
       return cell === undefined ? emptyLike(gn, gn.table.rows.at(-1)?.cells[c]) : carried(sourceOf(gt.sheet, cell.src.token));
     });
@@ -200,7 +204,7 @@ export function mergeTable(m: Merge, d: TableDiff, n: TableDiff | null, format: 
       gn.table.rows.forEach((row, r) => {
         if (goneRows.has(r)) return;
         const a = n === null ? r : ([...n.rows.pairs].find(([, b]) => b === r)?.[0] ?? null);
-        const from = a === null ? undefined : d.rows.pairs.get(a);
+        const from = a === null ? rowAlike.get(r) : d.rows.pairs.get(a);
         const cell = from === undefined ? undefined : gt.table.rows[from]?.cells[c];
         const beside = row.cells[to ?? 0];
         const xml = cell === undefined ? emptyLike(gn, beside) : carried(sourceOf(gt.sheet, cell.src.token));

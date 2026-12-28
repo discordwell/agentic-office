@@ -17,6 +17,12 @@ export interface Said {
 export interface News {
   /** The words of each new slide, by its id. */
   readonly slides: ReadonlyMap<SlideKey, string>;
+  /** The slides of the old deck that the version has no more. */
+  readonly gone: ReadonlySet<SlideKey>;
+  /** By the slides of the old deck, what the version put in on each and made of what stood there. */
+  readonly on: ReadonlyMap<SlideKey, NewsOnSlide>;
+}
+export interface NewsOnSlide {
   /** Boxes as they are written, but for their ids. */
   readonly boxes: Said;
   readonly lines: Said;
@@ -33,20 +39,23 @@ export const bareBox = (side: SideCtx, { piece }: PieceAt): string => side.token
 export function newsOf(d: DeckDiff): News {
   const deck: DeckModel = d.ctx.b.s.deck;
   const made = (): { readonly added: Set<string>; readonly was: Map<string, string> } => ({ added: new Set(), was: new Map() });
-  const [boxes, lines, cells] = [made(), made(), made()];
-  const body = (diff: BodyDiff | null, from: TextBody | null, to: TextBody | null): void => {
+  const on = new Map<SlideKey, NewsOnSlide>();
+  const body = (lines: ReturnType<typeof made>, diff: BodyDiff | null, from: TextBody | null, to: TextBody | null): void => {
     if (diff === null) return;
     const said = (text: TextBody | null, n: number): string => (text?.paragraphs[n] === undefined ? "" : plainText(text.paragraphs[n]));
     for (const n of diff.added) if (said(to, n).trim() !== "") lines.added.add(said(to, n));
     for (const k of diff.pairs) if (k.regions.length > 0 && said(from, k.a).trim() !== "" && said(to, k.b).trim() !== "") lines.was.set(said(to, k.b), said(from, k.a));
   };
   for (const s of d.slides) {
+    const [boxes, lines, cells] = [made(), made(), made()];
+    const key = d.ctx.a.s.deck.slides[s.a]?.key;
+    if (key !== undefined) on.set(key, { boxes, lines, cells });
     for (const p of s.sheet.added) boxes.added.add(bareBox(d.ctx.b, p));
-    if (typeof s.notes !== "string") body(s.notes, d.ctx.a.s.deck.slides[s.a]?.notes?.body ?? null, deck.slides[s.b]?.notes?.body ?? null);
+    if (typeof s.notes !== "string") body(lines, s.notes, d.ctx.a.s.deck.slides[s.a]?.notes?.body ?? null, deck.slides[s.b]?.notes?.body ?? null);
     for (const p of s.sheet.pieces) {
       const [from, to] = [p.a.piece, p.b.piece];
       boxes.was.set(bareBox(d.ctx.b, p.b), bareBox(d.ctx.a, p.a));
-      body(p.body, from.text, to.text);
+      body(lines, p.body, from.text, to.text);
       if (p.table === null || from.table === null || to.table === null) continue;
       const { rows, cols, cells: changed } = p.table;
       const words = (table: typeof from.table, axis: "row" | "col", n: number): string =>
@@ -56,5 +65,5 @@ export function newsOf(d: DeckDiff): News {
       for (const c of changed) cells.was.set(words(to.table, "row", c.rowB), words(from.table, "row", c.row)).set(words(to.table, "col", c.colB), words(from.table, "col", c.col));
     }
   }
-  return { slides: new Map(d.added.flatMap((k) => (deck.slides[k] === undefined ? [] : [[deck.slides[k].key, wordsOfSlide(deck.slides[k])] as const]))), boxes, lines, cells };
+  return { slides: new Map(d.added.flatMap((k) => (deck.slides[k] === undefined ? [] : [[deck.slides[k].key, wordsOfSlide(deck.slides[k])] as const]))), gone: new Set(d.gone.flatMap((k) => d.ctx.a.s.deck.slides[k]?.key ?? [])), on };
 }

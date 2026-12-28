@@ -185,12 +185,6 @@ export function mergeBody(m: Merge, t: BodyDiff, n: BodyDiff | null, base: BodyA
       added.splice(there, 1);
       continue;
     }
-    // A line that came over before and that theirs wrote on in: it is that line.
-    const begun = (n?.added ?? []).find((k) => wordsAt(now, k).trim() !== "" && wordsAt(theirs, b) !== wordsAt(now, k) && wordsAt(theirs, b).startsWith(wordsAt(now, k)) && lineBefore(k, ownBehind) === lineBefore(b, behindTheirs));
-    if (begun !== undefined) {
-      e.replace(el(begun), paragraphOf(m, theirs, now, b, null));
-      continue;
-    }
     const near = [...Array(b).keys()].reverse().find((k) => back.has(k)) ?? t.pairs.find((k) => k.b > b)?.b;
     const of = near === undefined ? null : nowOf(back.get(near) ?? -1);
     placed.push({ b, set: () => put(b, paragraphOf(m, theirs, now, b, near === undefined || of === null ? null : [near, of])) });

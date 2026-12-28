@@ -136,6 +136,10 @@ function swapsOf(m: Merge, act: Act | null, base: string, theirs: readonly Regio
     // New words of theirs that now has at that place, also where it wrote the word beside them.
     const isAt = (n: Region): boolean => (n.from <= p.r.from && p.r.from <= n.to) || (n.to < p.r.from && base.slice(n.to, p.r.from).trim() === "") || (p.r.from < n.from && base.slice(p.r.from, n.from).trim() === "");
     if (p.r.from === p.r.to && now.some((n) => isAt(n) && n.text !== "" && holds(n.text, p.r.text.trim() === "" ? p.r.text : p.r.text.trim()) && !base.slice(n.from, n.to).includes(p.r.text.trim()))) continue;
+    // A word that theirs took out and that now has no more: what now wrote there stands.
+    const wentOut = base.slice(p.r.from, p.r.to).trim();
+    const start = base.indexOf(wentOut, p.r.from);
+    if (p.r.text.trim() === "" && wentOut !== "" && now.some((n) => n.from <= start && start + wentOut.length <= n.to && n.text.trim() !== "" && !holds(n.text, wentOut))) continue;
     const besideOf = (a: number, b: number): number => (a < b ? a : Math.max(0, a - 1));
     if (others.length === 0) {
       // Clashes are told by whole words. Written are the letters that differ, where the word has several looks in now

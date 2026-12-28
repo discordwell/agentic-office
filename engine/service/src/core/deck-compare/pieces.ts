@@ -299,7 +299,7 @@ function idNames(pairs: ReadonlyMap<PieceAt, PieceAt>, xs: readonly PieceAt[], y
 
 export function compareSheets(ctx: Ctx, x: Sheet, y: Sheet): SheetDiff {
   const [xs, ys] = [piecesIn(x.pieces), piecesIn(y.pieces)];
-  const pairs = pairPieces(ctx.a, ctx.b, xs, ys, !ctx.rewritten, ctx.news?.boxes ?? null);
+  const pairs = pairPieces(ctx.a, ctx.b, xs, ys, !ctx.rewritten, x.slide === null ? null : (ctx.news?.on.get(x.slide.key)?.boxes ?? null));
   const off = reordered(pairs);
   const names = idNames(pairs, xs, ys);
   const movedOf = (p: PieceAt, q: PieceAt): PieceDiff["moved"] => {
