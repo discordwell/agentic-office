@@ -198,7 +198,7 @@ function withResults(base: DocState, w: Draft, first: OpId, ids: RevisionIds, r:
   for (const anchor of anchors)
     if (
       !changed.some((c) => c.anchor === anchor) &&
-      !w.effect.inserted.some((c) => c.anchor === anchor)
+      !w.effect.inserted.some((c) => c.anchor === anchor && c.moved !== true)
     )
       changed.push({
         op: first,

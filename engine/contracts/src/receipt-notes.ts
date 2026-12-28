@@ -157,7 +157,8 @@ export type ReceiptNote =
   /** A field's value went into the data it is tied to, `name`, and into the fields of these blocks, tied to the same. */
   | { readonly note: "tied_followed"; readonly name: string; readonly anchors: readonly AnchorId[] }
   /** A delete emptied the last paragraph of its container, which keeps one paragraph. */
-  | { readonly note: "paragraph_emptied"; readonly anchor: AnchorId }
+  /** `between`: it keeps two tables apart, which Word would join. */
+  | { readonly note: "paragraph_emptied"; readonly anchor: AnchorId; readonly between?: true }
   /**
    * A thread's range held only deleted words, which Word does not draw: it now starts at these kept words, or with
    * `ends`, ends at them, the kept words after it. `quote`: a new comment's words, which its range takes them in for.
@@ -430,7 +431,7 @@ export const ReceiptNoteSchema: Schema<ReceiptNote> = z.union([
     unnumbered: z.number().int().min(0),
   }),
   z.strictObject({ note: z.literal("tied_followed"), name: z.string(), anchors: z.array(AnchorIdSchema) }),
-  z.strictObject({ note: z.literal("paragraph_emptied"), anchor: AnchorIdSchema }),
+  z.strictObject({ note: z.literal("paragraph_emptied"), anchor: AnchorIdSchema, between: opt(z.literal(true)) }),
   z.strictObject({
     note: z.literal("thread_moved"),
     anchor: AnchorIdSchema,

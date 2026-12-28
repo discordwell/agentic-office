@@ -10,7 +10,6 @@ import {
 } from "@agentic-office/contracts";
 import type { DeckNodeKind, PartName } from "@agentic-office/types";
 import {
-  byX,
   cacheDifferences,
   chartSource,
   chartTextItems,
@@ -163,8 +162,7 @@ export function chartFigures(doc: OpenDocument, p: PieceModel): ChartFigures {
   // The longest list names each category that any series has a value for.
   const across = read.series.filter((s) => !isPlaced(s)).reduce<ChartPoints | null>((a, s) => (a === null || s.categories.points.length > a.points.length ? s.categories : a), null);
   return {
-    // A change of a deck gives a series one value for each category, and no x.
-    fixed: readOnlyOf(read) ?? (byX(read) ? `it is a ${read.plots[0]?.words ?? "scatter"} chart` : figuresKept(doc, part, x.xml.tokens, read)),
+    fixed: figuresKept(doc, part, x.xml.tokens, read),
     source: linkedBook(doc, part, read),
     categories: (across?.points ?? []).map((v) => pointText(v, across?.formatCode ?? null, read.date1904)),
     series: read.series.map((s) => ({

@@ -236,7 +236,14 @@ part, from 0. A change has them too, and `oldAt`, its place in the file given. T
 change, read the new file.
 
 An edit of the text is one of `{ line, text }`, `{ after: line, text }`, `{ find, text }`, `{ remove: line }`,
-`{ accept: id }` and `{ reject: id }`; the ids are those of the pending changes. The answer lists each change with the line before and after it, the ids of its
+`{ move: line, after: line }`, `{ accept: id }` and `{ reject: id }`; the ids are those of the pending changes. `move` puts a paragraph, an item, a row or a
+whole table after another line, with its comments and fields and with the words another edit gives it, and `after: null`
+puts it first; it is one change of the kind `moved`, which one `reject` takes back. A table whose
+rows differ in length or have joined cells takes a column by its number: `{ columnAfter: line, column: 2, values }` puts one
+after the second, with the words of each row's new cell, or null for a row that takes none, and
+`{ removeColumn: line, column: 2 }` takes the second out; a cell joined over that place grows or shrinks. The numbers and
+`values` go by the table as `read` gave it, whatever else the call does to its rows. Tracked, a column put in or taken out
+while another one of the table is pending is decided with that one, and a note, `decided_together`, says so. The answer lists each change with the line before and after it, the ids of its
 revisions in the file, and which edit asked for it. The last one above follows from the others: the clause it names has
 the number 4 now. Word tracks no change of a link's address, a tick, an alt text, a picture's size or a chart: a note, `not_tracked`, says where a
 `reject` leaves one as it was written.
@@ -264,7 +271,7 @@ await change(
     { answer: "cmt:3", text: "It is, in winter." },
     { settle: "cmt:3" }, // and { reopen: "cmt:3" }
     { reword: "cmt:7", text: "Two days, please." }, // a comment or an answer of the call's own author
-    { remove: "cmt:8" }, // with its answers, or an answer alone
+    { uncomment: "cmt:8" }, // with its answers, or an answer alone
   ],
   { author: "Ann Teal" },
 );
@@ -302,7 +309,8 @@ A field can be `tied` to data the file keeps beside its text: its own title or c
 another program wrote. Word goes by that data as it opens the file. So `read` gives what the data holds as the field's
 value, and in `shows` the words the text has still where they differ. A new value goes into the data and into every field
 tied to the same place, in the text, the heads and the notes; the lines of those others are changes with `followed`, and a
-rejection takes the data back too.
+rejection takes the data back too. Where the path to the data is one that ao does not read, the words change alone, and a
+note, `data_unread`, says so.
 
 The text of an edit is in the same notation as the lines of `read`. Words that a person typed go through `plain` first,
 which writes them so that they read as those words: `{ after: line, text: plain("12. March is a Friday") }` adds a
@@ -418,7 +426,8 @@ await change(file, [{ refresh: "contents", pages }], { author: "Ann Teal" });
 ```
 
 The lists take in what changed in the file too. A number that `pages` does not prove is not written, and the note
-`pages_unknown` names its heading. A list whose numbers are all given asks Word for no update on opening.
+`pages_unknown` names its heading. A list whose numbers are all given asks Word for no update on opening. A list that ao
+or Word put in a frame of its own is one line, and the `what` of its change says which entries and numbers are others.
 
 A footnote or an endnote, the first of a file too, is an edit of its own. Its mark goes after the words `on` of the line,
 as the other edits leave them, or after all its words, and Word's numbers count on from it. It looks as most notes of
@@ -581,6 +590,7 @@ Lines are edited as in a Word file. Where a program has data and no line, it giv
 `{ cell, value }`, a chart's figures, a picture's bytes, a slide like another one with `edits` that name the lines of the
 one it is like. `{ move: line, after: line }` moves a slide, a box, a row or a paragraph. `{ slide, hidden: true }` hides
 a slide, `{ slide, layout }` gives it another layout, and `{ move: slide, section }` puts it last in a section.
+`{ after: null, text }` puts a new slide first of all, also in a deck that has none yet.
 
 `words` are plain. The words that stay keep their bold, their links and their fields, and new ones take the look of those
 they stand for. A chart whose figures cannot be written says why in `chart.readOnly`. One whose figures come from a workbook
@@ -628,7 +638,7 @@ pdf.facts.may; // { fill: true, mark: true, words: false, pages: false }
 Every line has a `page`, from 1, and a `box`, `[x, y, width, height]` in points from the top left corner of the page as a
 viewer shows it, so a click on a drawn page needs only its scale. `read(file, { pages: [3] })` reads the words of that page
 and of no other, which takes a small part of the time that a long file does: the fields and marks of the whole file are
-there with it, and `pages: []` gives them alone, the fields without their labels, to show a long form at once. `facts` has the links, the headings, the attached files and
+there with it, and `pages: []` gives them alone, the fields without their labels, to show a long form at once. `read(file, { only: "facts" })` gives the facts of any file alone. `facts` has the links, the headings, the attached files and
 who signed it. A file that asks for a password is refused as `encrypted`.
 
 A field is filled by its name. A choice takes its value or the word it shows, a checkbox `true` or `false`, and `null`
@@ -698,7 +708,8 @@ No word of a PDF moves to another line, so a text that has no room where the old
 how many characters fit. What stands under a new line goes down for it where the page has room. A page that is a scan
 stays as it is: `{ page, at, text }` puts words over it.
 
-Words are blacked out for good, wherever the pages have them or on one page alone, and so is what stands under a box:
+Words are blacked out for good, wherever the pages have them or on one page alone, and so is what stands under a box.
+They are found in small and capital letters, with and without accents, and over the end of a line or of a page:
 
 ```js
 await change(file, [{ blackOut: "Karl Wren" }, { blackOut: [[72, 300, 180, 14]], page: 2 }], { author });
@@ -708,7 +719,9 @@ The letters, the drawings and the pixels of pictures under the black are taken o
 marks and fields there and what those held. Copies of the words go from the properties, the bookmarks and what is read
 aloud; attached files go as a whole, as any of them may hold one, and `notes` says so. Then the file is read again, and is
 given back only if nothing of it is left. Otherwise the call is refused as `not_provable`, with where it is and, for a
-drawing that goes on past the box, the box that takes it. A scan has no words to look for: black out a box on it.
+drawing that goes on past the box, the box that takes it. A scan has no words to look for: black out a box on it. The
+black is as wide as the words were, and a typeface in the file keeps the shapes of the letters that it had, so somebody
+may still guess at a short word from a list.
 
 A signed file takes what its signatures allow, written after the signed bytes, which stay as they were. An edit that would
 break a signature is refused, unless the call has `breakSignature: true`. `written` in the answer says how the file was
@@ -852,15 +865,23 @@ one.clashes; // [], where the script changed other words
 one.differs.map((c) => c.slide); // [3, 7], the slides the person's program has to show anew
 ```
 
-Of a PDF, a form that a person has half filled and a script has filled in elsewhere has both, two people's marks both stand,
-and one mark that one moved and the other worded otherwise is moved and has the new words. A field, a mark or a line that
-both changed, each its own way, is a clash; a printed line and a field of several lines have both changes where they are
-clearly apart. Only the pages that differ are read. An older copy may still have words that
-were blacked out since: `join(files, { author, never: { words: ["Karl Wren"] } })` lets nothing of `theirs` over that
-says them.
-
 What a program that wrote the whole file anew spells otherwise, as a place its layout gives or a theme's colour as a
 figure, is no change where the slide looks the same. What that program lost stays in the file and is named in `notes`.
+
+##### PDFs compared and joined
+
+A form that a person has half filled and a script has filled in elsewhere has both, two people's marks both stand, and
+one mark that one moved and the other worded otherwise is moved and has the new words. A field, a mark or a line that
+both changed, each its own way, is a clash, but a printed line and a field of several lines have both changes where they
+are clearly apart; a sum that the form works out by itself is none, and follows from both. A page
+that was taken out of `now` while somebody wrote on it in `theirs` comes back with what they wrote, and the clash is told.
+Only the pages that differ are read.
+
+An older copy may still have words that were blacked out since. Nothing of `theirs` comes over that says what stood under
+the black of `now`, as the older copy has it. `never` keeps other words out too:
+`join(files, { author, never: { words: ["Karl Wren"] } })`.
+
+Where `theirs` or `now` is another paper under the same name, nothing comes over, and a note, `another_paper`, says so.
 
 #### New files, and what a file still holds
 

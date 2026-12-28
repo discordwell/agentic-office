@@ -1,14 +1,16 @@
 // join, of three states of a PDF: what somebody did to it put onto another state, field by field, mark by mark, line by
 // line and page by page, as edits of the file it goes onto. Where both changed one thing, each its own way, one stands.
 import { hundredfold, marksOf, printedDigits } from "@agentic-office/service/core/pdf/fill";
-import { lookSays, Telling } from "@agentic-office/service/core/pdf/black";
+import { blackAreas, lookSays, Telling, userBox, wordsUnder } from "@agentic-office/service/core/pdf/black";
+import { pageTree } from "@agentic-office/service/core/pdf/read";
 import { joinedWords } from "@agentic-office/service/core/pdf/words";
 import { unknownIds } from "../change-id.ts";
 import type { JoinOptions, Note, Refusal, Refused, Versions } from "../types.ts";
-import { between, comparePdf, statesOf, type State } from "./between.ts";
+import { between, comparePdf, isAnother, statesOf, type State } from "./between.ts";
 import { changePdf } from "./change.ts";
 import { markName } from "./lines.ts";
 import type { Pair } from "./compare.ts";
+import { wordsLost } from "./counted.ts";
 import { refuse } from "./said.ts";
 import type { PagesPaired } from "./same-pages.ts";
 import type { PageAsked, PdfChange, PdfClash, PdfEdit, PdfField, PdfJoined, PdfLine, PdfMark, PdfPage, PdfRunning, PdfWords } from "./types.ts";
@@ -37,17 +39,23 @@ export async function joinPdf(files: Versions, options: JoinOptions): Promise<Pd
   if (only !== undefined && !(Array.isArray(only) && only.every((id) => typeof id === "string"))) return refused("only_unread", "`only` is a list of the ids of changes");
   const banned: unknown = never?.words ?? [];
   if (!(Array.isArray(banned) && banned.every((w) => typeof w === "string"))) return refused("never_unread", "`never.words` is a list of words");
-  const barred = new Telling(banned);
   const r = await statesOf([files.base, files.theirs, files.now]);
   if (!r.ok) return { ok: false, refused: r.refused.map((x): Refusal => ({ ...x, said: `\`${["base", "theirs", "now"][r.file] ?? ""}\`: ${x.said}` })) };
   const [base, theirs, now] = r.states as [State, State, State];
   const [did, mine] = [between(base, theirs), between(base, now)];
-  const unknown = only?.filter((id) => !did.found.some((f) => f.change.id === id)) ?? [];
+  const unknown = (only ?? []).filter((id) => !did.found.some((f) => f.change.id === id));
   const chosen = did.found.filter((f) => only?.includes(f.change.id) ?? true).map(({ change, pair: [was, is] }): Did => ({ change, was, is }));
   const onto = new Onto({ theirs, now }, files.theirs, did.pages, mine.pages, mine.pairs, prefer);
-  const says = await sayer(theirs, chosen, barred);
-  onto.put(chosen.filter((d) => !says(d)));
-  onto.left.push(...chosen.filter(says).map((d) => ({ did: d.change, said: "It says words that are never to come over" })));
+  const other = isAnother(base, theirs, did.pages) ? "theirs" : isAnother(base, now, mine.pages) ? "now" : null;
+  if (other !== null) {
+    // What somebody wrote on the paper is told; that another paper has other words is told once.
+    if (other === "now") onto.left.push(...chosen.map((d) => ({ did: d.change, said: "`now` is another paper than `base`" })));
+  } else {
+    const barred = new Telling([...banned, ...(await blackedOutOf({ base, theirs, now }, did.pages, mine.pages))]);
+    const says = await sayer(theirs, chosen, barred);
+    onto.put(chosen.filter((d) => !says(d)));
+    onto.left.push(...chosen.filter(says).map((d) => ({ did: d.change, said: "It says words that are never to come over, or that were blacked out in `now`" })));
+  }
   const make = (edits: readonly PdfEdit[]): ReturnType<typeof changePdf> => changePdf(files.now, edits, { author, now: date, allOrNothing: false });
   const first = await make(onto.doing.map((d) => d.edit));
   if (!first.ok) return first;
@@ -58,6 +66,9 @@ export async function joinPdf(files: Versions, options: JoinOptions): Promise<Pd
   const differs = await comparePdf(files.theirs, made.file);
   if (!differs.ok) return differs;
   const not = [...made.refused.map((x) => ({ did: onto.doing[x.edit ?? -1]?.did ?? null, said: x.said })), ...onto.left];
+  const told = [...onto.clashes.map((c) => c.theirs), ...not.map((n) => n.did?.now ?? null)];
+  const lost = other !== null ? [] : wordsLost(chosen.map((d) => d.change).filter((c) => !onto.follow.has(c)), mine.found.map((f) => f.change), made.changes, told);
+  if (lost.length > 0) return refused("words_lost", `The file made would not have ${lost.slice(0, 5).map((w) => `"${w}"`).join(", ")}, which \`theirs\` wrote, and nothing would say so: a fault of ao and not of the files`);
   return {
     ok: true,
     format: "pdf",
@@ -65,8 +76,26 @@ export async function joinPdf(files: Versions, options: JoinOptions): Promise<Pd
     changes: made.changes.map(({ edit: _, followed: __, ...c }) => c),
     clashes: onto.clashes.map(({ at, ...c }) => ({ ...c, line: at?.line ?? null, page: at?.page ?? null, field: at?.field ?? null })),
     differs: differs.changes,
-    notes: [...unknownIds(unknown), ...not.map((n): Note => ({ code: "not_joined", line: null, said: `${n.did === null ? "A change" : `"${(n.did.now ?? n.did.was ?? "").slice(0, 80)}" (${n.did.kind})`} of \`theirs\` did not come over. ${n.said}` })), ...made.notes.filter((n) => n.code !== "nothing_to_change")],
+    notes: [...(other === null ? [] : [{ code: "another_paper", line: null, said: `\`${other}\` is another paper than \`base\`, so that nothing of \`theirs\` came over.` }]), ...unknownIds(unknown), ...not.map((n): Note => ({ code: "not_joined", line: null, said: `${n.did === null ? "A change" : `"${(n.did.now ?? n.did.was ?? "").slice(0, 80)}" (${n.did.kind})`} of \`theirs\` did not come over. ${n.said}` })), ...made.notes.filter((n) => n.code !== "nothing_to_change")],
   };
+}
+
+/** The words that stood under the black of `now`, as the other two files still have them: whole lines of a few words, and names in longer ones. */
+async function blackedOutOf({ base, theirs, now }: Readonly<Record<"base" | "theirs" | "now", State>>, did: PagesPaired, mine: PagesPaired): Promise<string[]> {
+  const nodes = pageTree(now.read.doc);
+  const ofBase = new Map(nodes.flatMap((node, j) => {
+    const [i, page] = [mine.was[j] ?? null, now.read.model.pages[j]];
+    // Black that another program drew is known by what it took the place of.
+    const drawn = page === undefined ? [] : (mine.black?.get(j) ?? []).map(([x, y, w, h]) => userBox(page, { x0: x, top: y, x1: x + w, bottom: y + h }));
+    const black = [...blackAreas(now.read.doc, node), ...drawn];
+    return i === null || black.length === 0 ? [] : [[i, black] as const];
+  }));
+  if (ofBase.size === 0) return [];
+  const ofTheirs = new Map(did.was.flatMap((i, t) => (i !== null && ofBase.has(i) ? [[t, ofBase.get(i) ?? []] as const] : [])));
+  const runs = [...(await wordsUnder(base.read.doc, base.read.engine, ofBase)), ...(await wordsUnder(theirs.read.doc, theirs.read.engine, ofTheirs))];
+  const still = new Telling(runs);
+  const here = now.lines.flatMap((l) => (l.part === "words" ? [l.text] : [])).join("\n");
+  return (still.all(here) ? runs.filter((r) => !new Telling([r]).all(here)) : runs).flatMap((run) => (run.trim().split(/\s+/u).length < 5 ? [run] : [...run.matchAll(/[\p{Lu}\p{N}][\p{L}\p{N}]*(?:[\s.,'\u2019-]+[\p{Lu}\p{N}][\p{L}\p{N}]*)+/gu)].map((m) => m[0])));
 }
 
 /** Whether something that `theirs` did says words that are barred: in its line, or anywhere on a page that it brings in. */
@@ -88,6 +117,8 @@ async function sayer({ read }: State, all: readonly Did[], barred: Telling): Pro
 class Onto {
   readonly doing: Doing[] = [];
   readonly clashes: Clashed[] = [];
+  /** Sums that the form works out by itself, from what comes over. */
+  readonly follow: Set<PdfChange> = new Set();
   /** What does not come over, and why. */
   readonly left: { readonly did: PdfChange; readonly said: string }[] = [];
   private readonly theirs: State;
@@ -106,18 +137,27 @@ class Onto {
 
   put(all: readonly Did[]): void {
     const pages = all.filter((d) => d.change.part === "pages");
+    // A page that is out here comes back with what was written on it there, and a clash tells of it.
+    const back = new Map<number, Did>();
+    for (const d of all) {
+      const on = d.is === null || d.change.part === "pages" || d.change.kind === "moved" || d.change.kind === "format" ? null : d.is.page;
+      const from = on === null ? null : (this.did.was[on - 1] ?? null);
+      if (on === null || from === null || this.mine.was.includes(from) || d.change.part === "running") continue;
+      if (!back.has(on)) back.set(on, d);
+      this.clash(d, null, "theirs");
+    }
     // What stands on a page that comes or goes does so with it.
-    const come = new Set(pages.flatMap((d) => (d.was === null && d.is !== null ? [d.is.page] : [])));
+    const come = new Set([...back.keys(), ...pages.flatMap((d) => (d.was === null && d.is !== null ? [d.is.page] : []))]);
     const gone = new Set(pages.flatMap((d) => (d.is === null && d.was !== null ? [d.was.page] : [])));
     for (const d of all) {
-      if (d.change.part === "pages" || (d.was === null && come.has(d.is?.page ?? 0)) || (d.is === null && gone.has(d.was?.page ?? 0))) continue;
+      if (d.change.part === "pages" || ((d.was === null || back.has(d.is?.page ?? 0)) && come.has(d.is?.page ?? 0)) || (d.is === null && gone.has(d.was?.page ?? 0))) continue;
       const line = d.is ?? d.was;
       if (line?.part === "fields") this.field(d);
       else if (line?.part === "marks") this.mark(d);
       else if (line?.part === "running") this.running(d);
       else if (line?.part === "words") this.words(d);
     }
-    if (pages.length > 0) this.pages(pages);
+    if (pages.length + back.size > 0) this.pages(pages, back);
   }
 
   private do(did: Did, edit: PdfEdit, other?: PdfEdit): void {
@@ -130,6 +170,9 @@ class Onto {
 
   private field(d: Did): void {
     const [was, is] = [d.was as PdfField | null, d.is as PdfField | null];
+    // What the form works out of other fields follows from them.
+    const calc = this.now.read.model.form?.fields.find((x) => x.fullName === is?.field)?.calc?.kind;
+    if (calc === "simple" || calc === "expression") return void this.follow.add(d.change);
     if (was === null || is === null) return void this.left.push({ did: d.change, said: is === null ? "The field is gone there, and stays here" : "The field is new there: a form's fields are not carried from one file to another" });
     const here = this.here.get(was) as PdfField | null | undefined;
     if (here == null) return void this.clash(d, null, "now");
@@ -263,7 +306,8 @@ class Onto {
     return `p${page}`;
   }
 
-  private pages(all: readonly Did[]): void {
+  /** `back`: pages of `theirs`, from 1, that come back whole, each with the first thing that was written on it. */
+  private pages(all: readonly Did[], back: ReadonlyMap<number, Did>): void {
     const count = this.now.lines.filter((l) => l.part === "pages").length;
     const list: { own: number | null; asked: PageAsked }[] = Array.from({ length: count }, (_, i) => ({ own: i + 1, asked: i + 1 }));
     const find = (page: number | null): number => (page === null ? -1 : list.findIndex((x) => x.own === page));
@@ -310,7 +354,12 @@ class Onto {
         if (entry !== undefined) putAt(is.page, entry);
       }
     }
-    const [first] = all;
+    for (const page of back.keys()) {
+      const entry = { own: null, asked: { from: this.bytes, page } };
+      putAt(page, entry);
+      placed.set(page, entry);
+    }
+    const [first] = [...all, ...back.values()];
     if (first !== undefined && list.length > 0) this.do(first, { pages: list.map((x) => x.asked) });
   }
 }

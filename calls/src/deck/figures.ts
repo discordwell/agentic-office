@@ -45,6 +45,23 @@ function stoodFor(was: readonly Series[], now: readonly Series[], i: number): nu
   return there !== undefined && !now.some((s) => s.name === there.name) ? i : -1;
 }
 
+/** Other values for a scatter's points, which stay where they stand across. */
+function pointsPut({ chart, entries, from, to, step, claim }: Figures, { categories, series = [] }: Given): void {
+  const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
+  const fits = categories === undefined || categories.length === 0;
+  if (!fits || series.length !== chart.series.length || !series.every((s, i) => s.values.length === chart.series[i]?.values.length && (s.x === undefined || same(s.x, chart.series[i]?.x)) && (s.sizes === undefined || same(s.sizes, chart.series[i]?.sizes))))
+    throw new Unmade("values_unfit", "The points of this chart stay where they stand across: give each of its series, in their order, as many `values` as it has.");
+  const lines = entries.slice(from, to).filter((e) => e.text.trimStart().startsWith('series "'));
+  series.forEach((s, i) => {
+    const entry = lines[i];
+    const was = chart.series[i];
+    if (entry === undefined || was === undefined || (same(s.values, was.values) && s.name === was.name)) return;
+    if (entry.laid !== undefined) claim(`${entry.laid.line}:text`, `the line ${entry.laid.line}`);
+    const pad = /^ */u.exec(entry.text)?.[0] ?? "";
+    wrote(entry, `${pad}series "${oneLine(s.name)}": ${s.values.map((v) => (v === null ? EMPTY_POINT : String(v))).join(" · ")}${partsOf(entry.text).asks}`, step);
+  });
+}
+
 export function figuresPut(f: Figures, given: Given): void {
   const why = unread(given);
   if (why !== null) throw new Unmade("edit_unread", why);
@@ -52,6 +69,7 @@ export function figuresPut(f: Figures, given: Given): void {
   const isAsked = given.series !== undefined || given.categories !== undefined;
   const categories = given.categories ?? chart.categories;
   const series = given.series ?? chart.series;
+  if (isAsked && chart.series.some((s) => s.x !== undefined)) return pointsPut(f, given);
   const short = series.find((s) => s.values.length !== categories.length);
   if (short !== undefined && isAsked)
     throw new Unmade("values_unfit", `The chart has ${categories.length} categories, and the series ${JSON.stringify(short.name)} ${short.values.length} values: give each series a value for each category, null for a point with none.`);

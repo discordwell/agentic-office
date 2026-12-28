@@ -35,19 +35,24 @@ const canGo = (view: BaseView, e: Entry): boolean =>
   e.line.kind === "block" && e.base !== null && view.base.asItIs?.has(e.base.anchor) === true;
 
 /**
- * Takes the paragraph of the line at `k` to where the line stands, with the objects on it, and says whether it does: in
- * a direct save, to no place between two rows, and to none right above a section's end.
+ * The lines that go with the paragraph of the line at `k` as it stands, its own among them, or null where none can: it
+ * goes in a direct save alone, to no place between two rows, and to none right above a section's end.
  */
-export function goesAsIs(view: BaseView, seq: Seq, k: number): boolean {
+export function asItStands(view: BaseView, seq: Seq, k: number): readonly Entry[] | null {
   const e = seq.entries[k];
-  if (view.tracked === true || e === undefined || !canGo(view, e)) return false;
+  if (view.tracked === true || e === undefined || !canGo(view, e)) return null;
   const objects = underIt(view, seq, k);
-  if (objects === null) return false;
+  if (objects === null) return null;
   const [above, below] = [seq.entries[k - 1], seq.entries[k + 1 + objects.length]];
-  if (above?.line.kind === "row" && below?.line.kind === "row") return false;
-  if (below !== undefined && isSectionLine(below.line)) return false;
-  for (const x of [e, ...objects]) x.relocated = { after: null, before: null };
-  return true;
+  if (above?.line.kind === "row" && below?.line.kind === "row") return null;
+  return below !== undefined && isSectionLine(below.line) ? null : [e, ...objects];
+}
+
+/** Takes the paragraph of the line at `k` to where the line stands, with the objects on it, and says whether it does. */
+export function goesAsIs(view: BaseView, seq: Seq, k: number): boolean {
+  const all = asItStands(view, seq, k);
+  for (const x of all ?? []) x.relocated = { after: null, before: null };
+  return all !== null;
 }
 
 /** Why the line at `k` stays, `why` or an object left behind, and what takes it where it was put; null where no save does. */
