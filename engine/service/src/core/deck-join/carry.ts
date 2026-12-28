@@ -131,7 +131,7 @@ export class Carrier {
 }
 
 /** Markup without the links that lead to a relationship which does not come along. */
-const without = (xml: string, ids: readonly string[]): string =>
+export const without = (xml: string, ids: readonly string[]): string =>
   ids.reduce((x, id) => x.replace(new RegExp(`<a:hlink(?:Click|Hover|MouseOver)\\b[^>]*r:id="${id}"[^>]*(?:/>|>.*?</a:hlink(?:Click|Hover|MouseOver)>)`, "gu"), ""), xml);
 
 /** The markup with every prefix declared on its first element that it uses and the part it goes into does not have. */
@@ -139,7 +139,8 @@ function declared(xml: string, source: XmlTokens, target: XmlTokens): string {
   const used = new Set([...xml.matchAll(/<\/?([\w.-]+):|\s([\w.-]+):[\w.-]+=|\bRequires="([^"]*)"/gu)].flatMap((m) => [m[1], m[2], ...(m[3] ?? "").split(/\s+/u)]));
   const missing = [...used].flatMap((p) => {
     if (p === undefined || p === "" || p === "xmlns" || p === "xml") return [];
-    const uri = resolvePrefix(source, source.root, p);
+    // One that the source binds further in, as round an equation, has it from there.
+    const uri = resolvePrefix(source, source.root, p) ?? new RegExp(`\\sxmlns:${p}="([^"]*)"`, "u").exec(source.source)?.[1];
     if (uri === undefined || resolvePrefix(target, target.root, p) === uri || new RegExp(`^<[^>]*\\sxmlns:${p}=`, "u").test(xml)) return [];
     return [` xmlns:${p}="${escapeAttribute(uri, '"')}"`];
   });
