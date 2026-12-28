@@ -22,6 +22,11 @@ const latin1 = (text: string): Uint8Array => Uint8Array.from(text, (c) => c.char
 const DEVICE = { gray: "DeviceGray", rgb: "DeviceRGB", cmyk: "DeviceCMYK" } as const;
 const CHANNELS = { gray: 1, rgb: 3, cmyk: 4, indexed: 1 } as const;
 
+/** Takes an object and gives the reference that stands for it. */
+export interface Adds {
+  add(value: PdfValue): PdfValue;
+}
+
 /** The file's objects as they are added, each under the next number. */
 class Objects {
   readonly all: { readonly num: number; readonly gen: number; readonly value: PdfValue }[] = [];
@@ -38,7 +43,7 @@ class Objects {
   }
 }
 
-function spaceValue(s: ImageSpace, objects: Objects): PdfValue {
+function spaceValue(s: ImageSpace, objects: Adds): PdfValue {
   if (s.t === "indexed") {
     const last = Math.min(255, s.rgb.length / 3 - 1);
     return pdfArray([pdfName("Indexed"), pdfName("DeviceRGB"), pdfNum(last), pdfStr(s.rgb.subarray(0, (last + 1) * 3))]);
@@ -53,7 +58,8 @@ function spaceValue(s: ImageSpace, objects: Objects): PdfValue {
   return pdfArray([pdfName("ICCBased"), profile]);
 }
 
-function imageValue(p: PageImage, objects: Objects): PdfValue {
+/** A picture's own object. */
+export function imageValue(p: PageImage, objects: Adds): PdfValue {
   const n = CHANNELS[p.space.t];
   const { data } = p;
   const parms =
@@ -80,10 +86,26 @@ function imageValue(p: PageImage, objects: Objects): PdfValue {
         : []),
       ["Filter", pdfName(data.t === "jpeg" ? "DCTDecode" : "FlateDecode")],
       ...(parms === null ? [] : [["DecodeParms", parms] as const]),
+      ...(p.alpha === undefined ? [] : [["SMask", objects.add(maskValue(p, p.alpha))] as const]),
     ],
     data.bytes,
   );
 }
+
+/** How much of each pixel of a picture shows, as a picture of its own. */
+const maskValue = (p: PageImage, alpha: Uint8Array): PdfValue =>
+  pdfStream(
+    [
+      ["Type", pdfName("XObject")],
+      ["Subtype", pdfName("Image")],
+      ["Width", pdfNum(p.w)],
+      ["Height", pdfNum(p.h)],
+      ["ColorSpace", pdfName("DeviceGray")],
+      ["BitsPerComponent", pdfNum(8)],
+      ["Filter", pdfName("FlateDecode")],
+    ],
+    alpha,
+  );
 
 const n4 = (n: number): string => (Math.round(n * 10_000) / 10_000).toString();
 

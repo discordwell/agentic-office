@@ -22,8 +22,8 @@ import {
 } from "../../core/anchors/index.ts";
 import { AnchorMapMismatch } from "../../core/anchors/bind.ts";
 import { readForm } from "../../core/pdf/form/index.ts";
-import type { ObjectDoc } from "../../core/pdf/objects/index.ts";
-import { openPdf, readPdf } from "../../core/pdf/read/index.ts";
+import type { ObjectDoc, PdfOpened } from "../../core/pdf/objects/index.ts";
+import { openPdf, openPdfToRead, readPdf } from "../../core/pdf/read/index.ts";
 import type { PdfDraft } from "./types.ts";
 
 export type DraftOpened =
@@ -48,7 +48,11 @@ export async function openWith(
   book: PdfAnchorBook,
   earlier: ObjectDoc | null = null,
 ): Promise<DraftOpened> {
-  const opened = await openPdf(bytes, engine);
+  return draftOf(await openPdf(bytes, engine), book, earlier);
+}
+
+/** An opened file read as a draft, and its engine's document closed. */
+async function draftOf(opened: PdfOpened, book: PdfAnchorBook, earlier: ObjectDoc | null = null): Promise<DraftOpened> {
   if (!opened.ok) return opened;
   try {
     const model = await readPdf(opened, { anchors: book, form: readForm, earlier });
@@ -82,12 +86,27 @@ const pdfMap = (map: AnchorMap<AnyAnchorEntry> | undefined): AnchorMap<PdfAnchor
     ? { entries: map.entries.filter(isPdfEntry), retired: map.retired }
     : undefined;
 
+/**
+ * A file read by itself, its anchors given by name, as a session's first open of it reads it. `unlocked`: it is locked
+ * with a cipher that is read and not written, and what is read is a plain copy of it (read/open.ts). `first` has the
+ * file's objects before its pages are read, by which a caller may know which of them it needs.
+ */
+export async function readOnce(bytes: Uint8Array, engine: PdfEngine, first: (doc: ObjectDoc) => void = () => undefined): Promise<DraftOpened & { readonly unlocked: boolean }> {
+  const { opened, unlocked } = await openPdfToRead(bytes, engine);
+  if (opened.ok) first(opened.doc);
+  return { ...(await draftOf(opened, namedPdfAnchors())), unlocked };
+}
+
 /** A version the door holds, with the anchors the sidecar keeps for it, given by name and stored at its first open. */
 export async function openVersion(
   bytes: Uint8Array,
   version: VersionId,
-  o: { readonly engine: PdfEngine; readonly sidecar: DocSidecarStore },
+  o: { readonly engine: PdfEngine; readonly sidecar: DocSidecarStore; readonly held?: PdfDraft | null },
 ): Promise<DraftOpened> {
+  if (o.held?.doc.bytes === bytes) {
+    await o.sidecar.putAnchorMap(version, o.held.anchors);
+    return { ok: true, state: o.held };
+  }
   const map = pdfMap(await o.sidecar.anchorMap(version));
   if (map !== undefined)
     try {

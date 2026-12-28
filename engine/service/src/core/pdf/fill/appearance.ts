@@ -47,7 +47,6 @@ export type Drawing =
       readonly kind: "rows";
       readonly rows: readonly string[];
       readonly chosen: readonly number[];
-      readonly top: number;
     };
 
 export const num = (n: number): string => {
@@ -170,22 +169,26 @@ function rowsOf(
   box: Box,
   d: Extract<Drawing, { kind: "rows" }>,
   given: number,
-): { size: number; runs: Placed[]; marks: string[] } {
+): { size: number; runs: Placed[]; marks: string[]; from: number } {
   const size = given > 0 ? given : 12;
   const step = size * LEADING;
   const runs: Placed[] = [];
   const marks: string[] = [];
-  d.rows.slice(d.top).forEach((row, i) => {
+  // Scrolled as far as the first chosen row needs to show.
+  const shows = Math.max(1, Math.floor((box.h - PAD) / step));
+  const first = Math.min(...d.chosen);
+  const from = Number.isFinite(first) && first >= shows ? Math.min(first, Math.max(0, d.rows.length - shows)) : 0;
+  d.rows.slice(from).forEach((row, i) => {
     const top = box.h - PAD - i * step;
-    if (top - step < 0) return;
-    if (d.chosen.includes(d.top + i))
+    if (top - step < 0 && i > 0) return;
+    if (d.chosen.includes(from + i))
       marks.push(
         `0.6 0.75 0.85 rg ${num(PAD / 2)} ${num(top - step)} ${num(box.w - PAD)} ${num(step)} re f`,
       );
     const codes = font.encode(row).codes;
     runs.push({ text: row, codes, x: PAD, y: top - (font.ascent * size) / 1000 });
   });
-  return { size, runs, marks };
+  return { size, runs, marks, from };
 }
 
 const tenth = (n: number): number => Math.round(n * 10) / 10;
@@ -257,6 +260,8 @@ export function place(
   box: Box;
   cut: string | null;
   store: boolean;
+  /** The first row that a list shows. */
+  from?: number;
 } {
   const framed = frame(w).box;
   // A combo's text stops short of the arrow PDFKit and PDFium draw at its right end, a square of its height.
@@ -300,9 +305,11 @@ export function appearance(
   /** How many lines of text it draws. */
   readonly lines: number;
   readonly box: Box;
+  /** The first row that a list shows. */
+  readonly from: number;
 } {
   const { box, matrix } = frame(w);
-  const { size, runs, marks, cut, store } = place(font, field, w, d, rules);
+  const { size, runs, marks, cut, store, from = 0 } = place(font, field, w, d, rules);
   const text = runs.map((r) => `1 0 0 1 ${num(r.x)} ${num(r.y)} Tm ${stringOf(font, r.codes)} Tj`);
   const kept = keptFrame(doc, widget, box, matrix);
   const content = [
@@ -326,7 +333,7 @@ export function appearance(
   const others = [...(kept?.resources ?? [])].filter(([k]) => k !== "Font");
   const resources = pdfDict([...others, ["Font", pdfDict([[font.name, font.entry]])]]);
   const stream = formLook(box, matrix, resources, content);
-  return { stream, size, cut, store, lines: runs.length, box };
+  return { stream, size, cut, store, lines: runs.length, box, from };
 }
 
 /** A look of `box`, turned by `matrix` into the widget's rectangle, that draws `content` with `resources`. */

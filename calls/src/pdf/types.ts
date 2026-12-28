@@ -53,7 +53,7 @@ export interface PdfField extends OnPage {
   readonly typed: boolean;
   /** Several of its choices may stand at once. */
   readonly several: boolean;
-  /** How its text is read, "date dd/mm/yyyy"; null for any text. */
+  /** How its text is read, "format dd/mm/yyyy" or "number with 2 decimals"; null for any text. */
   readonly format: string | null;
 }
 
@@ -62,6 +62,8 @@ export type PdfMarkKind =
   | "note"
   /** Words written on the page, as a viewer's typewriter writes them. */
   | "words"
+  /** A tick or a cross, "✓" or "✗" its words. */
+  | "tick"
   | "picture"
   | "highlight"
   | "underline"
@@ -80,7 +82,7 @@ export type PdfMarkKind =
 /** What lies on a page and can be taken off it again. */
 export interface PdfMark extends OnPage {
   readonly part: "marks";
-  /** `highlight on "two days", by Ann Teal, 2027-03-02: Three?` */
+  /** `page 1, highlight on "two days", by Ann Teal, 2027-03-02: Three?` */
   readonly text: string;
   readonly field: null;
   readonly box: Box;
@@ -203,6 +205,8 @@ export interface PdfFacts {
   }[];
   readonly links: readonly { readonly page: number; readonly box: Box; readonly words: string; readonly to: PdfTarget }[];
   readonly outline: readonly PdfHeading[];
+  /** Words that a page holds and nobody sees on it: white on white, drawn invisible, or past the page's edge. The first of them. */
+  readonly unseen: readonly { readonly page: number; readonly words: string; readonly why: "white" | "invisible" | "outside" }[];
   /** How many earlier states of the file its bytes hold, each with all that was in it then. */
   readonly earlier: number;
 }

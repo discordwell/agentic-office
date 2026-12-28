@@ -93,6 +93,17 @@ function place(i: number, c: EngineChar, rotate: number, bold: boolean): PlacedC
   };
 }
 
+/**
+ * Whether a character is drawn once more later, by another object on the same spot and alike: a page may draw its words
+ * twice, which a reader sees once, by what is drawn last. The letters of one glyph stand on one spot too, in one object.
+ */
+export function drawnAgain(chars: readonly EngineChar[]): (c: EngineChar) => boolean {
+  const spot = (c: EngineChar): string => `${c.ch} ${c.origin.x} ${c.origin.y} ${c.size} ${c.mode} ${c.color}`;
+  const last = new Map<string, number>();
+  for (const c of chars) last.set(spot(c), Math.max(c.obj, last.get(spot(c)) ?? -1));
+  return (c) => (last.get(spot(c)) ?? c.obj) > c.obj;
+}
+
 /** The characters a page shows text with: no generated character, no blank, nothing outside the crop box. */
 export function placedChars(
   chars: readonly EngineChar[],
