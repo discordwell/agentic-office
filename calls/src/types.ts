@@ -516,7 +516,7 @@ export type WordEdit =
 export interface ReadOptions extends CallOptions {
   /**
    * The facts alone, `lines` empty: what a file allows, before it is shown. Of a PDF no page is read for them, so that
-   * `links` and `unseen` are empty too.
+   * `links` and `unseen` are empty too; of a workbook its sheets are given, and no list or cell.
    */
   readonly only?: "facts";
   /**
@@ -533,6 +533,16 @@ export interface ReadOptions extends CallOptions {
   readonly pages?: readonly number[];
   /** Only the lines whose text holds these words, in small or capital letters. */
   readonly find?: string;
+  /**
+   * Of a workbook: the rows of this list as data, in `rows`, and no line or cell of anything. A list is an Excel table's
+   * name, a sheet that holds one, or an address in it.
+   */
+  readonly list?: string;
+  /** With `list`: what a row holds under some headings, { Boat: "Gig 1" }, or one of several values, { Boat: ["Gig 1", "Punt"] }. */
+  readonly where?: Readonly<Record<string, unknown>>;
+  /** With `list`: of the rows found, from this one on, counted from 0, and so many. */
+  readonly from?: number;
+  readonly count?: number;
   /** The country, as "DE", as whose Excel shows a workbook's cells in `shown`. Left out, as in the United States. */
   readonly country?: string;
   /**
@@ -566,6 +576,11 @@ export interface ChangeOptions extends CallOptions {
   readonly country?: string;
   /** The most milliseconds a workbook's formulas may take; those not reached by then are `empty`. */
   readonly limitMs?: number;
+  /**
+   * Other workbooks that formulas of this one read, each by its file's name, as "Rates.xlsx": what the file remembers of
+   * them is brought up to date, and the formulas with it. Left out, they are worked out from what it remembers.
+   */
+  readonly books?: Readonly<Record<string, Uint8Array>>;
 }
 
 /** What became of a comment: "uncommented" is one that is gone, an answer too. One that goes with its line has `followed`. */

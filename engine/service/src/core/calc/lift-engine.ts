@@ -33,7 +33,7 @@ const OWN: ReadonlySet<string> = new Set(
   "MONTH YEAR DAY WEEKDAY IF INDEX OFFSET INDIRECT ROW COLUMN".split(" "),
 );
 /** Functions of several values that no source shows Excel's answer of there, and the engine gives #VALUE! for. */
-const UNSHOWN: ReadonlySet<string> = new Set(["N", "T", "TYPE", "ISFORMULA", "CHOOSE", "IFS", "SWITCH"]);
+const UNSHOWN: ReadonlySet<string> = new Set(["N", "T", "TYPE", "ISFORMULA"]);
 /** Functions that take each of the places OFFSET gives for several rows. */
 const PLACES: ReadonlySet<string> = new Set(["SUBTOTAL", "COUNTIF", "SUMIF", "COUNTBLANK", "AVERAGEIF"]);
 
@@ -183,6 +183,12 @@ function takenOneByOne(call: CallNode, r: Rewriting, cells: boolean): readonly F
     return x?.kind === "call" && functionName(x.name) === "OFFSET" ? x.args.slice(1) : [];
   });
   return [...own, ...offsets.filter(several)];
+}
+
+/** Whether a function of one value is handed several anywhere in a formula, of which the engine by itself takes one. */
+export function takesOneOfSeveral(n: FormulaNode, r: Placed): boolean {
+  if (n.kind === "call" && !OWN.has(functionName(n.name)) && valueArgs(n).some((a) => severalOf(a, r, true) !== null)) return true;
+  return childrenOf(n).some((c) => takesOneOfSeveral(c, r));
 }
 
 /** A call that takes several values one by one. */

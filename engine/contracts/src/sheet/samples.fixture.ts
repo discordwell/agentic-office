@@ -107,6 +107,7 @@ export function sheetReasons(rnd: Rnd): Table {
       problem: "implicit_intersection",
     }),
     function_unknown: () => ({ code: "function_unknown", at, name: "SUMM", nearest: ["SUM"] }),
+    link_unknown: () => ({ code: "link_unknown", at, reads: "[Rates.xlsx]Rates!B2", why: "no_link", links: ["Dues.xlsx"] }),
     name_unknown: () => ({ code: "name_unknown", at, name: "BaseFe", nearest: ["BaseFee"] }),
     formula_unparsed: () => ({ code: "formula_unparsed", op: 0, cells: ["Lines!H3"] }),
     read_only_cell: () => ({ code: "read_only_cell", at, why: "spill", owner: "C2:C9" }),

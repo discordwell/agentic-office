@@ -4,7 +4,7 @@
 import type { CalcOutcome, CellValue, RecalcFacts, RefusalReason } from "@agentic-office/contracts";
 import type { CellAt, PartName } from "@agentic-office/types";
 import { addressOf, cellsWithout, keyOf, recalculate, type BatchInput } from "../calc/index.ts";
-import { asCellValue } from "../calc/cells.ts";
+import { asCellValue, sheetOf } from "../calc/cells.ts";
 import { replaceParts, withoutParts, type PartEdit } from "../opc/index.ts";
 import { readWorkbook } from "../sml/index.ts";
 import { chainDrop, type EngineWrites } from "../sheet-write/index.ts";
@@ -60,6 +60,8 @@ export interface ReachedBeside {
   readonly rewritten?: readonly CellAt[];
   /** Those that name a table or a column there was none of before the batch. */
   readonly named?: readonly CellAt[];
+  /** Cells that a formula's answer lay over before the batch, which hold what the engine gives them now, or nothing. */
+  readonly cleared?: readonly CellAt[];
   /** Where the batch moved lines or sheets: BatchInput.moved, on the draft it began from. */
   readonly moved?: Omit<NonNullable<BatchInput["moved"]>, "doc" | "model"> | null;
 }
@@ -69,13 +71,14 @@ export async function settle(
   before: SheetDraft,
   after: SheetDraft,
   writes: readonly CellWrite[],
-  { rewritten = [], named = [], moved = null }: ReachedBeside = {},
+  { rewritten = [], named = [], moved = null, cleared = [] }: ReachedBeside = {},
 ): Promise<Settled | RefusalReason> {
   const missing = ctx.worksOutMissing === true ? cellsWithout(after.model).map((c) => c.at) : [];
   const recalc = await recalculate({
     doc: after.doc,
     model: after.model,
     set: writes.filter((w) => w.content !== undefined).map((w) => w.at),
+    untold: writes.flatMap((w) => (w.content?.kind === "formula" && w.content.spills === "maybe" ? [w.at] : [])),
     rewritten: [...rewritten, ...named, ...missing],
     named,
     ...(moved === null ? {} : { moved: { ...moved, doc: before.doc, model: before.model } }),
@@ -103,12 +106,15 @@ export async function settle(
   }
   const read = readWorkbook(doc);
   if (!read.ok) return fault(`reread: ${read.refusal.reason}: ${read.refusal.detail}`);
+  const own = new Set([...writes.filter((w) => w.content !== undefined).map((w) => w.at), ...recalc.recalculated].map(keyOf));
+  const stands = (at: CellAt): boolean => sheetOf(after.model, at.sheet)?.cells.get(at.row, at.col)?.formula != null;
+  const emptied = cleared.filter((at) => !own.has(keyOf(at)) && !stands(at));
   return {
     next: { doc, model: read.model },
     edits,
     removed,
-    recalculated: recalc.recalculated,
-    engine: engineWrites(after, recalc.recalculated, recalc.facts, recalc.outcome),
+    recalculated: [...recalc.recalculated, ...emptied],
+    engine: new Map([...engineWrites(after, recalc.recalculated, recalc.facts, recalc.outcome), ...emptied.map((at) => [keyOf(at), null] as const)]),
     facts: recalc.facts,
     chainDropped: drop !== null,
   };

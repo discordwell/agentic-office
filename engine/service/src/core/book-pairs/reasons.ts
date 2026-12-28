@@ -4,7 +4,7 @@
 import type { Area, RangeAt, SheetKey } from "@agentic-office/types";
 import { MAX_COLS, MAX_ROWS } from "@agentic-office/types";
 import { rangesRead } from "../calc/index.ts";
-import type { CellModel, DefinedName, FormulaRef, WorkbookModel } from "../sml/index.ts";
+import type { CellModel, DefinedName, FormulaRef, SheetModel, WorkbookModel } from "../sml/index.ts";
 import type { CellDiff, SheetDiff } from "./diff.ts";
 
 /** The changed places of one file, asked for by area. */
@@ -50,7 +50,14 @@ class Places {
 function ledElsewhere(a: WorkbookModel, b: WorkbookModel): ReadonlySet<string> {
   const nameIn = (m: WorkbookModel): Map<string, string> => new Map(m.names.map((n) => [n.name.toLowerCase(), n.formula]));
   const [had, has] = [nameIn(a), nameIn(b)];
-  return new Set([...had.keys(), ...has.keys()].filter((n) => had.get(n) !== has.get(n)));
+  const out = new Set([...had.keys(), ...has.keys()].filter((n) => had.get(n) !== has.get(n)));
+  // One that uses such a name leads elsewhere with it.
+  const all = [...a.names, ...b.names];
+  for (let n = -1; n !== out.size; ) {
+    n = out.size;
+    if (n > 0) for (const x of all) if (x.refs.some((r) => r.kind === "name" && out.has(r.name.toLowerCase()))) out.add(x.name.toLowerCase());
+  }
+  return out;
 }
 
 /** The areas a formula reads, names and tables followed; null for one that no reading of its text tells. */
@@ -79,12 +86,21 @@ function areasRead(m: WorkbookModel, on: SheetKey, refs: readonly FormulaRef[], 
 
 const PASSES = 12;
 
-/** Tells whether a result that differs has its reason; `sheetsChanged`: a sheet was put in, taken out or named anew. */
-export function reasoned(old: WorkbookModel, now: WorkbookModel, sheets: readonly SheetDiff[], sheetsChanged: boolean): (c: CellDiff) => boolean {
+/** What a workbook remembers of the others that its formulas read, as one text. */
+const linkedIn = (m: WorkbookModel): string => JSON.stringify(m.links.map((l) => [l.target, l.sheets.map((s) => [s.name, [...s.cells]]), [...l.names]]));
+
+/** Tells whether a result that differs has its reason; `gone` and `fresh`: the sheets taken out and put in; `isRenamed`: one was named anew. */
+export function reasoned(old: WorkbookModel, now: WorkbookModel, sheets: readonly SheetDiff[], gone: readonly SheetModel[], fresh: readonly SheetModel[], isRenamed: boolean): (c: CellDiff) => boolean {
   const followed = sheets.flatMap((s) => s.cells.filter((c) => c.followed).map((c) => ({ c, s })));
   if (followed.length === 0) return () => true;
   const [had, has] = [new Places(), new Places()];
-  let changed = sheetsChanged;
+  let changed = gone.length + fresh.length > 0 || isRenamed;
+  const whole: Area = { top: 1, bottom: MAX_ROWS, left: 1, right: MAX_COLS };
+  for (const s of gone) had.addArea(s.key, whole);
+  for (const s of fresh) has.addArea(s.key, whole);
+  const isLinkedAnew = (old.links.length > 0 || now.links.length > 0) && linkedIn(old) !== linkedIn(now);
+  if (isLinkedAnew) changed = true;
+  const readsLink = (c: CellModel | undefined): boolean => c?.formula?.refs.some((r) => r.kind === "external" || (r.kind === "name" && now.names.some((n) => n.name.toLowerCase() === r.name.toLowerCase() && n.refs.some((x) => x.kind === "external")))) === true;
   for (const s of sheets) {
     const [a, b] = [s.old.key, s.now.key];
     for (const c of s.cells) {
@@ -124,7 +140,7 @@ export function reasoned(old: WorkbookModel, now: WorkbookModel, sheets: readonl
   };
   const waiting = followed.map(({ c, s }) => ({ c, s, old: reads(old, s.old.key, c.old), now: reads(now, s.now.key, c.now) }));
   const found = (w: (typeof waiting)[number]): boolean =>
-    (names.size > 0 && (readsName(w.c.old) || readsName(w.c.now))) ||
+    (names.size > 0 && (readsName(w.c.old) || readsName(w.c.now))) || (isLinkedAnew && readsLink(w.c.now)) ||
     w.old === null || w.now === null || w.old.some((r) => had.meets(r.sheet, r)) || w.now.some((r) => has.meets(r.sheet, r));
   let left = waiting;
   for (let pass = 0; pass < PASSES && left.length > 0; pass++) {

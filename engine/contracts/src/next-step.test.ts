@@ -64,6 +64,7 @@ const SPEC_TABLE: Readonly<Record<string, readonly string[]>> = {
     "address_malformed",
     "function_unknown",
     "name_unknown",
+    "link_unknown",
     "ambiguous_label",
     "label_not_found",
     "column_not_found",

@@ -115,13 +115,17 @@ export async function valued(made: HolderBook, now: HolderBook, theirs: HolderBo
   let book = known.length === 0 ? made : read(written(made, valueEdits(made.doc, made.model, known), "values"));
   let recalc: RecalcFacts | null = null;
   if (rest.length > 0) ({ book, recalc } = await worked(book, now, fromNow, rest, reckoning));
-  const drop = chainDrop(book.doc, now.model, book.model);
-  if (drop === null) return { book, recalc };
+  return { book: withoutChain(now, book), recalc };
+}
+
+/** A workbook without its list of formula cells, where these are not those of `was` any more: Excel makes it anew. */
+export function withoutChain(was: { readonly model: WorkbookModel }, book: HolderBook): HolderBook {
+  const drop = chainDrop(book.doc, was.model, book.model);
+  if (drop === null) return book;
   const r = replaceParts(book.doc, drop.edits);
   const out = r.ok ? withoutParts(r.doc, [drop.part]) : r;
-  if (!out.ok) return { book, recalc };
-  const again = readWorkbook(out.doc);
-  return { book: again.ok ? { doc: out.doc, model: again.model } : book, recalc };
+  const again = out.ok ? readWorkbook(out.doc) : null;
+  return out.ok && again?.ok === true ? { doc: out.doc, model: again.model } : book;
 }
 
 const read = (b: HolderBook | { readonly code: string }): HolderBook => {

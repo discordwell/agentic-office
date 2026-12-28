@@ -80,13 +80,34 @@ function inWorkedOut(call: CallNode, r: Rewriting, table: FormulaNode, result: F
   return `_xlfn.LET(${p},_xlfn.XMATCH(${r.text(key)},${r.text(table)},0,${first}),IF(ISNA(${p}),${missing},INDEX(${from},${p})))`;
 }
 
-/** The value beside the one found; the call as it stands where it gives more than one cell. */
+/** Of cells wider than the list searched is long, the whole row or column beside the one found, by its number there. */
+function lineOf(gives: Source, list: Source): ((p: string) => string) | null {
+  if (gives.kind !== "cells" || list.kind !== "cells") return null;
+  const [g, l] = [gives.range, list.range];
+  if (l.left === l.right && g.bottom - g.top === l.bottom - l.top) return (p) => `${p},0`;
+  return l.top === l.bottom && g.right - g.left === l.right - l.left ? (p) => `0,${p}` : null;
+}
+
+/** That row or column, with no name for its number: the engine gives #VALUE! for a line out of LET or IF. */
+function wholeLine(call: CallNode, r: Rewriting, gives: string, line: (p: string) => string): string | null {
+  const [key, table, , none] = call.args;
+  if (key == null || table == null || none != null || r.many(key))
+    return r.refuse("XLOOKUP that gives several cells, for several values or with a value for none: give it one column to return from");
+  const [way, first] = [given(call, 4, 0, r), given(call, 5, 1, r)];
+  const at = searchOf(call, r, 4)?.position(`(${r.text(key)})`) ?? (way === null || first === null ? null : `_xlfn.XMATCH(${r.text(key)},${r.text(table)},${way},${first})`);
+  return at === null ? null : `INDEX(${gives},${line(at)})`;
+}
+
+/** The value beside the one found, or the row or column of them; the call as it stands where the two do not match. */
 export const xlookup: Rule = (call, r) => {
   const [, table, result, none] = call.args;
   if (table != null && result != null && r.source(table) === null && severalOf(table, r, true) !== null)
     return inWorkedOut(call, r, table, result);
   const [list, gives] = [table, result].map((n) => (n == null ? null : r.source(n)));
-  if (list == null || gives == null || !asLong(gives, list)) return null;
+  if (list == null || gives == null) return null;
+  const line = asLong(gives, list) ? null : lineOf(gives, list);
+  if (line !== null) return wholeLine(call, r, r.list(gives), line);
+  if (!asLong(gives, list)) return null;
   const search = searchOf(call, r, 4);
   if (search === null) return null;
   const [k, p] = [r.name(), r.name()];

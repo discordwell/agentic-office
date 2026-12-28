@@ -58,4 +58,6 @@ export interface SheetOpsContext {
   readonly worksOutMissing?: boolean;
   /** DocPolicy.filterTakesRows: a filter over just a list grows with it. */
   readonly filterTakesRows?: boolean;
+  /** DocPolicy.writesSpills: a formula may fill several cells. */
+  readonly writesSpills?: boolean;
 }

@@ -16,3 +16,4 @@ export { NORMAL_EDGE, NORMAL_MARGINS } from "./page-settings.ts";
 export { fitsPages, NO_PRINT } from "./print.ts";
 export { DEFAULT_WIDTH } from "./sheet.ts";
 export { transitionalNs } from "./strict.ts";
+export type { LinkedBook, LinkedSheet } from "./links.ts";

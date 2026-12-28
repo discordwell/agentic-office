@@ -36,6 +36,7 @@ import type {
   TableModel,
   WorkbookModel,
 } from "./model.ts";
+import { linkedBooks } from "./links.ts";
 import { definedNames, sheetNames } from "./names.ts";
 import { once } from "./once.ts";
 import { mergeNotes, readComments, readThreaded } from "./notes.ts";
@@ -350,6 +351,7 @@ function* readAnew(doc: OpenDocument, meter: WorkMeter, keys: SheetKeys | null):
       get hidden() {
         return (hidden ??= hiddenFacts({ sheets: models, styles, strings: parts.value.strings.unique, names: defined, kept, linkTarget: (k) => relationshipsOf(doc, k.part).find((r) => r.external)?.target ?? null }));
       },
+      links: linkedBooks(doc, main, wb.value),
       opens: book.opens,
       part: main,
     },

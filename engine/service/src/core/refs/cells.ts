@@ -71,7 +71,7 @@ function formula(p: SheetPass, cell: CellEl, now: CellAt): string | null {
   if (body === null || body.text === "") return follower(p, cell, now);
   const at: CellAt = { sheet: p.sheet.key, row: cell.row, col: cell.col };
   if (p.c.keep?.has(`${String(at.sheet)}!${at.row},${at.col}`) === true) return null;
-  const r = shiftStored(body.text, siteOf(p.book.model, p.sheet.key), p.c);
+  const r = shiftStored(body.text, siteOf(p.book.model, p.sheet.key), p.c, cell.row);
   const where = addressAt(p.book.model, at);
   if (!r.ok) {
     const named = body.text.toLowerCase().includes(changedName(p).toLowerCase());
@@ -94,7 +94,7 @@ function formula(p: SheetPass, cell: CellEl, now: CellAt): string | null {
 function follower(p: SheetPass, cell: CellEl, now: CellAt): null {
   const f = p.sheet.cells.get(cell.row, cell.col)?.formula;
   if (f?.storage !== "shared_follower" || f.stored === "") return null;
-  const r = shiftStored(f.stored, siteOf(p.book.model, p.sheet.key), p.c);
+  const r = shiftStored(f.stored, siteOf(p.book.model, p.sheet.key), p.c, cell.row);
   if (r.ok) record(p, cell, now, null, f.stored, r);
   return null;
 }

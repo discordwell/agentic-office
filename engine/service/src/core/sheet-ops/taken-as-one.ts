@@ -84,6 +84,8 @@ export function takenAsOne(t: Tokens, many: (k: Token) => boolean, single: Reado
       case "prefix":
         return n.op === "@" ? null : find(n.arg, place === "every" ? place : "one");
       case "postfix":
+        // Every cell an answer lies over, E2#.
+        if (n.op === "#") return place === "one" ? (token ?? null) : null;
         return n.op === "%" ? find(n.arg, place === "every" ? place : "one") : null;
       case "binary": {
         const side = place === "every" ? place : "one";

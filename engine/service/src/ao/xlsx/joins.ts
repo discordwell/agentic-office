@@ -32,6 +32,8 @@ export interface Joining {
   readonly sheet: SheetModel;
   readonly list: Area;
   readonly headed: boolean;
+  /** It is an Excel table. */
+  readonly isTable: boolean;
   readonly count: number;
   /** The save's own formulas over exactly the list's rows, which read as their lines say. */
   readonly keep: readonly CellAt[];
@@ -200,6 +202,7 @@ function joinsOf(s: SheetModel, list: List, spans: Spans, rows: Rows, keep: read
     sheet: s,
     list: area,
     headed,
+    isTable: list.table !== null,
     count,
     keep,
     fills,
@@ -234,7 +237,14 @@ export function rowsJoining(
     const mine = edits.filter((e) => "sheet" in e && named(e.sheet) === s.name);
     if (was === undefined || s.kind !== "worksheet" || !mine.some((e) => e.kind === "set")) continue;
     const moves = linesMoved(mine, mine.find((e) => "sheet" in e)?.sheet ?? "");
-    const rows = rowsWritten(was, mine, moves);
+    const all = rowsWritten(was, mine, moves);
+    // Cells that a formula of several fills are no row of a list: a table has no room for its answer.
+    const isLaid = (row: number, col: number): boolean => {
+      const c = s.cells.get(row, col);
+      return c?.formula?.storage === "dynamic_array" || c?.role === "spill_member";
+    };
+    const fresh = new Map([...all.fresh].flatMap(([row, cols]) => (cols.some((col) => isLaid(row, col)) ? [] : [[row, cols] as const])));
+    const rows = { ...all, fresh };
     if (rows.fresh.size === 0) continue;
     const asked = mine.some((e) => e.kind === "set" && e.ofList === true);
     const lists = listsOf(was, before, rows, moves, asked);

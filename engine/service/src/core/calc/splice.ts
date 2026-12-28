@@ -1,20 +1,30 @@
 // Value write-back: each decided cell's <v> and t rewritten in its sheet part's text, every other character
 // kept, and fullCalcOnLoad set on calcPr exactly while a formula cell has no <v>.
 import type { CellValue, OpenDocument } from "@agentic-office/contracts";
+import { columnLetters, formatA1, type Area } from "@agentic-office/types";
 import { mainDocumentPart, partXml, type PartEdit } from "../opc/index.ts";
-import { withElements, type CellModel, type WorkbookModel } from "../sml/index.ts";
+import { cellPrefix, placeCells, type Placement } from "../sheet-write/rows.ts";
+import { elementOf, sheetXml, type CellModel, type WorkbookModel } from "../sml/index.ts";
 import { childElements, elementRange, localName, spliceXml, tagName } from "../xml/index.ts";
 import { spaceAttr, valueXml } from "./cells.ts";
 import { knownForm } from "./unworked.ts";
 
-/** A cell's new value, or null to remove its <v>. */
+/**
+ * A cell's new value, or null to remove its <v>; `over`: the cells an array formula's answer lies over now, null for one
+ * that is a formula of its own cell from now on.
+ */
 export interface ValueWrite {
   readonly cell: CellModel;
   readonly value: CellValue | null;
+  readonly over?: Area | null;
 }
 
 const START = /^<((?:[\w.-]+:)?)c\b([^>]*?)(\/?)>/u;
 const T_ATTR = /\s+t\s*=\s*("[^"]*"|'[^']*')/u;
+const LAID_OVER = /(<(?:[\w.-]+:)?f\b[^>]*?\sref\s*=\s*)(?:"[^"]*"|'[^']*')/u;
+const OF_SEVERAL = /<(?:[\w.-]+:)?f\b[^>]*>/u;
+const LAID = /\s(?:t|ref|aca)\s*=\s*(?:"[^"]*"|'[^']*')/gu;
+const MARK = /\scm\s*=\s*(?:"[^"]*"|'[^']*')/u;
 const FLAG = /\s+fullCalcOnLoad\s*=\s*("[^"]*"|'[^']*')/u;
 
 /** The <c> element with its value replaced: <v> after <f>, as CT_Cell orders them, and t as the value's kind needs; a function that a program did not know and wrote in small letters by its own name. */
@@ -38,6 +48,13 @@ export function rewriteCell(element: string, value: CellValue | null): string {
   return `<${tag}${attrs}${t}>${rest.slice(0, at)}<${prefix}v${space}>${x.v}</${prefix}v>${rest.slice(at)}</${tag}>`;
 }
 
+/** The element of an array formula whose answer lies over these cells, or of one that is its own cell's formula, for null. */
+function laidOver(element: string, over: Area | null | undefined): string {
+  if (over === undefined) return element;
+  if (over === null) return element.replace(START, (c) => c.replace(MARK, "")).replace(OF_SEVERAL, (f) => f.replaceAll(LAID, ""));
+  return element.replace(LAID_OVER, (_, before: string) => `${before}"${formatA1(over, null)}"`);
+}
+
 /** The sheet parts with every write applied, one edit per part. */
 export function valueEdits(
   doc: OpenDocument,
@@ -46,8 +63,14 @@ export function valueEdits(
 ): PartEdit[] {
   const bySheet = Map.groupBy(writes, (w) => w.cell.at.sheet);
   return model.sheets.flatMap((s) => {
-    const own = (bySheet.get(s.key) ?? []).map((w) => ({ at: w.cell.at, text: (element: string) => rewriteCell(element, w.value) }));
-    return own.length === 0 || s.part === null ? [] : (withElements(doc, s, own) ?? []);
+    const own = bySheet.get(s.key) ?? [];
+    if (own.length === 0 || s.part === null) return [];
+    const prefix = cellPrefix(sheetXml(doc, s).xml.round.tokens);
+    return placeCells(doc, s, own.map(({ cell: c, value, over }): Placement => {
+      // One the part does not hold yet lies under a formula's answer.
+      const element = elementOf(doc, s, c.at) ?? `<${prefix}c r="${columnLetters(c.at.col)}${c.at.row}"${c.xf === 0 ? "" : ` s="${c.xf}"`}/>`;
+      return { at: c.at, text: laidOver(rewriteCell(element, value), over) };
+    }));
   });
 }
 

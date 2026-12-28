@@ -25,7 +25,7 @@ import { readOnlyWhy } from "./guards.ts";
 import { dropFilter, takenFilter, takesFilter } from "./filter-taken.ts";
 import { reworded } from "./headings.ts";
 import type { TablesComing } from "./own-table.ts";
-import { grownSplices, notGrown, pastContent, tableUnder } from "./table-grown.ts";
+import { grownSplices, notGrown, pastContent, shrunkTo, tableUnder } from "./table-grown.ts";
 import type { SheetDraft } from "./types.ts";
 
 type Declared = NonNullable<SheetEffect["tables"]>[number];
@@ -227,12 +227,13 @@ function tableOf(
   return { name, style, columns };
 }
 
-/** The standing table under `r` grown to it: what the plan writes, or why it cannot be. */
+/** The standing table under `r` grown to it, or made shorter where it is named: what the plan writes, or why it cannot be. */
 function growth(plan: PartPlan, model: WorkbookModel, sheet: SheetModel, r: RangeAt, item: Item): Grown | Failed | null {
-  const t = tableUnder(sheet, r, item.table);
-  if (t === null || pastContent(sheet, t, r)) return null;
+  const less = shrunkTo(sheet, r, item.table.name);
+  const t = less ?? tableUnder(sheet, r, item.table);
+  if (t === null || (less === null && pastContent(sheet, t, r))) return null;
   const columns = headers(model, sheet, r);
-  const why = notGrown(sheet, t, r) ?? (typeof columns === "string" ? columns : null);
+  const why = (less === null ? notGrown(sheet, t, r) : null) ?? (typeof columns === "string" ? columns : null);
   const what = `the table ${t.name} on ${formatA1(t.range, sheet.name)} cannot grow to ${formatA1(r, null)}`;
   if (why !== null || typeof columns === "string")
     return bad(item.index, `targets[${item.k}].table`, `${what}: ${why ?? ""}`, "a range the table can grow to");

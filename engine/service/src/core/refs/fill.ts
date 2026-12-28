@@ -17,7 +17,7 @@ import {
   type ValueInput,
   type XfIndex,
 } from "@agentic-office/types";
-import { shownFormula, translateFormula } from "../formula/index.ts";
+import { shownFormula, tokenizeFormula, translateFormula } from "../formula/index.ts";
 import { isFilled } from "../regions/index.ts";
 import type { Region, SheetModel } from "../sml/index.ts";
 import type { CellChange } from "../sheet-write/index.ts";
@@ -152,13 +152,52 @@ type Filled = Required<Pick<Source, "stored" | "array">>;
  * run reaches over at the data's edge, so the cell there is not read.
  */
 function groupFirst(sheet: SheetModel, b: Block, g: NonNullable<Profile["group"]>): Source | null {
+  let found: Source | null = null;
   for (let row = g.first.row; row <= g.last.row; row++) {
     if (g.breaks.some((x) => x.row === row)) continue;
     const at = b.cell({ ...g.first, row });
     const f = at === null ? null : sheet.cells.get(at.row, at.col)?.formula;
-    if (at !== null && f != null) return { stored: f.stored, array: f.spill !== null, at };
+    if (at === null || f == null) continue;
+    // One formula whose answer lies down the column is no column of formulas, and takes the new rows in by what it reads.
+    if (f.storage === "dynamic_array" && !isRepeated(sheet, b, at)) return null;
+    const own = { stored: f.stored, array: f.spill !== null, at };
+    // The one right under the new rows may read past them, and says another form than the column's.
+    if (f.relative === g.relative) return own;
+    found ??= own;
   }
-  return null;
+  return found;
+}
+
+/** Whether another cell of the list's column holds a formula too. */
+function isRepeated(sheet: SheetModel, b: Block, at: CellAt): boolean {
+  const span = dataSpan(b);
+  for (let row = span?.[0] ?? 1; span !== null && row <= span[1]; row++) if (row !== at.row && sheet.cells.get(row, at.col)?.formula != null) return true;
+  return false;
+}
+
+/** The first and the last data row of the list the new rows join, them included, where the batch leaves it. */
+function dataSpan(b: Block): readonly [number, number] | null {
+  const r = b.region;
+  if (r === null) return null;
+  const at = (row: number): number | null => b.cell({ sheet: r.sheet, row, col: r.range.left })?.row ?? null;
+  let [top, bottom] = [r.data.first, r.data.last];
+  while (top < bottom && at(top) === null) top++;
+  while (bottom > top && at(bottom) === null) bottom--;
+  return [Math.min(at(top) ?? b.first, b.first), Math.max(at(bottom) ?? b.last, b.last)];
+}
+
+/** The rows a formula names that move with it, on its own sheet. */
+function movingRows(stored: string): number[] {
+  const t = tokenizeFormula(stored);
+  return !t.ok ? [] : t.tokens.list.flatMap((k) => (k.kind !== "ref" || k.prefix !== null ? [] : k.target.kind === "cell" ? [k.target.a.row] : k.target.kind === "area" ? [k.target.a.row, k.target.b.row] : [])).flatMap((c) => (c.abs ? [] : [c.n]));
+}
+
+/** Whether a formula moved to `row` reads the rows over the data, its headings, where `from` reads the data's own. */
+function readsOver(moved: string, from: string, b: Block, row: number): boolean {
+  const first = dataSpan(b)?.[0];
+  if (first === undefined || row < first) return false;
+  const were = movingRows(from);
+  return movingRows(moved).some((n, k) => n < first && (were[k] ?? 0) >= first);
 }
 
 /**
@@ -171,7 +210,11 @@ function fillText(book: HolderBook, b: Block, p: Profile, row: number): Filled |
   const col = b.place(p.col);
   if (col === null || p.group === null) return undefined;
   const from = oneFormAround(sheet, b, col) ?? runBeside(sheet, b, col) ?? groupFirst(sheet, b, p.group);
-  const moved = from === null ? null : translateFormula(from.stored, from.at, { row, col });
+  const down = from === null ? null : translateFormula(from.stored, from.at, { row, col });
+  // The first of the rows has the first one's formula, as an opening balance, or none.
+  const next = from !== null && down !== null && readsOver(down.text, from.stored, b, row) ? sheet.cells.get(b.last + 1, col) : undefined;
+  const opens = next?.formula == null || next.formula.spill !== null ? null : translateFormula(next.formula.stored, next.at, { row, col });
+  const moved = next === undefined ? down : opens === null || next?.formula == null || readsOver(opens.text, next.formula.stored, b, row) ? null : opens;
   // One that would read past the sheet's edge there is none for this row.
   return moved === null || moved.offGrid > 0 ? undefined : { stored: moved.text, array: from?.array === true };
 }
@@ -187,7 +230,8 @@ function heldXf(sheet: SheetModel, b: Block, col: number): XfIndex | undefined {
 
 /** Whether the new rows stand between two data rows that both leave the column empty, as rows older than its formula do. */
 function amongEmpty(sheet: SheetModel, b: Block, col: number): boolean {
-  const empty = (row: number): boolean => b.dataRows.includes(row) && !isFilled(sheet.cells.get(row, col));
+  const span = dataSpan(b);
+  const empty = (row: number): boolean => span !== null && row >= span[0] && row <= span[1] && !isFilled(sheet.cells.get(row, col));
   return b.around?.get(col) === undefined && empty(b.first - 1) && empty(b.last + 1);
 }
 

@@ -1,6 +1,7 @@
 // The workbook model: what readWorkbook builds from a package. Internal to the service; the value types contracts
 // also name come from contracts/src/sheet/model-values.ts. Every element that the writer may splice keeps the
 // source range it came from in its part's text.
+import type { LinkedBook } from "./links.ts";
 import type {
   CellInput,
   CellValue,
@@ -53,6 +54,8 @@ export interface WorkbookModel {
   /** Strict OOXML namespaces: read and shown, writes refused. */
   readonly strict: boolean;
   readonly kept: readonly KeptPart[];
+  /** The workbooks that formulas of this one read, [1] first, with the values it remembers of them. */
+  readonly links: readonly LinkedBook[];
   /** Printed in every map. */
   readonly hidden: readonly HiddenFact[];
   /** The sheet the workbook opens on: activeTab's, or the first one shown where that one is hidden or not there. */

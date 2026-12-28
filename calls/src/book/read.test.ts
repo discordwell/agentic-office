@@ -116,3 +116,28 @@ test("a part of a large sheet reads as it does among all of it, with what its ru
   expect(some.lines.map((l) => l.line)).toEqual(["list:Boats!A1:H3001", "Boats!1500:1500", "Boats!1501:1501", "rules:Boats!B2:B3001"]);
   expect(some.lines.at(-1)?.text).toContain("gig, yawl");
 });
+
+test("one list is read as data by its headings, some of its rows, with no line or cell beside", async () => {
+  const file = book([{ name: "Dues", rows: [["No.", "Boat", "Due", "Fee", "Fee"], ["A-1", "Gig", { v: 46480, s: DAY }, 27, { f: "D2*2", v: 54 }], ["A-2", "Punt", null, 30, { f: "D3*2", v: 60 }], ["A-3", "gig ", null, 9, { f: "D4*2", v: 18 }], ["All", null, null, { f: "SUM(D2:D4)", v: 66 }]] }]);
+  const rows = async (options: ReadOptions): Promise<unknown> => {
+    const r = await read(file, { list: "Dues", ...options });
+    return r.ok && r.format === "workbook" ? [r.lines.length + r.cells.length, r.lists[0]?.cells, r.found, r.rows] : r;
+  };
+  const first = { line: "Dues!2:2", row: 2, values: { "No.": "A-1", Boat: "Gig", Due: { date: "2027-04-03" }, D: 27, E: 54 } };
+  expect(await rows({ where: { "No.": "a-1" } })).toEqual([0, "A1:E4", 1, [first]]);
+  expect(await rows({ where: { Boat: ["Gig"] }, from: 1, count: 1 })).toMatchObject([0, "A1:E4", 2, [{ line: "Dues!4:4" }]]);
+  expect(await rows({ where: { Due: { date: "2027-04-03" }, D: 27 } })).toMatchObject([0, "A1:E4", 1, [first]]);
+  expect(await rows({ where: { Due: null } })).toMatchObject([0, "A1:E4", 2, [{ row: 3 }, { row: 4 }]]);
+  expect(await rows({ where: { Due: { date: "3 April" } } })).toMatchObject({ ok: false, refused: [{ code: "date_unread" }] });
+  expect(await rows({ where: { Price: 1 } })).toMatchObject({ ok: false, refused: [{ code: "heading_unknown" }] });
+  expect(await read(file, { list: "Quay" })).toMatchObject({ ok: false, refused: [{ code: "address_unread" }] });
+});
+
+test("the facts alone come with the sheets and no line, list or cell", async () => {
+  expect(await read(book([{ name: "Dues", rows: [["No."], [1]] }]), { only: "facts" })).toMatchObject({ ok: true, lines: [], lists: [], cells: [], sheets: [{ name: "Dues", cells: "A1:A2" }], facts: { macros: false } });
+});
+
+test("no two columns of a list go by one word, also where a heading is another column's letters", async () => {
+  const r = await read(book([{ name: "Dues", rows: [["C", "Boat", null], ["a", "b", "c"], ["d", "e", "f"]] }]), { list: "Dues", where: { C: "f" } });
+  expect(r.ok && r.format === "workbook" ? r.rows?.map((x) => x.values) : r).toEqual([{ A: "d", Boat: "e", C: "f" }]);
+});

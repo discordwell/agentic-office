@@ -8,15 +8,15 @@ import type { SheetTurn } from "./turn.ts";
 import { ALWAYS, type Sent } from "./send.ts";
 import { sendWhole } from "./whole.ts";
 
-const opsOf = ({ sheet, list, headed, count, keep, fills }: Joining): SheetOp[] => [
-  ...(fills.length === 0
-    ? []
-    : [
-        {
-          op: "fill" as const,
-          fills: fills.map((f) => ({ range: { sheet: sheet.key, ...f.area }, formula: `=${f.formula}` })),
-        },
-      ]),
+const fillsOf = ({ sheet, fills }: Joining): SheetOp[] =>
+  fills.length === 0 ? [] : [{ op: "fill" as const, fills: fills.map((f) => ({ range: { sheet: sheet.key, ...f.area }, formula: `=${f.formula}` })) }];
+
+/** `isTable`: its formulas may name their own row of it, which it has once the rows are its own. */
+const opsOf = (join: Joining): SheetOp[] => [
+  ...(join.isTable ? [] : fillsOf(join)),
+  joinOf(join),
+];
+const joinOf = ({ sheet, list, headed, count, keep }: Joining): SheetOp => (
   {
     op: "join_rows" as const,
     sheet: sheet.key,
@@ -24,8 +24,8 @@ const opsOf = ({ sheet, list, headed, count, keep, fills }: Joining): SheetOp[] 
     headed,
     count,
     ...(keep.length === 0 ? {} : { keep }),
-  },
-];
+  }
+);
 
 /** `sent` with its refused table lines sent again: one that asks for the rows its table took asks for nothing now. */
 async function tablesAgain(t: SheetTurn, before: WorkbookModel, sent: Sent, draft: number): Promise<Sent> {
@@ -69,6 +69,12 @@ export async function sendJoined(
       // Its calls are no line's: they change neither the lines counted nor the cells named as unlike their column.
       applied.push({ edits: [], result: { ...result, departures: { added: [], fixed: [] } } });
       words.push(...now.flatMap((j) => j.inside));
+      const fills = now.flatMap((j) => (j.isTable ? fillsOf(j) : []));
+      const filled = fills.length === 0 ? null : (await t.s.apply(t.file, { base: base as DraftRev, ops: fills }, t.call())).result;
+      if (filled?.outcome === "applied") {
+        base = filled.draft.after;
+        applied.push({ edits: [], result: { ...filled, departures: { added: [], fixed: [] } } });
+      }
     } else if (now.length > 1) queue.push(...now.map((j) => [j]));
     else if (result.reason.code !== "no_change") words.push(...now.flatMap((j) => j.outside));
   }

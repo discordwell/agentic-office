@@ -2,6 +2,7 @@
 // returns a cell's value unformatted, and its export writes each number as Rust prints an f64, which reads back to the
 // same double. Formula cells and the members of each array range are read; nothing else is.
 import type { EngineValue, ErrorValue } from "@agentic-office/contracts";
+import { columnLetters, type Area } from "@agentic-office/types";
 import { strFromU8, unzipSync } from "fflate";
 
 export interface Read {
@@ -9,6 +10,8 @@ export interface Read {
   /** A cell to what the engine could not do there: its own error text, such as #N/IMPL. */
   readonly unsupported: Map<string, string>;
   readonly circular: string[];
+  /** The cells each array formula's answer lies over, by its first cell. */
+  readonly spills: Map<string, Area>;
 }
 
 const EXCEL_ERRORS: ReadonlySet<string> = new Set<ErrorValue>([
@@ -54,13 +57,6 @@ function text(raw: string): string {
   );
 }
 
-interface Area {
-  readonly top: number;
-  readonly left: number;
-  readonly bottom: number;
-  readonly right: number;
-}
-
 function areas(xml: string): Area[] {
   const out: Area[] = [];
   for (const m of xml.matchAll(ARRAY)) {
@@ -82,6 +78,7 @@ function inside(areas: readonly Area[], row: number, col: number): boolean {
 
 function readSheet(xml: string, key: number, into: Read): void {
   const arrays = areas(xml);
+  for (const a of arrays) into.spills.set(`${key}!${columnLetters(a.left)}${a.top}`, a);
   for (const m of xml.matchAll(CELL)) {
     const body = m[4] ?? "";
     const row = Number(m[2]);
@@ -108,7 +105,7 @@ function readSheet(xml: string, key: number, into: Read): void {
 /** The values of the package toXlsx wrote, its sheets in the tab order the calculation package gave them. */
 export function readExported(xlsx: Uint8Array, keys: readonly number[]): Read {
   const parts = unzipSync(xlsx, { filter: (f) => f.name.startsWith("xl/worksheets/sheet") });
-  const into: Read = { values: new Map(), unsupported: new Map(), circular: [] };
+  const into: Read = { values: new Map(), unsupported: new Map(), circular: [], spills: new Map() };
   keys.forEach((key, i) => {
     const part = parts[`xl/worksheets/sheet${i + 1}.xml`];
     if (part !== undefined) readSheet(strFromU8(part), key, into);

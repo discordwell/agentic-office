@@ -580,7 +580,12 @@ for (const c of done.changes) console.log(c.kind, `${c.was} ⇒ ${c.now}`, c.fol
 | `{ cell, typed }` | What a person typed, as the Excel of their `country` takes it: `"08.04.2027"`, `"1.234,50"`, `"12,5 %"`. |
 | `{ cells, values }`, `{ cells, formula }` | A range: an array for each row, or one formula filled over it as Excel fills it. |
 | `{ rows, into }`, `{ rows, after }` | New rows by the list's headings, or in the order of its columns, at the end of a list or under one row. Formula columns fill themselves, and totals, tables and names take the rows in. |
-| `{ addSheet, after, copyOf, empty }`, `{ renameSheet, to }` | A new sheet, or a copy of one. |
+| `{ rows, into, once }`, `{ removeDoubles, by }` | Only rows the list does not have yet, told apart by the headings in `once`; or doubles taken out. A note says where the other one stands and what only the one left out held. |
+| `{ sort, by }`, `{ filter, off }`, `{ choices, of }`, `{ table, over }` | A list in another order, its filter buttons, the words that may be typed into cells, a table made or sized. |
+| `{ copy, to }`, `{ move, to }` | Cells with their looks. Formulas are copied by their distance. Cells that move are cut as in Excel: formulas, names, rules and charts that read them read them where they go, and on their own sheet comments, links, rules, joined cells and a whole table go along. |
+| `{ width, of }`, `{ height, of }`, `{ hide }`, `{ show }`, `{ freeze }` | Whole rows, columns and sheets, and the panes that stay in view. |
+| `{ name, refers }` | A name for cells or a formula: `{ name: "Rate", refers: "=0.19" }`, `{ name: "Fees", refers: "Hires!D2:D40" }`. Its cells are fixed ones, with or without `$`; `null` takes a name out that nothing reads. |
+| `{ addSheet, after, copyOf, empty }`, `{ renameSheet, to }`, `{ moveSheet, after }` | A new sheet, or a copy of one; another name or place for one. |
 
 Every formula that reads a changed cell is worked out again. The answer lists each cell whose value is another one now,
 also where only a formula changed it, each row, column and sheet put in or taken out, and each look, rule, chart and
@@ -589,9 +594,19 @@ in `empty`; Excel works it out as it opens the file. One that nothing changed fo
 work it out, and the note `value_unsure` names one of which ao cannot tell what it reads. One that a script left with no
 value gets it. A width set by hand stays as it is, and a new row is as high as the one above it.
 
+A formula may fill several cells, as `=UNIQUE(B2:B9)` does: each of them is told, and it takes more or fewer of them as what
+it reads changes. A value written where its answer lies makes it `#SPILL!`, as in Excel.
+
 A pivot table goes with its list: what it counts grows and shrinks with the rows, and the file asks Excel to bring it up to
 date as it opens. Until then it shows the old figures, which the note `pivot_older` and `facts.pivots` say. On a protected
 sheet the cells that its owner left open are written, and any other is refused.
+
+A formula into another workbook, `=[Rates.xlsx]Rates!B2*2`, is worked out from the values that the file remembers of it.
+With that workbook handed in, `books: { "Rates.xlsx": bytes }` among the options, the file remembers it as it is now, and
+every formula that reads it follows, also with no edit; a formula may then read any cell of it.
+
+A program that wants one list and no lines asks for it: `read(file, { list: "Hires", where: { Boat: "Gig 1" } })` gives
+its `rows`, each with its values by heading, and how many it `found`; `from` and `count` take some of them.
 
 A workbook does not say whose Excel it is for. `country` does, the two letters of a person's country: formulas then read
 and write words by its habits, `shown` is what that person sees, and a line may hold words as they type them. Values and
