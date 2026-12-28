@@ -155,6 +155,11 @@ export interface CutOptions extends CallOptions {
    * long file: an editor can then give them to a line, and `join` leaves the line with the style.
    */
   readonly styles?: "all" | readonly string[];
+  /**
+   * The paragraph of the body before the first line, and the one after the last, are in the small file too, marked `shown` in
+   * `places`. So an editor can take a line out of a cut of one, where a Word file without them would keep an empty one.
+   */
+  readonly beside?: boolean;
 }
 
 export interface CompareOptions extends CallOptions {
@@ -661,6 +666,8 @@ export interface Place {
   readonly count: number;
   /** Where `count` is 0, or the line was emptied: by which `join` knows the lines that stood there, in their order, should they come back. */
   readonly gone?: readonly string[];
+  /** With `beside`: nobody asked for this line, it stands beside the first or the last. What is typed in it is typed in the file. */
+  readonly shown?: true;
 }
 
 /**

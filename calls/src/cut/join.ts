@@ -66,7 +66,7 @@ function arePlaces(x: unknown): x is Places {
 }
 
 const standingOf = ({ blocks, lists, sections, renamed = [], beside = [] }: Places): Standing => ({
-  blocks: blocks.map(({ partName, at, cutAt, count, gone }) => ({ part: partName as PartName, at, cutAt, count, ...(gone === undefined ? {} : { gone }) })),
+  blocks: blocks.map(({ partName, at, cutAt, count, gone, shown }) => ({ part: partName as PartName, at, cutAt, count, ...(gone === undefined ? {} : { gone }), ...(shown === true ? { shown } : {}) })),
   lists: lists.map((l) => ({ numId: l.list, from: l.of })),
   sections,
   renamed,
@@ -108,7 +108,7 @@ async function linesNow(long: WordFile, base: CutFile, theirs: Uint8Array): Prom
   const made = await inTurns(cutSteps(long.doc, [...asked, ...besides], alongOf(small.file.doc, base.places)));
   if (!made.ok) return refusal("not_joined", `The lines of \`now\` do not make a file that opens: ${made.refusal.detail}. That is a fault of ao.`);
   // Words typed into a line that was taken out go where it stood.
-  const laid = await headed(laidAs(made, spots, beside, all.flatMap((x) => x.emptied ?? [])), small.file.doc, stood, new Set(heads.map((s) => s.part)));
+  const laid = await headed(laidAs(made, spots, beside, all.flatMap((x) => [...(x.emptied === undefined ? [] : [x.emptied]), ...(x.shown === undefined ? [] : [{ ...x.shown, shown: true as const }])])), small.file.doc, stood, new Set(heads.map((s) => s.part)));
   return { ...(await listed(laid, small.file.doc, stood)), notes };
 }
 
@@ -142,19 +142,21 @@ async function listed({ file, stands }: Pick<Here, "file" | "stands">, small: Op
 }
 
 /** A cut with the places in the whole file at which it has nothing, though something of it stood there. */
-function laidAs(made: Extract<CutOutcome, { ok: true }>, spots: readonly Pick<Standing["blocks"][number], "part" | "at" | "gone">[], known: Standing["beside"], emptied: readonly Pick<Standing["blocks"][number], "part" | "at" | "gone">[]): Pick<Here, "file" | "stands"> {
+function laidAs(made: Extract<CutOutcome, { ok: true }>, spots: readonly Pick<Standing["blocks"][number], "part" | "at" | "gone">[], known: Standing["beside"], told: readonly Pick<Standing["blocks"][number], "part" | "at" | "gone" | "shown">[]): Pick<Here, "file" | "stands"> {
   const nothing = spots.map(({ part, at, gone = [] }) => {
     const before = made.places.filter((p) => p.part === part && p.at + p.count <= at);
     return { part, at, gone, cutAt: Math.max(0, ...before.map((p) => p.cutAt + p.count)), count: 0 };
   });
-  const emptiedAt = ({ part, at }: { readonly part: PartName; readonly at: number }): { readonly gone?: readonly string[] } => {
-    const gone = emptied.find((e) => e.part === part && e.at === at)?.gone;
-    return gone === undefined ? {} : { gone };
+  // What an empty line was, and which are only shown.
+  const toldOf = (p: { readonly part: PartName; readonly at: number }): Pick<Standing["blocks"][number], "gone" | "shown"> => {
+    const its = told.filter((e) => e.part === p.part && e.at === p.at);
+    const gone = its.find((e) => e.gone !== undefined)?.gone;
+    return { ...(gone === undefined ? {} : { gone }), ...(its.some((e) => e.shown === true) ? { shown: true } : {}) };
   };
   // The lines that such a place is found by again, beside those of the lines that are there.
   const more = spots.length === 0 ? [] : known.filter((x) => !made.beside.some((y) => y.part === x.part && y.at === x.at) && !made.places.some((p) => p.part === x.part && p.at <= x.at && x.at < p.at + p.count));
   const besides = [...made.beside, ...more];
-  return { file: made.bytes, stands: { blocks: [...made.places.map((p) => ({ ...p, ...(p.count === 1 ? emptiedAt(p) : {}) })), ...nothing], lists: made.lists, sections: made.sections, renamed: [], beside: besides } };
+  return { file: made.bytes, stands: { blocks: [...made.places.map((p) => ({ ...p, ...(p.count === 1 ? toldOf(p) : {}) })), ...nothing], lists: made.lists, sections: made.sections, renamed: [], beside: besides } };
 }
 
 /** The lines of the cut as the whole file has them, where the small one shows a number that is another one there. */
@@ -162,7 +164,7 @@ async function cutAgain(doc: OpenDocument, stood: Standing, small: OpenDocument,
   const { blocks } = stood;
   const asked = blocks.flatMap((b) => Array.from({ length: b.count }, (_, k) => askedAt(doc, { part: b.part, at: b.at + k }) ?? []).flat());
   const made = await inTurns(cutSteps(doc, asked, along));
-  return made.ok ? listed(laidAs(made, blocks.filter((b) => b.count === 0), stood.beside, blocks.filter((b) => b.count === 1 && b.gone !== undefined)), small, stood) : null;
+  return made.ok ? listed(laidAs(made, blocks.filter((b) => b.count === 0), stood.beside, blocks.filter((b) => b.count === 1 && (b.gone !== undefined || b.shown === true))), small, stood) : null;
 }
 
 /**

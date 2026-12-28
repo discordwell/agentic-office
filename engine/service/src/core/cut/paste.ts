@@ -34,6 +34,8 @@ export interface Block {
    * the line it was, whose words were deleted in the cut.
    */
   readonly gone?: readonly string[];
+  /** Nobody asked for it: it stands beside the first line of the cut, or the last. */
+  readonly shown?: true;
 }
 /** A paragraph taken out before, by its key, or something typed among such: `els`, what comes in there of the small file now. */
 interface Item {
@@ -162,6 +164,7 @@ interface Stand {
   readonly edit: Edit | null;
   /** The key of the line that an empty one was. */
   readonly was?: string | undefined;
+  readonly shown?: boolean;
 }
 
 interface Parts {
@@ -191,6 +194,8 @@ class Story {
   private readonly sections: Standing["sections"];
   /** Whether it stands where it says. */
   private stood = true;
+  /** The lines that are only shown, by their elements in the long file. */
+  private readonly shown = new Set<number>();
   /** What the empty lines were whose words were deleted in the cut, by their elements in the long file. */
   private readonly emptied = new Map<number, string>();
   /** Where in the long file something was taken out before, in order. */
@@ -225,7 +230,8 @@ class Story {
     this.spots = blocks
       .flatMap((b) => (b.count > 0 ? [] : [{ at: b.at, items: (b.gone ?? []).map((words) => ({ words, els: [] })), from: this.offsetOf(b.at, top) ?? endIn(n, top) }]))
       .sort((a, b) => a.at - b.at);
-    for (const { at, cutAt, count, gone } of blocks) {
+    for (const { at, cutAt, count, gone, shown } of blocks) {
+      if (shown === true) this.shown.add(paragraphAt(n, at));
       if (count === 1 && gone?.[0] !== undefined) this.emptied.set(paragraphAt(n, at), gone[0]);
       // The struck paragraphs or rows of a block stand beside the one it is of.
       for (let k = 0; k < count;) {
@@ -531,7 +537,7 @@ class Story {
     }
     const name = this.c.name[was] ?? "";
     // What the cut had whole stands whole in the long file, whatever changed in it.
-    if (inside && !whole) this.stands.push({ el: now, from: this.n.t.start[own] ?? 0, edit: null, ...(isBlank(this.j, now, true) ? { was: isBlank(this.c, was, true) ? this.emptied.get(own) : keyAt(this.n, paragraphsBefore(this.n)[own] ?? 0) } : {}) });
+    if (inside && !whole) this.stands.push({ el: now, from: this.n.t.start[own] ?? 0, edit: null, shown: this.shown.has(own), ...(isBlank(this.j, now, true) ? { was: isBlank(this.c, was, true) ? this.emptied.get(own) : keyAt(this.n, paragraphsBefore(this.n)[own] ?? 0) } : {}) });
     if (HOLDERS.has(name) && !(same && inside)) this.holder(was, now, own, inside);
     else if (same) return;
     else this.replace(own, now, this.carry.text(this.name, this.j, now, this.kept(was, now, own)));
@@ -769,12 +775,12 @@ class Story {
     const starts = paragraphStarts(n);
     const numberAt = (offset: number): number => lowest(starts, offset);
     const out: Block[] = [];
-    for (const { el, from, edit, was } of this.stands) {
+    for (const { el, from, edit, was, shown } of this.stands) {
       const count = paragraphsIn(j, el);
       if (count === 0) continue;
       // What came right before a block stands before it.
       const moved = edit === null ? this.movedAt(from) : (shift.get(edit) ?? 0);
-      out.push({ part: this.part, at: numberAt(from) + moved, cutAt: paragraphsBefore(j)[el] ?? 0, count, ...(was === undefined ? {} : { gone: [was] }) });
+      out.push({ part: this.part, at: numberAt(from) + moved, cutAt: paragraphsBefore(j)[el] ?? 0, count, ...(was === undefined ? {} : { gone: [was] }), ...(shown === true ? { shown } : {}) });
     }
     // Of what goes, a paragraph may stay for a break or half of a field: the place is before it.
     const places = order.flatMap((e) => (e.out === undefined ? [] : [{ at: numberAt(e.from) + (shift.get(e) ?? 0), out: e.out }]));

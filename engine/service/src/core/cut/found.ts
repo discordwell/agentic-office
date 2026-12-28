@@ -263,6 +263,8 @@ export interface FoundBlock {
   readonly spot: Pick<Block, "part" | "at" | "gone"> | null;
   /** Where it is now, of an empty line whose words were deleted in the cut, and which these were. */
   readonly emptied?: Pick<Block, "part" | "at" | "gone">;
+  /** Where a line is now that is only shown. */
+  readonly shown?: Pick<Block, "part" | "at">;
   /** Somebody wrote in it since, and nothing tells where it stood. */
   readonly lost: boolean;
 }
@@ -365,13 +367,14 @@ export function foundIn(small: OpenDocument, stood: Standing, long: OpenDocument
         return at === undefined || el === undefined ? [] : [{ scope, el: climbed(best.n, el, up) }, ...came(at), ...came(at + 1)];
       });
       const itsAt = b.count === 1 && b.gone !== undefined ? [...of].flatMap(([x, block]) => (block === b ? (best.at.get(x) ?? []) : []))[0] : undefined;
+      const shownAt = b.shown === true ? [...of].flatMap(([x, block]) => (block === b ? (best.at.get(x) ?? []) : []))[0] : undefined;
       const emptied = itsAt === undefined || there[itsAt]?.words !== BLANK ? {} : { emptied: { part: best.name, at: itsAt, gone: b.gone ?? [] } };
       const [begins] = [...of].flatMap(([x, block]) => (block === b ? [x] : []));
       const typed = (): boolean => edited().came.size > 0 && mine.slice(b.cutAt, b.cutAt + b.count).some((x) => edited().went.has(x.words));
       const wrote = asked.length === 0 && typed();
       const stood = !wrote || begins === undefined ? null : spotOf(begins.at, 1, known, best.at);
       if (stood !== null) asked.push(...came(stood));
-      out.set(b, { asked, words: Array.from({ length: b.count }, (_, k) => mine[b.cutAt + k]?.text ?? "").join(" ").trim(), spot: stood === null || asked.length > 0 ? null : { part: best.name, at: stood, gone: typedInto(mine.slice(b.cutAt, b.cutAt + b.count)) }, lost: wrote && stood === null, ...emptied });
+      out.set(b, { asked, words: b.shown === true ? "" : Array.from({ length: b.count }, (_, k) => mine[b.cutAt + k]?.text ?? "").join(" ").trim(), spot: stood === null || asked.length > 0 ? null : { part: best.name, at: stood, gone: typedInto(mine.slice(b.cutAt, b.cutAt + b.count)) }, lost: wrote && stood === null, ...emptied, ...(shownAt === undefined ? {} : { shown: { part: best.name, at: shownAt } }) });
     }
   }
   return { blocks: blocks.map((b) => out.get(b) ?? { asked: [], words: "", spot: null, lost: true }), beside: besideNow };
