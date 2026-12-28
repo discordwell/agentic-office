@@ -306,6 +306,11 @@ which writes them so that they read as those words: `{ after: line, text: plain(
 paragraph and no item 12, and `` `- ${plain("5 * 3")}` `` an item with two figures and a star. It takes the words of one
 line. A straight quote is written as the document has its own.
 
+`words` is the way back: `words(line.text)` is a line of a Word file as a person sees it, without marker, number, looks and
+backslashes, and `words(plain(typed))` is what was typed. Two cells of a row stand a tab apart, two paragraphs of a cell
+a line's end. A field, a link and a control are the words they show, and a picture has none. The lines of a deck have
+their `words` beside their text.
+
 A line has its pictures too: an id, the alt text, the size in points, and whether the picture floats beside the text. An
 edit puts in a new one or changes one the file has:
 
