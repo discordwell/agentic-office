@@ -264,9 +264,9 @@ function chartLines(c: ChartView, look: ChartLook | null, file: string | null): 
     const x = look?.colours[i] ?? null;
     return [...(look?.asks[i] ?? []), ...(x === null ? [] : [`colour ${x}`])].map((a) => ` · ${a}`).join("");
   };
-  /** A second value axis, of a chart that has categories across, by its own name. */
+  /** The second axis of a kind by its own name, as a chart's texts have it (core/charts texts.ts). */
   const axisName = (a: ChartView["axes"][number], i: number): string =>
-    a.axis === "value" && c.axes.findIndex((b) => b.axis === "value") < i ? "second value" : a.axis;
+    c.axes.findIndex((b) => b.axis === a.axis) < i ? `second ${a.axis}` : a.axis;
   return [
     `title: ${oneLine(c.title ?? "")}`,
     ...c.axes.flatMap((a, i) =>

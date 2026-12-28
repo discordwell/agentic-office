@@ -20,6 +20,7 @@ export function editOps(k: ParseKit, input: DeckEditInput): DeckOp[] {
     replace: e.replace,
     ...(e.occurrence === undefined ? {} : { occurrence: e.occurrence }),
     ...(e.exact === undefined ? {} : { exact: e.exact }),
+    ...(e.place === undefined ? {} : { place: e.place }),
   }));
 }
 

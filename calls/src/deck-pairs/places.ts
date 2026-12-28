@@ -85,7 +85,7 @@ const OF_CHART: Partial<Record<Place["unit"], RegExp>> = {
   "chart title": /^title:/u,
   "chart axis": /^[a-z ]*axis title:/u,
   "chart series": /^series "/u,
-  "chart data": /^(?:categories:|series ")/u,
+  "chart data": /^(?:categories:|series "|label ")/u,
 };
 
 /** `whole`: with all that stands in it, as something put in or taken out is said. */
@@ -109,7 +109,11 @@ export function lineAt(of: SlideLines, at: Place, whole = false): Line {
     const said = under("chart").filter((l) => ofChart.test(l.text));
     if (at.at === undefined) return { ...lineOf(box, "", said), text: null };
     const one = said[at.at];
-    return one === undefined ? { ...lineOf(box, "", []), text: null } : lineOf(one);
+    if (one === undefined) return { ...lineOf(box, "", []), text: null };
+    // What somebody typed at a series' points stands in lines under its own.
+    const rest = at.unit === "chart series" ? lines.slice(lines.indexOf(one) + 1) : [];
+    const labels = rest.slice(0, rest.findIndex((l) => !/^label "/u.test(l.text)));
+    return labels.length === 0 ? lineOf(one) : lineOf(one, [one, ...labels].map((l) => l.text).join("\n"), [one, ...labels]);
   }
   const rows = under("row");
   if (at.unit === "row") return lineOf(rows[at.at ?? 0] ?? box);

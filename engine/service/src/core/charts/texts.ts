@@ -19,7 +19,7 @@ export type TextWrite =
   | { readonly kind: "values"; readonly vs: readonly number[]; readonly cell: TextCell | null };
 
 export interface ChartTextItem {
-  /** "title", "value axis title", "series 2 name", "category 3", "series 1 label 4". */
+  /** "title", "value axis title", "second value axis title", "series 2 name", "category 3", "series 1 label 4": no two alike. */
   readonly place: string;
   readonly text: string;
   readonly write: TextWrite;
@@ -88,7 +88,8 @@ function itemsAnew(t: XmlTokens, read: ChartRead): ChartTextItem[] {
     if (x !== null && write !== null) out.push({ place, text: x.text, write });
   };
   if (!read.titleDeleted) put("title", read.title);
-  for (const a of read.axes) if (!a.deleted) put(`${AXIS[a.kind]} axis title`, a.title);
+  const axes = read.axes.filter((a) => !a.deleted);
+  axes.forEach((a, i) => put(`${axes.findIndex((b) => b.kind === a.kind) < i ? "second " : ""}${AXIS[a.kind]} axis title`, a.title));
   read.series.forEach((s, i) => put(`series ${i + 1} name`, s.name));
   for (const x of categoryItems(t, read)) out.push(x);
   read.series.forEach((s, i) => {

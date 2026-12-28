@@ -1,6 +1,6 @@
 // replace_words on a chart piece: `expect` names the words by what they say among the chart's texts (its title, axis
 // titles, series names, text categories, data labels' own text) and its alt text, which read as one text, a line each,
-// in the view's order. The words land where they were: a rich text's runs, every cache of a cell's text and the cell
+// in the view's order; or in the one text that `place` names. The words land where they were: a rich text's runs, every cache of a cell's text and the cell
 // itself in the chart's embedded workbook, or the frame's alt text. A chart text's line break reads as ↵ and a tab as
 // ⇥, in expect and in new words, as a paragraph's do; a rich text takes no new line break.
 import type { RefusalReason } from "@agentic-office/contracts";
@@ -138,14 +138,15 @@ export function chartClash(
   return head ?? w.claim(`chart:${part}:${what}`, index, anchor);
 }
 
-/** The chart's texts, its alt text last, as one text a line each, and the one text `expect` names with its span. */
+/** The chart's texts, its alt text last, as one text a line each, or the one `place` names; and the one text `expect` names with its span. */
 function located(
   w: DeckWork,
-  all: readonly ChartTextItem[],
+  texts: readonly ChartTextItem[],
   op: ChartWords,
   index: number,
   anchor: AnchorId,
 ): { ok: true; item: ChartTextItem; span: Span } | { ok: false; reason: RefusalReason } {
+  const all = op.place === undefined ? texts : texts.filter((x) => x.place === op.place);
   // A text's own line breaks read as ↵, as the expect that names them does; each still takes one character.
   const joined = all.map((x) => signed(x.text)).join("\n");
   const opts = { exact: op.exact === true, occurrence: op.occurrence, anchor, index };
@@ -195,6 +196,7 @@ type ChartWords = {
   readonly replace: string;
   readonly occurrence?: number;
   readonly exact?: boolean;
+  readonly place?: string;
 };
 
 export function planChartWords(
