@@ -104,6 +104,24 @@ function propertiesShown(src: FolderSource, sw: FolderSwitches): { properties?: 
     : {};
 }
 
+/** A file whose text is made when somebody reads it: a program that asks for the lines alone never reads the others. */
+function fileOf(path: string, make: () => string, why: string | null, writable = false): FolderFile {
+  let made: FolderFile | null = null;
+  const read = (): FolderFile => (made ??= file(path, make(), why));
+  return {
+    path,
+    editable: why === null,
+    why,
+    ...(writable ? { writable: true as const } : {}),
+    get text() {
+      return read().text;
+    },
+    get sha256() {
+      return read().sha256;
+    },
+  };
+}
+
 /**
  * The folder's files in the order README.md names them, and the base: every block with the line that shows it. A
  * rendering later in a turn passes the turn's `layout`, so the body keeps its files (split.ts splitOf).
@@ -139,7 +157,7 @@ export function renderFolder(
   const parts = hasParts ? renderHeaderFooter(src.blocks, src.placement, ctx, sw.everyLine === true) : noParts(src, sw);
   placeOthers(blocks, src.blocks, ctx, (a) => notes?.at.get(a) ?? parts?.at.get(a));
   const props = propertiesShown(src, sw);
-  const readme = renderReadme({
+  const readme = (): string => renderReadme({
     view,
     body,
     blocks: src.blocks,
@@ -184,10 +202,9 @@ export function renderFolder(
     faced,
     ...props,
   };
-  const styles = renderStyles(stylesFacts);
   const unseen = unseenRows(stylesFacts);
   const files = [
-    file("README.md", readme, why("README.md")),
+    fileOf("README.md", readme, why("README.md")),
     ...body.map((f) =>
       file(f.path, f.units.flatMap((u) => u.lines.map((l) => `${l}\n`)).join(""), null),
     ),
@@ -195,10 +212,7 @@ export function renderFolder(
     ...(parts === null
       ? []
       : [file(HEADER_FOOTER_FILE, parts.text, parts.editable ? null : why(HEADER_FOOTER_FILE))]),
-    {
-      ...file("styles.md", styles, why("styles.md")),
-      ...(sw.expressible.has("set_paragraph") ? { writable: true as const } : {}),
-    },
+    fileOf("styles.md", () => renderStyles(stylesFacts), why("styles.md"), sw.expressible.has("set_paragraph")),
     ...pagesFile(src),
   ];
   const base = {
