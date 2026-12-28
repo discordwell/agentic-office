@@ -24,6 +24,8 @@ export interface FieldNames {
   readonly counts: Set<string>;
   /** Its captions count on from those of the files before it (counts-on.ts), as its pages do. */
   readonly runsOn: boolean;
+  /** The captions that count on so, as their fields name them, by their identifier. */
+  readonly goOn: Map<string, string>;
   /** Whether a property field shows the same in the joined file. */
   readonly keeps: (name: string, code: string) => boolean;
 }
@@ -62,10 +64,15 @@ function contents(code: string, by: FieldNames): string {
 
 /** A caption's number starts where it did in its own file, where a file before it counts the same captions. */
 function caption(code: string, shown: string, by: FieldNames): string {
-  const id = /^\s*SEQ\s+("[^"]+"|[^\s\\]+)/iu.exec(code)?.[1]?.replaceAll('"', "").toLowerCase() ?? "";
+  const named = /^\s*SEQ\s+("[^"]+"|[^\s\\]+)/iu.exec(code)?.[1]?.replaceAll('"', "") ?? "";
+  const id = named.toLowerCase();
   if (id === "" || by.counts.has(id)) return code;
   by.counts.add(id);
-  if (by.runsOn || !by.counted.has(id) || /\\[rch]\b/iu.test(code)) return code;
+  if (!by.counted.has(id) || /\\[rch]\b/iu.test(code)) return code;
+  if (by.runsOn) {
+    by.goOn.set(id, named);
+    return code;
+  }
   return `${code.trimEnd()} \\r ${/^\d+$/u.test(shown.trim()) ? shown.trim() : "1"} `;
 }
 

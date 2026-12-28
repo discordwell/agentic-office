@@ -190,6 +190,7 @@ export class Incoming {
       counted: this.j.counted,
       counts: this.counts,
       runsOn: !this.leads && this.f.on.numbers,
+      goOn: this.j.goOn,
       keeps: (name) => this.leads || (properties.has(name) && properties.get(name) === this.j.first.properties.get(name)),
     };
   }

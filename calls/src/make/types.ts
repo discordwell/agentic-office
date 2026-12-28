@@ -68,7 +68,11 @@ export interface WordOfParts extends AskBase {
 export interface WordNew extends AskBase {
   readonly as: "word";
   readonly like?: Uint8Array;
-  /** What stands in it, in the notation of `read`'s lines, a line each. */
+  /**
+   * What stands in it, in the notation of `read`'s lines, a line each: with notes, `[^1]` and a line `[^1]: …`, captions,
+   * `Table ⟦field SEQ: "1"⟧: Fees`, references to them, `⟦field REF: "Table 1"⟧`, a list of contents, `⟦field TOC⟧`, and
+   * places to fill in, `[Client]`.
+   */
   readonly text?: string;
   /** The language of a plain one, "en-GB", which decides its paper too. Left out, the words of `text` tell both. */
   readonly language?: string;

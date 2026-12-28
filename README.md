@@ -922,6 +922,14 @@ list repeats the table row, the paragraph or the repeating section that holds th
 take the place's own pattern, else the form of the document's language. A value that a place does not take, as a word
 that is no choice of its list, refuses the call and says which.
 
+```js
+const values = {
+  Firm: null, // its line goes too, where nothing else stands on it; "" leaves the line empty
+  Day: ["3 March", "10 March"], // the first place of the name and the second
+  Bills: { columns: ["Invoice", "Left"], rows: [] }, // the row with «Invoice» and «Left» goes
+};
+```
+
 Word files are joined in an order, and a new one is made in the look of another:
 
 ```js
@@ -937,12 +945,17 @@ const bundle = await make({
 });
 bundle.parts[1]; // { name: "Fees", from: "b66hmv", to: "k2wd9f", title: "Fees 2027" }
 
-await make({ as: "word", like: await readFile("house.docx"), text: "# Notice\nThe slip is shut on Monday." });
+await make({ as: "word", like: await readFile("house.docx"), text: "# Notice\nThe slip is shut on Monday.[^1]\n[^1]: For the crane." });
 ```
 
 `title: false` leaves the title line of a part behind, and `newPage: false` lets it go on where the part before it ends,
-under that one's heads. What does not come along, as macros or a protection, stands in `notes`. A new file has the styles,
-paper and heads of `like` and none of its words; with no `like` it is plain, on the paper of its language.
+under that one's heads. With `pageNumbers: "through"`, and in a part that goes on so, captions count on as well, and the
+references to them follow. What does not come along, as macros or a protection, stands in `notes`.
+
+A new file has the styles, paper and heads of `like` and none of its words; with no `like` it is plain, on the paper of its
+language. Its `text` is in the notation of `read`: `[^1]` and a line `[^1]: …` make a footnote, `[^e1]` an endnote,
+`Table ⟦field SEQ: "1"⟧: Fees` a caption, `⟦field REF: "Table 1"⟧` a reference to it, `⟦field TOC⟧` a list of contents, and
+`[Client]` a place to fill in later.
 
 A copy to send has none of what its reader is not meant to get:
 

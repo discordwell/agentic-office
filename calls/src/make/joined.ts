@@ -61,6 +61,7 @@ export async function wordJoined({ parts, like, heads = "own", pageNumbers = "ow
     ...made.behind.map(({ file, what }) => ({ code: `without_${what.k === "mailMerge" ? "merge" : what.k}`, line: null, said: behindSaid(parts[file]?.name ?? "", what) })),
     ...parts.flatMap(({ name, title }, k) => (title === false && made.titles[k] === null ? [{ code: "no_title", line: own[k]?.[0]?.line ?? null, said: `${name} begins with no title line, so all of it is in the new file.` }] : [])),
     ...(look === null || made.styles.length === 0 ? [] : [{ code: "own_styles", line: null, said: `The file in \`like\` has none of these styles, which look as in their own files: ${[...new Set(made.styles)].join(", ")}.` }]),
+    ...(made.uncounted.length === 0 ? [] : [{ code: "captions_left", line: null, said: `These captions show the numbers of their own part still, as they stand in text boxes or had other numbers than Word counts: ${made.uncounted.join(", ")}. Word counts them through when its fields are updated.` }]),
   ];
   return {
     ok: true,

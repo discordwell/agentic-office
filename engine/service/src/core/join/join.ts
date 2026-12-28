@@ -23,6 +23,8 @@ export type JoinOutcome =
       readonly ok: true;
       readonly bytes: Uint8Array;
       readonly sections: readonly number[];
+      /** The captions that count on from one file into the next and show the numbers of their own file still, by the names of their fields. */
+      readonly uncounted: readonly string[];
       readonly styles: readonly string[];
       /** The title line of each file that was to go in without one; null where it began with none, or keeps it. */
       readonly titles: readonly (string | null)[];
@@ -68,6 +70,6 @@ export function joinDocuments(files: readonly JoinFile[], like: JoinFile | null 
     const f = come[file];
     return f === undefined ? [] : staysOf({ ...f, doc }, f === first).map((what) => ({ file, what }));
   });
-  const runsOn = files.some((f, k) => k > 0 && f.on?.numbers === true);
-  return { ok: true, bytes: savePackage(runsOn && files[0] !== undefined ? countedOn(files[0].doc, made.doc) : made.doc), sections, styles: j.styles.brought, titles: (like === null ? all : all.slice(1)).map((r) => r.title), behind };
+  const { doc, left } = j.goOn.size === 0 ? { doc: made.doc, left: [] } : countedOn(files[0]?.doc ?? made.doc, made.doc, j.goOn);
+  return { ok: true, bytes: savePackage(doc), uncounted: left, sections, styles: j.styles.brought, titles: (like === null ? all : all.slice(1)).map((r) => r.title), behind };
 }
