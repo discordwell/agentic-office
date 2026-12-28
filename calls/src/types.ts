@@ -252,6 +252,8 @@ export interface Origin {
   readonly index: number | null;
   /** No other of them would do as well. */
   readonly sure: boolean;
+  /** All of them that do as well as that one, itself among them, in their order. */
+  readonly alike: readonly number[];
 }
 
 /** Why something is so: `code` for a program, `said` for a person or a model. */

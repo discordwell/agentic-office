@@ -7,9 +7,15 @@ const begins = (a: Uint8Array, b: Uint8Array): boolean => a.length >= b.length &
 
 export async function originPdf(theirs: Uint8Array, earlier: readonly Uint8Array[]): Promise<Origin | Refused> {
   const equal = earlier.flatMap((e, k) => (e.length === theirs.length && begins(theirs, e) ? [k] : []));
-  if (equal.length > 0) return { ok: true, format: "pdf", index: equal.at(-1) ?? null, sure: equal.length === 1 };
-  const held = earlier.flatMap((e, index) => (e.length > 0 && begins(theirs, e) ? [{ index, size: e.length }] : [])).sort((a, b) => b.size - a.size || b.index - a.index);
-  if (held[0] !== undefined) return { ok: true, format: "pdf", index: held[0].index, sure: held[1]?.size !== held[0].size };
+  if (equal.length > 0) return { ok: true, format: "pdf", index: equal.at(-1) ?? null, sure: equal.length === 1, alike: equal };
+  /** Those that are nearest, the last of them named. */
+  const nearest = (all: readonly { readonly index: number; readonly apart: number }[]): Origin => {
+    const least = Math.min(...all.map((x) => x.apart));
+    const alike = all.flatMap((x) => (x.apart === least ? [x.index] : []));
+    return { ok: true, format: "pdf", index: alike.at(-1) ?? null, sure: alike.length === 1, alike };
+  };
+  const held = earlier.flatMap((e, index) => (e.length > 0 && begins(theirs, e) ? [{ index, apart: theirs.length - e.length }] : []));
+  if (held.length > 0) return nearest(held);
   const own = await statesOf([theirs]);
   if (!own.ok) return { ok: false, refused: own.refused };
   const all: { readonly index: number; readonly apart: number }[] = [];
@@ -21,7 +27,5 @@ export async function originPdf(theirs: Uint8Array, earlier: readonly Uint8Array
     const { pages, found } = between(was, now);
     if (!isAnother(was, now, pages)) all.push({ index, apart: found.length });
   }
-  all.sort((a, b) => a.apart - b.apart || b.index - a.index);
-  const [best, next] = all;
-  return { ok: true, format: "pdf", index: best?.index ?? null, sure: best !== undefined && next?.apart !== best.apart };
+  return nearest(all);
 }

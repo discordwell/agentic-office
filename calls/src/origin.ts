@@ -4,9 +4,10 @@
 import { DEFAULT_LIMITS, kindOfBytes, openPackage, packageParts, type PackageKind } from "@agentic-office/service/core";
 import type { Origin, Refused } from "./types.ts";
 
-/** What stands in a file, each thing with how often: first by its words, then by its markup. */
+/** What stands in a file, each thing with how often: first by its words, then by what stands behind what, and by its markup. */
 interface Content {
   readonly words: ReadonlyMap<string, number>;
+  readonly order: ReadonlyMap<string, number>;
   readonly markup: ReadonlyMap<string, number>;
 }
 
@@ -23,7 +24,7 @@ const NOISE = /\s(?:\w+:rsid\w*|w14:(?:paraId|textId)|spans|xml:space)="[^"]*"|<
 function contentOf(bytes: Uint8Array): Content | null {
   const read = openPackage(bytes, DEFAULT_LIMITS, KINDS);
   if (!read.ok) return null;
-  const [words, markup] = [new Map<string, number>(), new Map<string, number>()];
+  const [words, order, markup] = [new Map<string, number>(), new Map<string, number>(), new Map<string, number>()];
   const parts = packageParts(read.doc).flatMap((p) => (p.xml === null ? [] : [{ name: p.name as string, type: p.contentType ?? "", text: p.xml.text }]));
   const strings = parts.filter((p) => /sharedStrings\+xml$/u.test(p.type)).flatMap((p) => [...p.text.matchAll(/<si>(.*?)<\/si>|<si\/>/gsu)].map((m) => textIn(m[1] ?? "", "t")));
   for (const p of parts) {
@@ -36,14 +37,19 @@ function contentOf(bytes: Uint8Array): Content | null {
       }
     } else if (/(?:document\.main|template\.main|header|footer|footnotes|endnotes|comments|slide|notesSlide)\+xml$/u.test(p.type)) {
       const tag = p.type.includes("wordprocessing") ? "w" : "a";
+      let before = "";
       for (const [para] of p.text.matchAll(new RegExp(`<${tag}:p[\\s>].*?</${tag}:p>`, "gsu"))) {
         const said = textIn(para, `${tag}:t`);
-        if (said !== "") add(words, said);
+        if (said !== "") {
+          add(words, said);
+          add(order, `${before}\u0000${said}`);
+          before = said;
+        }
         add(markup, para.replace(NOISE, ""));
       }
     }
   }
-  return { words, markup };
+  return { words, order, markup };
 }
 
 const size = (of: ReadonlyMap<string, number>): number => [...of].reduce((n, [k, times]) => n + (k.length + 1) * times, 0);
@@ -72,16 +78,17 @@ export function originOf(theirs: Uint8Array, earlier: readonly Uint8Array[]): Or
   const mine = kind === null ? null : contentOf(theirs);
   if (kind === null || mine === null) return refused("file_unreadable", "`theirs` is no Word document, workbook, deck or PDF that can be read.");
   const format = FORMATS[kind];
-  if (equal.length > 0) return { ok: true, format, index: equal.at(-1) ?? null, sure: equal.length === 1 };
+  if (equal.length > 0) return { ok: true, format, index: equal.at(-1) ?? null, sure: equal.length === 1, alike: equal };
   const all = earlier.flatMap((e, index) => {
     const content = kindOfBytes(e, DEFAULT_LIMITS) === kind ? contentOf(e) : null;
     if (content === null) return [];
-    const [words, single, markup] = [apart(content.words, mine.words), apart(singly(content.words, mine.words), singly(mine.words, content.words)), apart(content.markup, mine.markup)];
+    const [words, single, order, markup] = [apart(content.words, mine.words), apart(singly(content.words, mine.words), singly(mine.words, content.words)), apart(content.order, mine.order), apart(content.markup, mine.markup)];
     const both = size(content.words) + size(mine.words);
-    return both > 0 && words > both * (1 - SHARED) ? [] : [{ index, words, single, markup }];
+    return both > 0 && words > both * (1 - SHARED) ? [] : [{ index, words, single, order, markup }];
   });
-  // Of two versions that are as many lines away, it is the one that is fewer words away in those lines.
-  all.sort((a, b) => a.words - b.words || a.single - b.single || a.markup - b.markup || b.index - a.index);
-  const [best, next] = all;
-  return { ok: true, format, index: best?.index ?? null, sure: best !== undefined && (next === undefined || next.words !== best.words || next.single !== best.single || next.markup !== best.markup) };
+  // Of two versions that are as many lines away, it is the one that is fewer words away in those lines, or has them in the same order.
+  const nearer = (a: (typeof all)[number], b: (typeof all)[number]): number => a.words - b.words || a.single - b.single || a.order - b.order || a.markup - b.markup;
+  const best = all.reduce<(typeof all)[number] | undefined>((least, x) => (least === undefined || nearer(x, least) <= 0 ? x : least), undefined);
+  const alike = best === undefined ? [] : all.filter((x) => nearer(x, best) === 0).map((x) => x.index);
+  return { ok: true, format, index: best?.index ?? null, sure: alike.length === 1, alike };
 }

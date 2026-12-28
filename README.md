@@ -902,7 +902,8 @@ these stand in the file. An editor that writes files its own way gives `join` th
 anybody types, `{ ...base, shown }`: what is otherwise in that one is no change.
 
 A file that comes back from another program does not say which version it was made from. `origin(theirs, earlier)`, with
-the earlier versions in a list, answers with the place of that one, `index`, and whether it is `sure`.
+the earlier versions in a list, answers with the place of that one, `index`, and whether it is `sure`. `alike` has the places
+of all that would do as well.
 
 ##### Workbooks compared and joined
 
