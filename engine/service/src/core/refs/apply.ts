@@ -24,11 +24,13 @@ export type { LineOpsOutcome } from "./phases.ts";
 const keyOf = (at: CellAt): string => `${String(at.sheet)}!${at.row},${at.col}`;
 
 /** The formulas whose values a change may move, the recalculation's seeds: those a shift rewrote and resized, and
- * those reading a range a change reached through a line, a name or a table; where the batch leaves them. Apart, the
- * cells the effect declares: the formulas rule 6 grew, and the data tables whose input cells moved. */
-export function rewrittenCells(done: readonly Done[]): { all: CellAt[]; grown: CellAt[] } {
+ * those reading a range a change reached through a line, a name or a table; where the batch leaves them. Apart, those
+ * whose value may follow their place, and the cells the effect declares: the formulas rule 6 grew, and the data tables
+ * whose input cells moved. */
+export function rewrittenCells(done: readonly Done[]): { all: CellAt[]; placed: CellAt[]; grown: CellAt[] } {
   const changes: Change[] = done.map((d) => d.change);
   const all = new Map<string, CellAt>();
+  const placed = new Map<string, CellAt>();
   const grown = new Map<string, CellAt>();
   done.forEach((d, k) => {
     const later = changes.slice(k + 1);
@@ -40,6 +42,7 @@ export function rewrittenCells(done: readonly Done[]): { all: CellAt[]; grown: C
       const at = cellThrough(c.at, later);
       if (at === null) continue;
       if (c.seed) all.set(keyOf(at), at);
+      if (c.placed) placed.set(keyOf(at), at);
       if (c.grown) grown.set(keyOf(at), at);
     }
     for (const c of d.rw.declared) {
@@ -47,7 +50,7 @@ export function rewrittenCells(done: readonly Done[]): { all: CellAt[]; grown: C
       if (at !== null) grown.set(keyOf(at), at);
     }
   });
-  return { all: [...all.values()], grown: [...grown.values()] };
+  return { all: [...all.values()], placed: [...placed.values()], grown: [...grown.values()] };
 }
 
 export interface Declared {
@@ -144,7 +147,8 @@ export async function applyLineOps(
     ),
     ...p5.payload,
   ];
-  const settled = await settle({ ...ctx, trusted }, draft, p5.book, writes, re.all);
+  const moved = { placed: re.placed, was: (at: CellAt) => cellBefore(at, changes) };
+  const settled = await settle({ ...ctx, trusted }, draft, p5.book, writes, { rewritten: re.all, moved });
   if ("code" in settled) return refused(settled, null);
   if (settled.chainDropped) p4.notes.push({ note: "calc_chain_removed" });
   const next = settled.next;

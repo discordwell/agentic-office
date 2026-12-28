@@ -22,6 +22,7 @@ import { signerOf } from "../../core/comments/look.ts";
 import { rewrittenCells } from "../../core/refs/apply.ts";
 import { oneFormula } from "../../core/refs/one-formula.ts";
 import { tableReaders } from "../../core/refs/parts/headings.ts";
+import { pivotsAsked } from "../../core/refs/parts/pivots.ts";
 import { blocksOf, phase4, phase5, type LineOpsOutcome } from "../../core/refs/phases.ts";
 import { cellBefore, cellThrough, planLines, type LineOp } from "../../core/refs/plan.ts";
 import type { HolderChange } from "../../core/refs/types.ts";
@@ -34,7 +35,7 @@ import { addressAt, type CellWrite } from "../../core/sheet-ops/context.ts";
 import type { SheetDraft, SheetOpsContext } from "../../core/sheet-ops/index.ts";
 import { settle } from "../../core/sheet-ops/settle.ts";
 import type { EngineWrites } from "../../core/sheet-write/index.ts";
-import type { StyleTable } from "../../core/sml/index.ts";
+import type { StyleTable, WorkbookModel } from "../../core/sml/index.ts";
 import { numberedAs } from "./classes.ts";
 import { besideNote } from "./beside-note.ts";
 import { factsOfBatch, type BatchFacts, type LinePhase } from "./batch-facts.ts";
@@ -212,7 +213,7 @@ export async function composeBatch(
   notes.push(...cells.beside.flatMap((b) => besideNote(book.model, b, changes)));
   const headings = headingPhase(draft, book, cells.writes, changes, ctx.firstOp, notes);
   if ("reason" in headings) return refused(headings.reason, headings.index);
-  const joins = joinPhase(headings.book, pick(ops, ctx.firstOp, isJoin));
+  const joins = joinPhase(headings.book, pick(ops, ctx.firstOp, isJoin), ctx.filterTakesRows === true);
   if ("reason" in joins) return refused(joins.reason, joins.index);
   const tabs = tabsPhase(joins.book, ops, ctx.firstOp);
   if ("reason" in tabs) return refused(tabs.reason, tabs.index);
@@ -263,7 +264,7 @@ async function settled(
   });
   const sent = writesOf(written, lines);
   const formulas = sent.filter((w) => w.content?.kind === "formula").map((w) => w.at);
-  const re = lines === null ? { all: [], grown: [] } : rewrittenCells(lines.p4.done);
+  const re = lines === null ? { all: [], placed: [], grown: [] } : rewrittenCells(lines.p4.done);
   // Tables first: a formula over a new table's column is worked out with the table there, and so is one the file held
   // before there was such a table; a total in a table's last row reads the rows above it, once that is its totals row.
   const wrote = sent.flatMap((w) => (w.content === undefined ? [] : [w.at]));
@@ -278,7 +279,9 @@ async function settled(
   const named = [...headings.seeds, ...[...anew].flatMap((name) => tableReaders(tabled.book.model, name))];
   const trusted = askedAt(ctx.trusted, (at) => cellBefore(at, changes));
   const reached = [...re.all, ...joins.seeds, ...tabs.seeds];
-  const s = await settle({ ...ctx, trusted }, draft, tabled.book, writes, reached, named);
+  const sheetsOf = (m: WorkbookModel): string => JSON.stringify(m.sheets.map((x) => [x.key, x.name]));
+  const moved = later || sheetsOf(draft.model) !== sheetsOf(tabled.book.model) ? { placed: [...re.placed, ...tabs.placed], was: (at: CellAt) => cellBefore(at, changes) } : null;
+  const s = await settle({ ...ctx, trusted }, draft, tabled.book, writes, { rewritten: reached, named, moved });
   if ("code" in s) return refused(s, null);
   // Each new formula's number format, once the cells it reads hold their values and before widths are fitted to it.
   const formed = ctx.wholeSave === true ? formsPhase(draft, s.next, formulas, ph.formats, changes) : null;
@@ -293,7 +296,11 @@ async function settled(
   const cached = refreshCaches(laid.book, [...shown, ...changedCells(tabs)], formedIn(draft, laid.book, changes, formed), ph.chartParts);
   if (typeof cached === "string")
     return refused({ code: "core_fault", guard: "post_write_check", id: cached }, null);
-  const next: SheetDraft = { ...cached.book, model: numberedAs(cached.book.model, ph.classes) };
+  const pivots = pivotsAsked(draft, cached.book, [...shown, ...changedCells(tabs)]);
+  if (typeof pivots === "string")
+    return refused({ code: "core_fault", guard: "post_write_check", id: pivots }, null);
+  if (pivots.older.length > 0) ph.notes.push({ note: "pivot_older", pivots: pivots.older });
+  const next: SheetDraft = { ...pivots.book, model: numberedAs(pivots.book.model, ph.classes) };
   if (s.chainDropped) ph.notes.push({ note: "calc_chain_removed" });
   ph.notes.push(...cutTexts(next.model, shown));
   const parts = new Set<PartName>([
@@ -310,6 +317,7 @@ async function settled(
     ...ph.chartParts,
     ...ph.noteParts,
     ...cached.parts,
+    ...pivots.parts,
   ]);
   const layout = joins.structure.length === 0 ? laid.effect : withPrintAreas(laid.effect, draft, joins.book);
   const joined = [...headings.spelled, ...joins.grown];

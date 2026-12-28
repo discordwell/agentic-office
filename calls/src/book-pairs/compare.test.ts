@@ -79,7 +79,7 @@ describe("compare of two workbooks", () => {
   it("follows a column that was put in, and names the new one with what it holds", async () => {
     const old = [["Boat", "Hours", "Fee"], ["Gig 1", 3, 24], ["Gig 2", 2, 27], ["Gig 3", 4, 30]];
     const r = await sheets(old, old.map(([a, ...rest], k) => [a ?? null, k === 0 ? "Day" : `day ${k}`, ...rest]));
-    expect(said(r.changes)).toEqual([["added", null, "B:B", null, "B | Day | day 1 | day 2 | day 3"]]);
+    expect(said(r.changes)).toEqual([["added", null, "B:B", null, "B:B: Day | day 1 | day 2 | day 3"]]);
     expect(r.moved).toEqual([{ sheet: "Hires", axis: "columns", from: 2, count: 16_382, to: 3 }]);
   });
 
@@ -88,12 +88,12 @@ describe("compare of two workbooks", () => {
     const r = await compared(book({ Hires: list, Rates: [["Rate", 5]] }), book({ Crew: list, Log: [["Nothing yet"]] }));
     expect(said(r.changes)).toEqual([
       ["removed", null, null, "Rates", null],
-      ["added", null, null, null, "Log"],
       ["text", null, null, "Hires", "Crew"],
+      ["added", null, null, null, "Log"],
     ]);
     expect(r.moved).toEqual([
-      { sheet: "Rates", axis: "sheet", to: null },
       { sheet: "Hires", axis: "sheet", to: "Crew" },
+      { sheet: "Rates", axis: "sheet", to: null },
     ]);
   });
 
@@ -167,7 +167,7 @@ describe("compare of two workbooks", () => {
     const at = (cell: string, v: number): Uint8Array =>
       book({ Rates: [[5], [8], [{ f: "Rate*10", v }]] }, { names: `<definedName name="Rate">Rates!${cell}</definedName>` });
     const r = await compared(at("$A$1", 50), at("$A$2", 80));
-    expect([said(r.changes), r.notes]).toEqual([[["text", null, null, "Rate: Rates!$A$1", "Rate: Rates!$A$2"], ["text", "A3", "A3", "A3: =Rate*10 → 50", "A3: =Rate*10 → 80", "follows"]], []]);
+    expect([said(r.changes), r.notes]).toEqual([[["text", "A3", "A3", "A3: =Rate*10 → 50", "A3: =Rate*10 → 80", "follows"], ["text", null, null, "Rate: Rates!$A$1 → 5", "Rate: Rates!$A$2 → 8"]], []]);
   });
 
   it("answers for a file that is no workbook with a refusal", async () => {

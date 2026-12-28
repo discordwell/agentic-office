@@ -7,8 +7,8 @@ import { bodyWords } from "@agentic-office/service/ao/check";
 import { pairOf } from "@agentic-office/deck/overlaps";
 import type { DrawnDeck, Placed } from "@agentic-office/deck/drawn";
 import type { StillFault } from "@agentic-office/service/ao/found";
-import { middle, pointsOf, within } from "./deck-words-crossed.ts";
-import type { Slide } from "./drawn-slide.ts";
+import { middle, pointsOf, within } from "@agentic-office/deck/found/deck-words-crossed";
+import type { Slide } from "@agentic-office/deck/found/drawn-slide";
 
 const ROUND = new Set(["ellipse", "pie", "blockArc", "arc", "donut", "chord", "flowChartOr", "flowChartConnector", "flowChartSummingJunction"]);
 /** How many round shapes about one middle are a wheel, and how far apart their middles are at the most, 0.05 in. */

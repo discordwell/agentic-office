@@ -9,6 +9,7 @@ export type RtfToken =
 /** The code page of a font's \fcharset; a charset not here is the file's own page. */
 const CHARSETS: Readonly<Record<number, string>> = {
   0: "windows-1252",
+  2: "symbol",
   77: "macintosh",
   128: "shift_jis",
   129: "euc-kr",
@@ -33,6 +34,10 @@ const PAGES: Readonly<Record<number, string>> = {
   10000: "macintosh",
   65001: "utf-8",
 };
+
+/** A font of signs has no letters: a program that reads Unicode keeps each sign at F000 and its byte. */
+const signs = (bytes: Uint8Array): string => String.fromCharCode(...Array.from(bytes, (c) => (c > SPACE ? 0xf000 + c : c)));
+const decoded = (label: string, bytes: Uint8Array): string => (label === "symbol" ? signs(bytes) : decoder(label).decode(bytes));
 
 function decoder(label: string): TextDecoder {
   try {
@@ -99,7 +104,7 @@ export function* rtfTokens(b: Uint8Array): Generator<RtfToken> {
   const [pages, skips] = [new Pages(), new Skips()];
   const letters: number[] = [];
   const said = function* (): Generator<RtfToken> {
-    if (letters.length > 0) yield { kind: "text", text: decoder(pages.label).decode(new Uint8Array(letters.splice(0))) };
+    if (letters.length > 0) yield { kind: "text", text: decoded(pages.label, new Uint8Array(letters.splice(0))) };
   };
   let p = 0;
   while (p < b.length) {

@@ -1,6 +1,6 @@
 // What a change brought into a small file, on its way into the long one: ids that are free there, the pictures, addresses
 // and other parts its markup leads to, its new lists and styles. What the small file had before stands in the long file
-// already, under the same id.
+// already, under the same id, but for what a line led to that was taken out there: nothing of that is left.
 import type { OpenDocument } from "@agentic-office/contracts";
 import type { PartName } from "@agentic-office/types";
 import { idsAt, Taken, type IdKind } from "../join/ids.ts";
@@ -176,16 +176,23 @@ export class Carry {
     const known = this.fresh.get(key);
     if (known !== undefined) return known;
     const [r, had] = [this.now, this.small].map((doc) => relationshipsOf(doc, part).find((x) => x.id === id));
-    // One that the small file had is the long file's, and so is what it leads to; any other is new, whatever its id.
-    if (r === undefined || (had !== undefined && r.type === had.type && r.target === had.target)) return this.before.get(key) ?? id;
+    // One that the small file had is the long file's, and so is what it leads to, where that has it still; any other is new, whatever its id.
+    const there = this.before.get(key) ?? id;
+    if (r === undefined || (had !== undefined && r.type === had.type && r.target === had.target && this.isThere(part, there, r))) return there;
     const own = this.fill.link(this.partOf(part), leadsTo(r, r.part === null ? null : this.brought(r.part)));
     this.fresh.set(key, own);
     return own;
   }
 
+  /** Whether a part of the long file has a relationship under this id that leads where one of the small file does. */
+  private isThere(part: PartName, id: string, r: { readonly type: string; readonly target: string; readonly part: PartName | null }): boolean {
+    const own = relationshipsOf(this.long, this.partOf(part)).find((x) => x.id === id);
+    return own !== undefined && own.type === r.type && (r.part === null ? own.target === r.target : own.part === this.partOf(r.part));
+  }
+
   /** A new part, and what it leads to; its own markup names those by the ids it has. */
   private brought(part: PartName): PartName {
-    if (this.fresh.has(`part ${part}`) || packagePart(this.small, part) !== undefined) return this.partOf(part);
+    if (this.fresh.has(`part ${part}`) || (packagePart(this.small, part) !== undefined && packagePart(this.long, this.partOf(part)) !== undefined)) return this.partOf(part);
     const held = packagePart(this.now, part);
     const read = partBytes(this.now, part);
     if (held === undefined || read?.ok !== true) return part;

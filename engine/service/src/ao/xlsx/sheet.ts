@@ -10,7 +10,7 @@ import { blocksOf, filled, looseLooks, type Block } from "./blocks.ts";
 import { formLines } from "./column-forms.ts";
 import { factLines } from "./facts.ts";
 import { listsSaid } from "./side-lists.ts";
-import { ARROW, cellText, escaped } from "./text.ts";
+import { ARROW, cellText, escaped, valueText } from "./text.ts";
 
 export type SheetEntry =
   | { readonly kind: "cell"; readonly row: number; readonly col: number; readonly text: string }
@@ -90,10 +90,11 @@ const put = (o: Out, text: string, entry: SheetEntry | null, key = ""): void => 
 };
 
 /** The text a cell shows in its line: a member of another cell's array reads `→ value`. */
-function textOf(c: CellModel, model: WorkbookModel): string {
-  const t = cellText(c, model);
-  if (c.role === "own" || c.role === "spill_anchor" || c.role === "array_master") return t;
-  return `→ ${t.replace(/^'/u, "")}`;
+export function lineText(c: CellModel, model: WorkbookModel): string {
+  if (c.role === "own" || c.role === "spill_anchor" || c.role === "array_master" || c.input.kind === "formula") return cellText(c, model);
+  // A member holds what the formula laid there, and a pivot table's cell what Excel drew.
+  const shown = c.input.kind === "empty" ? (c.cached === null ? "" : escaped(valueText(c.cached, model.styles.xf(c.xf)?.code ?? "General", model.date1904))) : cellText(c, model).replace(/^'/u, "");
+  return `→ ${shown}`.trimEnd();
 }
 
 /** " by Ann Lee", or in quotes for a name the line could not end otherwise (parse.ts); "" where it has none. */
@@ -161,56 +162,27 @@ export function besideLines(sheet: SheetModel): readonly Placed[] {
 export const noteText = (e: Extract<SheetEntry, { kind: "note" }>): string =>
   e.link === true ? `  ${besideAt(e, cellKey(e.row, e.col))}: ${e.text}` : `  note on ${cellKey(e.row, e.col)}${byLine(e.author)}: ${e.text}`;
 
-/** The texts of a row's cells in its block's row line, without the empty ones at its end. */
-function rowCellTexts(model: WorkbookModel, sheet: SheetModel, b: Block, row: number): string[] {
+/** The cells of a block whose formula its column's range line holds, by their keys: a row's line shows what they come to. */
+export const linedIn = (b: Block): ReadonlySet<string> => new Set(b.formulas.flatMap((f) => Array.from({ length: f.last - f.first + 1 }, (_, k) => cellKey(f.first + k, f.col))));
+
+/** The texts of a row's cells in its block's line; none at its end that is empty. */
+function rowTexts(model: WorkbookModel, sheet: SheetModel, b: Block, lined: ReadonlySet<string>, row: number): string[] {
   const cells: string[] = [];
   for (let col = b.left; col <= b.right; col++) {
     const c = sheet.cells.get(row, col);
     if (c === undefined || !filled(c)) cells.push("");
-    else if (b.formulas.some((f) => f.col === col && f.first <= row && row <= f.last))
-      cells.push(`→ ${barred(cellText(c, model).split(ARROW).slice(1).join(ARROW))}`.trimEnd());
-    else cells.push(barred(textOf(c, model)));
+    else if (lined.has(cellKey(row, col))) cells.push(`→ ${barred(cellText(c, model).split(ARROW).slice(1).join(ARROW))}`.trimEnd());
+    else cells.push(barred(lineText(c, model)));
   }
   while (cells.at(-1) === "") cells.pop();
   return cells;
 }
 const rowText = (row: number, cells: readonly string[]): string => `${row} |${cells.map((t) => ` ${t}`).join(" |")}`;
 
-/** Which line of its sheet's file a cell stands on, by the line's key, and a row's line, with no other line laid out. */
-export interface LinePlaces {
-  keyOf(row: number, col: number): string;
-  /** Null for a row in no block, whose cells have a line each, and for one that holds nothing. */
-  rowLine(row: number): { readonly text: string } | null;
-}
-
-export function linePlaces(model: WorkbookModel, sheet: SheetModel): LinePlaces {
-  const blocks = blocksOf(sheet, model);
-  const blockAt = (row: number): Block | undefined => blocks.find((b) => b.top <= row && row <= b.bottom);
-  // The runs of the rows between two blocks, or before the first or after the last.
-  const runs = new Map<Block | undefined, readonly Area[]>();
-  const looseRuns = (row: number): readonly Area[] => {
-    const above = blocks.findLast((b) => b.bottom < row);
-    const had = runs.get(above);
-    if (had !== undefined) return had;
-    const below = blocks.find((b) => b.top > row)?.top ?? Infinity;
-    const rows = sheet.cells.rowNumbers().filter((r) => r > (above?.bottom ?? 0) && r < below);
-    const found = [...runsOf(sheet, new Set(rows), rows, above).values()];
-    runs.set(above, found);
-    return found;
-  };
-  return {
-    keyOf(row, col) {
-      const b = blockAt(row);
-      if (b !== undefined && b.left <= col && col <= b.right) return rowKey(row);
-      const run = b === undefined ? looseRuns(row).find((a) => a.top <= row && row <= a.bottom && a.left <= col && col <= a.right) : undefined;
-      return run === undefined ? cellKey(row, col) : a1(run);
-    },
-    rowLine(row) {
-      const b = blockAt(row);
-      const cells = b === undefined ? [] : rowCellTexts(model, sheet, b, row);
-      return b === undefined || cells.length === 0 ? null : { text: rowText(row, cells) };
-    },
-  };
+/** The line of a row of a block, as the sheet's file has it; null for a row that has none. */
+export function blockRow(model: WorkbookModel, sheet: SheetModel, b: Block, lined: ReadonlySet<string>, row: number): string | null {
+  const cells = rowTexts(model, sheet, b, lined, row);
+  return cells.length === 0 ? null : rowText(row, cells);
 }
 
 /** A block's lines; `after` is the rows laid out between it and the next block, which its header may head too. */
@@ -232,6 +204,7 @@ function blockLines(
     null,
   );
   for (const line of listsSaid(b.lists, b.bottom)) put(o, line, null);
+  const lined = linedIn(b);
   const formulaLines = (): void => {
     for (const { col, first, last } of b.formulas) {
       const area = { top: first, left: col, bottom: last, right: col };
@@ -243,7 +216,7 @@ function blockLines(
   };
   if (b.header === null) formulaLines();
   for (let row = b.top; row <= b.bottom; row++) {
-    const cells = rowCellTexts(model, sheet, b, row);
+    const cells = rowTexts(model, sheet, b, lined, row);
     const notes = sheet.notes.some(
       (n) => n.at.row === row && n.at.col >= b.left && n.at.col <= b.right,
     );
@@ -272,7 +245,7 @@ const groupable = (c: CellModel): boolean =>
  * that block's row, a series of its own; else the way that takes fewer lines for the cells around that hold the
  * formula, along the row where both take as many.
  */
-function runsOf(
+export function runsOf(
   sheet: SheetModel,
   inRows: ReadonlySet<number>,
   rows: readonly number[],
@@ -343,7 +316,7 @@ function looseLines(
           a1(run),
         );
       } else if (!inRun.has(key) && filled(c)) {
-        const text = barsShown(textOf(c, model));
+        const text = barsShown(lineText(c, model));
         const line = text.startsWith("'") ? `${key}: ${text}` : `${key}: ${text}`.trimEnd();
         put(o, line, { kind: "cell", row, col: c.at.col, text }, key);
       }
@@ -376,10 +349,10 @@ export function sheetLayout(
   const beside = [...sheet.notes.map((n) => n.at.row), ...linksOf(sheet).slice(0, LINKS).map((h) => h.at.top)];
   const all = [...new Set([...rows, ...beside])].toSorted((a, b) => a - b);
   let loose: number[] = [];
-  const outside: number[] = [];
+  const outside: number[][] = [];
   const flush = (above: Block | undefined): void => {
     looseLines(o, model, sheet, loose, above);
-    outside.push(...loose);
+    outside.push(loose);
     loose = [];
   };
   let k = 0;
@@ -390,14 +363,14 @@ export function sheetLayout(
     blockLines(o, model, sheet, b, all.filter((row) => row > b.bottom && row < next));
     while (k < all.length && (all[k] ?? 0) <= b.bottom) k++;
   }
-  loose.push(...all.slice(k));
+  loose = all.slice(k);
   flush(blocks.at(-1));
   return {
     name: sheet.name,
     text: `${o.lines.join("\n")}\n`,
     entries: new Map(o.entries.map((e) => [e.key, e] as const)),
     blocks,
-    loose: looseLooks(sheet, outside),
+    loose: looseLooks(sheet, outside.flat()),
     facts,
     merges: sheet.merges,
   };

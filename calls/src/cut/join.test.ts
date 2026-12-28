@@ -100,16 +100,29 @@ test("lines are found in a file that has moved on, by their id or their words, a
   expect(r.differs.map((c) => c.now)).toEqual(["The old loft is swept daily.", expect.stringContaining("never"), "| Gull | 9 m |"]);
 });
 
-test("a line that now has no more is named, words somebody wrote in it stand, and with no line left there is no place", async () => {
-  const base = await cutOf(rules, "Loft rules", "swept");
-  const theirs = await changed(base.file, [{ find: "swept weekly", text: "swept daily" }]);
+test("words written into a line that `now` has no more stand where the line stood, as a clash, whatever `prefer` says and whether any line of the cut is left", async () => {
+  const at = (await texts(rules)).findIndex((t) => t.includes("swept"));
   const now = await changed(rules, [{ remove: await named(rules, "swept") }]);
-  const r = await joined({ base, theirs: theirs.file, now: now.file });
-  expect(r.notes.map((n) => n.code)).toContain("line_gone");
-  expect((await texts(r.file))[1]).toBe("The loft is swept daily.");
-  const one = await cutOf(rules, "swept");
-  const alone = await changed(one.file, [{ find: "weekly", text: "daily" }]);
-  expect(await join({ base: one, theirs: alone.file, now: now.file }, BY)).toMatchObject({ ok: false, refused: [{ code: "lines_gone" }] });
+  for (const lines of [["Loft rules", "swept"], ["swept"]])
+    for (const prefer of ["now", "theirs"] as const) {
+      const base = await cutOf(rules, ...lines);
+      const theirs = await changed(base.file, [{ find: "swept weekly", text: "swept daily" }]);
+      const r = await joined({ base, theirs: theirs.file, now: now.file }, { prefer });
+      expect(r.notes.map((n) => n.code)).toContain("line_gone");
+      expect(await texts(r.file)).toEqual((await texts(rules)).with(at, "The loft is swept daily."));
+      expect(r.clashes).toMatchObject([{ theirs: "The loft is swept daily.", now: null, stands: "theirs" }]);
+      // The line is one of the cut's again, and its place is not said to be empty.
+      expect(r.cut.places.blocks.filter((p) => p.count === 0)).toEqual([]);
+      expect(await joined({ base: r.cut, theirs: r.cut.file, now: r.file })).toMatchObject({ clashes: [], notes: [] });
+    }
+});
+
+test("a line that went and that nobody wrote in stays away, and with none of the lines beside it left there is no place for words", async () => {
+  const now = await changed(rules, [{ remove: await named(rules, "swept") }]);
+  const base = await cutOf(rules, "swept");
+  expect(await texts((await joined({ base, theirs: base.file, now: now.file })).file)).toEqual(await texts(now.file));
+  const theirs = await changed(base.file, [{ find: "weekly", text: "daily" }]);
+  expect(await join({ base, theirs: theirs.file, now: word(para(run("Something else."))) }, BY)).toMatchObject({ ok: false, refused: [{ code: "lines_gone" }] });
 });
 
 test("where the whole file tracks changes, what was made of the cut is tracked in it, under an id that is free there", async () => {

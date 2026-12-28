@@ -86,8 +86,9 @@ function placement(t: RefToken, site: FormulaSite, change: LineChange): Placemen
   const p = t.prefix;
   if (t.target.kind === "error" || (p !== null && p.book !== null)) return "elsewhere";
   if (p === null) return site.host === change.sheet ? "here" : "elsewhere";
+  // A sheet the workbook does not have, and the one of whoever uses a name (!A1), are not the one that changes.
   const first = p.first === null ? null : site.sheets.key(p.first);
-  if (first === null) return { why: "unparsed" };
+  if (first === null) return p.last === null ? "elsewhere" : { why: "unparsed" };
   if (p.last === null) return first === change.sheet ? "here" : "elsewhere";
   const last = site.sheets.key(p.last);
   const x = site.sheets.position(first);

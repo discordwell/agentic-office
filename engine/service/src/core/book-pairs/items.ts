@@ -11,11 +11,17 @@ export const itemOf = {
   added: (s: SheetDiff, axis: Axis, n: number): string => `added ${axis} ${s.old.key} ${n}`,
   /** A filled line of the older sheet that is gone. */
   removed: (s: SheetDiff, axis: Axis, n: number): string => `removed ${axis} ${s.old.key} ${n}`,
+  /** One cell of a line that is new or gone, where each is told by itself. */
+  within: (line: string, n: number): string => `${line} ${n}`,
   order: (s: SheetDiff, axis: Axis, r: Reordered): string => `order ${axis} ${s.old.key} ${r.first}`,
   sheetAdded: (s: SheetModel): string => `sheet added ${s.key}`,
   sheetRemoved: (s: SheetModel): string => `sheet removed ${s.key}`,
   /** What stands beside a sheet's cells, by its kind and its place among those of the kind in ThingsDiff. */
   thing: (s: SheetDiff, kind: string, k: number): string => `${kind} ${s.old.key} ${k}`,
   name: (k: number): string => `name ${k}`,
-  renamed: (s: SheetDiff): string => `renamed ${s.old.key}`,
+  pivot: (k: number): string => `pivot ${k}`,
+  /** A sheet's own line: its name, whether it is hidden, its panes, the way its pages lie. */
+  sheet: (s: SheetDiff): string => `sheet ${s.old.key}`,
+  /** The sheet the file opens on. */
+  opens: "opens",
 } as const;

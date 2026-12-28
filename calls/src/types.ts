@@ -148,6 +148,15 @@ export interface CallOptions {
   readonly signal?: AbortSignal;
 }
 
+/** What `cut` takes beside the file and the lines. */
+export interface CutOptions extends CallOptions {
+  /**
+   * Styles that the small file has though none of its lines does, by the names a person sees or by their ids, or all of the
+   * long file: an editor can then give them to a line, and `join` leaves the line with the style.
+   */
+  readonly styles?: "all" | readonly string[];
+}
+
 /** Three versions of one document, all of one format. */
 export interface Versions {
   /** The file that both others come from. */
@@ -179,6 +188,8 @@ export interface JoinOptions extends CallOptions {
   readonly only?: readonly string[];
   /** The date the tracked changes carry; now where it is left out. */
   readonly date?: Date;
+  /** The most a workbook's formulas may take that read changes of both sides, as in `change`: 20,000 where it is left out. */
+  readonly limitMs?: number;
   /** Of a PDF: words that nothing of `theirs` may bring over, as those that were blacked out of `now`. */
   readonly never?: { readonly words: readonly string[] };
 }
@@ -557,10 +568,7 @@ export interface Refusal extends Reason {
    * "words_not_found" the nearest ones, the nearest first.
    */
   readonly lines?: readonly LineBase[];
-  /**
-   * Of a join, with "words_lost": the words that the file made of the three would have lost or doubled, in their order;
-   * with "words_misplaced", of decks: those that would stand beside other words than in `theirs`.
-   */
+  /** With "words_lost" and "words_misplaced", of a join: the words, in their order. */
   readonly words?: readonly string[];
 }
 
@@ -588,6 +596,8 @@ export interface Place {
    * that come back between the same two of the cut go there.
    */
   readonly count: number;
+  /** Where `count` is 0: by which `join` knows the lines that stood there, should they come back. */
+  readonly gone?: readonly string[];
 }
 
 /**
@@ -644,7 +654,7 @@ export interface CutVersions extends Omit<Versions, "base"> {
 export interface Cut extends CutFile {
   readonly ok: true;
   readonly format: "word";
-  /** "note_numbers": a footnote or an endnote has another number in the cut. */
+  /** "note_numbers": a footnote or an endnote has another number in the cut. "style_unknown": the file has no style of a name in `styles`. */
   readonly notes: readonly Note[];
 }
 
@@ -657,6 +667,8 @@ export interface WordCompared extends ComparedBase {
 export interface WordClash extends ClashBase {
   readonly part: Part | null;
   readonly para: string | null;
+  /** The words of the new comments for which a line stands that the other side took out; left out where there is none. */
+  readonly comments?: readonly string[];
 }
 
 export interface WordJoined extends JoinedBase {

@@ -7,8 +7,9 @@ import { commentsPart, commentsPartName, copiedComment } from "../bring/comment-
 import { HexIds, PARA_LIMIT, usedIds } from "../comments/ids.ts";
 import { commentPartEdits, type MarkedComment } from "../comments/parts.ts";
 import { RelationshipIds, replaceParts, type PartEdit } from "../opc/index.ts";
+import { elementText } from "../join/parts.ts";
 import { commentText } from "../projection/blocks.ts";
-import { attr, children, readDocument, type Story, type WDoc } from "../wml/index.ts";
+import { attr, children, readDocument, type Named, type Story, type WDoc } from "../wml/index.ts";
 import { elementRange, spliceXml, type XmlSplice } from "../xml/index.ts";
 
 /** What `theirs` did to comments: each by its w:id in `theirs`, and one that `now` has by its w:id there. */
@@ -17,10 +18,12 @@ export interface Remarks {
   readonly gone: readonly string[];
   readonly changed: readonly { readonly theirs: string; readonly now: string }[];
   readonly settled: readonly { readonly now: string; readonly done: boolean }[];
+  /** Those that `theirs` has on another line than they were: their marks alone go there, and who answered them still does. */
+  readonly moved: readonly { readonly theirs: string; readonly now: string }[];
   /** The comments of all three, by their ids in each; `shifted`: `theirs` set it on other words of its line. */
   readonly same: readonly { readonly base: string; readonly theirs: string; readonly now: string; readonly shifted: boolean }[];
 }
-export const NO_REMARKS: Remarks = { added: [], gone: [], changed: [], settled: [], same: [] };
+export const NO_REMARKS: Remarks = { added: [], gone: [], changed: [], settled: [], moved: [], same: [] };
 
 /**
  * What a compare calls new, or gone to another line, that the other two files hold all the same in a paragraph which a
@@ -46,6 +49,55 @@ export function withStruck(ask: Remarks, { base, theirs, now }: { readonly base:
   return { ...ask, added: ask.added.filter((id) => !isBack("theirs", id)), gone: ask.gone.filter((id) => !isBack("now", id)), same: [...ask.same, ...back] };
 }
 
+/** Which line a part's element is on, by its element; null for one that is on none, as in a paragraph with no words. */
+export interface LinesOf {
+  readonly line: (side: "base" | "theirs" | "now", s: Story, el: number) => number | null;
+  /** The line that a line of `base` is in the other two; undefined for one that is gone there. */
+  readonly pair: (side: "theirs" | "now", scope: Story["scope"], line: number) => number | undefined;
+  /** Whether a line of `theirs` is one of `base`. */
+  readonly had: (s: Story, line: number) => boolean;
+  /** Whether what became of these lines is asked for. */
+  readonly asked: (scope: Story["scope"], base: number | null, theirs: number | null) => boolean;
+}
+
+/**
+ * The comments over several lines of which `theirs` took one out, or put one in, that they began or ended on: they stand
+ * there on the lines that are left, or on the new one too, and would stay behind here with a line that goes. Those that
+ * `now` has elsewhere itself stay where they are, and so do those in a line that was cut in two, or made one with another.
+ */
+export function withFollowing(ask: Remarks, docs: { readonly base: WDoc; readonly theirs: WDoc; readonly now: WDoc }, lines: LinesOf): Remarks {
+  if (ask.same.length === 0) return ask;
+  interface Mark {
+    readonly s: Story;
+    readonly line: number | null;
+  }
+  const marks = (side: "base" | "theirs" | "now"): Map<string, Mark> => {
+    const out = new Map<string, Mark>();
+    for (const s of docs[side].stories) {
+      if (!s.named.t.source.includes("<w:comment")) continue;
+      s.named.name.forEach((name, i) => {
+        if (MARK.test(name)) out.set(`${name} ${attr(s.named, i, "w", "id") ?? ""}`, { s, line: lines.line(side, s, i) });
+      });
+    }
+    return out;
+  };
+  const [inB, inT, inN] = [marks("base"), marks("theirs"), marks("now")];
+  const reads = ({ s, line }: Mark): string => (line === null ? "" : elementText(s.named, line).replace(/<[^>]*>|\s/gu, ""));
+  const follows = (c: Remarks["same"][number]): boolean =>
+    ["w:commentRangeStart", "w:commentRangeEnd", "w:commentReference"].some((name) => {
+      const [b, t, n] = [inB.get(`${name} ${c.base}`), inT.get(`${name} ${c.theirs}`), inN.get(`${name} ${c.now}`)];
+      if (b === undefined || t === undefined || n === undefined || !lines.asked(b.s.scope, b.line, t.line)) return false;
+      if (b.line === null) return t.line !== null && n.line === null;
+      if (lines.pair("now", b.s.scope, b.line) !== n.line) return false;
+      const there = lines.pair("theirs", b.s.scope, b.line);
+      if (there === undefined) return !reads(t).includes(reads(b));
+      return t.line !== null && t.line !== there && !lines.had(t.s, t.line) && reads(b) === reads({ s: t.s, line: there });
+    });
+  const moved = ask.same.filter(follows);
+  return moved.length === 0 ? ask : { ...ask, moved: [...ask.moved, ...moved.map(({ theirs, now }) => ({ theirs, now }))], same: ask.same.filter((c) => !moved.includes(c)) };
+}
+const MARK = /^w:comment(?:RangeStart|RangeEnd|Reference)$/u;
+
 /** `doc` is `now` with the text joined; `placed`: the ids there of the comments of `theirs` whose marks went in. */
 export function withRemarks(doc: OpenDocument, theirs: OpenDocument, ask: Remarks, placed: ReadonlyMap<string, string>): OpenDocument | string {
   let out = doc;
@@ -58,10 +110,19 @@ export function withRemarks(doc: OpenDocument, theirs: OpenDocument, ask: Remark
   };
   const gone = ask.gone.flatMap((id) => [...mine.comments.values()].filter((c) => c.id === id || c.replyTo === id));
   const ids = new Set(gone.map((c) => c.id));
+  // The new marks of a comment that moved have the comment's own id once its old ones are gone; where they found no place, those stay.
+  const kept = new Map<string, string>();
+  const referred = new Set(mine.stories.flatMap((s) => [...s.named.t.source.matchAll(/<w:commentReference\b[^>]*\sw:id="([^"]*)"/gu)].map((m) => m[1])));
+  for (const c of ask.moved) {
+    const to = placed.get(c.theirs);
+    if (to === undefined) continue;
+    if (referred.has(to)) kept.set(to, c.now);
+    ids.add(referred.has(to) ? c.now : to);
+  }
   if (ids.size > 0) {
     const failed = edited(
       mine.stories.flatMap((s) => {
-        const text = spliceXml(s.named.t.source, unmarked(s.named, ids));
+        const text = spliceXml(s.named.t.source, [...unmarked(s.named, ids), ...renamed(s.named, kept)]);
         return text === s.named.t.source ? [] : [{ part: s.part, text }];
       }),
     );
@@ -101,10 +162,31 @@ export function withRemarks(doc: OpenDocument, theirs: OpenDocument, ask: Remark
   return out;
 }
 
-/** The splices that take the marks of comments out of a part's text, a reference with the run that holds it alone. */
-function unmarked(n: Parameters<typeof children>[0], ids: ReadonlySet<string>): XmlSplice[] {
+/**
+ * The splices that give the marks of comments other ids. A reference that came with a new line stands before the change
+ * that puts the line in: the comment was there, and stays where that change is rejected.
+ */
+function renamed(n: Named, to: ReadonlyMap<string, string>): XmlSplice[] {
+  if (to.size === 0) return [];
+  const { source } = n.t;
   return n.name.flatMap((name, i): XmlSplice[] => {
-    if (!/^w:comment(?:RangeStart|RangeEnd|Reference)$/u.test(name) || !ids.has(attr(n, i, "w", "id") ?? "")) return [];
+    const id = MARK.test(name) ? to.get(attr(n, i, "w", "id") ?? "") : undefined;
+    if (id === undefined) return [];
+    const run = n.t.parent[i] ?? -1;
+    const ins = n.t.parent[run] ?? -1;
+    const first = name === "w:commentReference" && n.name[ins] === "w:ins" && children(n, ins)[0] === run;
+    const { from, to: end } = elementRange(n.t, first ? run : i);
+    const text = source.slice(from, end).replace(/(<w:comment[^>]*\sw:id=)"[^"]*"/u, `$1"${id}"`);
+    if (!first) return [{ from, to: end, text }];
+    const whole = elementRange(n.t, ins);
+    return children(n, ins).length === 1 ? [{ ...whole, text }] : [{ from: whole.from, to: end, text: text + source.slice(whole.from, from) }];
+  });
+}
+
+/** The splices that take the marks of comments out of a part's text, a reference with the run that holds it alone. */
+function unmarked(n: Named, ids: ReadonlySet<string>): XmlSplice[] {
+  return n.name.flatMap((name, i): XmlSplice[] => {
+    if (!MARK.test(name) || !ids.has(attr(n, i, "w", "id") ?? "")) return [];
     const run = n.t.parent[i] ?? -1;
     const alone = name === "w:commentReference" && n.name[run] === "w:r" && children(n, run).every((c) => c === i || n.name[c] === "w:rPr");
     const change = n.t.parent[run] ?? -1;

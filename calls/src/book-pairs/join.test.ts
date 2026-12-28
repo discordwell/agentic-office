@@ -85,7 +85,7 @@ describe("join of three workbooks", () => {
     const row = seen.ok ? seen.changes.find((c) => c.kind === "added") : undefined;
     const r = await joined(after, BASE, now, { only: [row?.id ?? ""] });
     expect(await apart(r.file, list([ONE, ["Gig 2", 4, 27], THREE, ["Gig 4", 3, 99], FIVE]))).toEqual([]);
-    expect(await join({ base: after, theirs: BASE, now }, { ...BY, only: ["none"] })).toMatchObject({ ok: false, refused: [{ code: "no_such_change" }] });
+    expect(await join({ base: after, theirs: BASE, now }, { ...BY, only: ["none"] })).toMatchObject({ ok: true, file: now, changes: [], notes: [{ code: "change_unknown" }] });
   });
 
   it("takes a sort back whole", async () => {

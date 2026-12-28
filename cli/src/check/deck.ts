@@ -1,66 +1,26 @@
 // A deck as it is now against the deck as it was: what the engine's check finds in the two files, what its slides show
 // that they did not (deck-laid.ts), and what the change left untrue in words.
-import { pairedPlaces, shareAWord, toFillIn, untrueIn, wrongInNew, type FileNames, type Place } from "@agentic-office/service/ao";
-import { untrueFindings, cut, deckAlone, deckChange, slidesNow, slideWords, unreadXml, type DeckRead, type Finding } from "@agentic-office/service/ao/check";
+import { toFillIn, type FileNames } from "@agentic-office/service/ao";
+import { cut, deckAlone, deckChange, unreadXml, type DeckRead, type Finding } from "@agentic-office/service/ao/check";
 import { isAnother } from "../deck/another-deck.ts";
 import { deckSaid } from "../deck/deck-said.ts";
 import { DeckUnreadable } from "@agentic-office/deck/turn";
-import { deckPlacesOf } from "../deck/left-untrue.ts";
+import { deckUntrue } from "@agentic-office/deck/found/untrue";
 import { plainLine } from "../deck/plain-line.ts";
 import { today } from "../left-untrue.ts";
 import type { Limit } from "../limit.ts";
-import { chartAlts, chartTold, DECK_RULES, type Finder, notSummed, offTotalsInDeck, once, readDeckOf, type StillFault, unread } from "@agentic-office/service/ao/found";
+import { DECK_RULES, type Finder, once, readDeckOf, type StillFault, unread } from "@agentic-office/service/ao/found";
 import { givenLike } from "./copy-of.ts";
 import { isEmptyPlace, leftToFill } from "./deck-empty-places.ts";
-import { hanging } from "./deck-hanging.ts";
-import { headsUnmarked } from "./deck-heads-unmarked.ts";
 import { deckLaid, type DeckLaid } from "./deck-laid.ts";
 import { tableFoot } from "./deck-low-rows.ts";
 import { besideDrawing } from "./deck-narrow-clone.ts";
-import { oldPreview } from "./deck-old-preview.ts";
 import { deckSaid as faultSaid, type Named } from "./deck-said.ts";
-import { SHOWN } from "./deck-shown.ts";
-import { slidesOf } from "./drawn-slide.ts";
+import { LAID_RULES } from "@agentic-office/deck/found/rules";
+import { slidesOf } from "@agentic-office/deck/found/drawn-slide";
 import { bytesOf } from "./kinds.ts";
-import { foundBy, type DeckLook, type Part } from "./parts.ts";
-
-/** Slides as a person counts them, for the folder's files that a text names by their lines; rows of one slide, which only their lines told apart, by their place. */
-const bySlide = (text: string): string =>
-  text
-    .replace(/slides\/0*(\d+)-\w+\.md(?: lines? \d+)?/gu, "slide $1")
-    .replace(/deck\.md(?: lines? \d+)?/gu, "the deck")
-    .replace(/the rows from (slide \d+) to \1(?!\d)/gu, "the rows above it");
-
-/** The number each slide had, with the one it has now, of those that say something still of what they said. */
-const numbersNow = (was: DeckRead, now: DeckRead): ReadonlyMap<number, number> =>
-  new Map(
-    [...slidesNow(was, now).to].flatMap(([a, b]) => {
-      const [old, is] = [slideWords(a), slideWords(b)];
-      return old === is || shareAWord(old, is) ? [[was.deck.slides.indexOf(a) + 1, now.deck.slides.indexOf(b) + 1] as const] : [];
-    }),
-  );
-
-/** What deck.md gives of the whole deck, as a person finds it. */
-const ofDeck = (p: Place): Place => (p.at.startsWith("deck.md") ? { ...p, at: p.kind === "running" ? "the slides' footer" : "the title in the file's properties" } : p);
-
-const leftUntrue = ({ was, now }: DeckLaid, slides: ReadonlyMap<number, number> | undefined, names: FileNames | undefined): Finding[] => {
-  const before = was === null ? [] : deckPlacesOf(was);
-  // A deck with no old one: its sums and measures. The words that stand in it for others are the look of standIns.
-  const untrue = was === null ? wrongInNew(deckPlacesOf(now)) : untrueIn({ before, after: pairedPlaces(before, deckPlacesOf(now), slides).map(ofDeck), names }, () => [], today());
-  return untrueFindings(untrue).map((f) => ({ ...f, at: bySlide(f.at), seen: bySlide(f.seen), fix: bySlide(f.fix) }));
-};
-
-/** Whether a finding is on no chart's alt text of which one of `told` names every value it no longer draws. */
-const notOf = (told: readonly Finding[]) => ({ at }: Finding): boolean => {
-  const slide = /^a chart's alt text \((slide \d+)\)/u.exec(at)?.[1];
-  return slide === undefined || !told.some((t) => t.at.startsWith(`${slide},`));
-};
-
-/** Whether no line on what a slide's chart draws names the figure already. */
-const notDrawn = (told: readonly Finding[]) => ({ key, at, seen }: Finding): boolean => {
-  const [slide, shows] = [/\bslide \d+\b/u.exec(at)?.[0], /^"([^"]*)"/u.exec(seen)?.[1]];
-  return !key.startsWith("untrue cited ") || !told.some((t) => t.at.startsWith(`${slide} (`) && t.seen.includes(`"${shows}"`));
-};
+import { foundBy } from "./found-by.ts";
+import type { DeckLook, Part } from "./parts.ts";
 
 /** Each piece by its anchor as a person would point to it: its kind, and its words where it has any. */
 function namedIn({ files }: DeckLaid["now"]): Named {
@@ -85,7 +45,7 @@ function ownNow(old: Uint8Array, bytes: Uint8Array, found: readonly Finding[]): 
 }
 
 /** The finders in files of their own, a line each. */
-const FINDERS: readonly Finder<DeckLook>[] = [...DECK_RULES, ...SHOWN, hanging, oldPreview, headsUnmarked];
+const FINDERS: readonly Finder<DeckLook>[] = [...DECK_RULES, ...LAID_RULES];
 
 /** The faults a laid-out deck shows, less the places that it leaves empty as the deck it was, or one that was given, does. */
 function shownFaults(shown: DeckLaid, was: DeckRead | null, toFill: boolean, env: NodeJS.ProcessEnv): Finding[] {
@@ -142,7 +102,7 @@ export function deckParts(old: Uint8Array | null, bytes: Uint8Array, env: NodeJS
     },
     async () => {
       const shown = await laid();
-      return shown instanceof DeckUnreadable ? [] : leftUntrue(shown, was === null ? undefined : numbersNow(was, now), names).filter(notOf(chartAlts({ was, now }).filter((f) => f.seen.includes("still gives")))).filter(notDrawn(chartTold({ was, now }))).filter(notSummed(offTotalsInDeck({ was, now })));
+      return shown instanceof DeckUnreadable ? [] : deckUntrue({ laid: shown, read: { was, now }, today: today(), names });
     },
   ];
 }

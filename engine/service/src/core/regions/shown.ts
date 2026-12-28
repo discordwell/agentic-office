@@ -5,7 +5,7 @@ import type { ShownCell } from "@agentic-office/contracts";
 import { readsAsLiteral, TEXT_FLAG } from "@agentic-office/contracts/sheet-view";
 import { formatA1, type StyleClassId, type XfIndex } from "@agentic-office/types";
 import type { CellModel, SheetModel, WorkbookModel } from "../sml/model.ts";
-import { AMERICAN_HABITS, type Habits } from "../sml/habits.ts";
+import type { Habits } from "../sml/habits.ts";
 import { renderNumber } from "../sml/numfmt.ts";
 import { valueOf } from "./grid.ts";
 
@@ -19,8 +19,17 @@ export function rawText(n: number): string {
   return n.toFixed(4).replace(/0+$/u, "").replace(/\.$/u, "");
 }
 
-/** The built-in number format that is the short date of the system Excel runs on. */
-const SHORT_DATE = 14;
+/** The built-in number formats that are the short date of the system Excel runs on, 22 with a time. */
+const [SHORT_DATE, SHORT_DATE_TIME] = [14, 22];
+/** A code that stands for the system's own long date or time, whatever is written after the tag. */
+const LONG = /\[\$-(?:x-sys)?(F800|F400)[^\]]*\][^;]*/iu;
+
+/** The code a cell shows its number by in the country of `habits`. */
+function codeIn(numFmtId: number | undefined, code: string, habits: Habits): string {
+  if (numFmtId === SHORT_DATE) return habits.shortDate;
+  if (numFmtId === SHORT_DATE_TIME) return `${habits.shortDate} ${habits.shortTime}`;
+  return code.replace(LONG, (_, which: string) => (which.toUpperCase() === "F800" ? habits.longDate : habits.longTime));
+}
 
 export interface ShowContext {
   readonly model: WorkbookModel;
@@ -29,16 +38,16 @@ export interface ShowContext {
   readonly untrusted: ReadonlySet<string>;
 }
 
-/** `habits`: those of the country whose Excel shows it; of the United States where they are left out. */
+/** `habits`: those of the country whose Excel shows it; left out, those of the United States, with what hangs on the system not drawn. */
 export function shownText(
   c: CellModel,
   model: WorkbookModel,
-  habits: Habits = AMERICAN_HABITS,
+  habits?: Habits,
 ): { shown: string; rendered: boolean } {
   const v = valueOf(c);
   if (v === null) return { shown: "", rendered: true };
   const xf = model.styles.xf(c.xf);
-  const code = xf?.numFmtId === SHORT_DATE ? habits.shortDate : (xf?.code ?? "General");
+  const code = habits === undefined ? (xf?.code ?? "General") : codeIn(xf?.numFmtId, xf?.code ?? "General", habits);
   const r = renderNumber(v, code, model.date1904, habits);
   if (v.kind !== "number") return { shown: "shown" in r ? r.shown : v.kind === "text" ? v.s : "", rendered: true };
   return "shown" in r
