@@ -430,8 +430,9 @@ pdf.facts.may; // { fill: true, mark: true, words: false, pages: false }
 ```
 
 Every line has a `page`, from 1, and a `box`, `[x, y, width, height]` in points from the top left corner of the page as a
-viewer shows it, so a click on a drawn page needs only its scale. `read(file, { page: 3 })` reads one page and no other,
-which takes a small part of the time that a long file does. `facts` has the links, the headings, the attached files and
+viewer shows it, so a click on a drawn page needs only its scale. `read(file, { pages: [3] })` reads the words of that page
+and of no other, which takes a small part of the time that a long file does: the fields and marks of the whole file are
+there with it, and `pages: []` gives them alone, the fields without their labels, to show a long form at once. `facts` has the links, the headings, the attached files and
 who signed it. A file that asks for a password is refused as `encrypted`.
 
 A field is filled by its name. A choice takes its value or the word it shows, a checkbox `true` or `false`, and `null`
@@ -514,7 +515,8 @@ written: `"whole"`, with nothing left in it of what was replaced, or `"added"`, 
 
 #### What changed between two files, and two versions made into one
 
-`compare` and `join` take Word files. For workbooks and decks the types stand, to write against, and the calls come next.
+`compare` and `join` take Word files and PDFs. For workbooks and decks the types stand, to write against, and the calls
+come next.
 
 ```js
 import { compare, join } from "agentic-office/calls";
@@ -588,6 +590,10 @@ one.changes.length; // 3
 one.clashes; // [], where the script changed other words
 one.differs.map((c) => c.slide); // [3, 7], the slides the person's program has to show anew
 ```
+
+Of a PDF, a form that a person has half filled and a script has filled in elsewhere has both, two people's marks both stand,
+and one mark that one moved and the other worded otherwise is moved and has the new words. A field, a mark or a line that
+both changed, each its own way, is a clash. Only the pages that differ are read.
 
 What a program that wrote the whole file anew spells otherwise, as a place its layout gives or a theme's colour as a
 figure, is no change where the slide looks the same. What that program lost stays in the file and is named in `notes`.

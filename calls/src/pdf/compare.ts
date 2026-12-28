@@ -74,7 +74,7 @@ function wordsOf(was: readonly PdfWords[], now: readonly PdfWords[]): Pair[] {
   regrouped(fresh, gone);
   const split = [...instead].flatMap(([n, w]): PdfWords[] => {
     // A line that took the place of another may be a part of it, the rest standing beside it.
-    const parts = [n as PdfWords, ...fresh.filter((f) => !told.has(f) && over(f.box, w.box) >= 0.5)].sort((x, y) => x.box[1] - y.box[1] || x.box[0] - y.box[0]);
+    const parts = now.filter((l) => l === n || (fresh.includes(l) && !told.has(l) && over(l.box, w.box) >= 0.5));
     if (parts.length > 1 && bare(parts.map(words).join("")) === bare(words(w))) for (const l of parts) told.add(l);
     return told.has(n) ? [w] : [];
   });
