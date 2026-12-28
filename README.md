@@ -235,7 +235,7 @@ change, read the new file.
 An edit of the text is one of `{ line, text }`, `{ after: line, text }`, `{ find, text }`, `{ remove: line }`,
 `{ accept: id }` and `{ reject: id }`; the ids are those of the pending changes. The answer lists each change with the line before and after it, the ids of its
 revisions in the file, and which edit asked for it. The last one above follows from the others: the clause it names has
-the number 4 now. Word tracks no change of a link's address, a tick or an alt text: a note, `not_tracked`, says where a
+the number 4 now. Word tracks no change of a link's address, a tick, an alt text, a picture's size or a chart: a note, `not_tracked`, says where a
 `reject` leaves one as it was written.
 
 `{ find, text }` changes words by themselves, with no line to name and nothing of the rest to give again:
@@ -305,6 +305,95 @@ The text of an edit is in the same notation as the lines of `read`. Words that a
 which writes them so that they read as those words: `{ after: line, text: plain("12. March is a Friday") }` adds a
 paragraph and no item 12, and `` `- ${plain("5 * 3")}` `` an item with two figures and a star. It takes the words of one
 line. A straight quote is written as the document has its own.
+
+A line has its pictures too: an id, the alt text, the size in points, and whether the picture floats beside the text. An
+edit puts in a new one or changes one the file has:
+
+```js
+await change(file, [
+  { after: line, picture: { file: await readFile("quay.png"), alt: "The quay from the north", width: 300 } },
+  { picture: found.lines[4].pictures[0].id, width: 200 },
+], { author: "Ann Teal" });
+```
+
+A picture is a PNG, a JPEG, a GIF or a TIFF, or an SVG with a PNG of it as `png`. It stands in a paragraph of its own, no
+wider than the text column. Of a picture the file has, `width`, `height`, `file` and `alt` change what each names: one
+side of its size follows the other, and another file takes the same frame, whole. To move a picture, take its line out
+with `remove` and put its text in after another line; one that floats goes with the line it stands beside, so both are taken
+out and put in. Pictures inside a text box, a content control or a field are not among a line's.
+
+A picture that is a chart has its figures among the line's `charts`, under the same id: a title, a `kind` such as "column"
+or "line", the names of its categories, and a value of each series for each category. An edit gives it others:
+
+```js
+const [chart] = found.lines[6].charts;
+chart.categories; // ["Spring", "Summer", "Autumn"]
+chart.series; // [{ name: "North", values: [120, 180, 90] }, { name: "South", values: [60, 75, null] }]
+
+await change(file, [
+  {
+    chart: chart.id,
+    categories: [...chart.categories, "Winter"],
+    series: [{ name: "North", values: [135, 180, 90, 30] }, { name: "South", values: [60, 75, 40, 10] }],
+  },
+], { author: "Ann Teal" });
+// its change: { kind: "format", what: 'chart "Boats": 3 → 4 categories · Winter added · North Spring 120 → 135 · …', … }
+```
+
+`title`, `categories` and `series` each take the place of what the chart had, on the page and in the workbook that "Edit
+Data" opens in Word, and what is left out stays. `series` is every series the chart then draws. One keeps its look by its
+name, or under a new name by its place, and one more takes the look of the one before it, in the next colour. `title: null` takes the title off.
+The points of a scatter have an `x` each and no categories. Where a chart's workbook is not in the file, the page alone
+changes and a note, `chart_no_workbook`, says so. `readOnly` says why a chart takes no other figures, as a waterfall.
+
+`facts.sections` says of each section its paper, margins, columns and page numbers, and which headers and footers its
+pages show. An edit names a section by its place, from 1:
+
+```js
+await change(file, [
+  { head: "footer", text: "[centered] Page ⟦field PAGE⟧ of ⟦field NUMPAGES⟧" },
+  { head: "header", pages: "first", text: "Harbour office" },
+  { section: 1, page: { paper: "A4", margins: { left: 60, right: 60 } } },
+  { before: line, section: { orientation: "landscape" } },
+], { author: "Ann Teal" });
+```
+
+`head` makes a header or footer where the pages show none of their own, for the whole file, for its first or its even
+pages (`pages`), or for one section (`section`); what every other page shows stays. One that is there has its lines among
+the file's, and is changed as they are. `before` starts a new section at a line, with the page given. A table or picture
+that is wider than its page's text afterwards keeps its width, and a note, `too_wide`, names its line.
+
+`facts.styles` gives the paragraph styles the file's lines have, each with its look: font, size, colour, spacing, indents,
+border and fill. A line says which one it has.
+
+```js
+await change(file, [
+  { style: "Heading 1", look: { size: 20, color: "1F3864" } },
+  { newStyle: "Side note", like: "Normal", look: { italic: true, left: 36 } },
+  { lines: [line], style: "Side note" },
+], { author: "Ann Teal" });
+```
+
+A look changes in what is given, for every line that has the style, and the answer names each style that changed, those
+based on it too. The text of an edit can name a new style in the same call: `[Side note] Ring twice.` Word tracks no change of a
+style, only that a line has another.
+
+A caption, and a list of the headings or of the captions with one label, go after a line or before one:
+
+```js
+await change(file, [
+  { after: picture, caption: "The quay from the north" }, // Figure 1: The quay from the north
+  { before: first, contents: { levels: 2, title: "Contents" } },
+  { before: first, contents: { of: "Figure", title: "Figures" } },
+], { author: "Ann Teal" });
+```
+
+Both look as the file's own do, else as Word's. The captions after a new one get their next numbers, and so do the
+references to them. A list is written after the other edits of its call and takes in what they made. An entry has its
+heading's number, its words and a link, and no page number, which only a program that draws the pages knows: Word asks
+on opening whether to update the fields and then fills them in, as F9 in the list does. The note `pages_unknown` says
+so. A list that the file has is not made twice. One that no longer shows what it lists is named by a note,
+`contents_left`; `onlyAsked: false` brings it up to date with the edits of a call.
 
 An edit that cannot be made refuses the whole call, and the answer says which edit, with a code and a sentence. With
 `allOrNothing: false` the others are written. With `onlyAsked: false` a call also does what `ao save` does for an agent

@@ -154,6 +154,7 @@ export function diffFolder(
     keptNow,
     movedLooks: moved,
     links: sw.expressible.has("set_link"),
+    ...(sw.went === undefined ? {} : { went: sw.went }),
   };
   const editable = sw.notes === "edit" && sw.expressible.has("insert_note");
   const undone = undoneLines(view, readEvery(view, nestedLinesBack(view, objectLinesBack(view, typed))));
