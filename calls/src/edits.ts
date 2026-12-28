@@ -165,7 +165,7 @@ function laidOut(
     const base = f.text.split("\n");
     const out: { readonly text: string; readonly edit?: number }[] = [];
     const mine = lines.filter((l) => l.file === f.path);
-    const starts = new Map(mine.map((l) => [l.at, l] as const));
+    const starts = new Map(mine.map((l) => [l.fileLine, l] as const));
     const last = new Map<Laid, New[]>();
     for (const l of mine) {
       const news = on.get(l)?.last ?? [];

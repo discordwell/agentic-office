@@ -4,7 +4,7 @@ import { layoutOf, type Laid } from "./layout.ts";
 import { openSession, READING } from "./session.ts";
 import type { ReadOptions, Refused, WordLine, WordReading } from "./types.ts";
 
-const lineOf = ({ line, para, part, text, pending }: Laid): WordLine => ({ line, para, part, text, pending });
+const lineOf = ({ line, para, part, partName, at, text, pending }: Laid): WordLine => ({ line, para, part, partName, at, text, pending });
 
 /** A Word file's lines, in the order its folder has them, and its facts. */
 export async function readWord(file: Uint8Array, { part, find }: ReadOptions = {}): Promise<WordReading | Refused> {

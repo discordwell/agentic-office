@@ -108,6 +108,14 @@ export interface WordLine extends LineBase {
    */
   readonly para: string | null;
   readonly part: Part;
+  /** The XML part of the package it stands in, as "/word/document.xml": a file can have several headers. */
+  readonly partName: string;
+  /**
+   * The number of its paragraph among the `w:p` elements of that part, from 0, in the order of the XML: those in cells,
+   * controls and text boxes count, and those in a text box's `mc:Fallback`. Of a row, a table and a control, that of the
+   * first paragraph in it. It names the place where `para` is null.
+   */
+  readonly at: number;
   /** Its words as ao's folder writes them: "# " before a heading, "- " before an item, "| a | b |" for a row. */
   readonly text: string;
   readonly pending: readonly Pending[];
@@ -205,9 +213,13 @@ export interface WordChange extends ChangeBase {
   /** Null for a style. */
   readonly part: Part | null;
   readonly para: string | null;
-  /** The line in the older file, and its paragraph there; null for an added one. */
+  /** The line's place as a `WordLine` has it, in the file that `line` is of; null for a style. */
+  readonly partName: string | null;
+  readonly at: number | null;
+  /** The line in the older file, its paragraph and its place there; null for an added one. */
   readonly oldLine: string | null;
   readonly oldPara: string | null;
+  readonly oldAt: number | null;
   /** Of an added or a moved line, the line of the newer file that it stands after; null for the first of its part. */
   readonly after?: string | null;
   /** What changed where the two texts do not show it, as "12 pt before → 6 pt before". */
