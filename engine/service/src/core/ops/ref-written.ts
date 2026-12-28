@@ -121,13 +121,14 @@ function changing(
 }
 
 /**
- * The turn's own pending change of a result taken back, where `text` is what that change struck: a number that a save
- * moves on and then back again is not struck and typed anew. Null where there is no such change.
+ * The turn's own pending change of a result taken back, or with `direct` anybody's, where `text` is what that change
+ * struck: a number that moves on and then back again is not struck and typed anew. Null where there is no such change.
  */
-function takenBack(n: Named, runs: readonly number[], text: string, stamp: TurnStamp): XmlSplice[] | null {
-  const own = (el: number, name: string): boolean =>
-    n.name[el] === name && ownStamp(stamp, attr(n, el, "w", "author"), attr(n, el, "w", "date"));
+function takenBack(n: Named, runs: readonly number[], text: string, stamp: TurnStamp, direct: boolean): XmlSplice[] | null {
   const ins = n.t.parent[runs[0] ?? -1] ?? -1;
+  const by = (el: number): string => `${attr(n, el, "w", "author") ?? ""} ${attr(n, el, "w", "date") ?? ""}`;
+  const own = (el: number, name: string): boolean =>
+    n.name[el] === name && (direct ? by(el) === by(ins) : ownStamp(stamp, attr(n, el, "w", "author"), attr(n, el, "w", "date")));
   if (!own(ins, "w:ins") || children(n, ins).join() !== runs.join()) return null;
   const kin = children(n, n.t.parent[ins] ?? -1);
   const at = kin.indexOf(ins);
@@ -155,7 +156,7 @@ export function resultSplices(
   const { runs, text } = changing(n, resultRuns(n, f), result);
   const last = runs.at(-1);
   if (last === undefined) return [];
-  const back = takenBack(n, runs, text, stamp);
+  const back = takenBack(n, runs, text, stamp, direct);
   if (back !== null) return back;
   const w = wAt(n.t, last);
   const now = newRun(w, looksOf(n, runs[0] ?? last), text);

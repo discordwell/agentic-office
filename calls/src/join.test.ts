@@ -505,3 +505,18 @@ test("a reference follows its clause directly, or tracked under the caller's nam
     expect(new Set([...partOf(r.file).matchAll(/w:author="([^"]*)"/gu)].map((m) => m[1]))).toEqual(new Set(how ? ["Ann Teal"] : []));
   }
 });
+
+test("the number of a clause that was put in or struck as a tracked change is plain again once that is taken back or rejected", async () => {
+  const before = word(para(run("Keys"), { props: ITEM }) + para(marked("_Ref1", 1, run("Tar")), { props: ITEM }) + para(run("See rule ") + field("REF _Ref1 \\r \\h", "2") + run(".")) + para(run("End")));
+  const keys = await named(before, "Keys");
+  for (const edit of [{ after: keys, text: "- Oars" }, { remove: keys }] as const) {
+    const { file, changes } = await changed(before, [edit], { tracked: true });
+    const [clause] = changes;
+    for (const more of [{}, { tracked: true }, { tracked: false }, { only: [clause?.id ?? ""] }]) expect(partOf((await joined({ base: file, theirs: before, now: file }, more)).file)).toBe(partOf(before));
+    // Whoever decides it.
+    expect(partOf((await changed(file, [{ reject: clause?.pending ?? "" }], { author: "Tove Berg", tracked: true })).file)).toBe(partOf(before));
+    // A colleague's comes over with the number as they have it, under their name.
+    const theirs = partOf((await joined({ base: before, theirs: file, now: before }, { author: "Tove Berg", tracked: false })).file);
+    expect([...theirs.matchAll(/<w:(?:ins|del)\b[^>]*w:author="([^"]*)"/gu)].map((m) => m[1])).toEqual(["Ann Teal", "Ann Teal", "Ann Teal", "Ann Teal"]);
+  }
+});

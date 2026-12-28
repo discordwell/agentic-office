@@ -219,7 +219,9 @@ export function mergedParagraph(base: Version | null, theirs: Version, now: Vers
     }
     const [b, t] = [B.tokens[i], T.tokens[i < 0 ? -1 : (toTheirs.at[i] ?? -1)]];
     if (b === undefined || t === undefined) return void out.push(...token.atoms);
-    const states = b.atoms[0] !== undefined && t.atoms[0] !== undefined && token.atoms[0] !== undefined ? [revsKey(b.atoms[0]), revsKey(t.atoms[0]), revsKey(token.atoms[0])] : ["", "", ""];
+    // A field that counts and shows another number in `now` than it did is counted anew, whatever `theirs` tracked in it.
+    const counted = [b, t].some(isMixed) && lettersOf(b) !== lettersOf(token);
+    const states = counted ? ["", "", ""] : [b, t, token].map(stateOf);
     const linked = base !== null && b.atoms[0] !== undefined && t.atoms[0] !== undefined && (boxKey(b.atoms[0]) !== boxKey(t.atoms[0]) || linkOf(lookAt(base, b.atoms[0]), base, b.atoms[0]) !== linkOf(lookAt(theirs, t.atoms[0]), theirs, t.atoms[0]));
     const both = states[0] !== states[1] && states[1] !== states[2] && states[0] !== states[2];
     const link = (v: Version, a: Atom | undefined): string => (a === undefined ? "" : linkOf(lookAt(v, a), v, a));
@@ -227,9 +229,10 @@ export function mergedParagraph(base: Version | null, theirs: Version, now: Vers
     if (both || bothLink) clash = true;
     const partly = revsOf(t.atoms[0] as Atom).some((w) => broken.has(w.key));
     if (partly && states[0] !== states[1]) clash = true;
-    const decided = !partly && !plan.held.has(k) && !(both && ask.prefer === "now") && states[0] !== states[1] && states[1] !== states[2] && (only === null || [...revsOf(b.atoms[0] as Atom), ...revsOf(t.atoms[0] as Atom)].some((w) => only.has(w.rev?.id ?? "")));
-    // A field that was struck is written in other marks than one that stands: it comes as it is there.
-    if (decided && b.atoms.length !== t.atoms.length) {
+    const decided = !partly && !plan.held.has(k) && !(both && ask.prefer === "now") && states[0] !== states[1] && states[1] !== states[2] && (only === null || [b, t].some((x) => x.atoms.some((a) => revsOf(a).some((w) => only.has(w.rev?.id ?? "")))));
+    // A field that was struck is written in other marks than one that stands, and one that counts can show its old number
+    // struck beside the new one: it comes as it is there.
+    if (decided && (b.atoms.length !== t.atoms.length || [b, t].some(isMixed))) {
       changed = true;
       out.push(...dress.brought([t], null, null, true).flat());
       return;
@@ -379,6 +382,12 @@ function place(out: Atom[], stand: readonly { readonly j: number; readonly from:
   });
   for (const { atom, at: to } of at.sort((x, y) => y.at - x.at || y.order - x.order)) out.splice(to, 0, atom);
 }
+
+/** Whether some of a field stands in another tracked change than the rest: its number, struck and written anew. */
+const isMixed = ({ key, atoms }: Token): boolean => key.startsWith("⟦field ") && new Set(atoms.map(revsKey)).size > 1;
+const lettersOf = ({ atoms }: Token): string => atoms.map((a) => (a.k === "char" ? a.ch : "")).join("");
+/** The tracked changes that a word or a field stands in, or that stand in it. */
+const stateOf = (t: Token): string => (isMixed(t) ? t.atoms.map(revsKey).filter((x, k, all) => x !== all[k - 1]).join("\u0003") : t.atoms[0] === undefined ? "" : revsKey(t.atoms[0]));
 
 const lookAt = (v: Version, a: Atom): Look => (a.k === "split" || a.run === null ? NO_LOOK : v.look(runEl(a.run)));
 /** The first run whose words show a look, which a field's code has not. */

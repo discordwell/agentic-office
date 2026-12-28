@@ -450,13 +450,24 @@ export class Blocks {
     if (xml.includes("<w:sectPr")) this.untracked.add("the pages of a section");
     return written(xml, this.#ask.stamp, () => this.#carry.next());
   }
+  /** Whether all of a paragraph, a row or a table is one that a pending change put in. */
+  #isPutIn(z: number): boolean {
+    const { n } = this.#n;
+    if (n.name[z] === "w:tbl") return children(n, z).every((r) => n.name[r] !== "w:tr" || this.#isPutIn(r));
+    if (n.name[z] === "w:tr") return child(n, child(n, z, "w:trPr"), "w:ins") >= 0;
+    if (n.name[z] !== "w:p" || paraOf(n, z).mark?.kind !== "ins") return false;
+    return !/<w:(?:t|delText|drawing|pict|object)\b/u.test(this.#n.source(z).replace(/<w:ins\b[^>]*[^/]>.*?<\/w:ins>/gsu, ""));
+  }
   #out(z: number): void {
     const { from, to } = elementRange(this.#n.n.t, z);
     const { stamp } = this.#ask;
     this.#drop(from, to);
     const xml = this.#n.source(z);
     if (xml.includes("<w:sectPr")) this.untracked.add("the pages of a section");
-    if (stamp !== null && /^<w:(?:p|tbl|tr|tc)\b/u.test(xml)) this.splices.push({ from, to, text: struck(xml, stamp, () => this.#carry.next()) });
+    // What a pending change put in and `theirs` has no more was rejected there, of which Word keeps no change.
+    const isRejected = stamp !== null && this.#isPutIn(z);
+    if (isRejected) this.untracked.add(DECIDED);
+    if (stamp !== null && !isRejected && /^<w:(?:p|tbl|tr|tc)\b/u.test(xml)) this.splices.push({ from, to, text: struck(xml, stamp, () => this.#carry.next()) });
     else this.splices.push({ from, to, text: halves(xml) });
   }
   /** What was to change inside a stretch goes with it. */
@@ -612,7 +623,8 @@ export class Blocks {
     const xml = this.#sectioned(x, y, z, m.xml ?? old, whole);
     if (xml !== (m.xml ?? old)) this.untracked.add("the pages of a section");
     if (xml === old) return;
-    const numbered = (x: string): string => (/<w:(?:numPr>.*?<\/w:numPr>|pStyle\b[^>]*>)/gsu.exec(x) ?? []).join("");
+    // Its number and its style, and whether a pending change strikes it: a struck item counts no more.
+    const numbered = (x: string): string => `${(/<w:(?:numPr>.*?<\/w:numPr>|pStyle\b[^>]*>)/gsu.exec(x) ?? []).join("")} ${MARKED.exec(x)?.[1] ?? ""}`;
     if (old.includes("<w:bookmarkStart") || numbered(old) !== numbered(xml)) this.renumbers = true;
     this.splices.push({ ...elementRange(n.n.t, z), text: xml });
   }
