@@ -45,9 +45,9 @@ function info(
   extra: Pick<FormulaInfo, "shared" | "spill" | "dataTable">,
 ): FormulaInfo {
   const stored = later(text);
-  const refs = later(() => {
+  const read = later(() => {
     const t = form.parsed ? tokenizeFormula(stored()) : null;
-    return t?.ok === true ? readTokens(t.tokens, names).refs : [];
+    return t?.ok === true ? readTokens(t.tokens, names) : null;
   });
   return {
     storage,
@@ -57,7 +57,10 @@ function info(
     },
     relative: form.relative,
     get refs() {
-      return refs();
+      return read()?.refs ?? [];
+    },
+    get sized() {
+      return read()?.sized;
     },
     functions: form.functions,
     volatile: form.volatile,

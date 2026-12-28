@@ -126,21 +126,52 @@ function volatilityOf(functions: readonly string[]): Volatility {
   return out;
 }
 
+/** They add up a range as large as the one they look at, from its own first cell, however large it is written. */
+const SIZED = new Set(["SUMIF", "AVERAGEIF"]);
+
+/** A call as its tokens go by: for each argument the place of the reference it is, null for anything else. */
+interface Call {
+  readonly name: string;
+  readonly args: (number | null | undefined)[];
+}
+
 /** The reading of tokens the tokenizer produced. */
 export function readTokens(tokens: Tokens, sheets: SheetNames): FormulaReading {
   const refs: FormulaRef[] = [];
   const functions: string[] = [];
+  const sized: (readonly [number, number])[] = [];
+  const calls: Call[] = [];
+  let name = "";
+  /** Says what the argument at hand is: one thing alone, or no reference. */
+  const is = (what: number | null): void => {
+    const args = calls.at(-1)?.args;
+    if (args !== undefined) args[args.length - 1] = args.at(-1) === undefined ? what : null;
+  };
   for (const t of tokens.list) {
     if (t.kind === "func") {
-      const name = functionName(t.name);
+      is(null);
+      name = functionName(t.name);
       if (!OPERATOR_FUNCTIONS.has(name) && !functions.includes(name)) functions.push(name);
     } else if (t.kind === "ref") {
       const ref = refOf(t, sheets);
       if (ref === "unread") return UNPARSED;
+      is(ref === null ? null : refs.length);
       if (ref !== null) refs.push(ref);
-    }
+    } else if (t.kind === "open") {
+      calls.push({ name, args: [undefined] });
+      name = "";
+    } else if (t.kind === "brace_open") {
+      is(null);
+      calls.push({ name: "", args: [undefined] });
+    } else if (t.kind === "brace_close") calls.pop();
+    else if (t.kind === "close") {
+      const call = calls.pop();
+      const [looked, , summed] = call?.args ?? [];
+      if (call !== undefined && SIZED.has(call.name) && looked != null && summed != null) sized.push([looked, summed]);
+    } else if (t.kind === "comma") calls.at(-1)?.args.push(undefined);
+    else if (t.kind !== "space") is(null);
   }
-  return { parsed: true, refs, functions, volatile: volatilityOf(functions) };
+  return { parsed: true, refs, ...(sized.length === 0 ? {} : { sized }), functions, volatile: volatilityOf(functions) };
 }
 
 /** What a formula reads. `stored` is the formula as the file holds it, with no leading "=". */

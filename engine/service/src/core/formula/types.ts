@@ -60,6 +60,8 @@ export interface FormulaReading {
   /** false: the tokenizer could not read it, or it names a sheet the workbook lacks. */
   readonly parsed: boolean;
   readonly refs: readonly FormulaRef[];
+  /** For each SUMIF and AVERAGEIF the places in `refs` of the range it looks at and of the one it adds up, as large as that. */
+  readonly sized?: readonly (readonly [looked: number, summed: number])[] | undefined;
   /** Upper case, with no prefix, each once, in order of first use. */
   readonly functions: readonly string[];
   /** indirect wins over environment. An unparsed formula is indirect: no static graph knows its inputs. */

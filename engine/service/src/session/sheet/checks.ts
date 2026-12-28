@@ -337,7 +337,7 @@ function layout(view: SheetView, deps: DocSessionDeps): CheckResult {
 export async function sheetChecks(view: SheetView, deps: DocSessionDeps): Promise<CheckResult[]> {
   const v = await values(view, deps);
   return [
-    result("package", sheetPackageStatements(view.state.doc, view.state.model, view.state === view.base ? null : view.base.model)),
+    result("package", sheetPackageStatements(view.state.doc, view.state.model)),
     result("scope", scope(view)),
     result("references", references(view)),
     result(

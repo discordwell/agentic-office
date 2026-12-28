@@ -64,6 +64,15 @@ export function formKey(stored: string, { row, col }: CellPos): string {
       i = end;
       continue;
     }
+    // Sheets from one to another, Q1:Q4!B2, are names too, though they look like cells.
+    if (next === 0x3a) {
+      let last = end + 1;
+      while (isWord(stored.charCodeAt(last))) last++;
+      if (last > end + 1 && stored.charCodeAt(last) === 0x21) {
+        i = last;
+        continue;
+      }
+    }
     const word = stored.slice(i, end);
     const beside = next === 0x3a || stored.charCodeAt(i - 1) === 0x3a;
     const cell = CELL.exec(word);

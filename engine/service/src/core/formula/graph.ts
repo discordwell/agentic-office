@@ -137,7 +137,19 @@ class Resolver {
 
   reading(r: FormulaReading, at: CellAt, out: Resolved, seen: Set<string> = new Set()): Resolved {
     if (!r.parsed || r.volatile === "indirect") out.opaque = true;
-    for (const ref of r.refs) this.ref(ref, at, out, seen);
+    const begins = r.refs.map((ref) => {
+      const from = out.ranges.length;
+      this.ref(ref, at, out, seen);
+      return from;
+    });
+    for (const [looked, summed] of r.sized ?? []) {
+      const [a, b] = [begins[looked] ?? 0, begins[summed] ?? 0];
+      const [like, own] = [out.ranges[a], out.ranges[b]];
+      if (like === undefined || own === undefined) continue;
+      const bottom = Math.min(MAX_ROWS, Math.max(own.bottom, own.top + like.bottom - like.top));
+      const right = Math.min(MAX_COLS, Math.max(own.right, own.left + like.right - like.left));
+      if (bottom !== own.bottom || right !== own.right) out.ranges[b] = { ...own, bottom, right };
+    }
     return out;
   }
 }

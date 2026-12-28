@@ -18,6 +18,9 @@ const GIVEN: readonly (readonly [stored: string, row: number, col: number])[] = 
   ["[1]Rates!B3", 3, 3],
   ["SUM(2:2)&\"B2\"", 2, 3],
   ["SUM(3:3)&\"B2\"", 3, 3],
+  ["SUM(Q1:Q4!B2)", 2, 3],
+  ["SUM(Q2:Q4!B3)", 3, 3],
+  ["SUM(Q1:Q4!B3)", 3, 3],
   ["B2+)", 2, 3],
   ["B3+)", 3, 3],
 ];

@@ -202,7 +202,8 @@ export function readRows(t: XmlTokens, prefix: string, date1904: boolean): RowsR
     const own = int(a.get("r"));
     if (own === null || own <= bottom) isPlaced = false;
     r = own ?? r + 1;
-    if (top === 0) top = r;
+    // The first row written need not be the topmost.
+    top = top === 0 ? r : Math.min(top, r);
     bottom = Math.max(bottom, r);
     const props = rowProps(a);
     if (props.hidden || props.outline !== 0 || props.xf !== null || props.size !== null)

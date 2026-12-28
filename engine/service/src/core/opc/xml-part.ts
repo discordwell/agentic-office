@@ -87,7 +87,7 @@ export class LazyXml implements XmlPart {
   /** The part with other pieces, each new one whole items; null where one is not, or the text round them is not well formed. */
   withPieces(pieced: Pieced, meter: WorkMeter): LazyXml | null {
     const was = this.pieced;
-    if (was === null) return null;
+    if (was === null || NARROW.test(pieced.head.slice(0, 200))) return null;
     const made = new LazyXml(this.name, pieced, this.encoding);
     if (pieced.head === was.head && pieced.tail === was.tail) made.#round = this.round;
     const round = made.round.tokenize(meter);

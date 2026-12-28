@@ -23,7 +23,7 @@ import type {
   XfIndex,
 } from "@agentic-office/types";
 import type { Brand } from "@agentic-office/ids";
-import type { FormulaForm, FormulaRef } from "../formula/index.ts";
+import type { FormulaForm, FormulaReading, FormulaRef } from "../formula/index.ts";
 import type { ChartModel } from "./chart-model.ts";
 import type { Columns } from "./columns.ts";
 import type { PaperFacts } from "./paper-model.ts";
@@ -221,6 +221,7 @@ export interface FormulaInfo {
   /** The R1C1 form, the key of a formula group: "=RC[-1]-RC[-2]". An unparsed formula's is "=" and its text. */
   readonly relative: string;
   readonly refs: readonly FormulaRef[];
+  readonly sized?: FormulaReading["sized"] | undefined;
   readonly functions: readonly string[];
   /** environment: NOW, TODAY, RAND, RANDBETWEEN, CELL, INFO. indirect: OFFSET, INDIRECT. */
   readonly volatile: "none" | "environment" | "indirect";

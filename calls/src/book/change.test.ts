@@ -2,7 +2,7 @@
 // follows from them, and nothing else.
 import { expect, test } from "vitest";
 import { change, read, type BookChanged, type BookEdit, type ChangeOptions, type Refused } from "../index.ts";
-import { book, BOLD, DAY, MONEY, partsOf, type SheetGiven } from "../testing/book.ts";
+import { book, BOLD, DAY, MONEY, partsOf, type Given, type SheetGiven } from "../testing/book.ts";
 
 const BY: ChangeOptions = { author: "Ann Teal", now: new Date("2027-03-02T09:00:00Z") };
 async function changed(file: Uint8Array, edits: readonly BookEdit[], more: Partial<ChangeOptions> = {}): Promise<BookChanged> {
@@ -309,4 +309,16 @@ test("a total over groups passes over their own totals, those too that nothing c
   const file = book([{ name: "Loft", rows: [["Oars", 2], ["Oars", 3], ["Oars in all", total("B1:B2", 5)], ["Masts", 4], ["Masts in all", total("B4:B4", 4)], ["All", total("B1:B5", 9)]] }]);
   const values = await valuesOf((await changed(file, [{ cell: "Loft!B4", value: 6 }])).file);
   expect([values["Loft!B3"], values["Loft!B5"], values["Loft!B6"]]).toEqual([5, 6, 11]);
+});
+
+test("a SUMIF whose range to add up is written shorter than the one it looks at follows every cell it adds up", async () => {
+  const rows = Array.from({ length: 6 }, (_, k): Given[] => [k % 2 === 0 ? "gig" : "punt", k + 1]);
+  const file = book([{ name: "Fees", rows: [...rows, ["Gigs", { f: 'SUMIF(A1:A6,"gig",B1)', v: 9 }], ["Punts", { f: 'AVERAGEIF(A:A,"punt",B1:B2)', v: 4 }]] }]);
+  const r = await changed(file, [{ cell: "Fees!B5", value: 50 }, { cell: "Fees!D1", formula: '=SUMIF(A1:A6,"punt",B1)' }]);
+  expect(told(r)).toEqual([
+    ["added", "Fees!D1", null, 'D1: =SUMIF(A1:A6,"punt",B1) → 12', 1],
+    ["text", "Fees!B5", "B5: 5", "B5: 50", 0],
+    ["text", "Fees!B7", 'B7: =SUMIF(A1:A6,"gig",B1) → 9', 'B7: =SUMIF(A1:A6,"gig",B1) → 54', true],
+  ]);
+  expect((await valuesOf((await changed(r.file, [{ cell: "Fees!B6", value: 60 }])).file))["Fees!B8"]).toBe(22);
 });

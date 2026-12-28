@@ -10,6 +10,7 @@ import {
   WIDE,
   type DependencyGraph,
   type FormulaForm,
+  type FormulaReading,
   type FormulaRef,
   type GraphFormula,
   type GraphInput,
@@ -210,6 +211,17 @@ function readsOf(model: WorkbookModel, form: FormulaForm, refs: readonly Formula
   return refs.every(read) ? out : null;
 }
 
+/** Whether a range that is read as large as another has its size in every cell of the form. */
+function sizedAlike({ refs, sized = [] }: FormulaReading): boolean {
+  return sized.every(([looked, summed]) => {
+    const [a, b] = [refs[looked], refs[summed]];
+    if (a?.kind === "structured" && b?.kind === "structured") return a.item === b.item && (a.toColumn === null) === (b.toColumn === null) && (a.column === null) === (b.column === null);
+    if ((a?.kind !== "cell" && a?.kind !== "range") || (b?.kind !== "cell" && b?.kind !== "range")) return a?.kind === "whole_cols" && b?.kind === "whole_cols" && a.last - a.first === b.last - b.first;
+    const size = ({ range: r }: { readonly range: Area }): string => `${r.bottom - r.top} ${r.right - r.left}`;
+    return size(a) === size(b) && a.absolute.every((x, k) => x === b.absolute[k]);
+  });
+}
+
 /** A form with fewer cells on a sheet than this saves nothing by standing for them. */
 const FEW = 4;
 
@@ -248,7 +260,7 @@ export function modelGraph(model: WorkbookModel): DependencyGraph {
       const uses = new Uses(s.key, tab, at);
       const reading = readFormula(form.stored, names);
       const { isOpaque } = resolved(reading, { sheet: s.key, ...form.at });
-      const reads = at.length < FEW ? null : readsOf(model, form, reading.refs, uses, (ref) => resolved({ ...reading, refs: [ref] }, { sheet: s.key, ...form.at }).ranges);
+      const reads = at.length < FEW || !sizedAlike(reading) ? null : readsOf(model, form, reading.refs, uses, (ref) => resolved({ ...reading, refs: [ref] }, { sheet: s.key, ...form.at }).ranges);
       if (reads === null) {
         for (const c of at) alone.push({ at: { sheet: s.key, ...c }, reading: s.cells.get(c.row, c.col)?.formula ?? UNREAD });
         continue;
