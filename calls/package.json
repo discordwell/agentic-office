@@ -16,5 +16,8 @@
     "@agentic-office/service": "workspace:*",
     "@agentic-office/tools": "workspace:*",
     "@agentic-office/types": "workspace:*"
+  },
+  "devDependencies": {
+    "@agentic-office/bench": "workspace:*"
   }
 }

@@ -142,6 +142,28 @@ export function chartTable(
   };
 }
 
+/** Every category and value a chart draws, the values as the numbers its part holds; none for one that does not read. */
+export function chartFigures(
+  doc: OpenDocument,
+  p: PieceModel,
+): {
+  readonly categories: readonly string[];
+  readonly series: readonly { readonly name: string; readonly values: readonly (number | null)[] }[];
+} {
+  const part = p.kind === "chart" ? p.kept?.parts[0] : undefined;
+  const x = part === undefined ? undefined : partXml(doc, part);
+  if (x?.ok !== true) return { categories: [], series: [] };
+  const read = readChart(x.xml.tokens);
+  const first = read.series[0]?.categories;
+  return {
+    categories: (first?.points ?? []).map((v) => pointText(v, first?.formatCode ?? null, read.date1904)),
+    series: read.series.map((s) => ({
+      name: s.name?.text ?? "",
+      values: s.values.points.map((v) => (typeof v === "number" ? v : null)),
+    })),
+  };
+}
+
 /** A chart's words and points as one line, for the effect guard: what it draws, never what its workbook holds. */
 export function chartKey(doc: OpenDocument, p: PieceModel): string | null {
   const part = p.kind === "chart" ? p.kept?.parts[0] : undefined;

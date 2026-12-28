@@ -292,6 +292,10 @@ importers:
       '@agentic-office/types':
         specifier: workspace:*
         version: link:../engine/types
+    devDependencies:
+      '@agentic-office/bench':
+        specifier: workspace:*
+        version: link:../bench
 
   cli:
     dependencies:

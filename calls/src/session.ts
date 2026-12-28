@@ -12,77 +12,20 @@ import {
   type DocSession,
 } from "@agentic-office/contracts";
 import type { FolderFile, FolderStore } from "@agentic-office/contracts/folder";
-import { digest } from "@agentic-office/crypto/keyless";
-import type { ContentHash, FileId, FileVersionDoor, VersionId } from "@agentic-office/files";
+import type { FileId } from "@agentic-office/files";
 import { policyOf, SWITCHES } from "@agentic-office/host/session";
 import { newId, type Clock, type Entropy, type ToolActor } from "@agentic-office/ids";
-import { aoVersionOf, SideStore } from "@agentic-office/runtime/ao";
-import { DEFAULT_LIMITS, unreadPart, type UnreadPart } from "@agentic-office/service/core";
+import { SideStore } from "@agentic-office/runtime/ao";
+import { DEFAULT_LIMITS } from "@agentic-office/service/core";
 import { folderFile, openFolderSession, type OpenedFolderSession } from "@agentic-office/service/folder";
 import { openDocSession } from "@agentic-office/service/session";
 import { regexRunner } from "@agentic-office/tools/regex";
 import type { AnchorMap, TurnId } from "@agentic-office/types";
+import { MemoryDoor } from "./door.ts";
 
 /** What the folder session calls the file: a name of its format. */
 const NAME = "file.docx";
 const ENTROPY: Entropy = { bytes: (n) => new Uint8Array(randomBytes(n)) };
-
-interface Version {
-  readonly version: VersionId;
-  readonly bytes: Uint8Array;
-  readonly hash: ContentHash;
-}
-
-function versionOf(bytes: Uint8Array): Version {
-  const hash = digest("sha256", bytes).slice("sha256:".length) as ContentHash;
-  return { version: aoVersionOf(hash), bytes, hash };
-}
-
-/** A save whose file no program would open whole: a fault of ao's, and nothing is given back. */
-export class PartNotRead extends Error {
-  constructor({ part, detail }: UnreadPart) {
-    super(`the change would leave ${part} so that no program opens it whole (${detail})`);
-  }
-}
-
-/** The file given and the versions the call's saves write, the last of which is its head. */
-class MemoryDoor implements FileVersionDoor {
-  readonly #file: FileId;
-  readonly #versions: Version[];
-
-  constructor(file: FileId, bytes: Uint8Array) {
-    this.#file = file;
-    this.#versions = [versionOf(bytes)];
-  }
-
-  now(): Version {
-    return this.#versions.at(-1) as Version;
-  }
-
-  list(): ReturnType<FileVersionDoor["list"]> {
-    return Promise.resolve([{ file: this.#file, name: NAME, head: this.now().version }]);
-  }
-
-  head(): ReturnType<FileVersionDoor["head"]> {
-    const via = this.#versions.length === 1 ? "seed" : "tool";
-    return Promise.resolve({ version: this.now().version, via, actor: null });
-  }
-
-  read(_file: FileId, version?: VersionId): Promise<Version> {
-    const v = version === undefined ? this.now() : this.#versions.find((x) => x.version === version);
-    return v === undefined ? Promise.reject(new Error(`no version ${version}`)) : Promise.resolve(v);
-  }
-
-  commitWrite(input: Parameters<FileVersionDoor["commitWrite"]>[0]): ReturnType<FileVersionDoor["commitWrite"]> {
-    const head = this.now();
-    if (head.version !== input.baseVersion) return Promise.resolve({ staleBase: head.version });
-    const unread = unreadPart(head.bytes, input.bytes);
-    if (unread !== null) return Promise.reject(new PartNotRead(unread));
-    const next = versionOf(input.bytes);
-    this.#versions.push(next);
-    return Promise.resolve({ committed: next.version });
-  }
-}
 
 /** The folder's files as the session wrote them, each with the text `over` gives in its place. */
 export class MemoryFolder implements FolderStore {
@@ -135,7 +78,7 @@ export const READING: Writing = { author: "", tracked: false, now: new Date(0), 
 export async function openSession(bytes: Uint8Array, writing: Writing): Promise<Session> {
   const clock: Clock = { now: () => writing.now };
   const file = newId<"file">(clock, ENTROPY);
-  const door = new MemoryDoor(file, bytes);
+  const door = new MemoryDoor(file, NAME, bytes);
   const sidecar = new SideStore({ load: () => Promise.resolve(null), save: () => Promise.resolve() }, writing.now);
   const actor: ToolActor = { principal: "local", kind: "person", author: writing.author };
   const doc = openDocSession(

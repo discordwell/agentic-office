@@ -241,8 +241,8 @@ export interface LaidWith {
   readonly masters: MasterFacts;
   readonly quiet: DeckBase["quiet"];
   readonly advised: Advised;
-  /** The form README.md is asked for in. */
-  readonly guide?: GuideForm;
+  /** The form README.md is asked for in; null for a layout nobody reads, which has none. */
+  readonly guide?: GuideForm | null;
 }
 
 /** deck.md with `lines` after its properties' block, whose last line is the slide numbers'. */
@@ -278,7 +278,7 @@ export function layoutOf(version: string, deck: FolderDeck, laid: LaidWith): Lay
   }
   const { pieces, names, bullets } = w;
   const files = new Map<string, { text: string; editable: boolean }>([
-    ["README.md", { text: `${deckGuide(x, laid.guide)}\n`, editable: false }],
+    ...(laid.guide === null ? [] : [["README.md", { text: `${deckGuide(x, laid.guide)}\n`, editable: false }] as const]),
     ["deck.md", { text: deckWith(deckText(x), laid.deckLines), editable: true }],
     ["theme.md", { text: themeText(x), editable: true }],
     [MASTER_MD, { text: masterText(laid.masters, sizeOf(x.header.size)), editable: true }],

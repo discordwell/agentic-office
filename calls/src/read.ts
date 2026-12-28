@@ -1,4 +1,5 @@
 import { matchText } from "@agentic-office/contracts/marks";
+import { readDeckFile } from "./deck/read.ts";
 import { factsOf, openedFile } from "./file.ts";
 import { layoutOf, type Laid } from "./layout.ts";
 import { openSession, READING } from "./session.ts";
@@ -6,8 +7,11 @@ import type { Reading, ReadOptions, Refused, WordLine } from "./types.ts";
 
 const lineOf = ({ line, para, part, text, pending }: Laid): WordLine => ({ line, para, part, text, pending });
 
-/** A Word file's lines, in the order its folder has them, and its facts. */
-export async function read(file: Uint8Array, { part, find }: ReadOptions = {}): Promise<Reading | Refused> {
+/** A file's lines, in the order its folder has them, and its facts. */
+export async function read(file: Uint8Array, options: ReadOptions = {}): Promise<Reading | Refused> {
+  const deck = await readDeckFile(file, options);
+  if (deck !== null) return deck;
+  const { part, find } = options;
   const opened = openedFile(file);
   if (!opened.ok) return { ok: false, refused: [opened.refused] };
   const s = await openSession(file, READING);

@@ -2,16 +2,24 @@
 // facts and ⚑ (departs.ts), those ⚑ that are the deck's own habits said once in deck.md (uneven.ts).
 import type { GuideForm } from "@agentic-office/contracts/folder";
 import type { VersionId } from "@agentic-office/files";
+import type { FolderDeck } from "@agentic-office/service/ao/deck";
 import { advisedIn, followed, saidFollowed } from "./advised.ts";
+import { asFiled, type Filed } from "./as-filed.ts";
 import { withDepartures } from "./departs.ts";
 import { faintLines, faintLooks, withFaint } from "./faint.ts";
 import { layoutOf, type DeckBase, type Layout } from "./folder.ts";
 import type { OnFlag } from "./backs.ts";
 import { stillUnshown } from "./deck-way.ts";
 import { quietOf, type Before } from "./lone-words.ts";
-import { wholeProjection, type DeckTurn } from "./turn.ts";
+import { DeckUnreadable, wholeProjection, type DeckTurn } from "./turn.ts";
 import { settled } from "./uneven.ts";
 import type { OwnAtOpen } from "./untouched.ts";
+
+/** A layout with the deck it is of. */
+export interface FiledLayout extends Layout {
+  readonly shown: FolderDeck;
+  readonly filed: Filed;
+}
 
 /** What a layout goes on from. */
 export interface LaidOn {
@@ -26,6 +34,17 @@ export interface LaidOn {
   /** Versions the turn's close keeps. */
   readonly keep: readonly VersionId[];
   readonly guide?: GuideForm;
+}
+
+/** The turn's file laid out as the file has it (as-filed.ts); the turn is closed. */
+export async function laidAsFiled(t: DeckTurn, keep: readonly VersionId[] = []): Promise<FiledLayout> {
+  const [version, bytes] = [t.version(), t.bytes()];
+  const x = await wholeProjection(t);
+  await t.close(keep);
+  const d = asFiled(x, bytes);
+  if (d === null) throw new DeckUnreadable("its slides do not read");
+  const { laid, filed } = d;
+  return { ...layoutOf(version, laid.x, { ...laid, quiet: {}, advised: {}, guide: null }), shown: laid.x, filed };
 }
 
 /** The turn's file laid out from its projection whole; the turn is closed. */

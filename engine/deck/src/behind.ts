@@ -374,6 +374,25 @@ export function groundsOf(c: BehindCtx, sf: SlideFit, colors: ColorContext): Map
 }
 
 /**
+ * The colours a text piece sets itself, as its line says them with nothing beside it read: `words X on Y` on a fill of its
+ * own, `words X` where its words alone have a colour of theirs; null for neither.
+ */
+export function ownColours(
+  c: BehindCtx,
+  slide: SlideModel,
+  path: readonly number[],
+  p: PieceModel,
+  colors: ColorContext,
+): { readonly fact: string | null; readonly filled: boolean } | null {
+  if (p.kind === "group" || p.text?.paragraphs.some((x) => x.runs.some(isDrawn)) !== true) return null;
+  const mine = paintOf(c, slide, p, p.box, p.box, colors, "its own");
+  const { inks, own } = wordColors(c.deck, slide, path, p, mine ?? { rgb: null, from: null });
+  const on = mine?.rgb == null ? "" : ` on ${shownOf(mine)}`;
+  const named = inks.length > 0 && (own || on !== "");
+  return { fact: named ? `words ${inks.map((w) => w.said).join(", ")}${on}` : null, filled: mine !== null };
+}
+
+/**
  * Each text piece of a slide, members included, with `words RRGGBB on RRGGBB`: its words' colours and what is drawn
  * behind their middle, and its ⚑ where its words barely show there. `colors`: the slide's theme through its colour map.
  */

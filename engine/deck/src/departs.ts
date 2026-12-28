@@ -69,7 +69,7 @@ export const WIDTHS: RegExp = /^widths (\d+(?:\.\d+)?(?:, \d+(?:\.\d+)?)*) in$/u
 type Xml = (part: string) => string;
 
 /** A table's style by its name in the file, set beside its header-row mark: what marking the header draws. */
-function styleFact(deck: DeckModel, p: PieceModel): string | null {
+export function styleFact(deck: DeckModel, p: PieceModel): string | null {
   if (p.table === null) return null;
   const id = p.table.style;
   if (id === null) return "no table style";
@@ -80,7 +80,7 @@ function styleFact(deck: DeckModel, p: PieceModel): string | null {
 const inch = (emu: number): string => (emu / 914_400).toFixed(2);
 const DEFAULT_INSET = { l: 91_440, r: 91_440, t: 45_720, b: 45_720 } as const;
 
-function insetFact(p: PieceModel): string[] {
+export function insetFact(p: PieceModel): string[] {
   const ins = p.text?.bodyPr.insets;
   const own =
     ins === undefined
@@ -116,7 +116,7 @@ const hasWords = (p: PieceModel): boolean =>
  * A shape with no words and a solid fill: `fill accent1` where it is a theme colour as is, which follows the theme,
  * else `fill RRGGBB` as drawn; a save sets either when it changes.
  */
-function fillFact(p: PieceModel, ctx: ColorContext | null): string[] {
+export function fillFact(p: PieceModel, ctx: ColorContext | null): string[] {
   if (ctx === null || (p.kind !== "shape" && p.kind !== "text") || hasWords(p)) return [];
   const fill = p.fill === "inherited" ? (p.style?.fill ?? null) : p.fill;
   if (fill === null || typeof fill === "string") return [];
@@ -124,7 +124,7 @@ function fillFact(p: PieceModel, ctx: ColorContext | null): string[] {
 }
 
 /** The view's pieces paired with the model's, by their shape id in order. */
-function paired(
+export function paired(
   views: readonly PieceView[],
   models: readonly PieceModel[],
   ctx: ColorContext | null,
@@ -141,7 +141,7 @@ function paired(
   }
 }
 
-type Pair = [PieceView, PieceModel, ColorContext | null];
+export type Pair = [PieceView, PieceModel, ColorContext | null];
 
 /** The colours slide i draws with: its master's theme, through its colour map. */
 export function colorsOf(deck: DeckModel, i: number): ColorContext | null {
@@ -178,7 +178,7 @@ export interface Departed extends Omit<LaidWith, "quiet" | "advised"> {
 }
 
 /** The projection alone, of a file whose model does not read. */
-const bare = (x: DeckProjection): Departed => ({
+export const bare = (x: DeckProjection): Departed => ({
   x,
   parts: new Map(),
   deckLines: [],
@@ -237,7 +237,7 @@ function lineFacts(c: LineCtx, v: PieceView, m: PieceModel, ctx: ColorContext | 
 }
 
 /** A piece's facts with its table style set right after its header-row mark. */
-function withStyle(facts: readonly string[], style: string | undefined): string[] {
+export function withStyle(facts: readonly string[], style: string | undefined): string[] {
   if (style === undefined) return [...facts];
   const at = facts.indexOf("no header row marked");
   return at < 0 ? [style, ...facts] : [...facts.slice(0, at + 1), style, ...facts.slice(at + 1)];

@@ -121,7 +121,7 @@ interface Looks {
 }
 
 /** The facts of one piece's paragraphs with words, and those its layout gives them. */
-function looksOf(deck: DeckModel, slide: SlideModel, path: readonly number[], p: PieceModel): Looks {
+export function paraLooks(deck: DeckModel, slide: SlideModel, path: readonly number[], p: PieceModel): Looks {
   const worded = (p.text?.paragraphs ?? []).flatMap((x, i) => (hasText(x) ? [i] : []));
   const [has, gives] = [effectivePara, declaredPara].map((of) => worded.map((i) => of(deck, slide, { piece: path }, i)));
   const each = PARA_KEYS.map((k) => {
@@ -143,7 +143,7 @@ export function paraFacts(
   const [own, given] = [new Map<PieceModel, readonly string[]>(), new Map<string, readonly string[]>()];
   for (const sf of fits)
     for (const [p, path] of sf?.all ?? []) {
-      const looks = sf === null ? null : looksOf(deck, sf.slide, path, p);
+      const looks = sf === null ? null : paraLooks(deck, sf.slide, path, p);
       if (looks === null) continue;
       if (looks.own.length > 0) own.set(p, looks.own);
       const a = anchorOf(p);

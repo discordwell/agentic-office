@@ -237,12 +237,12 @@ table's row or a look do, or that hold a mark, take a backslash there: `12\. Mar
 
 An edit that cannot be made refuses the whole call, and the answer says which edit, with a code and a sentence. With
 `allOrNothing: false` the others are written. With `onlyAsked: false` a call also does what `ao save` does for an agent
-beside its edits, such as keeping a caption on the page of its table. A file that is no Word document answers with the
-code `format_not_served`.
+beside its edits, such as keeping a caption on the page of its table. A file of another kind answers with the code
+`format_not_served`.
 
 ##### Decks
 
-The types below stand. Until a version serves them, a deck is answered with the code `format_not_served`.
+`read` serves decks. `change` does not yet: it answers with the code `format_not_served`.
 
 ```js
 const file = await readFile("harbour.pptx");
