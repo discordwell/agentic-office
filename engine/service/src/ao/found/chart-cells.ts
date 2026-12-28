@@ -1,11 +1,11 @@
 // A workbook's chart that draws nothing, or a series of it that does: the cells it names are gone, hold words or nothing,
 // or stand in hidden rows, which a chart leaves out. Nothing is said where a cell may still come to a figure: a formula
 // with no value stored is the workbook's own line.
-import { cut, listed } from "@agentic-office/service/ao/check";
-import { heldBy, leavesHidden, type ChartRead, type ChartSeries, type HeldBy } from "@agentic-office/service/core/charts";
-import type { WorkbookModel } from "@agentic-office/service/core/sml";
-import type { XmlTokens } from "@agentic-office/service/core/xml";
-import type { ChartFault } from "@agentic-office/service/ao/found";
+import { cut, listed } from "../check/index.ts";
+import { heldBy, leavesHidden, type ChartRead, type ChartSeries, type HeldBy } from "../../core/charts/index.ts";
+import type { WorkbookModel } from "../../core/sml/index.ts";
+import type { XmlTokens } from "../../core/xml/index.ts";
+import type { ChartFault } from "./chart-faults.ts";
 
 export const DRAWS_NOTHING = "draws nothing";
 export const SERIES_NOTHING = "series nothing";

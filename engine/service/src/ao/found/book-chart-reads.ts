@@ -1,16 +1,16 @@
 // What a new chart of a workbook draws, held against the table it reads: the last row of the list left out, the list's own
 // total drawn as one more bar, names that stand beside its figures and under none of its bars, a key that says "Series1",
 // a title that names another column than the one drawn, and figures of two kinds on one scale, where the small ones lie flat.
-import { cut, isTotal, listed, type Finding } from "@agentic-office/service/ao/check";
-import { refCells, type ChartRead, type ChartSeries } from "@agentic-office/service/core/charts";
-import { isFilled } from "@agentic-office/service/core/regions";
-import type { CellModel, ChartModel, SheetModel, WorkbookModel } from "@agentic-office/service/core/sml";
-import type { XmlTokens } from "@agentic-office/service/core/xml";
+import { cut, isTotal, listed, type Finding } from "../check/index.ts";
+import { refCells, type ChartRead, type ChartSeries } from "../../core/charts/index.ts";
+import { isFilled } from "../../core/regions/index.ts";
+import type { CellModel, ChartModel, SheetModel, WorkbookModel } from "../../core/sml/index.ts";
+import type { XmlTokens } from "../../core/xml/index.ts";
 import { formatA1 } from "@agentic-office/types";
 import { chartAt, partOf } from "./book-charts.ts";
-import { codeOf } from "@agentic-office/service/ao/found";
+import { codeOf } from "./book-columns.ts";
 import { heldAt, LABELLED, lineOf, readsHeading, words, type Line } from "./chart-heading.ts";
-import type { BookLook } from "./parts.ts";
+import type { BookLook } from "./look.ts";
 
 interface Drawn {
   readonly series: ChartSeries;

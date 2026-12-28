@@ -1,10 +1,10 @@
 // Charts whose series read words among their figures, which Excel draws as 0 (ao/xlsx/chart-texts.ts). A formula whose
 // value the file does not hold, as a script leaves it, is worked out first: the empty text it gives is a word too.
-import { chartTextsNew, readsUnvalued, type ChartTexts } from "@agentic-office/service/ao/xlsx";
-import type { Finding } from "@agentic-office/service/ao/check";
-import { chartTextsFault } from "../xlsx/charts-over.ts";
-import { workedValues } from "@agentic-office/service/ao/found";
-import type { BookLook } from "./parts.ts";
+import { chartTextsNew, readsUnvalued, type ChartTexts } from "../xlsx/index.ts";
+import type { Finding } from "../check/index.ts";
+import { chartTextsFault } from "./charts-over.ts";
+import { workedValues } from "./book-columns.ts";
+import type { BookLook } from "./look.ts";
 
 /** What a line chart of #N/A needs besides, which a save of ao writes itself. */
 const JOINED = 'For #N/A join its empty cells by a line too (openpyxl: display_blanks = "span"), or LibreOffice draws it as 0';

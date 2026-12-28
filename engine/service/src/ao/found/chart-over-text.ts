@@ -1,9 +1,9 @@
 // Texts that run on under a chart: one wider than its cell shows over the empty cells beside it, until the chart's frame.
-import { cut, listed } from "@agentic-office/service/ao/check";
-import { columnPoints, DIGIT_PX } from "@agentic-office/service/core/printing";
-import { cellNeed, isFilled, PADDING, valueOf } from "@agentic-office/service/core/regions";
-import type { Drawn } from "@agentic-office/service/core/sheet-ops";
-import type { CellModel, SheetModel, WorkbookModel } from "@agentic-office/service/core/sml";
+import { cut, listed } from "../check/index.ts";
+import { columnPoints, DIGIT_PX } from "../../core/printing/index.ts";
+import { cellNeed, isFilled, PADDING, valueOf } from "../../core/regions/index.ts";
+import type { Drawn } from "../../core/sheet-ops/index.ts";
+import type { CellModel, SheetModel, WorkbookModel } from "../../core/sml/index.ts";
 import { columnLetters } from "@agentic-office/types";
 
 /** What of a text must lie under the chart to be missed, in digits: two letters. */

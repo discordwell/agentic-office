@@ -1,8 +1,8 @@
 // A copy of a Word file that its name calls clean and that still holds tracked changes: whoever gets it reads the words
 // that were struck out, and by whom.
 import { plural } from "@agentic-office/contracts/view";
-import { isCleanCopy, reviewCount, type FileNames } from "@agentic-office/service/ao";
-import { listed, type Finding } from "@agentic-office/service/ao/check";
+import { isCleanCopy, reviewCount, type FileNames } from "../index.ts";
+import { listed, type Finding } from "../check/index.ts";
 
 export function calledClean(now: Uint8Array, names: FileNames | undefined): Finding[] {
   if (names === undefined || !isCleanCopy(names)) return [];

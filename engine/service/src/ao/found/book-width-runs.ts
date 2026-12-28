@@ -1,10 +1,10 @@
 // Where a line asks for the width of a column that stands inside a run of the file's list of widths: openpyxl keeps the
 // run under its first column alone, and writes the one a script sets a second time, which Excel does not open
 // (service/ao/check/book-column-runs.ts). Said beside the width, as whoever does as the line says would meet it then.
-import { columnRuns, listed, runEnded, runName, widthsAgain, type BookRead, type Finding } from "@agentic-office/service/ao/check";
-import type { SheetModel } from "@agentic-office/service/core/sml";
+import { columnRuns, listed, runEnded, runName, widthsAgain, type BookRead, type Finding } from "../check/index.ts";
+import type { SheetModel } from "../../core/sml/index.ts";
 import { columnNumber } from "@agentic-office/types";
-import { ofLibreOffice, takenAsOn } from "@agentic-office/service/ao/found";
+import { ofLibreOffice, takenAsOn } from "./chart-unsaid.ts";
 
 /** "make columns A and G 25 wide", "set that width on F", "Set width 20 on B", "Set the width of column A to 60, E to 30". */
 const ASKS = [/\bmake columns? (.+?) wide\b/giu, /\bwidth(?: [\d.]+)? on ([A-Z]{1,3})\b/gu, /\bSet the width of column (.+?)(?=, and |, or |$)/gu];

@@ -3,10 +3,10 @@
 // holds it: PDFium and MuPDF show such a page blank, MuPDF leaves out a box with such a look and PDFium draws one of
 // its own (measured). What else a check finds in the file hangs on that, so it is said alone.
 import type { ObjRef } from "@agentic-office/types";
-import { cut, fieldName, some, type Finding, type PdfRead } from "@agentic-office/service/ao/check";
-import { bytesOf, dictOf, type ObjectDoc, type PdfValue } from "@agentic-office/service/core/pdf/objects";
-import { at, pageTree, textString } from "@agentic-office/service/core/pdf/read";
-import { written } from "@agentic-office/service/ao/found";
+import { cut, fieldName, some, type Finding, type PdfRead } from "../check/index.ts";
+import { bytesOf, dictOf, type ObjectDoc, type PdfValue } from "../../core/pdf/objects/index.ts";
+import { at, pageTree, textString } from "../../core/pdf/read/index.ts";
+import { written } from "./pdf-ticks.ts";
 
 /** The way to a stream written inside a value, by the names it stands under; null where there is none. */
 function innerStream(value: PdfValue | null | undefined): readonly string[] | null {

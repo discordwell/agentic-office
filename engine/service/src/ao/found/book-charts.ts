@@ -2,21 +2,26 @@
 // legend Excel draws otherwise than meant; one drawn over filled cells, a text that runs on, a note or another chart. Of a
 // file as it was, only what the change brought (chart-faults.ts).
 import type { OpenDocument } from "@agentic-office/contracts";
-import { cut, listed, type BookRead, type Finding } from "@agentic-office/service/ao/check";
-import { leavesHidden, readChart, unsaidIn, type ChartRead } from "@agentic-office/service/core/charts";
-import { partXml } from "@agentic-office/service/core/opc";
-import { columnPoints, printEstimate } from "@agentic-office/service/core/printing";
-import { coveredBy, drawnOver, type Drawn, type Span } from "@agentic-office/service/core/sheet-ops";
-import type { CellModel, ChartModel, SheetModel, WorkbookModel } from "@agentic-office/service/core/sml";
-import type { XmlTokens } from "@agentic-office/service/core/xml";
+import { cut, listed, type BookRead, type Finding } from "../check/index.ts";
+import { leavesHidden, readChart, unsaidIn, type ChartRead } from "../../core/charts/index.ts";
+import { partXml } from "../../core/opc/index.ts";
+import { columnPoints, printEstimate } from "../../core/printing/index.ts";
+import { coveredBy, drawnOver, type Drawn, type Span } from "../../core/sheet-ops/index.ts";
+import type { CellModel, ChartModel, SheetModel, WorkbookModel } from "../../core/sml/index.ts";
+import type { XmlTokens } from "../../core/xml/index.ts";
 import { formatA1, parseA1, type Area } from "@agentic-office/types";
-import { modelOf } from "@agentic-office/service/folder/xlsx";
-import { brought, type ChartFault, cutOff, labelsOver, labelsUnsaid, legendOver, namesUnderBars, takenAsOn, unlikeCells, unsaidSaid } from "@agentic-office/service/ao/found";
+import { modelOf } from "../../folder/xlsx/index.ts";
+import { namesUnderBars } from "./chart-axis-names.ts";
+import { cutOff } from "./chart-ends.ts";
+import { brought, type ChartFault } from "./chart-faults.ts";
+import { labelsOver } from "./chart-labels.ts";
+import { unlikeCells } from "./chart-stored.ts";
+import { labelsUnsaid, legendOver, takenAsOn, unsaidSaid } from "./chart-unsaid.ts";
 import { DRAWS_NOTHING, drawsNothing, SERIES_NOTHING } from "./chart-cells.ts";
 import { asCells } from "./chart-as-cells.ts";
 import { readsHeading } from "./chart-heading.ts";
 import { textsUnder } from "./chart-over-text.ts";
-import type { BookLook } from "./parts.ts";
+import type { BookLook } from "./look.ts";
 
 type Said = Pick<ChartFault, "what" | "seen" | "fix" | "rank"> & { readonly reach?: number };
 

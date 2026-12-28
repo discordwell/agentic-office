@@ -39,14 +39,15 @@ import {
   writtenCells,
   type SheetEdit,
   type StateStands,
-} from "@agentic-office/service/ao/xlsx";
-import { knownForm, unknownIn } from "@agentic-office/service/core/calc";
-import { cellNeed, isFilled, narrowColumns, standInOf, type StandIn } from "@agentic-office/service/core/regions";
+} from "../xlsx/index.ts";
+import { knownForm, unknownIn } from "../../core/calc/index.ts";
+import { cellNeed, isFilled, narrowColumns, standInOf, type StandIn } from "../../core/regions/index.ts";
 import { formatA1, parseA1 } from "@agentic-office/types";
-import type { CellModel, SheetModel, WorkbookModel } from "@agentic-office/service/core/sml";
-import { FOLDER, type StillFault, type Watch, type Where } from "@agentic-office/service/ao/found";
+import type { CellModel, SheetModel, WorkbookModel } from "../../core/sml/index.ts";
+import type { StillFault, Watch } from "./still-fault.ts";
+import { FOLDER, type Where } from "./where.ts";
 import { chartCovers, chartLine, chartsPlaced, chartTextsFault, chartTextsLine, type PlacedChart } from "./charts-over.ts";
-import { type Sent, sheetPath } from "@agentic-office/service/folder/xlsx";
+import { type Sent, sheetPath } from "../../folder/xlsx/index.ts";
 import { keptLost, lostIn, lostSaid, type Lost } from "./lost-rows-said.ts";
 
 /** Under this contrast to 1 text can hardly be read; the receipt names every one under 4.5. */

@@ -1,8 +1,8 @@
 // The cell that brought an error into the formulas that read it: a number stood there before the change, and a text or
 // nothing stands there now, while the first of the formulas is as it was; or it showed an error before the change too.
-import { sheetsNow, type BookRead } from "@agentic-office/service/ao/check";
-import { graphOf, keyOf } from "@agentic-office/service/core/calc";
-import type { CellModel, SheetModel, WorkbookModel } from "@agentic-office/service/core/sml";
+import { sheetsNow, type BookRead } from "../check/index.ts";
+import { graphOf, keyOf } from "../../core/calc/index.ts";
+import type { CellModel, SheetModel, WorkbookModel } from "../../core/sml/index.ts";
 import { formatA1, type RangeAt } from "@agentic-office/types";
 
 /** A range of more cells than this is not gone through. */

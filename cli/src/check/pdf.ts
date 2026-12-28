@@ -5,9 +5,8 @@ import { joinedForms, untrueFindings, pdfAlone, pdfChange, pdfRead, printedPair,
 import { today } from "../left-untrue.ts";
 import type { Limit } from "../limit.ts";
 import { aoPorts } from "../ports.ts";
-import { type Finder, once, PDF_RULES, unopened } from "@agentic-office/service/ao/found";
+import { type Finder, innerStreams, once, PDF_RULES, unopened } from "@agentic-office/service/ao/found";
 import { foundBy, type Part, type PdfLook } from "./parts.ts";
-import { innerStreams } from "./pdf-inner-streams.ts";
 import { otherFace } from "./pdf-other-face.ts";
 import { PASSWORD_GONE, underPassword } from "./under-password.ts";
 

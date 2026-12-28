@@ -2,8 +2,7 @@
 // and one that fails takes none of the others with it.
 import type { Finding } from "@agentic-office/service/ao/check";
 import { expect, it, vi } from "vitest";
-import { fresh } from "@agentic-office/service/ao/found";
-import type { Look } from "@agentic-office/service/ao/found";
+import { fresh, type Look } from "@agentic-office/service/ao/found";
 import { foundBy } from "./check/parts.ts";
 
 const NONE = new Uint8Array();

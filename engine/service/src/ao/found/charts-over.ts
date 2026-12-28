@@ -2,11 +2,11 @@
 // the receipt names what each covers with a ⚑, as a fault to clear. A chart the save changed counts only where it
 // moved. Each is measured on the saved file, by the number it has there.
 import type { SheetChartFact } from "@agentic-office/contracts";
-import { chartTextsSaid, type ChartTexts } from "@agentic-office/service/ao/xlsx";
-import { coveredBy } from "@agentic-office/service/core/sheet-ops";
-import type { SheetModel, WorkbookModel } from "@agentic-office/service/core/sml";
+import { chartTextsSaid, type ChartTexts } from "../xlsx/index.ts";
+import { coveredBy } from "../../core/sheet-ops/index.ts";
+import type { SheetModel, WorkbookModel } from "../../core/sml/index.ts";
 import { formatA1, parseA1 } from "@agentic-office/types";
-import type { Sent } from "@agentic-office/service/folder/xlsx";
+import type { Sent } from "../../folder/xlsx/index.ts";
 
 const listed = (xs: readonly string[]): string =>
   xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1) ?? ""}`;

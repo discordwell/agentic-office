@@ -2,11 +2,11 @@
 // so that each value stands under the name of the one before it, or the reverse; or the heading read as the first value,
 // a place with nothing in it; or the first figure read as the series' name, and drawn nowhere. Said only where the row is
 // a heading for sure: words over the labels and over the values, nothing above them, and figures alone below.
-import { cut } from "@agentic-office/service/ao/check";
-import { cellPoint, refCells, type ChartRead, type RefCells } from "@agentic-office/service/core/charts";
-import type { WorkbookModel } from "@agentic-office/service/core/sml";
+import { cut } from "../check/index.ts";
+import { cellPoint, refCells, type ChartRead, type RefCells } from "../../core/charts/index.ts";
+import type { WorkbookModel } from "../../core/sml/index.ts";
 import { formatA1 } from "@agentic-office/types";
-import type { ChartFault } from "@agentic-office/service/ao/found";
+import type { ChartFault } from "./chart-faults.ts";
 
 export interface Line {
   readonly of: RefCells;
