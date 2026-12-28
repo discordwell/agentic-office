@@ -105,6 +105,11 @@ export class Carry {
     });
   }
 
+  /** Says that an id of the small file is one that the long file has already, whatever it was given at first. */
+  is(kind: IdKind, value: string, of: string): void {
+    this.fresh.set(keyOf(kind, value), of);
+  }
+
   /** What a part of the small file is called in the long one. */
   partOf(part: PartName): PartName {
     const key = `part ${part}`;

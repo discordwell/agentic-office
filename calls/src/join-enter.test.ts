@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 import { compare, join, type JoinOptions, type Versions, type WordJoined } from "./index.ts";
 import { NOW, texts } from "./testing/calls.ts";
-import { para, run, word } from "./testing/word.ts";
+import { para, partOf, run, word } from "./testing/word.ts";
 
 const [SWEPT, KEPT, SHUT] = ["The loft is swept weekly. The needles are kept dry by the door.", "The tar is kept outside.", "The gate is shut at dusk."] as const;
 const [HEAD, TAIL] = ["The loft is swept weekly. ", "The needles are kept dry by the door."] as const;
@@ -59,4 +59,11 @@ it("a line that still stands is not cut, though both its halves are written once
   expect(told.ok && told.changes.map((c) => [c.kind, c.now])).toEqual([["added", HEAD], ["added", TAIL]]);
   const bare = await compare(file(false, BASE), file(false, [[1, HEAD], [2, TAIL], [3, SWEPT], [4, KEPT], [5, SHUT]]));
   expect(bare.ok && bare.changes.map((c) => [c.kind, c.now])).toEqual([["added", HEAD], ["added", TAIL]]);
+});
+
+it("gives each part of a line an id of its own, though the program that parted it left the old one on all", async () => {
+  const parted = file(true, [[1, "The loft is"], [1, " swept weekly."], [1, " The needles are kept"], [1, " dry by the door."], [2, KEPT], [3, SHUT]]);
+  const r = await joined({ base: file(true, BASE), theirs: parted, now: file(true, BASE) });
+  const ids = [...partOf(r.file).matchAll(/w14:paraId="(\w+)"/gu)].map((m) => m[1]);
+  expect([ids.length, new Set(ids).size, ids[0]]).toEqual([6, 6, "1B000001"]);
 });

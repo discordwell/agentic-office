@@ -127,6 +127,14 @@ export function pasteCut(long: OpenDocument, small: OpenDocument, stood: Standin
   for (const { part, j } of parts)
     if (part !== main && comments?.part != null && placesOf(j, "w:commentReference").length > 0 && !relationshipsOf(long, part).some((x) => relTypeIs(x.type, "comments")))
       carry.fill.link(part, { type: comments.type, part: carry.partOf(comments.part) });
+  for (const { cut, of } of remarked.again) {
+    // From now on it is that comment, by all its ids.
+    const [is, there] = [readDocument(now).comments.get(cut), readDocument(long).comments.get(of)];
+    if (is === undefined || there === undefined || !remarks.has("comment", of)) continue;
+    carry.is("comment", cut, of);
+    if (is.paraId !== "" && there.paraId !== "") carry.is("para", is.paraId, there.paraId);
+    if (is.durableId != null && there.durableId != null) carry.is("durable", is.durableId, there.durableId);
+  }
   const made = carry.finish();
   if (!made.ok) return { ok: false, why: made.refusal };
   const { doc: laid } = withoutLostLinks(long, made.doc);
@@ -378,13 +386,18 @@ class Story {
 
   /** Whether a blank paragraph is the one that a cut has for the mark of a comment, which reaches beyond its lines. */
   private isOwnMark(el: number): boolean {
-    const { j, brings } = this;
+    const { c, n: long, j, brings } = this;
     if (brings === undefined || !isBlank(j, el, true)) return false;
     const lineBefore = (n: Named, at: number): string => {
       const line = children(n, topOf(n)).findLast((x) => x < at && isBlock(n, x) && wordsOf(n, x) !== "");
       return line === undefined ? "" : wordsOf(n, line);
     };
+    // One on a line of the cut, or that nobody had before, came into this paragraph with Enter.
+    const isBeyond = (id: string | undefined): boolean =>
+      ["w:commentRangeStart", "w:commentRangeEnd", "w:commentReference"].some((name) => placesOf(long, name).some((at) => attr(long, at, "w", "id") === id)) &&
+      !placesOf(c, "w:commentReference").some((at) => attr(c, at, "w", "id") === id && [...this.units].some((unit) => unit < at && at < endOf(c, unit)));
     return placesOf(brings, "w:commentReference").some((mark) => {
+      if (!isBeyond(attr(brings, mark, "w", "id"))) return false;
       const p = children(brings, topOf(brings)).find((x) => x < mark && mark < endOf(brings, x)) ?? -1;
       return p >= 0 && isBlank(brings, p, true) && lineBefore(brings, p) === lineBefore(j, el);
     });

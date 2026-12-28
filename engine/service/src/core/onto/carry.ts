@@ -111,11 +111,16 @@ export class Carrying {
     return true;
   }
 
-  /** A new paragraph's start tag: its id is its own, where `now` has none of it. */
+  readonly #opened = new Set<string>();
+  /** A new paragraph's start tag: its id is its own, where `now` has none of it, also where `theirs` has several of it, as an editor leaves it that copies a paragraph at Enter. */
   opening(open: string): string {
     const id = /\sw14:paraId="([^"]+)"/u.exec(open)?.[1];
     const w14 = this.#sheets.now.stories.find((s) => s.scope === "body")?.named.t.source.includes(" xmlns:w14=") === true;
-    return id === undefined || !w14 ? "<w:p>" : `<w:p w14:paraId="${this.#id("para", id, () => this.#para(id))}">`;
+    if (id === undefined || !w14) return "<w:p>";
+    const first = this.#id("para", id, () => this.#para(id));
+    const own = this.#opened.has(first) ? this.#para(first) : first;
+    this.#opened.add(own);
+    return `<w:p w14:paraId="${own}">`;
   }
 
   /** One element that a run or a paragraph of `theirs` holds, given as its markup. */
