@@ -37,7 +37,7 @@ export interface OpenedFolderSession extends FolderSession {
   reports(): readonly SaveReport[];
   /** The pending changes the ↳ lines under a document's line list, in their order. */
   pendingUnder(anchor: AnchorId): readonly PendingChange[];
-  /** A block of a document as its last save left it, and a row's cells' paragraphs; undefined where it is no more. */
+  /** A block of a document as its last save left it, where that put it too, and a row's cells' paragraphs; undefined where it is no more. */
   blockOf(anchor: AnchorId): FolderBaseBlock | undefined;
   /** The block that lists a comment, by its own key; undefined where the comment is no more. */
   listing(comment: CommentKey): AnchorId | undefined;
@@ -172,7 +172,7 @@ export async function openFolderSession(
         const block = base.blocks.get(anchor)?.block;
         return block === undefined ? [] : listedUnder(base)(block);
       }),
-    blockOf: (anchor) => st.docs.map(({ base }) => base.blocks.get(anchor)).find((b) => b !== undefined),
+    blockOf: (anchor) => st.docs.map(({ base, moved }) => base.blocks.get(moved.get(anchor) ?? anchor)).find((b) => b !== undefined),
     relaid: () =>
       serial(async () => {
         for (const d of st.docs) renderedAs(d, await renderDraft(doc, d.file, switches, () => st.call(), d.base));

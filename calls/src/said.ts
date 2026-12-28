@@ -17,6 +17,7 @@ const IN_A_CALL: readonly (readonly [RegExp, string])[] = [
   [/ back after line \d+(?: of \S+\.md)?/gu, " back where it was"],
   [/\bin a save without --track\b/gu, "in a call with `tracked: false`"],
   [/, or keep your edit and leave the change pending/gu, ", or make the edit in a call of its own"],
+  [/\bwrite ↳ (?:your )?accept .*? under it in this save\b/gu, "`accept` it in this call"],
   [/ on (?:its|that) ↳ line/gu, ""],
   [/\bthose ↳ lines\b/gu, "those changes"],
   [/\b[Aa] ↳ line\b/gu, "a tracked change"],

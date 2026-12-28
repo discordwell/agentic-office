@@ -8,7 +8,7 @@ import { rowCopy } from "../revisions/write/index.ts";
 import type { WDoc, WRow } from "../wml/index.ts";
 import { elementRange } from "../xml/index.ts";
 import { closed } from "./paragraph-move.ts";
-import type { Place } from "./place.ts";
+import { placeSaid, type Place } from "./place.ts";
 import { shownRows, tableTarget, type GridRow, type TableTarget } from "./table-grid.ts";
 import { declareCopy, notCopied } from "./table-move.ts";
 import { minter, reshape } from "./table-write.ts";
@@ -77,8 +77,6 @@ export function writeRowMove(w: Writer, wdoc: WDoc, plan: RowMovePlan): void {
     return;
   }
   const was = elementRange(n.t, plan.row.at);
-  const { after, into } = plan.place;
-  const firstIn = into === null ? {} : { firstIn: into };
-  w.effect.inserted.push({ op: plan.op, anchor: plan.from.anchor, afterAnchor: after, text: "", kind: "row", moved: true, ...firstIn });
+  w.effect.inserted.push({ op: plan.op, anchor: plan.from.anchor, afterAnchor: plan.place.after, text: "", kind: "row", moved: true, ...placeSaid(plan.place) });
   splices.push({ from: to, to, text: n.t.source.slice(was.from, was.to) }, { ...was, text: "" });
 }

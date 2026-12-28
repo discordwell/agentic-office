@@ -2,6 +2,7 @@
 // under it, a line gone with what is under it, and a tracked change's word turned to the decision. The edit each line
 // of the files comes from is kept, since a save answers by line.
 import type { FolderFile, LineAt } from "@agentic-office/contracts/folder";
+import type { Writing } from "./session.ts";
 import { UNDER, within, type Laid, type Layout } from "./layout.ts";
 import type { FindEdit, Part, Refusal } from "./types.ts";
 import { overlap, replacedBy, textWith, type Replaced } from "./words.ts";
@@ -87,8 +88,11 @@ function askedBy(edit: unknown): Asked | null {
   return null;
 }
 
-/** `files`: the folder as laid out. An edit that cannot be read is refused and leaves the others as they are. */
-export function written(files: readonly FolderFile[], layout: Layout, edits: readonly (readonly [number, unknown])[]): Written {
+/**
+ * `files`: the folder as laid out; `by`: who makes the call, and whether tracked. An edit that cannot be read is refused
+ * and leaves the others as they are.
+ */
+export function written(files: readonly FolderFile[], layout: Layout, edits: readonly (readonly [number, unknown])[], by: Pick<Writing, "author" | "tracked">): Written {
   const { lines } = layout;
   const refused: Refusal[] = [];
   const byName = new Map(lines.map((l) => [l.line as string, l] as const));
@@ -144,6 +148,9 @@ export function written(files: readonly FolderFile[], layout: Layout, edits: rea
       const to = e.after === null ? lines.find((x) => x.scope === l.scope) : byName.get(e.after);
       const why = to === undefined ? { code: "line_unknown", said: `The file has no line ${e.after}.` } : moveProblem(lines, l, to, e.after === null);
       if (why !== null || to === undefined) return void (why !== null && refused.push({ edit, ...why }));
+      const undecided = l.pending.find((p) => p.kind === "move" && !(by.tracked && p.author === by.author) && !decides(edits, p.id));
+      if (undecided !== undefined)
+        return refuse("move_pending", `The line ${e.name} is moved already by a change that nobody has decided, ${undecided.id}: \`accept\` or \`reject\` that in a call before this one.`);
       if (moved.has(l)) return refuse("line_named_twice", `Another edit moves the line ${e.name} already.`);
       moved.set(l, edit);
       if (e.after === null) tops.push({ edit, line: l });
@@ -162,6 +169,11 @@ export function written(files: readonly FolderFile[], layout: Layout, edits: rea
     if (e.k === "words") {
       if (at(l).own !== undefined) return void refused.push(namedTwice(edit, l));
       const words = texts.shift() ?? "";
+      // Without words, a paragraph that holds a section's break is the break's line alone.
+      if (words.trim() === "" && lines.some((x) => x.kind === "section_mark" && within(x, l))) {
+        at(l).own = { edit, words: null };
+        return void goneBy.set(l, edit);
+      }
       // Its tag says where the line stands, which no text of it changes.
       at(l).own = { edit, words: words.startsWith("[") ? words : `${PLACE.exec(l.text)?.[0] ?? ""}${words}` };
     }
@@ -181,6 +193,15 @@ export function written(files: readonly FolderFile[], layout: Layout, edits: rea
   }
   return laidOut(files, lines, on, decided, goneBy, moved, tops, together, refused);
 }
+
+/** Whether an edit of the call accepts or rejects a change. */
+const decides = (edits: readonly (readonly [number, unknown])[], id: string): boolean => {
+  const own = new Set(id.split("+"));
+  return edits.some(([, e]) => {
+    const asked = askedBy(e);
+    return (asked?.k === "accept" || asked?.k === "reject") && asked.name.split("+").some((x) => own.has(x));
+  });
+};
 
 /** Whether a row is its table's last. */
 const endsTable = (lines: readonly Laid[], row: Laid): boolean =>
@@ -208,8 +229,11 @@ function joinsParted(lines: readonly Laid[], now: readonly Laid[], moved: Readon
 /** Whether `x` is a line of an object that floats beside the paragraph of the line `l`. */
 const floatsBy = (x: Laid, l: Laid): boolean => x.kind === "opaque" && l.kind !== "opaque" && x.scope === l.scope && x.el === l.el && l.el >= 0;
 const floats = (lines: readonly Laid[], x: Laid): boolean => x.kind === "opaque" && lines.some((l) => floatsBy(x, l));
-/** Whether a line goes where another does: a table's row with the table, and an object with the paragraph it floats beside. */
-const shownBy = (x: Laid, l: Laid): boolean => within(x, l) || floatsBy(x, l);
+/**
+ * Whether a line goes where another does: a table's row with the table, and an object with the paragraph it floats
+ * beside. The break of a section stays where that ends, though the paragraph before it holds it.
+ */
+const shownBy = (x: Laid, l: Laid): boolean => (within(x, l) && x.kind !== "section_mark") || floatsBy(x, l);
 
 /** Whether a line is of a table that stands in a cell of another. */
 const isNested = (l: Laid): boolean => (l.kind === "table" && l.path.length > 1) || (l.kind === "row" && l.path.length > 2);
@@ -246,7 +270,7 @@ function laidOut(
   // A line goes with what it shows, as a table with its rows; what another edit asks there is refused.
   for (const [l, edit] of goneBy)
     for (const x of lines) {
-      if (!within(x, l)) continue;
+      if (!within(x, l) || x.kind === "section_mark") continue;
       const own = named.get(x);
       if (own !== undefined && own !== edit) refused.push(goneToo(own, x));
       named.set(x, edit);
@@ -317,6 +341,10 @@ function laidOut(
   for (const [l, edit] of moved)
     if (gone.has(l)) refused.push(goneToo(edit, l));
     else if (!placed.has(l)) refused.push({ edit, code: "move_unread", said: `The line ${l.line} would go after itself: another edit of this call puts the line it goes after behind it.` });
+  for (const [l, edit] of moved) {
+    const of = [...moved.keys()].find((x) => within(l, x));
+    if (of !== undefined) refused.push({ edit, code: "move_unread", said: `The line ${l.line} is a part of ${of.line}, which another edit moves as a whole: move the one in a call after the other.` });
+  }
   if (moved.size > 0) refused.push(...joinsParted(lines, [...placed], moved));
   const groups = new Map<Laid, Set<number>>();
   const share = (l: Laid, edit: number): void => void groups.set(l, (groups.get(l) ?? new Set()).add(edit));

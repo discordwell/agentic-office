@@ -114,9 +114,10 @@ function spotOf(
     }
     return undefined;
   };
-  // Nothing goes beside an object that is a block of its own, as a table of contents: what is below it takes it.
+  // Nothing goes beside an object that is a block of its own, as a table of contents, or a section's break: what is
+  // below it takes it.
   const [over, below] = [near(first - 1, -1), near(end, 1)];
-  const above = over?.base?.block.kind === "opaque" && below?.base != null && "text" in below.base.block ? undefined : over;
+  const above = (over?.base?.block.kind === "opaque" || over?.base?.block.kind === "section_mark") && below?.base != null && "text" in below.base.block ? undefined : over;
   const e = above ?? below;
   if (e === undefined) return null;
   const where = above === undefined ? "before" : "after";

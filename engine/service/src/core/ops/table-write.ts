@@ -23,7 +23,7 @@ import type { StyleSheet } from "../styles/index.ts";
 import type { Named, WDoc } from "../wml/index.ts";
 import { escapeAttribute, type XmlSplice } from "../xml/index.ts";
 import { alignOf, columnAligns } from "./table-follow.ts";
-import type { Place } from "./place.ts";
+import { placeSaid, type Place } from "./place.ts";
 import { ownColumns, placedAfter, wideCells } from "./table-across.ts";
 import { columnSlot } from "./table-column.ts";
 import { formatFor, runsOf } from "./marked.ts";
@@ -62,8 +62,7 @@ export function declare(
   place: Place,
   text = "",
 ): void {
-  const firstIn = place.into === null ? {} : { firstIn: place.into };
-  w.effect.inserted.push({ op, anchor, afterAnchor: place.after, text, kind, ...firstIn });
+  w.effect.inserted.push({ op, anchor, afterAnchor: place.after, text, kind, ...placeSaid(place) });
 }
 
 export const reshape = (w: Writer, op: OpId, anchor: AnchorId | null): void => {

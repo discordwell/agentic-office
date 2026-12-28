@@ -11,7 +11,7 @@ import { heldByRuns, tableCopy } from "../revisions/write/index.ts";
 import type { WDoc, WTable } from "../wml/index.ts";
 import { elementRange } from "../xml/index.ts";
 import { goAsTheyStand } from "./paragraph-move.ts";
-import type { Place } from "./place.ts";
+import { placeSaid, type Place } from "./place.ts";
 import { lastParagraph } from "./table-drops.ts";
 import { under } from "./table-grid.ts";
 import { tableSpot, type TableSpot } from "./table-spot.ts";
@@ -143,10 +143,9 @@ export function writeTableMove(w: Writer, wdoc: WDoc, plan: TableMovePlan): void
   if (table !== null) splices.push(...lastParagraph(w, n, own, anchor, plan.op));
   const was = elementRange(n.t, own);
   const xml = n.t.source.slice(was.from, was.to);
-  placeTable(w, n, splices, plan, xml, tight, mint, ({ after, into }) => {
-    const at = into === null ? {} : { firstIn: into };
-    const whole = { kind: block.kind, moved: true as const, ...at };
-    w.effect.inserted.push({ op: plan.op, anchor, afterAnchor: after, text: "", ...whole });
+  placeTable(w, n, splices, plan, xml, tight, mint, (place) => {
+    const whole = { kind: block.kind, moved: true as const, ...placeSaid(place) };
+    w.effect.inserted.push({ op: plan.op, anchor, afterAnchor: place.after, text: "", ...whole });
     return anchor;
   });
   splices.push({ ...was, text: "" });

@@ -74,11 +74,11 @@ function endsAlone(plans: readonly Plan[], whole: (t: DeleteTarget) => boolean):
     const emptied: Plan[] = [];
     const notes: ReceiptNote[] = [];
     for (const t of p.targets) {
-      const parts = joinsTables(plans, t) ? t.between?.empty : undefined;
+      const parts = t.keeps ?? (joinsTables(plans, t) ? t.between?.empty : undefined);
       if (parts?.empty.ok === true) {
         const edits = [parts.empty.value, parts.unlisted].filter((x) => x !== null);
         emptied.push(...edits);
-        if (edits.length === 0) notes.push({ note: "paragraph_emptied", anchor: t.target.anchor, between: true });
+        if (edits.length === 0 && t.keeps === undefined) notes.push({ note: "paragraph_emptied", anchor: t.target.anchor, between: true });
         continue;
       }
       const followed = plans.some(

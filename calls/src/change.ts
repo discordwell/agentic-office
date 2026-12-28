@@ -57,7 +57,7 @@ export async function changeWord(file: Uint8Array, edits: readonly Edit[], optio
     }
     const { s, before }: Opened = at;
     const { things, left, refused } = thingsIn(some, before, author);
-    const asked = written(s.store.files(), before, left);
+    const asked = written(s.store.files(), before, left, writing);
     if (refused.length + asked.refused.length > 0) return { ok: false, refused: [...refused, ...asked.refused] };
     at = null;
     return saved(file, { s, before }, left.length === 0 ? null : asked, things, writing);

@@ -15,7 +15,7 @@ import { computes, newTokens } from "./new-text.ts";
 import type { Entry } from "./seq.ts";
 
 /** Fields a moved paragraph takes along (core/revisions/write/own-runs.ts), by the token the line shows. */
-const MOVING = /^⟦field (?:REF|PAGEREF|NOTEREF|DOCPROPERTY|MERGEFIELD|DATE)\b/u;
+const MOVING = /^⟦field (?:REF|PAGEREF|NOTEREF|DOCPROPERTY|MERGEFIELD|DATE|SEQ)\b/u;
 
 /**
  * Whether two texts hold the same objects in the same order, each a field that goes with its paragraph, but for the

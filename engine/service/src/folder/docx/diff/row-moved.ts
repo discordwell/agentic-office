@@ -6,6 +6,7 @@ import type { BaseView } from "./base.ts";
 import type { Collect } from "./collect.ts";
 import type { TableRun } from "./rows.ts";
 import { spansChange } from "./row-spans.ts";
+import { isNested } from "./nested.ts";
 import { keepsMore } from "./rows-order.ts";
 import { withoutAt, type Entry, type Seq } from "./seq.ts";
 
@@ -27,7 +28,7 @@ export function rowSpot(view: BaseView, seq: Seq, spine: ReadonlySet<number>, k:
   };
   // Rows that go to one place go there in their order.
   let j = k - 1;
-  while (seq.entries[j]?.rowTo !== undefined) j--;
+  while (seq.entries[j]?.rowTo !== undefined || (!isNested(e) && isNested(seq.entries[j] as Entry))) j--;
   const above = rowAt(j);
   if (above !== null) return { after: above, before: null };
   const next = seq.entries.findIndex((x, i) => i > k && !(x.line.kind === "row" && x.base !== null && !spine.has(i)));

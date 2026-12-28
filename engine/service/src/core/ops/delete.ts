@@ -40,6 +40,8 @@ export interface DeleteTarget {
   readonly last: LastParagraph | null;
   /** The paragraph stands right above a table, with nothing but paragraphs up to another one (betweenOf). */
   readonly between?: BetweenTables;
+  /** The paragraph holds a section's break that stays: its words go alone. */
+  readonly keeps?: LastParagraph;
   /** A block content control's other paragraphs, which go with it (drop.ts). */
   readonly more?: readonly WPara[];
   /** A deleted section break's header and footer references, for the next section (drop.ts). */
@@ -91,7 +93,7 @@ function lastOf(
   if (n === undefined) return null;
   const parent = n.t.parent[para.at] ?? -1;
   const after = children(n, parent).filter((x) => x > para.at && n.name[x] === "w:p");
-  return after.length > 0 ? null : emptying(c, t, para, op, kept, n, false);
+  return after.length > 0 ? null : emptying(c, t, para, op, kept, n, { note: "paragraph_emptied", anchor: t.anchor });
 }
 
 /** The paragraphs above a table, `para` the last, up to another table; undefined where something else stands there. */
@@ -108,7 +110,7 @@ function betweenOf(
   const above = beside.findLastIndex((x, k) => k < at && n.name[x] !== "w:p");
   const tables = [beside[above] ?? -1, beside[at + 1] ?? -1] as const;
   if (tables.some((x) => n.name[x] !== "w:tbl")) return undefined;
-  return { run: beside.slice(above + 1, at + 1), tables, empty: emptying(c, t, para, op, null, n, true) };
+  return { run: beside.slice(above + 1, at + 1), tables, empty: emptying(c, t, para, op, null, n, { note: "paragraph_emptied", anchor: t.anchor, between: true }) };
 }
 
 /** The edits that leave a paragraph without its words, where one must stand. */
@@ -119,17 +121,17 @@ function emptying(
   op: { readonly index: number; readonly id: OpId },
   kept: RefusalReason | null,
   n: Named,
-  between: boolean,
+  said: ReceiptNote | null,
 ): LastParagraph {
   const text = blockText(t.block);
   const mark = noteMark(para);
   const shown = mark === undefined ? "" : present([mark], c.wdoc).text;
   const from = text.startsWith(shown) ? shown.length : 0;
   const rest = text.slice(from);
-  const emptied = { note: "paragraph_emptied", anchor: t.anchor, ...(between ? { between: true as const } : {}) } as const;
+  const emptied = said === null ? [] : [said];
   const unlisted = unlistedOf(c, t, para, op, n, text.slice(0, from));
   if (rest === "") {
-    const alone = unlisted === null ? null : { ...unlisted, notes: [emptied] };
+    const alone = unlisted === null ? null : { ...unlisted, notes: emptied };
     return { empty: found(null), unlisted: alone, kept };
   }
   const hits = occurrences(text, rest);
@@ -143,7 +145,7 @@ function emptying(
   };
   const r = resolveReplace(c, edit, op.index, op.id, []);
   return {
-    empty: r.ok ? found({ ...r.value, notes: [...r.value.notes, emptied] }) : r,
+    empty: r.ok ? found({ ...r.value, notes: [...r.value.notes, ...emptied] }) : r,
     unlisted,
     kept,
   };
@@ -320,9 +322,13 @@ function resolveTarget(
     });
   const shape = unsafeShape(c.state, anchor);
   if (shape !== null) return refuse(shape);
-  const problem = contentProblem(c, t, para.value, breaks.marks.has(para.value.at));
+  const own = para.value.sect >= 0 && !breaks.marks.has(para.value.at) && c.drops === true;
+  const problem = contentProblem(c, t, para.value, own || breaks.marks.has(para.value.at));
   const kept = markOnly(c, para.value, problem);
   if (problem !== null && kept === null) return refuse(problem);
+  const named = c.wdoc.stories.find((s) => s.scope === t.block.scope)?.named;
+  if (own && kept === null && named !== undefined)
+    return found({ target: t, para: para.value, text, last: null, keeps: emptying(c, t, para.value, { index, id }, null, named, null) });
   const last = lastOf(c, t, para.value, { index, id }, kept);
   if (last === null && kept !== null) return refuse(kept);
   const between = betweenOf(c, t, para.value, { index, id });

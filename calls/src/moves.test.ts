@@ -2,7 +2,7 @@
 // tracked one back.
 import { expect, test } from "vitest";
 import { changed, decided, linesOf, named, refused, texts } from "./testing/calls.ts";
-import { commented, control, field, HEADING, ITEM, marked, noteMark, para, partOf, run, table, word } from "./testing/word.ts";
+import { commented, control, field, HEADING, ITEM, marked, noteMark, para, partOf, run, SECTION_END, table, word } from "./testing/word.ts";
 import type { Edit } from "./index.ts";
 
 const rules = word(
@@ -130,4 +130,73 @@ test("tables that a move would put together stay two", async () => {
     expect(now).toEqual(["table", "| a | b |", "", "table", "| c | d |", "End", "Between"]);
     expect([r.changes.map((c) => c.kind), r.notes.map((n) => n.said)]).toEqual([["moved"], [expect.stringContaining("Word joins two tables that touch into one")]]);
   }
+});
+
+const plain = (...words: readonly string[]): string => words.map((w) => para(run(w))).join("");
+const wordsOf = async (file: Uint8Array): Promise<string[]> => (await texts(file)).map((t) => t.replace(/^\[(?:A4|widths)[^\]]*\] /u, "").replace(/ · next page⟧$/u, "⟧"));
+/** What a tracked call's move leaves, accepted and rejected by its one change. */
+async function bothWays(file: Uint8Array, changes: readonly { readonly kind: string; readonly pending: string | null }[]): Promise<[string[], string[]]> {
+  const id = changes.find((c) => c.kind === "moved")?.pending ?? "";
+  return [await wordsOf((await changed(file, [{ accept: id }])).file), await wordsOf((await changed(file, [{ reject: id }])).file)];
+}
+
+test("a section's break stays where it is, whichever line goes", async () => {
+  const setup = /<w:sectPr>.*<\/w:sectPr>/u.exec(SECTION_END)?.[0] ?? "";
+  const file = word(plain("A", "B") + para(run("Ends"), { props: setup }) + plain("C", "D"));
+  const [BREAK, end, first] = ["⟦section break⟧", await named(file, "Ends"), (await linesOf(file))[0]?.line ?? ""];
+  const orders: [Edit, string[]][] = [
+    [{ move: end, after: null }, ["Ends", "A", "B", BREAK, "C", "D"]],
+    [{ move: first, after: end }, ["B", "Ends", "A", BREAK, "C", "D"]],
+    [{ after: end, text: "New" }, ["A", "B", "Ends", "New", BREAK, "C", "D"]],
+    [{ remove: end }, ["A", "B", BREAK, "C", "D"]],
+  ];
+  for (const [edit, order] of orders)
+    for (const tracked of [false, true]) {
+      const r = await changed(file, [edit], { tracked });
+      expect(await wordsOf(r.file)).toEqual(order);
+      if (tracked) expect(await wordsOf(await decided(r.file, "reject"))).toEqual(await wordsOf(file));
+    }
+});
+
+test("captions and what refers to them are numbered anew, and a header takes a line at its top", async () => {
+  const caption = (n: string, words: string): string => para(run("Table ") + field("SEQ Table \\* ARABIC", n) + run(` ${words}`));
+  const file = word(caption("1", "Fees") + plain("x") + caption("2", "Dues") + plain("End"), { header: plain("H1", "H2", "H3") });
+  const numbered = async (f: Uint8Array): Promise<string[]> => (await wordsOf(f)).filter((t) => t.startsWith("Table")).map((t) => t.replace(/⟦field SEQ: "(\d)"⟧/u, "$1"));
+  for (const tracked of [false, true]) {
+    const r = await changed(file, [{ move: await named(file, "Dues"), after: null }], { tracked });
+    expect(await numbered(r.file)).toEqual(["Table 1 Dues", "Table 2 Fees"]);
+    if (tracked) expect((await bothWays(r.file, r.changes))[1]).toEqual(await wordsOf(file));
+    const top = await changed(file, [{ move: await named(file, "H3"), after: null }], { tracked });
+    expect((await linesOf(top.file)).filter((l) => l.part === "header").map((l) => l.text.slice(-2))).toEqual(["H3", "H1", "H2", ...(tracked ? ["] "] : [])]);
+  }
+});
+
+test("a comment stays on what is left of its words, and one can be put on a line that moves", async () => {
+  const over = `<w:commentRangeStart w:id="3"/>${run("B1")}`;
+  const file = word(plain("A") + para(over) + para(`${run("B2")}<w:commentRangeEnd w:id="3"/><w:r><w:commentReference w:id="3"/></w:r>`) + plain("C"), { comments: { 3: "Both?" } });
+  const on = async (f: Uint8Array): Promise<string[][]> => (await linesOf(f)).flatMap((l) => l.comments.map((c) => [l.text, c.on]));
+  const r = await changed(file, [{ move: await named(file, "B2"), after: await named(file, "C") }], { tracked: true });
+  expect([await on(r.file), await on(await decided(r.file, "accept"))]).toEqual([[["B1", "B1"]], [["B1", "B1"]]]);
+  for (const tracked of [false, true]) {
+    const both = await changed(file, [{ comment: await named(file, "C"), text: "Why?" }, { move: await named(file, "C"), after: null }], { tracked });
+    expect((await on(both.file))[0]).toEqual(["C", "C"]);
+  }
+});
+
+test("a line moved again is one move with the first, and is refused where that is another's or the call is direct", async () => {
+  const file = word(plain("A", "B", "C", "D"));
+  const first = await changed(file, [{ move: await named(file, "B"), after: await named(file, "C") }], { tracked: true });
+  const again: Edit = { move: await named(first.file, "B"), after: await named(first.file, "D") };
+  const second = await changed(first.file, [again], { tracked: true });
+  expect(await bothWays(second.file, second.changes)).toEqual([["A", "C", "D", "B"], ["A", "B", "C", "D"]]);
+  for (const more of [{ tracked: false }, { tracked: true, author: "Tove Berg" }])
+    expect((await refused(first.file, [again], more)).refused.map((r) => r.code)).toEqual(["move_pending"]);
+});
+
+test("words changed in or beside what moves are changes of their own", async () => {
+  const file = word(table([["a", "b"], ["c", "d"]]) + plain("K", "L", "M"));
+  const grown = await changed(file, [{ move: await named(file, "⟦table"), after: await named(file, "M") }, { line: await named(file, "| c"), text: "| c2 | d |" }], { tracked: true });
+  expect(grown.changes.filter((c) => c.edit !== undefined).map((c) => [c.kind, c.edit])).toEqual([["moved", 0], ["text", 1]]);
+  const beside = await changed(file, [{ move: await named(file, "| c"), after: await named(file, "⟦table") }, { line: await named(file, "| a"), text: "| a9 | b |" }], { tracked: true });
+  expect(beside.changes.map((c) => [c.kind, c.edit, c.pending === null])).toEqual([["moved", 0, false], ["text", 1, false]]);
 });

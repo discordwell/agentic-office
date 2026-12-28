@@ -222,10 +222,15 @@ export function checkSpine(view: BaseView, seq: Seq, out: Sink): void {
       return false;
     return rebuildable(view, e) !== null;
   };
+  // Of two ways as short, the one that leaves a line with somebody's undecided change where it is.
+  const held = (k: number): boolean => {
+    const e = seq.entries[k];
+    return e?.base != null && e.line.kind === "block" && heldByPending(view, seq, e, e.base) !== null;
+  };
   // One that goes as it stands gives way to one that no save moves.
-  const kept = spineOf(pairs, fixed);
+  const kept = spineOf(pairs, fixed, held);
   const on = new Set(kept.map(([, k]) => k));
-  const spine = new Set((pairs.some(([, k]) => stays(k) && !on.has(k)) ? spineOf(pairs, stays) : kept).map(([, k]) => k));
+  const spine = new Set((pairs.some(([, k]) => stays(k) && !on.has(k)) ? spineOf(pairs, stays, held) : kept).map(([, k]) => k));
   const tables = movedTables(view, seq, spine);
   seq.entries.forEach((e, k) => {
     if (e.base === null || e.refused || spine.has(k) || e.relocated !== undefined) return;

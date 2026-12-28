@@ -2,7 +2,7 @@
 // the anchor each new block follows in reading order (core/anchors/inherit.ts places it by that anchor).
 import { resolveNewLinks, type LinkSpan } from "../constructs/new-links.ts";
 import type { ReceiptNote, RefusalReason } from "@agentic-office/contracts";
-import type { AnchorId, InsertBlocks, NewBlock, OpId, PartName } from "@agentic-office/types";
+import type { AnchorId, InsertBlocks, NewBlock, OpId, PartName, StoryScope } from "@agentic-office/types";
 import { styleMarksOf } from "../marks/index.ts";
 import { editabilityOf, storyPart } from "../projection/policy.ts";
 import type { NewRuns } from "../revisions/write/blocks.ts";
@@ -72,6 +72,8 @@ export interface InsertPlan {
   readonly afterAnchor: AnchorId | null;
   /** The cell the new paragraphs go first in, when they go before a cell's first block. */
   readonly into?: AnchorId | null;
+  /** The header or footer they go first in, when they go before its first block. */
+  readonly top?: StoryScope;
   readonly notes: readonly ReceiptNote[];
   /** By block: the links on its words (NewBlock.links), in text order. Absent: none (a compare's redline). */
   readonly links?: readonly (readonly LinkSpan[])[];
@@ -426,6 +428,7 @@ export function resolveInsert(
     blocks: made.value.blocks,
     afterAnchor: after.value.after,
     into: after.value.into,
+    ...(after.value.top === undefined ? {} : { top: after.value.top }),
     notes: made.value.notes,
   });
 }

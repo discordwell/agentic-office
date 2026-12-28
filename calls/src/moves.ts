@@ -43,7 +43,8 @@ export function movesTold(changes: readonly SaidChange[], m: Moves): SaidChange[
     // An empty last line that stays where it is, and stands there too: a line more, which the change says.
     if (now !== undefined && blank && come !== undefined && stood(m, l, now)) continue;
     if (come === undefined || head === undefined || (blank && now !== undefined)) {
-      if (now !== undefined) passed.push([l, edit, now]);
+      // Where it stands as it did, no save has moved it, and the call says that the edit changed nothing.
+      if (now !== undefined && (written.moved.size > 1 || !stood(m, l, now))) passed.push([l, edit, now]);
       continue;
     }
     const own = [l, ...before.lines.filter((x) => within(x, l))];
@@ -74,7 +75,7 @@ export function movesTold(changes: readonly SaidChange[], m: Moves): SaidChange[
     }
     told.push(movedTo(l, now, after, edit, take(some)));
   }
-  return inOrder([...left], withFollowed(told, [...left], after), after);
+  return inOrder([...left], withFollowed(told, [...left], m), after);
 }
 
 /** The line that a moved one came as: the edit's own, or where no save says whose it is, the first with its words. */
@@ -83,23 +84,23 @@ const cameAs = (added: readonly SaidChange[], l: Laid, edit: number): SaidChange
 
 /** Whether a line stands after the same line as before. */
 function stood({ before, after, nowOf }: Moves, l: Laid, now: Laid): boolean {
-  let k = before.lines.indexOf(l) - 1;
-  while (k >= 0 && !nowOf.has(before.lines[k] as Laid)) k--;
-  const above = before.lines[k];
+  const above = before.lines[before.lines.indexOf(l) - 1];
+  if (above !== undefined && !nowOf.has(above)) return false;
   return (above === undefined ? undefined : nowOf.get(above)) === after.lines[after.lines.indexOf(now) - 1];
 }
 
 /**
  * The moves with the revisions of what followed, as the reference that names a moved clause, where nothing else was
- * asked: one decision takes all of it back. Those of a line that was moved before are of one move with that.
+ * asked: one decision takes all of it back. What is left of an earlier move of the line is one with it.
  */
-function withFollowed(told: readonly SaidChange[], left: readonly SaidChange[], after: Layout): SaidChange[] {
+function withFollowed(told: readonly SaidChange[], left: readonly SaidChange[], { before, after }: Moves): SaidChange[] {
   const alone = told.length === 1 && left.every((c) => c.followed === true);
+  const there = new Set(after.lines.flatMap((l) => l.pending.flatMap((p) => p.id.split("+").map(Number))));
   return told.map((c) => {
     if (c.kind !== "moved" || c.revisions.length === 0) return c;
-    const pending = after.lines.find((l) => l.line === c.line)?.pending.filter((p) => p.kind === "move") ?? [];
-    const more = pending.map((p) => p.id.split("+").map(Number)).filter((ids) => ids.some((x) => c.revisions.includes(x)));
-    return { ...c, revisions: numbers([c.revisions, ...more, ...(alone ? left.map((x) => x.revisions) : [])]) };
+    const earlier = before.lines.find((l) => l.line === c.oldLine)?.pending.filter((p) => p.kind === "move") ?? [];
+    const more = earlier.flatMap((p) => p.id.split("+").map(Number)).filter((x) => there.has(x));
+    return { ...c, revisions: numbers([c.revisions, more, ...(alone ? left.map((x) => x.revisions) : [])]) };
   });
 }
 

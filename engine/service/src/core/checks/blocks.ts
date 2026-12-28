@@ -313,13 +313,13 @@ const formatted = new WeakMap<
   WeakMap<OpenDocument, { base: AnchorMap; draft: AnchorMap; out: AnchorId[] | null }>
 >();
 
-/** The blocks of a state that stand in no table and no comment, and by each table its rows, in their order. */
+/** The blocks of a state that stand in no table and no comment, a section's break among them, and by each table its rows, in their order. */
 function placesOf(state: DocState): Map<AnchorId | null, AnchorId[]> {
   const out = new Map<AnchorId | null, AnchorId[]>([[null, []]]);
   for (const s of bindAnchors(viewOf(state.doc), state.anchors).stories)
     s.story.blocks.forEach((b, i) => {
       const anchor = s.anchors[i];
-      const table = b.body.k === "row" ? s.anchors[b.body.table] : b.path.length === 1 && b.scope !== "cmt" ? null : undefined;
+      const table = b.body.k === "row" ? s.anchors[b.body.table] : (b.path.length === 1 || b.kind === "section_mark") && b.scope !== "cmt" ? null : undefined;
       if (anchor !== undefined && table !== undefined) {
         const had = out.get(table);
         if (had === undefined) out.set(table, [anchor]);

@@ -1,4 +1,4 @@
-// A comment whose words a deletion strikes in part, its end among them, stays on the words that live. Accept takes a
+// A comment whose words a deletion strikes in part, or a move takes away, its end among them, stays on the words that live. Accept takes a
 // comment with its reference, as Word does (revisions/write/notes.ts), so the reference must not lie in the deletion:
 // tracked, the deletion is split round it, the marks staying where they were for a rejection; written direct, the end and
 // the reference go to the last living words, since what held them may go whole, as a table's row.
@@ -8,7 +8,7 @@ import { replaceParts } from "../opc/index.ts";
 import { idFloor, RevisionIds } from "../revisions/write/ids.ts";
 import { reopenTags } from "../revisions/write/xml.ts";
 import { attr, readDocument, type Named } from "../wml/index.ts";
-import { elementRange, spliceXml, tagName, TOKEN, type XmlSplice } from "../xml/index.ts";
+import { childElements, elementRange, spliceXml, tagName, TOKEN, type XmlSplice } from "../xml/index.ts";
 import { takenBy } from "./visible.ts";
 
 const GONE: ReadonlySet<string> = new Set(["w:del", "w:moveFrom"]);
@@ -64,8 +64,9 @@ function splicesIn(n: Named, ctx: ApplyContext, fresh: () => number): XmlSplice[
       continue;
     }
     const del = t.parent[run] ?? -1;
-    if (n.name[del] !== "w:del" || !ownStamp(ctx.stamp, attr(n, del, "w", "author"), attr(n, del, "w", "date"))) continue;
-    out.push({ ...range, text: `</${tagName(t, del)}>${xml}${reopenTags(t, [del], fresh)}` });
+    if (!GONE.has(n.name[del] ?? "") || !ownStamp(ctx.stamp, attr(n, del, "w", "author"), attr(n, del, "w", "date"))) continue;
+    if (childElements(t, del).length === 1) out.push({ ...elementRange(t, del), text: xml });
+    else out.push({ ...range, text: `</${tagName(t, del)}>${xml}${reopenTags(t, [del], fresh)}` });
   }
   return out;
 }
