@@ -34,7 +34,7 @@ function noWorkbook({ doc }: Layout, { part, read }: ChartAt): string | null {
     case "embedded":
       return null;
     case "linked":
-      return `The figures on the page are the new ones. They came from a workbook outside the file, ${src.target}, which still holds the old ones: "Update Link" in Word would bring those back.`;
+      return `The figures on the page are the new ones. They came from a workbook outside the file, ${src.target}, which still holds the old ones: "Refresh Data" in Word would bring those back.`;
     case "apart":
       return 'The figures on the page are the new ones. The chart does not say which cells of the workbook packed with it they are, so that stays as it was, and "Edit Data" in Word shows what it holds.';
     case "none":
