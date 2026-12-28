@@ -85,3 +85,11 @@ function linesIn(piece: CellRows, cells: CellStore): readonly Line[] {
   }
   return out;
 }
+
+const WORDS = /[\p{L}\p{N}]+/gu;
+/** Whether one of two texts has every word of the other, and more: "Tar" and "Tar, black". */
+export function isReworded(a: string, b: string): boolean {
+  const [x, y] = [a, b].map((t) => new Set(t.slice(1).toLowerCase().match(WORDS))) as [Set<string>, Set<string>];
+  const [few, many] = x.size <= y.size ? [x, y] : [y, x];
+  return few.size > 0 && [...few].every((w) => many.has(w));
+}

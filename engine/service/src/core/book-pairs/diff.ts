@@ -165,7 +165,7 @@ class SheetReader {
     // One that goes on from the row over it, as a balance does, is filled down once more where that row went or another came.
     if (isFilled && this.#map.cols.same && isRepeatedIn(this.#a, x) && isRepeatedIn(this.#b, y) && this.#goesOn(x, y)) return "same";
     // A row that a sort moved reads as far from itself as before.
-    if (isFilled && (!this.#map.rows.stays(x.at.row) || (this.#strips.length > 0 && x.at.row !== y.at.row))) return "same";
+    if (isFilled && !(this.#strips.find((s) => isWithin(s.old, x.at.col))?.rows ?? this.#map.rows).stays(x.at.row)) return "same";
     return this.#reader.sameness(a.stored, x.at.sheet, b.stored, y.at.sheet);
   }
 
