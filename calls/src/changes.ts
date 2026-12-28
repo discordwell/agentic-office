@@ -183,7 +183,7 @@ export function changesOf({ before, after, entries, lineNow, receipts, contents,
       const edits = [...put, old === undefined ? undefined : written?.named.get(old), ...(byTyped.get(l) ?? []), byPage.get(l), listed.has(l) ? refresh : undefined, at, note, ...inside].filter((x) => x !== undefined);
       // A decision on the line is a change of its own, beside what another edit did there.
       const [edit] = [...edits.filter((x) => !decisions.some((d) => d.edit === x)), ...edits];
-      const all = [...new Set(edits.flatMap((x) => [x, ...(written?.together.get(x) ?? [])]))].sort((a, b) => a - b);
+      const all = [...new Set([...edits, ...(old === undefined ? [] : (written?.together.get(old) ?? []))])].sort((a, b) => a - b);
       // A decision beside a line, or in its table, names it too where it leaves it as it was.
       const still = (): boolean =>
         !moved.has(l) && !beside.has(l) && old !== undefined && now !== null && !revisions.has(l) &&

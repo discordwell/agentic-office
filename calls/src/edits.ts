@@ -29,8 +29,8 @@ export interface Written {
   readonly moved: ReadonlyMap<Laid, readonly number[]>;
   /** The lines the edits take out. */
   readonly removed: ReadonlySet<Laid>;
-  /** Where several edits by words change one line: all of them, by the first. */
-  readonly together: ReadonlyMap<number, readonly number[]>;
+  /** Where several edits by words change one line: those, in the order they stand in the line. */
+  readonly together: ReadonlyMap<Laid, readonly number[]>;
   /** The edit a line of `files` comes from. */
   editAt(at: LineAt): number | undefined;
   /** The edit whose new line holds this text. */
@@ -128,7 +128,7 @@ export function written(files: readonly FolderFile[], layout: Layout, edits: rea
     const refuse = (code: string, said: string): void => void refused.push({ edit, code, said });
     const e = askedBy(given);
     if (e === null)
-      return refuse("edit_unread", "An edit is one of { line, text }, { after, text }, { find, text }, { remove }, { move, after }, { accept }, { reject }, { comment, text, on, nth }, { answer, text }, { settle }, { reopen }, { reword, text }, { uncomment }, { field, value }, { place, value, line }, { itemAfter, values }, { removeItem }, { columnAfter, column, values } and { removeColumn, column }.");
+      return refuse("edit_unread", "An edit is one of { line, text }, { after, text }, { find, text }, { remove }, { move, after }, { accept }, { reject }, { comment, text, on, nth }, { answer, text }, { settle }, { reopen }, { reword, text }, { uncomment }, { field, value }, { place, value, line, nth }, { itemAfter, values }, { removeItem }, { columnAfter, column, values } and { removeColumn, column }.");
     if (e.k === "find") {
       const r = replacedBy(layout, edit, e);
       if ("code" in r) return void refused.push({ edit, ...r });
@@ -139,11 +139,12 @@ export function written(files: readonly FolderFile[], layout: Layout, edits: rea
     }
     if (e.k === "place") {
       const on = placesNamed(layout, e.asked);
-      const value = wordsFor(layout, e.asked, e.asked.value);
       if ("code" in on) return void refused.push({ edit, ...on });
-      if (typeof value !== "string") return void refused.push({ edit, ...value });
-      for (const { line, is, place } of on) {
-        if (place === "field" || !("passage" in is)) continue;
+      for (const p of on) {
+        const { line, is } = p;
+        if (is === null || !("passage" in is)) continue;
+        const value = wordsFor(layout, e.asked, e.asked.value, p);
+        if (typeof value !== "string") return void refused.push({ edit, ...value });
         const [r, had] = [filledAt(edit, is, value), byWords.get(line) ?? []];
         if (had.some((x) => overlap(x, r))) return refuse("words_named_twice", `Another edit changes the place "${e.asked.place}" of the line ${line.line} already.`);
         byWords.set(line, [...had, r]);
@@ -212,7 +213,7 @@ export function written(files: readonly FolderFile[], layout: Layout, edits: rea
     const into = l.kind === "table" && isRow(texts[0] ?? "") ? at(l).next : at(l).last;
     into.push(...texts.map((text) => ({ edit, text })));
   });
-  const together = new Map<number, readonly number[]>();
+  const together = new Map<Laid, readonly number[]>();
   for (const [l, all] of byWords) {
     const goes = [...goneBy.keys()].some((x) => x === l || within(l, x));
     // One whose words are the line's already changes nothing, and a note says so.
@@ -221,7 +222,7 @@ export function written(files: readonly FolderFile[], layout: Layout, edits: rea
     if (first === undefined) continue;
     if (at(l).own !== undefined) refused.push(...some.map(({ edit }) => namedTwice(edit, l)));
     else at(l).own = { edit: first.edit, words: textWith(l, some) };
-    if (some.length > 1) together.set(first.edit, some.map((r) => r.edit));
+    if (some.length > 1) together.set(l, some.map((r) => r.edit));
   }
   // A line taken out and put in elsewhere as it was, with all it shows, is one that moved.
   const itself = (to: Laid, news: readonly (New | Moved)[]): (New | Moved)[] => {
@@ -341,7 +342,7 @@ function laidOut(
   goneBy: ReadonlyMap<Laid, number>,
   moved: Written["moved"],
   tops: readonly Moved[],
-  together: ReadonlyMap<number, readonly number[]>,
+  together: ReadonlyMap<Laid, readonly number[]>,
   refused: Refusal[],
 ): Written {
   const named = new Map([...on].flatMap(([l, { own }]) => (own === undefined ? [] : [[l, own.edit] as const])));
@@ -437,7 +438,7 @@ function laidOut(
   if (moved.size > 0) refused.push(...joinsParted(lines, [...placed], moved));
   const groups = new Map<Laid, Set<number>>();
   const share = (l: Laid, edit: number): void => void groups.set(l, (groups.get(l) ?? new Set()).add(edit));
-  for (const [l, edit] of named) for (const one of together.get(edit) ?? [edit]) share(l, one);
+  for (const [l, edit] of named) for (const one of together.get(l) ?? [edit]) share(l, one);
   for (const [l, { next, last }] of on) for (const { edit } of [...next, ...last]) share(l, edit);
   for (const [l, edits] of moved) for (const edit of edits) share(l, edit);
   for (const { line, edit } of decided) share(line, edit);

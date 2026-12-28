@@ -356,6 +356,7 @@ await change(
     { place: "Client", value: "Tove Berg" }, // every place of that name, whatever its brackets, in the look of its mark
     { place: "Start", value: { date: "2027-05-03" } }, // as the field's pattern or the document writes a day
     { place: "[Yard]", value: "Alder Quay", line }, // of this mark alone, and on this line alone
+    { place: "[●]", value: "5 per cent", nth: 2 }, // the second of several that nothing tells apart
   ],
   { author: "Ann Teal" },
 );

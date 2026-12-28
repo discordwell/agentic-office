@@ -46,12 +46,16 @@ export interface Passage {
 export interface Hit extends Span {
   readonly passage: Passage;
   readonly named: boolean;
+  /** Of a mark in brackets: where its name begins, whose look the words in its place take. */
+  readonly nameAt?: number;
 }
 /** New words for a span of what a passage shows. */
 interface Region extends Span {
   readonly news: readonly Piece[];
   /** They look as they are given; else a word given in no look takes that of the words it replaces. */
   readonly asGiven: boolean;
+  /** Where the word stands whose look they take, where that is not the first one replaced. */
+  readonly like?: number;
 }
 /** What an edit by words makes of its line. */
 export interface Replaced {
@@ -102,7 +106,7 @@ const NEXT_CELL = /^(?:"⟧)? \|(?: |$)/u;
 
 const BLOCK_CONTROL = /^⟦block content control: "(.*)" · kept as is⟧$/su;
 /** Also what no edit by words finds: a tick, an equation, and the paragraphs of a control that is kept as it is. */
-function readOf(p: Piece): string {
+export function readOf(p: Piece): string {
   if (p.own.t !== "atom") return seenOf(p);
   const { token } = p.own;
   const ticked = boxState(token);
@@ -185,7 +189,7 @@ function endsOf(pieces: readonly Piece[]): (at: number) => boolean {
   return (at) => !inside.some((x) => x.from < at && at < x.to);
 }
 
-const typed = (words: string): string => words.replace(/\r\n?|\n/gu, "↵").replaceAll("\t", "⇥");
+const typed = (words: string): string => words.replace(/\r\n?|[\n\u2028\u2029]/gu, "↵").replaceAll("\t", "⇥");
 const quoted = (words: string): string => `"${words.length > NAMED ? `${words.slice(0, NAMED).trimEnd()}…` : words}"`;
 const based = ({ line, part, text }: Laid): LineBase => ({ line, part, text });
 const inPart = (part: string | undefined): string => (part === undefined ? "" : ` of the part "${part}"`);
@@ -413,7 +417,7 @@ export const filledAt = (edit: number, hit: Hit, words: string): Replaced => ({
   edit,
   hit,
   passes: true,
-  regions: [{ from: hit.from, to: hit.to, news: words === "" ? [] : [{ own: { t: "text", text: typed(words), marks: [] }, link: null }], asGiven: false }],
+  regions: [{ from: hit.from, to: hit.to, news: words === "" ? [] : [{ own: { t: "text", text: typed(words), marks: [] }, link: null }], asGiven: false, ...(hit.nameAt === undefined ? {} : { like: hit.nameAt }) }],
 });
 
 /** An offset in what a passage shows, for one that counts its objects by their tokens. */
@@ -448,7 +452,7 @@ function put(pieces: readonly Piece[], hit: Hit, region: Region): Piece[] {
     return pieces.map((p) => (p === form.piece ? { ...p, own: { ...own, token: withFormText(own.token, now) } } : p));
   }
   const words = seen.filter((x) => x.piece.own.t === "text" && x.from < x.to);
-  const like = (words.find((x) => (from < to ? x.from <= from && from < x.to : x.from < from && from <= x.to)) ?? words.find((x) => x.to > from) ?? words.at(-1))?.piece;
+  const like = (words.find((x) => region.like !== undefined && x.from <= region.like && region.like < x.to) ?? words.find((x) => (from < to ? x.from <= from && from < x.to : x.from < from && from <= x.to)) ?? words.find((x) => x.to > from) ?? words.at(-1))?.piece;
   const dressed = ({ own, link }: Piece): Piece => {
     if (own.t !== "text" || like?.own.t !== "text") return { own, link: link ?? like?.link ?? null };
     const look = own.look ?? like.own.look;

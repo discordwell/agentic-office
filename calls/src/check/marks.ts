@@ -9,21 +9,50 @@ export interface Opening {
   readonly line: string | null;
 }
 
-/** A row of dots or of low lines, as on paper for a pen; not the dots that lead to a page's number. */
-export const DOTS: RegExp = /(?<![.…_])(?:[.…]{4,}|…{2,}|_{4,})(?![.…_]|\s*\d+\s*$)/gu;
+/** A row of dots or of low lines, as on paper for a pen, by itself or in square brackets. */
+export interface Row {
+  readonly name: string;
+  /** Its first signs: "____", "[……]". */
+  readonly mark: string;
+  readonly from: number;
+  readonly to: number;
+  /** It reads as a place, and not as somebody who trails off in a sentence. */
+  readonly sure: boolean;
+}
 
-/** The words before a row of dots, which name it: "Date" of "Date: ……". */
-export const labelOf = (text: string): string =>
+const ROW = /(?<![.…_])(?:[.…]{4,}|…{2,}|_{4,})(?![.…_])/gu;
+/** What follows the dots of a list of contents: a page's number, in figures or Roman ones or as "A-1", and no year. */
+const PAGE = /^\s*(?!(?:19|20)\d\d\s*$)(?:\d+|[ivxlc]+|\p{Lu}-?\d+)\s*$/u;
+
+/** The words before a row of dots, which name it: "Date" of "Date: ……", and nothing of what stands before a tab or a line's end. */
+const labelOf = (text: string): string =>
   text
-    .replace(/^.*(?:[.…_]{4,}|\uFFFC|[,;.?!]\s)/su, "")
+    .replace(/[\s:⇥↵\uFFFC]+$/u, "")
+    .replace(/^.*(?:[.…_]{4,}\]?|[\]}»>]|[\uFFFC↵⇥\n\t]|[,;.?!]\s)/su, "")
     .replace(/[\s:]+$/u, "")
     .trim()
     .split(/\s+/u)
     .slice(-5)
     .join(" ");
 
-export const dotsIn = (text: string, line: string | null): Opening[] => [...text.matchAll(DOTS)].map((m) => ({ name: labelOf(text.slice(0, m.index)), place: "typed", mark: m[0].slice(0, 4), line }));
-export const openIn = (text: string, line: string | null): Opening[] => [...marksIn(text).filter(isOpen).map((m) => ({ name: m.name, place: "typed" as const, mark: m.mark, line })), ...dotsIn(text, line)];
+export function rowsIn(text: string): Row[] {
+  const marks = marksIn(text).filter((m) => !/^[.…_\s]+$/u.test(m.name));
+  return [...text.matchAll(ROW)].flatMap((m): Row[] => {
+    let [from, to] = [m.index, m.index + m[0].length];
+    if (marks.some((x) => x.from < to && from < x.to) || (!m[0].startsWith("_") && PAGE.test(text.slice(to)))) return [];
+    const boxed = /\[\s*$/u.exec(text.slice(0, from));
+    const end = boxed === null ? null : /^\s*\]/u.exec(text.slice(to));
+    if (boxed !== null && end !== null) [from, to] = [boxed.index, to + end[0].length];
+    const [before, first] = [text.slice(0, from), m[0].slice(0, 4)];
+    const sure = m[0] !== "...." || !/\p{L}\s*$/u.test(before) || !/^\s*\p{Ll}/u.test(text.slice(to));
+    return [{ name: labelOf(before), mark: end === null ? first : `[${first}]`, from, to, sure }];
+  });
+}
+/** The marks that hold a name; one that holds a row alone is that row. */
+export const namedIn = (text: string): ReturnType<typeof marksIn> => marksIn(text).filter((m) => !/^[.…_\s]{4,}$/u.test(m.name));
+
+export const dotsIn = (text: string, line: string | null): Opening[] => rowsIn(text).flatMap(({ name, mark, sure }) => (sure ? [{ name, place: "typed", mark, line }] : []));
+export const openIn = (text: string, line: string | null): Opening[] => [...namedIn(text).filter(isOpen).map((m) => ({ name: m.name, place: "typed" as const, mark: m.mark, line })), ...dotsIn(text, line)];
 
 const PLACE: Readonly<Record<PlaceKind, string>> = { field: "a field to fill in", merge: "a merge field", typed: "a place to fill in" };
 

@@ -3,4 +3,4 @@ export { folded, isOpen, marksIn, type Mark } from "./marks.ts";
 export { placesToFill, type Place } from "./places.ts";
 export { shownIn, type PlaceValue } from "./shown.ts";
 export { storyParts, type StoryPart } from "./stories.ts";
-export { atomsIn, paragraphsOf, past, type Atom } from "./words.ts";
+export { atomsIn, isTwin, paragraphsOf, past, type Atom } from "./words.ts";

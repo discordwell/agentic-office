@@ -397,7 +397,7 @@ export interface OpenPlace {
   readonly count: number;
   /** The lines it stands on, as `read` names them. */
   readonly lines: readonly string[];
-  /** False: no edit fills it here, as in a field its maker locked or in a control that is kept as it is. */
+  /** False: no `{ place, value }` fills it, as in a field its maker locked, a control kept as it is or what a field shows. */
   readonly open: boolean;
   /** Of fields: their ids, which `{ field, value }` takes. */
   readonly fields?: readonly string[];
@@ -469,10 +469,12 @@ export type WordEdit =
   | { readonly removeColumn: string; readonly column: number }
   /**
    * Every open place of this name (`facts.places`), whatever its brackets, takes the value in the look of its mark; those
-   * of one mark alone where `place` is that mark, "[Client]", and those of one line where `line` names it. A number and a
-   * day, `{ date: "2027-03-02" }`, are written as the document writes them, and in a field as `{ field, value }` has it.
+   * of one mark alone where `place` is that mark, "[Client]", and those of one line where `line` names it. `nth` picks
+   * one of all these, from 1 in the order of the file, as the second of three "[●]". A row of dots without a name goes by
+   * its mark, "____". A number and a day, `{ date: "2027-03-02" }`, are written as the document writes them, in a merge
+   * field as its switches say, and in a field as `{ field, value }` has it.
    */
-  | { readonly place: string; readonly value: string | number | boolean | { readonly date: string }; readonly line?: string }
+  | { readonly place: string; readonly value: string | number | boolean | { readonly date: string }; readonly line?: string; readonly nth?: number }
   /**
    * A new item of a repeating section right after the one of this id (`facts.repeats`), which it is like, its fields
    * empty but for `values`, by their names, each a value as `{ field, value }` takes it.

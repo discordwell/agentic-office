@@ -197,9 +197,9 @@ export function align(base: readonly Unit[], now: readonly Unit[], looks = false
   let n = wordsOf(now);
   const fit = looks ? looksFit(b, n) : null;
   const text = textOf(base);
-  const linked = b.tokens.flatMap((t, k) => (k > 0 && base[(b.from[k] ?? 0) - 1]?.link !== base[b.from[k] ?? 0]?.link ? [t.at] : []));
+  const linked = base.flatMap((u, k) => (k > 0 && base[k - 1]?.link !== u.link ? [base.slice(0, k).reduce((at, x) => at + x.ch.length, 0)] : []));
   const whole = wordDiff(text, 0, textOf(now), false, null, fit).regions;
-  const regions = keptOutOf(whole, text, linked);
+  const regions = keptOutOf(whole, text, { comments: [], links: linked });
   // A change that stops at a link's edge stops there in the new text too, "icon." before "icon.net" for one word.
   if (regions.some((r, k) => r !== whole[k])) {
     b = wordsOf(base, regions.flatMap((r) => [r.from, r.to]));
