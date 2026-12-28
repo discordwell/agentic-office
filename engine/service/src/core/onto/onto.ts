@@ -155,10 +155,9 @@ export function putOnto(ask: OntoAsk): Onto {
       if (from !== undefined && to !== undefined) heads[side].set(from, to);
     }
   // A head without a line, as one that holds a picture alone or that no page shows, is the one of the same bytes or name.
-  const told = new Set(ask.parts.map((p) => p.scope.base));
   const headsIn = (w: WDoc): Story[] => w.stories.filter((s) => /^(?:hdr|ftr)/u.test(s.scope));
   for (const side of ["theirs", "now"] as const) {
-    const left = headsIn(docs.base).filter((s) => !told.has(s.scope));
+    const left = headsIn(docs.base).filter((s) => ![...heads[side].values()].includes(s.part));
     for (const s of headsIn(docs[side])) {
       if (heads[side].has(s.part)) continue;
       const like = left.find((o) => o.named.t.source === s.named.t.source) ?? left.find((o) => o.part === s.part);

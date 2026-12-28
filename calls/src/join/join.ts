@@ -1,7 +1,7 @@
 // join: what one side did to a Word file both sides come from, put onto the other side's. The lines of the three are
 // paired as `compare` pairs them, the core merges their markup (core/onto), and the file given back is read again to
 // say what changed in it and what `theirs` has otherwise.
-import { putOnto, savePackage, type Only, type PartKin, type PlacedMet } from "@agentic-office/service/core";
+import { putOnto, savePackage, viewOf, type Only, type PartKin, type PlacedMet } from "@agentic-office/service/core";
 import { tracksChanges } from "@agentic-office/service/ao";
 import { changesBetween, laidOut, pairsOf, type Pairs } from "../compare/compare.ts";
 import { isSigned } from "../file.ts";
@@ -29,7 +29,7 @@ export async function joinWord({ base, theirs, now }: Versions, options: JoinOpt
     base: B.doc,
     theirs: T.doc,
     now: N.doc,
-    parts: partsOf(B, pairs, pairsOf(B, N), chosen, did.changes),
+    parts: partsOf([B, T, N], pairs, pairsOf(B, N), chosen, did.changes),
     prefer,
     stamp: tracked ? { author, date: date.toISOString().replace(/\.\d+Z$/u, "Z") } : null,
     habit: did.habit,
@@ -60,8 +60,11 @@ export async function joinWord({ base, theirs, now }: Versions, options: JoinOpt
 
 const listed = (some: readonly string[], last: "and" | "or"): string => (some.length < 2 ? (some[0] ?? "") : `${some.slice(0, -1).join(", ")} ${last} ${some.at(-1) ?? ""}`);
 
+/** The part of the package that a scope is; one all lines of which are taken out has none left to pair it by. */
+const partNamed = ({ doc }: Layout, scope: Laid["scope"]): string | undefined => viewOf(doc).wdoc.stories.find((s) => s.scope === scope)?.part;
+
 /** The lines of each part of `base` with what they are in the other two. */
-function partsOf(B: Layout, theirs: Pairs, now: Pairs, chosen: Chosen | null, changes: readonly WordChange[]): PartKin[] {
+function partsOf([B, T, N]: readonly [Layout, Layout, Layout], theirs: Pairs, now: Pairs, chosen: Chosen | null, changes: readonly WordChange[]): PartKin[] {
   const [gone, came] = [new Set(changes.map((c) => c.oldLine)), new Set(changes.map((c) => c.line))];
   const own = new Set(B.lines);
   const scopes = new Map<Laid["scope"], Laid[]>();
@@ -69,15 +72,15 @@ function partsOf(B: Layout, theirs: Pairs, now: Pairs, chosen: Chosen | null, ch
   for (const l of B.lines) scopes.set(l.scope, [...(scopes.get(l.scope) ?? []), l]);
   return [...scopes].flatMap(([scope, lines]): PartKin[] => {
     /** The part of another file that most of this one's lines are in. */
-    const there = (p: Pairs): Laid["scope"] | null => {
+    const there = (p: Pairs, other: Layout): Laid["scope"] | null => {
       const count = new Map<Laid["scope"], number>();
       for (const l of lines) {
         const to = p.nowOf.get(l)?.scope;
         if (to !== undefined) count.set(to, (count.get(to) ?? 0) + 1);
       }
-      return [...count].sort((x, y) => y[1] - x[1])[0]?.[0] ?? ([...p.units.keys()].some((l) => l.scope === scope && !own.has(l)) ? scope : null);
+      return [...count].sort((x, y) => y[1] - x[1])[0]?.[0] ?? ([...p.units.keys()].some((l) => l.scope === scope && !own.has(l)) || partNamed(other, scope) === partNamed(B, scope) ? scope : null);
     };
-    const [t, n] = scope === "body" ? (["body", "body"] as const) : [there(theirs), there(now)];
+    const [t, n] = scope === "body" ? (["body", "body"] as const) : [there(theirs, T), there(now, N)];
     const elements = (p: Pairs, to: Laid["scope"] | null): Map<number, number> => {
       const out = new Map<number, number>();
       // A paragraph's own line goes before one of an object or a section's end that stands in it.

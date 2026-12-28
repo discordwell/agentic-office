@@ -145,7 +145,11 @@ export interface JoinOptions {
    * side wrote in a line that the other took out stand in any case.
    */
   readonly prefer?: "now" | "theirs";
-  /** Only these changes, by the ids that `change` or `compare` gave them, whichever of the two was called the older. */
+  /**
+   * Only these changes, by the ids that `change` or `compare` gave them, whichever of the two was called the older. A
+   * footnote comes or goes with its mark. One that cannot be alone, as a row of a table that came whole, does nothing,
+   * and a note, `not_alone`, says which others to name with it.
+   */
   readonly only?: readonly string[];
   /** The date the tracked changes carry; now where it is left out. */
   readonly date?: Date;
@@ -172,7 +176,10 @@ export interface JoinedBase {
   /** What came over: `compare(now, file)`. */
   readonly changes: readonly ChangeBase[];
   readonly clashes: readonly ClashBase[];
-  /** What a program that shows `theirs` has to change to show `file`: `compare(theirs, file)`. Empty: they read alike. */
+  /**
+   * What a program that shows `theirs` has to change to show `file`: `compare(theirs, file)`, less what the program that
+   * wrote `theirs` did all through it, which the note `written_anew` names. Empty: they read alike.
+   */
   readonly differs: readonly ChangeBase[];
   readonly notes: readonly Note[];
 }

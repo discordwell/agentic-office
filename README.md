@@ -436,8 +436,11 @@ every line is no change: a note, `written_anew`, names it.
 both changed one line at different words, both stand; at the same words `now` stands, or `theirs` with
 `prefer: "theirs"`; and words that one side wrote in a line that the other took out stand in any case. `clashes` has the
 texts of all three. Tracked changes in `theirs` come over under their own
-authors. What it did directly is tracked where `now` tracks changes, or as `tracked` says. `differs` says what a program
-that shows `theirs` has to change to show the file given back.
+authors. What it did directly is tracked where `now` tracks changes, or as `tracked` says; Word keeps no tracked change
+of some things, as a link, a comment, a style or the paper, and a note, `not_tracked`, names those that came over.
+`only` takes single changes. A footnote goes with its mark; a change that cannot be alone, as a row of a table that came
+whole, does nothing, and a note, `not_alone`, says which to name with it. `differs` says what a program that shows
+`theirs` has to change to show the file given back.
 
 ### What else it uses
 

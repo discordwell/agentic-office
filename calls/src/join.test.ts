@@ -366,6 +366,13 @@ test("a footnote or a page head that theirs took out goes, and one that it put i
   expect(await back("Mind the beam.")).toEqual([LOFT, NEEDLES, GATE, "[section 1 · header] Boat club"]);
 });
 
+test("the lines that theirs took out of a page head go, and the head stays the one it was", async () => {
+  const headed = (header: string, ...more: readonly string[]): Uint8Array => word([LOFT, ...more].map((l) => para(run(l))).join(""), { header });
+  const r = await joined({ base: headed(para(run("Boat club")) + para("")), theirs: headed(para("")), now: headed(para(run("Boat club")) + para(""), GATE) });
+  expect(await texts(r.file)).toEqual([LOFT, GATE]);
+  expect(partOf(r.file, "/word/_rels/document.xml.rels").match(/Target="header/gu)).toHaveLength(1);
+});
+
 test("a row of a table that came whole does nothing alone, and a note says which change to name", async () => {
   const theirs = lines(LOFT);
   const from = word(para(run(LOFT)) + table([["Boat", "Berth"], ["Tern", "9"]]));
