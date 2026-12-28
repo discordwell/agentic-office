@@ -473,3 +473,35 @@ test("of two comments that read alike, one is taken back", async () => {
   const r = await joined({ base: done.file, theirs: from, now: done.file }, { only: [done.changes[1]?.id ?? ""] });
   expect((await linesOf(r.file)).map((l) => l.comments.length)).toEqual([1, 0]);
 });
+
+test("what a colleague proposes of a look, a page's too, comes over as theirs, and goes when it is taken back", async () => {
+  const BY_ANNA = 'w:author="Anna Holm" w:date="2026-12-18T10:00:00Z"';
+  const page = (right: number, more = ""): string => `<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1440" w:right="${right}" w:bottom="1440" w:left="1440" w:header="708" w:footer="708" w:gutter="0"/>${more}</w:sectPr>`;
+  const file = (look: string, own: string, sect: string): Uint8Array => word(para(run(LOFT)) + `<w:p>${own}<w:r>${look}<w:t>${GATE}</w:t></w:r></w:p>` + para(run(NEEDLES), { props: sect }) + para(run("End")));
+  const base = file("", "", page(1440));
+  const theirs = file(
+    `<w:rPr><w:b/><w:rPrChange w:id="1" ${BY_ANNA}><w:rPr/></w:rPrChange></w:rPr>`,
+    `<w:pPr><w:jc w:val="center"/><w:pPrChange w:id="2" ${BY_ANNA}><w:pPr/></w:pPrChange></w:pPr>`,
+    page(2000, `<w:sectPrChange w:id="3" ${BY_ANNA}>${page(1440)}</w:sectPrChange>`),
+  );
+  const proposed = async (f: Uint8Array): Promise<string[]> => (await linesOf(f)).flatMap((l) => l.pending.map((p) => `${p.kind} ${p.author} ${p.date}`)).sort();
+  expect(await proposed(theirs)).toHaveLength(3);
+  for (const how of [true, false]) {
+    const { file: both } = await joined({ base, theirs, now: base }, { tracked: how });
+    expect(await proposed(both)).toEqual(await proposed(theirs));
+    const back = await joined({ base: theirs, theirs: base, now: both }, { tracked: how });
+    expect(partOf(back.file)).not.toContain("Change ");
+    expect(partOf(back.file)).toContain('w:right="1440"');
+  }
+});
+
+test("a reference follows its clause directly, or tracked under the caller's name", async () => {
+  const see = para(run("See ") + field("REF _Ref1 \\r \\h", "1") + run("."));
+  const keys = para(marked("_Ref1", 1, run("Keys")), { props: ITEM });
+  const [base, theirs] = [word(keys + see), word(para(run("Ropes"), { props: ITEM }) + keys + see)];
+  for (const how of [true, false]) {
+    const r = await joined({ base, theirs, now: base }, { tracked: how });
+    expect((await texts(r.file)).at(-1)).toBe('See ⟦field REF: "2"⟧.');
+    expect(new Set([...partOf(r.file).matchAll(/w:author="([^"]*)"/gu)].map((m) => m[1]))).toEqual(new Set(how ? ["Ann Teal"] : []));
+  }
+});

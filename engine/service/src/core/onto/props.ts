@@ -139,7 +139,7 @@ const said = (xml: string | undefined): string =>
   xml === undefined ? "none" : `${[...attrsOf(xml)].filter(([k]) => !/rsid/u.test(k) && !(k === "w:id" && STATE.test(xml))).sort().join()}${xml.replace(/^<[^>]*>/u, "")}`;
 
 /** The tracked changes that stand among properties, of a look or of a row or cell put in or struck, whose ids each saving counts anew. */
-const STATE = /^<w:(?:(?:rPr|pPr|tblPr|trPr|tcPr)Change|ins|del|cellIns|cellDel|cellMerge)\b/u;
+const STATE = /^<w:(?:(?:rPr|pPr|tblPr|trPr|tcPr|sectPr)Change|ins|del|cellIns|cellDel|cellMerge)\b/u;
 /** The names of the tracked changes among properties that one of `base` and `theirs` has and the other not. `only`: their ids; null for all. */
 export function decidedIn(base: string, theirs: string, only: ReadonlySet<string> | null = null): Set<string> {
   const [b, t] = [base, theirs].map((x) => new Map(propsIn(x).flatMap((p) => (STATE.test(p.xml) ? [[p.name, p.xml] as const] : [])))) as [Map<string, string>, Map<string, string>];
