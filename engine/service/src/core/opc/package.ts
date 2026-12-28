@@ -463,7 +463,10 @@ export function openedAsWritten(doc: OpenDocument, limits: OpenLimits, before: R
 export function savePackage(doc: OpenDocument, meter?: WorkMeter): Uint8Array {
   const had = meter === undefined ? WRITTEN.get(doc) : undefined;
   if (had !== undefined) return had;
-  const bytes = written(doc, meter);
+  const anew = written(doc, meter);
+  // A file nothing was changed in is written as it was, and its bytes are held already.
+  const own = OWNED.get(doc);
+  const bytes = own !== undefined && isSame(own, anew) ? own : anew;
   if (meter === undefined) WRITTEN.set(doc, bytes);
   return bytes;
 }
