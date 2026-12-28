@@ -20,12 +20,14 @@ import {
 import type { MarkedPieces } from "../revisions/write/blocks.ts";
 import { wAt } from "../revisions/write/xml.ts";
 import type { StyleSheet } from "../styles/index.ts";
-import type { Named, WDoc } from "../wml/index.ts";
+import { gridWidths, type Named, type WDoc } from "../wml/index.ts";
 import { escapeAttribute, type XmlSplice } from "../xml/index.ts";
 import { alignOf, columnAligns } from "./table-follow.ts";
-import type { Place } from "./place.ts";
+import { placeSaid, type Place } from "./place.ts";
 import { ownColumns, placedAfter, wideCells } from "./table-across.ts";
-import { columnSlot } from "./table-column.ts";
+import { columnSlot, isCell } from "./table-column.ts";
+import type { GridRow, TableTarget } from "./table-grid.ts";
+import { leftOutProps, type LeftOut } from "./table-left-out.ts";
 import { formatFor, runsOf } from "./marked.ts";
 import { cellProps, downMarkup, gridMarkup, spanMarkup } from "./table-props.ts";
 import type { TableFormatPlan } from "./table-format.ts";
@@ -62,8 +64,13 @@ export function declare(
   place: Place,
   text = "",
 ): void {
-  const firstIn = place.into === null ? {} : { firstIn: place.into };
-  w.effect.inserted.push({ op, anchor, afterAnchor: place.after, text, kind, ...firstIn });
+  w.effect.inserted.push({ op, anchor, afterAnchor: place.after, text, kind, ...placeSaid(place) });
+}
+
+/** A table whose grid is written: `was` with columns that its grid had left out is wider by those. */
+export function reshapeGrid(w: Writer, n: Named, op: OpId, t: TableTarget, was: readonly number[]): void {
+  if (gridWidths(n, t.grid.w.at).length < was.length) w.effect.reshaped.push({ op, anchor: t.grid.anchor, widths: true });
+  else reshape(w, op, t.grid.anchor);
 }
 
 export const reshape = (w: Writer, op: OpId, anchor: AnchorId | null): void => {
@@ -156,8 +163,10 @@ export function writeWidths(
   }
 }
 
-function writeColumns(w: Writer, n: Named, splices: XmlSplice[], plan: ColumnsPlan, sheet: StyleSheet): void {
+function writeColumns(w: Writer, n: Named, splices: XmlSplice[], plan: ColumnsPlan, wdoc: WDoc): void {
   const mint = minter(w, plan.op);
+  const { sheet } = wdoc;
+  const was = widthsOf(wdoc, plan.t);
   const added = plan.grid
     .slice(plan.at - 1, plan.at - 1 + plan.columns.length)
     .reduce((a, b) => a + b, 0);
@@ -170,12 +179,15 @@ function writeColumns(w: Writer, n: Named, splices: XmlSplice[], plan: ColumnsPl
   let shown = 0;
   for (const row of plan.t.grid.rows) {
     const k = row.anchor === null ? -1 : shown++;
-    const slot = columnSlot(row, plan.at);
+    // A struck row that ends before the column stays as it is, so that it can come back so.
+    const slot = columnSlot(row, plan.at, k < 0 ? plan.at > endOf(row) : plan.leaves?.[k]);
     if (slot === null) continue;
     const own = ownColumns(plan, k);
-    const cells = sized(n, row.cells, placedAfter(row, plan, slot, own), plan.grid);
+    const cells = sized(n, row.cells, placedAfter(row, plan, slot, own), plan.grid, uneven(row, was.length) ? was : undefined);
     writeWidths(w, n, splices, plan.op, cells, () => added);
-    if (slot.k === "widen" || own.length === 0) continue;
+    const out = (side: "before" | "after"): number => (slot.k === "out" && slot.side === side ? plan.columns.length : 0);
+    writeLeftOut(w, n, splices, plan.op, row, { before: row.skipped + out("before"), after: row.after + out("after") }, plan.grid);
+    if (!isCell(slot) || slot.k === "widen" || own.length === 0) continue;
     const fresh = cells.filter((s) => s.old === null);
     const look = rowCellLook(n, row.cells);
     const x = wAt(n.t, slot.cell.w.at);
@@ -236,7 +248,23 @@ function writeColumns(w: Writer, n: Named, splices: XmlSplice[], plan: ColumnsPl
   );
   if (!grid.ok) throw new RangeError(`the table's grid: ${grid.why}`);
   splices.push(grid.splice);
-  reshape(w, plan.op, plan.t.grid.anchor);
+  reshapeGrid(w, n, plan.op, plan.t, was);
+}
+
+/** The column after a row's last cell. */
+const endOf = ({ cells }: GridRow): number => (cells.at(-1)?.column ?? 1) + (cells.at(-1)?.span ?? 0);
+
+/** Whether a row leaves columns of its table out, or ends before the last of its `columns`. */
+export const uneven = (row: GridRow, columns: number): boolean => row.skipped > 0 || endOf(row) <= columns;
+
+/** The columns a row leaves out before its first cell and after its last, once some went or came among them. */
+export function writeLeftOut(w: Writer, n: Named, splices: XmlSplice[], op: OpId, row: GridRow, next: LeftOut, grid: readonly number[]): void {
+  const props = leftOutProps(n, row, next, grid);
+  if (props === null) return;
+  const r = tableProperties(w, n, row.w.at, "w:trPr", props);
+  if (!r.ok) throw new RangeError(`a row's properties: ${r.why}`);
+  splices.push(r.splice);
+  reshape(w, op, row.anchor);
 }
 
 const endsBody = (n: Named, p: number): boolean =>
@@ -361,6 +389,6 @@ export function writeTableInsert(
     return;
   }
   const part = partOf(w, wdoc, plan.part);
-  if (plan.k === "columns") writeColumns(w, part.n, part.splices, plan, wdoc.sheet);
+  if (plan.k === "columns") writeColumns(w, part.n, part.splices, plan, wdoc);
   else writeTable(w, part.n, part.splices, plan);
 }

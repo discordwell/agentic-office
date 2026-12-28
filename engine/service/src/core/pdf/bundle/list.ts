@@ -22,6 +22,8 @@ export interface ListPage {
   readonly links: readonly { readonly entry: number; readonly x0: number; readonly top: number; readonly x1: number; readonly bottom: number }[];
 }
 
+/** The most lines a name takes; the rest of a longer one is dots. */
+const LONGEST = 5;
 const [TITLE, SIZE, PITCH] = [18, 11, 16];
 /** Room between the name, the dots and the number, in points. */
 const APART = 6;
@@ -74,7 +76,8 @@ export function listPages(title: string, entries: readonly ListEntry[], fonts: L
   y += PITCH;
   const numbers = Math.max(...entries.map((e) => widthOf(fonts.plain, e.page, SIZE)), 0);
   entries.forEach((e, entry) => {
-    const own = lines(fonts.plain, e.name, SIZE, x1 - x0 - numbers - DOTS - 2 * APART);
+    const all = lines(fonts.plain, e.name, SIZE, x1 - x0 - numbers - DOTS - 2 * APART);
+    const own = all.length <= LONGEST ? all : [...all.slice(0, LONGEST - 1), `${(all[LONGEST - 1] ?? "").slice(0, -3)}...`];
     if (y + own.length * PITCH > last && here().words.length > 0) {
       pages.push({ words: [], links: [] });
       y = first;

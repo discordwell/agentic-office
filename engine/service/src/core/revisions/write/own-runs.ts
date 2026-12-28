@@ -44,8 +44,8 @@ const source = (n: Named, el: number): string => {
 };
 const closing = (n: Named, el: number): string => tokenText(n.t, n.t.pair[el] ?? el);
 
-/** Fields that read the same wherever their paragraph stands, or that a write refreshes (ops/refs.ts): no counter. */
-const MOVING = new Set(["REF", "PAGEREF", "NOTEREF", "DOCPROPERTY", "MERGEFIELD", "DATE"]);
+/** Fields that read the same wherever their paragraph stands, or that a write refreshes (ops/refs.ts), a caption's number among them. */
+const MOVING = new Set(["REF", "PAGEREF", "NOTEREF", "DOCPROPERTY", "MERGEFIELD", "DATE", "SEQ"]);
 const movesWithWords = (instr: string): boolean => MOVING.has(fieldName(instr));
 
 /**

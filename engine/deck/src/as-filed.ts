@@ -2,7 +2,7 @@
 // with what the file itself sets, and nothing measured with fonts, sampled from pictures, held to the deck's ways or
 // advised. So a line says the same whatever stands beside it on its slide or in the deck: `words X` where the piece sets
 // a colour, `on Y` where it has a fill, and not where others differ from it.
-import type { DeckProjection, OpenDocument, PieceView } from "@agentic-office/contracts";
+import type { DeckProjection, OpenDocument, PieceView, SlideView } from "@agentic-office/contracts";
 import {
   anchoredFacts,
   cellFacts,
@@ -12,6 +12,7 @@ import {
   outlineFact,
   runFacts,
   type FolderPiece,
+  type FolderSlide,
 } from "@agentic-office/service/ao/deck";
 import { DEFAULT_LIMITS, openPackage, packageParts } from "@agentic-office/service/core";
 import { readDeck, type ColorContext, type DeckModel, type PieceModel } from "@agentic-office/service/core/pml";
@@ -47,6 +48,9 @@ export function givenBy({ deck, pieces }: Filed): { readonly sizes: ReadonlyMap<
   return { sizes: sizesGiven(deck, all, anchorOf), paras: paraFacts(deck, all, anchorOf).given };
 }
 
+/** What was made of a slide's view, with what beside it that was made of. */
+const FILED = new WeakMap<SlideView, { readonly lang: string; readonly masters: DeckModel["masters"]; readonly pairs: readonly Pair[]; readonly filled: readonly string[]; readonly slide: FolderSlide }>();
+
 /** The deck's lines as its file has them; null for a file whose model does not read. */
 export function asFiled(x: DeckProjection, bytes: Uint8Array): { readonly laid: Departed; readonly filed: Filed } | null {
   const opened = openPackage(bytes, DEFAULT_LIMITS, ["presentation"]);
@@ -61,7 +65,16 @@ export function asFiled(x: DeckProjection, bytes: Uint8Array): { readonly laid: 
     const slide = deck.slides[i];
     if (slide === undefined) return s;
     const theme = colorsOf(deck, i);
+    const lang = x.header.properties?.language ?? "";
+    // A slide's view is one object for as long as it, what it is drawn on and its names stay (core/pieces views.ts).
+    const kept = FILED.get(s);
+    if (kept !== undefined && kept.lang === lang && kept.masters.length === deck.masters.length && kept.masters.every((m, k) => m === deck.masters[k])) {
+      for (const [v, m] of kept.pairs) pieces.set(v.anchor, m);
+      filled.push(...kept.filled);
+      return kept.slide;
+    }
     const pairs: Pair[] = [];
+    const before = filled.length;
     paired(s.pieces, slide.pieces, theme, pairs);
     for (const [v, m] of pairs) pieces.set(v.anchor, m);
     const models = new Map(pairs.map(([v, m]) => [v, m] as const));
@@ -69,7 +82,6 @@ export function asFiled(x: DeckProjection, bytes: Uint8Array): { readonly laid: 
     const paths = new Map(withPaths(slide.pieces));
     const [runs, sizes, anchored] = [runFacts(deck, i, true), sizeFacts(deck, i), anchoredFacts(deck, slide)];
     const arrows = arrowsShown(slide, (m) => anchors.get(m) ?? null);
-    const lang = x.header.properties?.language ?? "";
     const factsOf = (v: PieceView, m: PieceModel, ctx: ColorContext | null): string[] => {
       const path = paths.get(m) ?? [];
       const langs = [...new Set(langsOf(m, xml))].sort();
@@ -111,12 +123,14 @@ export function asFiled(x: DeckProjection, bytes: Uint8Array): { readonly laid: 
         ...(v.chart === null ? {} : { chart: chartView(doc, m, true) }),
       };
     };
-    return {
+    const made: FolderSlide = {
       ...s,
       pieces: s.pieces.map(filed),
       notes: { ...s.notes, paragraphs: s.notes.paragraphs.map((p) => ({ ...p, flags: [] })) },
       background: groundSaid({ deck, doc, xml }, slide, theme),
     };
+    FILED.set(s, { lang, masters: deck.masters, pairs, filled: filled.slice(before), slide: made });
+    return made;
   });
   const laid = {
     ...bare({ ...x, slides }),

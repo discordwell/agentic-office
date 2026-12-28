@@ -279,7 +279,7 @@ export function noteText(n: ReceiptNote): string {
       return `note: ${n.name} is changed with the field${others}`;
     }
     case "paragraph_emptied":
-      return `note: {${n.anchor}} was emptied, not deleted: its text was deleted and its paragraph stays, because a cell, note, header, footer or body always holds one paragraph`;
+      return `note: {${n.anchor}} was emptied, not deleted: its text was deleted and its paragraph stays, because ${n.between === true ? "Word joins two tables that touch into one" : "a cell, note, header, footer or body ends with a paragraph, which Word keeps"}`;
     case "claim_cells_unchecked":
       return `note: ${uncheckedText(n)}`;
     case "pages_unchecked":

@@ -10,6 +10,7 @@ import type {
   FolderProblem,
   LineAt,
 } from "@agentic-office/contracts/folder";
+import { atOnce, type Steps } from "@agentic-office/contracts/turns";
 import type { AnchorId } from "@agentic-office/types";
 import { breaksOf, heightOf, parseInline } from "@agentic-office/contracts/marks";
 import { unread } from "./cell.ts";
@@ -118,6 +119,7 @@ interface Pending {
   content: string;
   readonly at: LineAt;
   readonly wrote: string;
+  goesOn: number;
 }
 
 /** Reads a file of anchored lines; `read` turns one logical line's content into a FolderLine's fields. */
@@ -144,7 +146,7 @@ class Reader {
   }
 
   /** `typed`: the file as it is; `was`: as ao wrote it. */
-  run(typed: string, was: string): FolderParse {
+  *run(typed: string, was: string): Steps<FolderParse> {
     const issued = anchorsIn(was);
     const { text, ...ruled } = ruledTables(typed);
     this.ruled = ruled;
@@ -154,7 +156,10 @@ class Reader {
     const runOns = new RunOns(was, text);
     const physical = text.split("\n");
     if (physical.at(-1) === "") physical.pop();
-    physical.forEach((raw, i) => this.line(raw, { file: this.path, line: i + 1 }, issued, runOns));
+    for (const [i, raw] of physical.entries()) {
+      yield;
+      this.line(raw, { file: this.path, line: i + 1 }, issued, runOns);
+    }
     this.settle();
     return { lines: this.lines, problems: this.problems, notes: this.notes };
   }
@@ -177,7 +182,10 @@ class Reader {
     }
     if (form.k === "blank") return;
     if (form.k === "more") {
-      if (this.pending?.anchor === form.anchor) this.pending.content += ` ${form.rest}`;
+      if (this.pending?.anchor === form.anchor) {
+        this.pending.content += ` ${form.rest}`;
+        this.pending.goesOn++;
+      }
       else {
         this.settle();
         const said = `A {${form.anchor}}+ line continues its block, so it follows that block's line.`;
@@ -189,7 +197,7 @@ class Reader {
     this.settle();
     if (form.k === "attach")
       this.lines.push({ kind: "attach", at, owner: this.owner, raw: form.raw });
-    else this.pending = { anchor: form.anchor, content: form.content, at, wrote: raw };
+    else this.pending = { anchor: form.anchor, content: form.content, at, wrote: raw, goesOn: 0 };
   }
 
   /** Reads the logical line gathered so far: its block line and every + line after it. */
@@ -209,7 +217,7 @@ class Reader {
     const row = alignedRow(content, this.ruled.columns.get(p.at.line), p.anchor !== "new");
     const line = lineOf(row, p.anchor, p.at);
     const underRule = line.kind === "row" && this.ruled.under.has(p.at.line);
-    this.lines.push(underRule ? { ...line, underRule } : line);
+    this.lines.push(line.kind !== "row" ? line : { ...line, ...(underRule ? { underRule } : {}), ...(p.goesOn > 0 ? { goesOn: p.goesOn } : {}) });
   }
 }
 
@@ -356,16 +364,19 @@ function tableHead(line: FolderLine, next: FolderLine | undefined): FolderLine {
   return { kind: "fixed", at: line.at, anchor: "new", raw: "⟦table⟧", meta: line.meta };
 }
 
-/** README.md and styles.md hold no block. */
-export function parseFolderFile(file: FolderFile, text: string): FolderParse {
+export const parseFolderFile = (file: FolderFile, text: string): FolderParse => atOnce(parseSteps(file, text));
+
+/** As parseFolderFile, in steps. README.md and styles.md hold no block. */
+export function* parseSteps(file: FolderFile, text: string): Steps<FolderParse> {
   if (DESCRIPTIONS.has(file.path)) return { lines: [], problems: [], notes: [] };
   if (file.path === HEADER_FOOTER_FILE && !file.editable) return readProtected(file, text);
   if (file.path === NOTES_FILE)
-    return new Reader(file.path, readNote).run(text, file.text);
+    return yield* new Reader(file.path, readNote).run(text, file.text);
   if (file.path === HEADER_FOOTER_FILE)
-    return new Reader(file.path, readPlaced).run(tagsJoined(text), file.text);
+    return yield* new Reader(file.path, readPlaced).run(tagsJoined(text), file.text);
   const spans = spansJoined(text, anchorsIn(file.text));
-  const read = new Reader(file.path, readKept).run(spans, file.text);
+  yield;
+  const read = yield* new Reader(file.path, readKept).run(spans, file.text);
   const lines = read.lines.map((l, i) => tableHead(l, read.lines[i + 1]));
   // A table's line takes its rows' height, which a paragraph's own refuses (line.ts readContent).
   const takes = (l: FolderLine): boolean =>

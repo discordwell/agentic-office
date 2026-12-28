@@ -8,7 +8,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { readUndos, writeJson, type Paths } from "@agentic-office/host/state";
 import { besideFiles } from "../dates-given.ts";
-import type { StillFault } from "../still-faults.ts";
+import type { StillFault } from "@agentic-office/service/ao/found";
 import { isAnother, marksIn } from "./another-deck.ts";
 import { keyOf, type DeckSaid, type Image } from "./deck-said.ts";
 import type { DeckBase, SlideBase } from "@agentic-office/deck/folder";

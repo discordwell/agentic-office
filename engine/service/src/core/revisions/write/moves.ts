@@ -210,15 +210,16 @@ function whole(n: Named, from: Half): Mark[] {
 
 /**
  * What stands on the words of a paragraph moved whole, `from` to `to`, carried with them as the move is accepted: its
- * bookmarks, comments and permissions, each at the words it stood at. Nothing where the two halves' words differ, as
- * where another editor cut one, nor a comment where the new place has comments of its own, as an editor that copies
- * them writes it.
+ * bookmarks, comments and permissions, each at the words it stood at, or around all of them where the new place's were
+ * changed. No comment where the new place has comments of its own, as an editor that copies them writes it.
  */
 export function carriedWith(n: Named, from: MoveHalf, to: MoveHalf): Carried {
   const [had, has] = [halfOf(n, from.p, from.halves), halfOf(n, to.p, to.halves)];
-  if (had.others || had.words !== has.words || had.marks.length === 0) return NOTHING;
+  if (had.others || has.words === "" || had.marks.length === 0) return NOTHING;
   const commented = has.marks.some((m) => m.key.startsWith("w:comment|"));
-  const goes = whole(n, had).filter((m) => !(commented && m.key.startsWith("w:comment|")));
+  const goes = whole(n, had)
+    .filter((m) => !(commented && m.key.startsWith("w:comment|")))
+    .map((m) => (had.words === has.words ? m : { ...m, at: (n.name[m.el] ?? "").endsWith("Start") ? 0 : has.words.length }));
   const splices = putAt(n, has, goes, (el) => source(n, el));
   return splices === null ? NOTHING : { splices, gone: new Set(goes.map((m) => m.el)) };
 }

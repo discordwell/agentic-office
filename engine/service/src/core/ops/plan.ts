@@ -19,6 +19,7 @@ import { sectionTables } from "./section-tables.ts";
 import { resolveInsert, type InsertPlan } from "./insert.ts";
 import { resolveFormat } from "./format.ts";
 import { listsApart } from "./new-lists.ts";
+import { tiedOnce } from "../fields/resolve.ts";
 import { placedGaps } from "./plan-gaps.ts";
 import type { FormatPlan } from "./format-plan.ts";
 import { resolveReplace, type ReplacePlan } from "./replace.ts";
@@ -366,7 +367,8 @@ export function planBatch(c: Context, ops: readonly Numbered[], ctx: ApplyContex
     ctx,
     plans.filter((p): p is DeletePlan => p.k === "delete"),
   );
-  return placedGaps(c, plans, ctx, whole);
+  const once = tiedOnce(plans);
+  return once.ok ? placedGaps(c, once.plans, ctx, whole) : once;
 }
 
 /** A break the turn itself put in and nobody has accepted: a tracked deletion takes it out whole, as Reject does. */

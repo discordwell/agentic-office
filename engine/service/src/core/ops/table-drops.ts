@@ -4,7 +4,7 @@
 // width (table-widths.ts) and the grid changed. A tracked draft still shows a deleted column's cells, each with its
 // pending deletion, so the direct draft that accepts them declares them deleted apart (Writer.directDeleted).
 import type { AnchorId, OpId } from "@agentic-office/types";
-import { cellDeletion, cellMerge, rowDeletion } from "../revisions/write/index.ts";
+import { cellDeletion, cellMerge, rowDeletion, withControl } from "../revisions/write/index.ts";
 import { markRevision, wAt } from "../revisions/write/xml.ts";
 import { children, type Named, type WCell, type WDoc } from "../wml/index.ts";
 import { elementRange, type XmlSplice } from "../xml/index.ts";
@@ -14,11 +14,11 @@ import type { TableDrop } from "./table-delete.ts";
 import { widthsOf } from "./table-insert.ts";
 import { gridMarkup } from "./table-props.ts";
 import { gridWithout, sized, type Placed, type Sized } from "./table-widths.ts";
-import { minter, reshape, tableProperties, writeWidths } from "./table-write.ts";
+import { minter, reshape, reshapeGrid, tableProperties, uneven, writeLeftOut, writeWidths } from "./table-write.ts";
 import { ownBy } from "./targets.ts";
 import { partOf, type Writer } from "./writer.ts";
 
-const removed = (n: Named, el: number): XmlSplice => ({ ...elementRange(n.t, el), text: "" });
+const removed = (n: Named, el: number): XmlSplice => ({ ...elementRange(n.t, withControl(n, el, "both")), text: "" });
 
 /**
  * An empty paragraph after a table that ends the body, which nothing but the section's properties follows: once the
@@ -174,7 +174,11 @@ function writeColumnDrop(
         .slice(Math.max(column, from) - 1, Math.min(last, to))
         .reduce((a, b) => a + b, 0);
     };
-    writeWidths(w, n, splices, op, sized(n, row.cells, placedWithout(row, from, to), next), lost);
+    writeWidths(w, n, splices, op, sized(n, row.cells, placedWithout(row, from, to), next, uneven(row, widths.length) ? widths : undefined), lost);
+    const end = (row.cells.at(-1)?.column ?? 1) + (row.cells.at(-1)?.span ?? 0);
+    const gone = (first: number, last: number): number => Math.max(0, Math.min(last, to) - Math.max(first, from) + 1);
+    const left = { before: row.skipped - gone(1, row.skipped), after: row.after - gone(end, end + row.after - 1) };
+    writeLeftOut(w, n, splices, op, row, left, next);
     reshape(w, op, row.anchor);
   }
   const grid = tableProperties(
@@ -186,7 +190,7 @@ function writeColumnDrop(
   );
   if (!grid.ok) throw new RangeError(`the table's grid: ${grid.why}`);
   splices.push(grid.splice);
-  reshape(w, op, d.t.grid.anchor);
+  reshapeGrid(w, n, op, d.t, widths);
 }
 
 /** The table drops of one delete op. */

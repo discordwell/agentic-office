@@ -26,8 +26,10 @@ import type { StoryScope } from "@agentic-office/types";
 import { openedFile, type WordFile } from "../file.ts";
 import type { Laid } from "../layout.ts";
 import { linesOf } from "../session.ts";
+import { chartBooksHeld } from "./chart-books.ts";
 import { counted, insideHeld, leftHeld, nameHeld, pathsHeld, pathsOnce, propertiesHeld, short, type LineAt } from "./office.ts";
-import type { Held, PlaceKind } from "./types.ts";
+import { dotsIn, openingsHeld, type Opening } from "./marks.ts";
+import type { Held } from "./types.ts";
 
 /** All but a table's grid as it was (w:tblGridChange), which names nobody and shows nobody anything. */
 const CHANGES = /^w:(?:ins|del|moveFrom|moveTo|cellIns|cellDel|cellMerge|numberingChange|\w+PrChange|customXml(?:Ins|Del|MoveFrom|MoveTo)RangeStart)$/u;
@@ -103,40 +105,17 @@ function commentsHeld(file: WordFile, stories: readonly Story[], lineOf: LineOf)
   });
 }
 
-/** A row of dots or of low lines, as on paper for a pen; not the dots that lead to a page's number. */
-const DOTS = /(?<![.…_])(?:[.…]{4,}|…{2,}|_{4,})(?![.…_]|\s*\d+\s*$)/gu;
 const KIND = { control: "field", older: "field", merge: "merge", worked: "merge", typed: "typed" } as const;
-const PLACE: Readonly<Record<PlaceKind, string>> = { field: "a field to fill in", merge: "a merge field", typed: "a place to fill in" };
-
-/** The words before a row of dots, which name it: "Date" of "Date: ……". */
-const labelOf = (text: string): string =>
-  text
-    .replace(/^.*(?:[.…_]{4,}|\uFFFC|[,;.?!]\s)/su, "")
-    .replace(/[\s:]+$/u, "")
-    .trim()
-    .split(/\s+/u)
-    .slice(-5)
-    .join(" ");
-
 function placesHeld(stories: readonly Story[], lineOf: LineOf): Held[] {
-  const found: { name: string; place: PlaceKind; mark: string; line: string | null }[] = [];
+  const found: Opening[] = [];
   for (const { scope, n } of stories) {
     for (const p of placesToFill(n)) {
       if (p.twin || !isBare(n, p)) continue;
       for (const name of p.k === "worked" ? p.names : p.names.slice(0, 1)) found.push({ name, place: KIND[p.k], mark: p.k === "worked" ? `«${name}»` : p.mark, line: lineOf(scope, p.at) });
     }
-    for (const p of paragraphsOf(n)) {
-      const text = atomsIn(n, p).flatMap((a) => (a.kind === "text" || a.kind === "gap" ? [a.text] : [])).join("");
-      for (const m of text.matchAll(DOTS)) found.push({ name: labelOf(text.slice(0, m.index)), place: "typed", mark: m[0].slice(0, 4), line: lineOf(scope, p) });
-    }
+    for (const p of paragraphsOf(n)) found.push(...dotsIn(atomsIn(n, p).flatMap((a) => (a.kind === "text" || a.kind === "gap" ? [a.text] : [])).join(""), lineOf(scope, p)));
   }
-  return [...Map.groupBy(found, (f) => `${f.place} ${f.name.toLowerCase()} ${f.mark}`).values()].flatMap((all): Held[] => {
-    const [first] = all;
-    if (first === undefined) return [];
-    const { name, place, mark } = first;
-    const what = name === "" ? `A place marked "${mark}"` : `"${name}", ${PLACE[place]}`;
-    return [{ kind: "open_place", name, place, mark, count: all.length, lines: [...new Set(all.flatMap((f) => f.line ?? []))], said: `${what}, is still open${all.length === 1 ? "" : ` in ${all.length} places`}.` }];
-  });
+  return openingsHeld(found);
 }
 
 const paragraphsIn = (blocks: readonly WBlock[]): WPara[] =>
@@ -243,15 +222,15 @@ function peopleOf({ doc }: WordFile): string[] {
 const relatedTo = (doc: WordFile["doc"], kind: "people" | "settings"): Named | null => namedPart(doc, related(relationshipsOf(doc, mainDocumentPart(doc)), kind));
 
 /** The file with a number of its own for each tracked change: its lines and their names are the same, and each change is counted. */
-function counting(file: WordFile): WordFile {
+async function counting(file: WordFile): Promise<WordFile> {
   const doc = countable(file.doc);
   if (doc === file.doc) return file;
-  const opened = openedFile(savePackage(doc));
+  const opened = await openedFile(savePackage(doc));
   return opened.ok ? opened.file : file;
 }
 
 export async function wordHolds(given: WordFile): Promise<Held[]> {
-  const file = counting(given);
+  const file = await counting(given);
   const { lines } = await linesOf(file);
   const all: Story[] = readDocument(file.doc).stories.map((s) => ({ scope: s.scope, n: s.named, blocks: s.blocks }));
   const stories = all.filter((s) => isWords(s.scope));
@@ -293,5 +272,6 @@ export async function wordHolds(given: WordFile): Promise<Held[]> {
     ...codesHeld(stories, lineOf),
     ...insideHeld(file.doc, lineAt),
     ...leftHeld(file.doc, lineAt),
+    ...chartBooksHeld(file.doc, lineAt),
   ];
 }

@@ -2,8 +2,7 @@
 // LibreOffice does; and a script that adds a row copies the height of the others, which stay as tall as they are stored
 // though their words would fit. Smaller words or other columns lift nothing there; lower rows do, or both together: a
 // save of ao's lets the rows shrink with their words, another program keeps the height that is stored.
-import type { StillFault } from "../still-faults.ts";
-import { listed } from "./book-places.ts";
+import { listed, type StillFault } from "@agentic-office/service/ao/found";
 import type { Slide } from "./drawn-slide.ts";
 
 const PAST = /^the table's foot runs ([\d.]+) in past /u;

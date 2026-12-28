@@ -96,7 +96,8 @@ test("lines are found in a file that has moved on, by their id or their words, a
   expect(all).toContain("| Gull | 9 m |");
   expect(all.find((t) => t.includes("never"))).toMatch(/⟨2\.⟩ A berth may never be let\.$/u);
   expect(r.clashes).toEqual([]);
-  expect(r.differs.map((c) => c.now)).toEqual(["The old loft is swept daily.", expect.stringContaining("never")]);
+  // The whole table is in the cut, and so is what the other side made of its other row.
+  expect(r.differs.map((c) => c.now)).toEqual(["The old loft is swept daily.", expect.stringContaining("never"), "| Gull | 9 m |"]);
 });
 
 test("a line that now has no more is named, words somebody wrote in it stand, and with no line left there is no place", async () => {

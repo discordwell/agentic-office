@@ -1,16 +1,17 @@
 // The stories of a document and the parts that hold them: the body, each header and footer the section
 // properties name, the footnotes, the endnotes and the comments, found through the main part's relationships.
 import type { OpenDocument, StoryPlace } from "@agentic-office/contracts";
+import type { Steps } from "@agentic-office/contracts/turns";
 import type { PartName, StoryScope } from "@agentic-office/types";
 import { mainDocumentPart, packagePart, relationshipsOf, type Relationship } from "../opc/index.ts";
 import { printedPart, printWords } from "../pdf/pictures/index.ts";
 import { readDeckTheme, readNumbering, readStyles, readThemeFontLang } from "../styles/index.ts";
-import { blockReader, readBlocks, type BlockReader } from "./blocks.ts";
+import { blockReader, blocksSteps, readBlocks, type BlockReader } from "./blocks.ts";
 import { asideEntries, readComments } from "./comments.ts";
 import { FieldReader } from "./fields.ts";
 import { keepStory, knownOf, type ReadBy } from "./known.ts";
 import type { CommentInfo, Story, WBlock, WDoc } from "./model.ts";
-import { attr, child, children, nameElements, placesOf as placesOfName, relTypeIs, type Named } from "./names.ts";
+import { attr, child, children, nameElements, namedSteps, placesOf as placesOfName, relTypeIs, type Named } from "./names.ts";
 import { noteNumbers } from "./notes.ts";
 import { editingRestricted, evenAndOddPages, hyphenated, placesOf } from "./sections.ts";
 
@@ -104,12 +105,12 @@ function partStories(
 }
 
 /** Every footnote or endnote that is not a separator, in part order, as one story. */
-function noteStory(
+function* noteStory(
   doc: OpenDocument,
   part: PartName | null,
   kind: "fn" | "en",
   sheet: WDoc["sheet"],
-): Story | null {
+): Steps<Story | null> {
   const n = namedPart(doc, part);
   const root = kind === "fn" ? "w:footnotes" : "w:endnotes";
   if (part === null || n === null || n.name[n.t.root] !== root) return null;
@@ -121,7 +122,7 @@ function noteStory(
     const type = attr(n, c, "w", "type") ?? "normal";
     if (type !== "normal") continue;
     r.note = attr(n, c, "w", "id") ?? "";
-    blocks.push(...readBlocks(r, c));
+    blocks.push(...(yield* blocksSteps(r, c)));
   }
   r.note = null;
   return story(doc, kind, part, r, blocks);
@@ -176,19 +177,24 @@ function numberingOf(n: Named | null): WDoc["numbering"] {
 }
 
 /** Reads every story of the document. Pure; the caller caches it per document. */
-export function readStories(doc: OpenDocument): WDoc {
+export function* storiesSteps(doc: OpenDocument): Steps<WDoc> {
   const main = mainDocumentPart(doc);
   const rels = relationshipsOf(doc, main);
+  const xml = packagePart(doc, main)?.xml ?? null;
+  if (xml !== null) yield* namedSteps(xml.tokens);
   const settings = namedPart(doc, related(rels, "settings"));
   const sheet = sheetOf(namedPart(doc, related(rels, "styles")), namedPart(doc, related(rels, "theme")), settings);
+  yield;
   const numbering = numberingOf(namedPart(doc, related(rels, "numbering")));
+  yield;
   const n = namedPart(doc, main);
   const stories: Story[] = [];
   let comments: ReadonlyMap<string, CommentInfo> = new Map();
   const body = n === null ? -1 : child(n, n.t.root, "w:body");
   if (n !== null && body >= 0) {
     const r = reader(doc, main, n, sheet);
-    stories.push(story(doc, "body", main, r, readBlocks(r, body)));
+    stories.push(story(doc, "body", main, r, yield* blocksSteps(r, body)));
+    yield;
     const { hdr, ftr } = headerFooterParts(n, rels);
     const places = placesOf(n, rels, evenAndOddPages(settings));
     stories.push(
@@ -199,7 +205,7 @@ export function readStories(doc: OpenDocument): WDoc {
       ["fn", "footnotes"],
       ["en", "endnotes"],
     ] as const) {
-      const s = noteStory(doc, related(rels, rel), kind, sheet);
+      const s = yield* noteStory(doc, related(rels, rel), kind, sheet);
       if (s !== null) stories.push(s);
     }
     const c = commentStory(doc, rels, sheet);

@@ -201,11 +201,23 @@ test("a text of several lines is shown with its line breaks, and a date that is 
   expect(part(r, "marks")[0]?.date).toBeNull();
 });
 
+test("the facts are given alone, without a line", async () => {
+  const file = pdf([{ text: [{ at: [72, 100], words: "The boat" }], on: [{ box: [72, 300, 200, 16], keys: textField("boat") }] }]);
+  expect(await read(file, { only: "facts" })).toMatchObject({ ok: true, format: "pdf", lines: [], facts: { title: "Mooring", may: { fill: true } } });
+});
+
 test("a turned page gives its places as a viewer shows it", async () => {
   const file = pdf([{ keys: "/Rotate 90", on: [{ box: [100, 42, 50, 20], keys: "/Subtype /Square /C [1 0 0] /F 4" }] }]);
   const r = await reading(file);
   expect(part(r, "pages")[0]).toMatchObject({ width: 842, height: 595, turn: 90 });
   expect(part(r, "marks")[0]?.box).toEqual([780, 100, 20, 50]);
+});
+
+test("a file whose list of pages runs in a circle is refused, and the next one is read", async () => {
+  const round = pdf([{ text: [{ at: [72, 100], words: "The boat" }] }], { objects: ["<< /Type /Pages /Kids [{o1}] /Count 1 /MediaBox [0 0 595 842] >>", "<< /Type /Pages /Kids [{o2}] /Count 1 >>", "<< /Type /Pages /Kids [{o0}] /Count 1 >>"] });
+  const text = new TextDecoder("latin1").decode(round).replace("/Count 1 /Kids [6 0 R]", "/Count 2 /Kids [6 0 R 8 0 R]");
+  expect(await read(Uint8Array.from(text, (c) => c.charCodeAt(0)))).toMatchObject({ ok: false, refused: [{ code: "file_unreadable" }] });
+  expect((await reading(round)).lines).toHaveLength(2);
 });
 
 test("a file that asks for a password, and one that is no whole PDF, are refused with why", async () => {

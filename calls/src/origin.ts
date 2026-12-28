@@ -56,20 +56,12 @@ function apart(a: ReadonlyMap<string, number>, b: ReadonlyMap<string, number>): 
 }
 
 const same = (a: Uint8Array, b: Uint8Array): boolean => a.length === b.length && a.every((x, k) => x === b[k]);
-const begins = (a: Uint8Array, b: Uint8Array): boolean => a.length >= b.length && b.every((x, k) => x === a[k]);
-const isPdf = (bytes: Uint8Array): boolean => new TextDecoder("latin1").decode(bytes.subarray(0, 1024)).includes("%PDF-");
 const refused = (code: string, said: string): Refused => ({ ok: false, refused: [{ edit: null, code, said }] });
 
 /** Which of `earlier` the file `theirs` was made from. */
 export function originOf(theirs: Uint8Array, earlier: readonly Uint8Array[]): Origin | Refused {
   const kind = kindOfBytes(theirs, DEFAULT_LIMITS);
   const equal = earlier.flatMap((e, k) => (same(e, theirs) ? [k] : []));
-  if (kind === null && isPdf(theirs)) {
-    // A program that adds to a PDF leaves the bytes it had first in the file.
-    const [first] = earlier.flatMap((e, k) => (isPdf(e) && begins(theirs, e) ? [k] : [])).sort((a, b) => (earlier[b]?.length ?? 0) - (earlier[a]?.length ?? 0));
-    if (first === undefined) return refused("origin_untold", "Which version a PDF was made from is told only where it holds that version's bytes, and this one holds none of them.");
-    return { ok: true, format: "pdf", index: equal.at(-1) ?? first, sure: equal.length < 2 };
-  }
   const mine = kind === null ? null : contentOf(theirs);
   if (kind === null || mine === null) return refused("file_unreadable", "`theirs` is no Word document, workbook, deck or PDF that can be read.");
   const format = FORMATS[kind];

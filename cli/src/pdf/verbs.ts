@@ -68,7 +68,7 @@ import { wroteAt } from "./sent-lines.ts";
 import { unshownLeft, unshownLines } from "./unshown.ts";
 import { saveRunning } from "./running-save.ts";
 import { ownLinesBack, saveWords, wordsAsked } from "./words-save.ts";
-import { wrongDayLine } from "../wrong-weekday.ts";
+import { wrongDayLine } from "@agentic-office/service/ao/found";
 
 const said = (exit: Said["exit"], ...lines: string[]): Said => ({ exit, text: lines.join("\n") });
 const withAuthor = (h: HostRecord, author: string | null): HostRecord => ({

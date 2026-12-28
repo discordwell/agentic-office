@@ -314,26 +314,34 @@ const formatted = new WeakMap<
   WeakMap<OpenDocument, { base: AnchorMap; draft: AnchorMap; out: AnchorId[] | null }>
 >();
 
-/** The blocks of a state that stand in no table and no comment, by their anchors, in the order of its stories. */
-function placesOf(state: DocState): Map<AnchorId, number> {
-  const out = new Map<AnchorId, number>();
+/** The blocks of a state that stand in no table and no comment, a section's break among them, and by each table its rows, in their order. */
+function placesOf(state: DocState): Map<AnchorId | null, AnchorId[]> {
+  const out = new Map<AnchorId | null, AnchorId[]>([[null, []]]);
   for (const s of bindAnchors(viewOf(state.doc), state.anchors).stories)
     s.story.blocks.forEach((b, i) => {
       const anchor = s.anchors[i];
-      if (anchor !== undefined && b.path.length === 1 && b.scope !== "cmt") out.set(anchor, out.size);
+      const table = b.body.k === "row" ? s.anchors[b.body.table] : (b.path.length === 1 || b.kind === "section_mark") && b.scope !== "cmt" ? null : undefined;
+      if (anchor !== undefined && table !== undefined) {
+        const had = out.get(table);
+        if (had === undefined) out.set(table, [anchor]);
+        else had.push(anchor);
+      }
     });
   return out;
 }
 
-/** The tables and paragraphs a write moved whole (ops/table-move.ts): blocks of both drafts, in another order. */
+/** The tables, paragraphs and rows a write moved whole (ops/table-move.ts, row-move.ts): blocks of both drafts, in another order. */
 function movedWhole(base: DocState, draft: DocState): AnchorId[] {
   const was = placesOf(base);
-  const pairs = [...placesOf(draft)].flatMap(([a, now]): [AnchorId, readonly [number, number]][] => {
-    const from = was.get(a);
-    return from === undefined ? [] : [[a, [now, from]]];
+  return [...placesOf(draft)].flatMap(([table, blocks]) => {
+    const from = new Map(was.get(table)?.map((a, k) => [a, k] as const));
+    const pairs = blocks.flatMap((a, now): [AnchorId, readonly [number, number]][] => {
+      const k = from.get(a);
+      return k === undefined ? [] : [[a, [now, k]]];
+    });
+    const kept = new Set(increasing(pairs.map(([, at]) => at)).map(([now]) => now));
+    return pairs.flatMap(([a, [now]]) => (kept.has(now) ? [] : [a]));
   });
-  const kept = new Set(increasing(pairs.map(([, at]) => at)).map(([now]) => now));
-  return pairs.flatMap(([a, [now]]) => (kept.has(now) ? [] : [a]));
 }
 
 /**

@@ -3,7 +3,7 @@
 // fixed column has to break is named by the file alone (word-tables.ts), with widths for it.
 import { listed, type Finding } from "@agentic-office/service/ao/check";
 import type { Laid } from "../page-note.ts";
-import type { BodyTables } from "../wide-tables.ts";
+import type { BodyTables } from "@agentic-office/service/ao/found";
 import { drawnText, newSince, type Placed } from "./since.ts";
 
 /** Fewer letters than this are as often two words, one under the other. */
