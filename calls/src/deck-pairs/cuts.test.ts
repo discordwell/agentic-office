@@ -64,3 +64,76 @@ test("a line that reads as two short ones that stood there before is not taken f
   const r = await compare(file(".", ".", "..", "."), file(".", ".", "Tides ..", "."));
   expect(r.ok && r.changes.map((c) => [c.kind, c.was, c.now])).toEqual([["text", "• ..", "• Tides .."]]);
 });
+
+test("the two changes of one Enter are taken back together, and one of them alone does nothing and names the other", async () => {
+  const [before, after] = [file(...BASE), file(HEAD, TAIL, KEPT, SHUT)];
+  const seen = await compare(before, after);
+  const [one = "", other = ""] = seen.ok ? seen.changes.map((c) => c.id) : [];
+  const alone = await joined(after, before, after, { only: [one] });
+  expect([await words(alone.file), alone.notes.map((n) => [n.code, n.said.includes(other)])]).toEqual([[HEAD, TAIL, KEPT, SHUT], [["not_alone", true]]]);
+  expect(await words((await joined(after, before, after, { only: [one, other] })).file)).toEqual(BASE);
+});
+
+const HARD: readonly (readonly [says: string, theirs: readonly string[], now: readonly string[], prefer: "now" | "theirs", reads: readonly string[], clashes: number])[] = [
+  ["a line made one with the next, which the other took out", [`${SWEPT} ${KEPT}`, SHUT], [SWEPT, SHUT], "now", [SWEPT, SHUT], 0],
+  ["a line cut, and taken out whole by the other", [KEPT, SHUT], [HEAD, TAIL, KEPT, SHUT], "theirs", [KEPT, SHUT], 1],
+  ["a line cut with new words, and taken out by the other", [KEPT, SHUT], [HEAD, `Each day ${TAIL}`, KEPT, SHUT], "theirs", [HEAD, `Each day ${TAIL}`, KEPT, SHUT], 1],
+  ["a line cut, and moved by the other", [KEPT, SHUT, SWEPT], [HEAD, TAIL, KEPT, SHUT], "now", [KEPT, SHUT, HEAD, TAIL], 0],
+  ["Enter pressed twice, and a word by the other", [HEAD, "", TAIL, KEPT, SHUT], [SWEPT.replace("loft", "barn"), KEPT, SHUT], "now", [HEAD.replace("loft", "barn"), "", TAIL, KEPT, SHUT], 0],
+  ["Enter within a word, and a word by the other", [SWEPT.replace("loft", "barn"), KEPT, SHUT], ["The loft is swept weekly and the nee", "dles are kept dry by the door", KEPT, SHUT], "now", ["The barn is swept weekly and the nee", "dles are kept dry by the door", KEPT, SHUT], 0],
+  ["a line cut and moved, and a word of it by the other", [KEPT, SHUT, HEAD, TAIL], [SWEPT.replace("door", "stove"), KEPT, SHUT], "now", [KEPT, SHUT, HEAD, TAIL.replace("door", "stove")], 0],
+  ["a word typed after Enter, and a word near it by the other", [SWEPT.replace("needles", "sails"), KEPT, SHUT], [HEAD, `Now ${TAIL}`, KEPT, SHUT], "theirs", [SWEPT.replace("needles", "sails"), KEPT, SHUT], 1],
+];
+test.each(HARD)("%s", async (_says, theirs, now, prefer, reads, clashes) => {
+  const r = await joined(file(...BASE), file(...theirs), file(...now), { prefer });
+  expect([await words(r.file), r.clashes.length]).toEqual([reads, clashes]);
+  if (clashes === 1) expect(r.clashes[0]?.now?.split("\n")).toHaveLength(2);
+  expect((await joined(file(...BASE), file(...theirs), r.file, { prefer })).changes).toEqual([]);
+  expect((await joined(r.file, file(...now), r.file)).differs).toEqual([]);
+});
+
+test("of lines that read alike each keeps its own cut, and one that went does not take the other along at a second join", async () => {
+  const [head, tail] = ["Next", "steps"];
+  const both = await joined(file("Next steps", KEPT, "Next steps"), file(head, tail, KEPT, "Next steps"), file("Next steps", KEPT, head, tail));
+  expect(await words(both.file)).toEqual([head, tail, KEPT, head, tail]);
+  const [base, theirs] = [file(SHUT, KEPT, KEPT), file(SHUT, KEPT)];
+  const once = await joined(base, theirs, file(SHUT, "Ask Sam", KEPT, KEPT));
+  const twice = await joined(base, theirs, once.file);
+  expect([await words(once.file), await words(twice.file)]).toEqual([[SHUT, "Ask Sam", KEPT], [SHUT, "Ask Sam", KEPT]]);
+});
+
+test("a line cut in three with a word changed by the other, or cut after a full stop, is known again at a second join", async () => {
+  for (const [base, theirs, now, reads] of [
+    [SWEPT, SWEPT.replace("needles", "sails"), [HEAD, "and the needles are", "kept dry by the door"], [HEAD, "and the sails are", "kept dry by the door"]],
+    ["Fees rise. Costs fall.", "Fees rise. Costs fall soon.", ["Fees rise.", "Costs fall."], ["Fees rise.", "Costs fall soon."]],
+    [SWEPT, `${SWEPT}, says Sam`, [HEAD, `Also ${TAIL.slice(4)}`], [HEAD, `Also ${TAIL.slice(4)}, says Sam`]],
+  ] as const) {
+    const once = await joined(file(base, KEPT), file(theirs, KEPT), file(...now, KEPT));
+    const twice = await joined(file(base, KEPT), file(theirs, KEPT), once.file);
+    expect([await words(once.file), twice.changes]).toEqual([[...reads, KEPT], []]);
+  }
+});
+
+test("a new line of one hand stands under both halves of the line that the other cut", async () => {
+  const [cut, more] = [file(HEAD, TAIL, KEPT), file(SWEPT, "Ask Sam about the keys", KEPT)];
+  for (const [theirs, now] of [[cut, more], [more, cut]] as const) {
+    const both = await joined(file(SWEPT, KEPT), theirs, now);
+    expect([await words(both.file), both.clashes]).toEqual([[HEAD, TAIL, "Ask Sam about the keys", KEPT], []]);
+  }
+});
+
+test("a line made one with the next, and an empty line put in, are known again at a second join", async () => {
+  for (const [base, theirs, now, reads] of [
+    [["Owner: Ann", KEPT, SHUT], ["Owner: Sam", KEPT, SHUT], [`Owner: Ann ${KEPT}`, SHUT], [`Owner: Sam ${KEPT}`, SHUT]],
+    [[SHUT, KEPT, SWEPT], [SHUT, "", KEPT, SWEPT], [SHUT, SWEPT], [SHUT, "", SWEPT]],
+  ] as const) {
+    const once = await joined(file(...base), file(...theirs), file(...now));
+    expect([await words(once.file), (await joined(file(...base), file(...theirs), once.file)).changes]).toEqual([reads, []]);
+  }
+});
+
+test("two lines of which one begins like the other are not taken for one that was cut", async () => {
+  const [short, long] = ["The deposit comes back at the end of the term", "The deposit comes back at the end of the term and the landlord mends the roof and the pipes in May"];
+  const r = await compare(file(KEPT, short, long), file(KEPT, short.replace("at", "by"), long.replace("mends", "cleans")));
+  expect(r.ok && r.changes.map((c) => c.kind)).toEqual(["text", "text"]);
+});

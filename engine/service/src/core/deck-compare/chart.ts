@@ -47,8 +47,10 @@ export const chartPart = (p: PieceModel): PartName | null => (p.kind === "chart"
 
 function figuresOf(r: ChartRead): ChartFigures {
   const [title, axes] = [r.titleDeleted ? null : (r.title?.text ?? null), r.axes.map((a) => a.title?.text ?? null)];
+  // Points that a chart names by words instead of figures stand at 1, 2, 3 across.
+  const across = (points: readonly (string | number | null)[]): readonly (string | number | null)[] => (points.some((p) => typeof p === "string") ? points.map((_, k) => k + 1) : points);
   if (r.plots.some((p) => /^(?:scatter|bubble)/u.test(p.local)))
-    return { title, axes, categories: [], series: r.series.map((s) => ({ name: s.name?.text ?? "", values: s.values.points, points: JSON.stringify([s.categories.points, s.sizes?.points ?? []]) })) };
+    return { title, axes, categories: [], series: r.series.map((s) => ({ name: s.name?.text ?? "", values: s.values.points, points: JSON.stringify([across(s.categories.points), s.sizes?.points ?? []]) })) };
   const labels = r.series[0]?.categories.points ?? [];
   // A point for each category, and a category for each point, whatever the chart states of them.
   const count = Math.max(labels.length, ...r.series.map((s) => s.values.points.length));

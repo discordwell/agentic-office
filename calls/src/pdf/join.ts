@@ -10,7 +10,7 @@ import { between, comparePdf, isAnother, statesOf, type State } from "./between.
 import { changePdf } from "./change.ts";
 import { markName } from "./lines.ts";
 import type { Pair } from "./compare.ts";
-import { wordsLost } from "./counted.ts";
+import { unanswered } from "./counted.ts";
 import { refuse } from "./said.ts";
 import type { PagesPaired } from "./same-pages.ts";
 import type { PageAsked, PdfChange, PdfClash, PdfEdit, PdfField, PdfJoined, PdfLine, PdfMark, PdfPage, PdfRunning, PdfWords } from "./types.ts";
@@ -47,14 +47,15 @@ export async function joinPdf(files: Versions, options: JoinOptions): Promise<Pd
   const chosen = did.found.filter((f) => only?.includes(f.change.id) ?? true).map(({ change, pair: [was, is] }): Did => ({ change, was, is }));
   const onto = new Onto({ theirs, now }, files.theirs, did.pages, mine.pages, mine.pairs, prefer);
   const other = isAnother(base, theirs, did.pages) ? "theirs" : isAnother(base, now, mine.pages) ? "now" : null;
+  const barred = new Telling([...banned, ...(other === null ? await blackedOutOf({ base, theirs, now }, did.pages, mine.pages) : [])]);
+  const kept: Did[] = [];
   if (other !== null) {
     // What somebody wrote on the paper is told; that another paper has other words is told once.
     if (other === "now") onto.left.push(...chosen.map((d) => ({ did: d.change, said: "`now` is another paper than `base`" })));
   } else {
-    const barred = new Telling([...banned, ...(await blackedOutOf({ base, theirs, now }, did.pages, mine.pages))]);
     const says = await sayer(theirs, chosen, barred);
     onto.put(chosen.filter((d) => !says(d)));
-    onto.left.push(...chosen.filter(says).map((d) => ({ did: d.change, said: "It says words that are never to come over, or that were blacked out in `now`" })));
+    kept.push(...chosen.filter(says));
   }
   const make = (edits: readonly PdfEdit[]): ReturnType<typeof changePdf> => changePdf(files.now, edits, { author, now: date, allOrNothing: false });
   const first = await make(onto.doing.map((d) => d.edit));
@@ -66,19 +67,32 @@ export async function joinPdf(files: Versions, options: JoinOptions): Promise<Pd
   const differs = await comparePdf(files.theirs, made.file);
   if (!differs.ok) return differs;
   const not = [...made.refused.map((x) => ({ did: onto.doing[x.edit ?? -1]?.did ?? null, said: x.said })), ...onto.left];
-  const told = [...onto.clashes.map((c) => c.theirs), ...not.map((n) => n.did?.now ?? null)];
-  const lost = other !== null ? [] : wordsLost(chosen.map((d) => d.change).filter((c) => !onto.follow.has(c)), mine.found.map((f) => f.change), made.changes, told);
-  if (lost.length > 0) return refused("words_lost", `The file made would not have ${lost.slice(0, 5).map((w) => `"${w}"`).join(", ")}, which \`theirs\` wrote, and nothing would say so: a fault of ao and not of the files`);
+  const told = [...onto.clashes.map((c) => c.theirs), ...not.map((n) => n.did?.now ?? null), ...kept.map((d) => d.change.now)];
+  const lost = other !== null ? null : unanswered({ did: chosen.map((d) => d.change).filter((c) => !onto.follow.has(c)), mine: mine.found.map((f) => f.change), made: made.changes, told }, barred);
+  if (lost !== null) return { ok: false, refused: [lost] };
+  // Whoever reads the answer is often the one who is not to see the words that were kept out: no text of it has them.
+  const bare = (text: string | null): string | null => (text === null ? null : barred.without(text));
+  const quiet = (c: PdfChange): PdfChange => ({ ...c, was: bare(c.was), now: bare(c.now), field: c.now === null ? bare(c.field) : c.field });
   return {
     ok: true,
     format: "pdf",
     file: made.file,
-    changes: made.changes.map(({ edit: _, followed: __, ...c }) => c),
-    clashes: onto.clashes.map(({ at, ...c }) => ({ ...c, line: at?.line ?? null, page: at?.page ?? null, field: at?.field ?? null })),
-    differs: differs.changes,
-    notes: [...(other === null ? [] : [{ code: "another_paper", line: null, said: `\`${other}\` is another paper than \`base\`, so that nothing of \`theirs\` came over.` }]), ...unknownIds(unknown), ...not.map((n): Note => ({ code: "not_joined", line: null, said: `${n.did === null ? "A change" : `"${(n.did.now ?? n.did.was ?? "").slice(0, 80)}" (${n.did.kind})`} of \`theirs\` did not come over. ${n.said}` })), ...made.notes.filter((n) => n.code !== "nothing_to_change")],
+    changes: made.changes.map(({ edit: _, followed: __, ...c }) => quiet(c)),
+    clashes: onto.clashes.map(({ at, ...c }) => ({ ...c, base: bare(c.base), theirs: bare(c.theirs), now: bare(c.now), line: at?.line ?? null, page: at?.page ?? null, field: at?.field ?? null })),
+    differs: differs.changes.map(quiet),
+    notes: [
+      ...(other === null ? [] : [{ code: "another_paper", line: null, said: `\`${other}\` is another paper than \`base\`, so that nothing of \`theirs\` came over.` }]),
+      ...unknownIds(unknown),
+      ...kept.map(({ change }): Note => ({ code: "kept_out", line: null, said: `${change.part === "pages" ? `Page ${change.page}` : `${KEPT[change.part]} on page ${change.page}`} of \`theirs\` did not come over: it says words that \`never\` names or that are blacked out in \`now\`.` })),
+      ...[
+        ...not.map((n): Note => ({ code: "not_joined", line: null, said: `${n.did === null ? "A change" : `"${(bare(n.did.now ?? n.did.was) ?? "").slice(0, 80)}" (${n.did.kind})`} of \`theirs\` did not come over. ${n.said}` })),
+        ...made.notes.filter((n) => n.code !== "nothing_to_change"),
+      ].map((n) => ({ ...n, said: barred.without(n.said) })),
+    ],
   };
 }
+
+const KEPT = { words: "A printed line", fields: "The value of a field", marks: "A mark", running: "A line that runs over pages" } as const;
 
 /** The words that stood under the black of `now`, as the other two files still have them: whole lines of a few words, and names in longer ones. */
 async function blackedOutOf({ base, theirs, now }: Readonly<Record<"base" | "theirs" | "now", State>>, did: PagesPaired, mine: PagesPaired): Promise<string[]> {

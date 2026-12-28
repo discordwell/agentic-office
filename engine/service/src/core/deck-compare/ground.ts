@@ -47,6 +47,9 @@ const writerOf = ({ s }: SideCtx): string => {
  * not know keeps all.
  */
 export function isRewritten(a: SideCtx, b: SideCtx): boolean {
+  // Slides that were read once for both decks are the same ones.
+  const there = new Set(b.s.deck.slides);
+  if (a.s.deck.slides.filter((s) => there.has(s)).length * 2 > Math.max(a.s.deck.slides.length, there.size) && writerOf(a) === writerOf(b)) return false;
   const shapes = (side: SideCtx): string[] => side.s.deck.slides.flatMap((s) => piecesIn(s.pieces).map((p) => `${p.piece.fileId} ${p.piece.name}`));
   const [ours, those] = [shapes(a), new Set(shapes(b))];
   const isKnown = ours.length > 0 && those.size > 0 && ours.filter((x) => those.has(x)).length * 2 >= Math.min(ours.length, those.size);

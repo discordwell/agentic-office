@@ -9,6 +9,22 @@ const has = (long: readonly string[], short: readonly string[]): boolean => long
 /** Words of so many letters written together are found as they are; fewer are too often a part of others. */
 const GLUED = 6;
 
+/** The letters and figures of a text as words are compared, each with where it stands and with the word it is of. */
+function lettersOf(text: string): { readonly ch: string; readonly from: number; readonly to: number; readonly word: number }[] {
+  const out: ReturnType<typeof lettersOf> = [];
+  let [from, word, last] = [0, 0, ""];
+  for (const c of text) {
+    for (const ch of c.normalize("NFKD").replace(/[\p{M}\u00ad\u200b]/gu, "").toLowerCase()) {
+      const kind = /\p{L}/u.test(ch) ? "letter" : /\p{N}/u.test(ch) ? "figure" : "";
+      if (kind !== last) word++;
+      last = kind;
+      if (kind !== "") out.push({ ch, from, to: from + c.length, word });
+    }
+    from += c.length;
+  }
+  return out;
+}
+
 export class Telling {
   /** Words that tell as a whole. */
   private readonly whole: readonly (readonly string[])[];
@@ -29,6 +45,29 @@ export class Telling {
   all(text: string): boolean {
     const [said, together] = [wordsOf(text), flat(text)];
     return this.whole.some((w) => has(said, w) || (w.length > 1 && w.join("").length >= GLUED && together.includes(w.join(""))));
+  }
+
+  /** The text with "\u2026" for each of the words that tell as a whole, so that none of them stands in it. */
+  without(text: string): string {
+    if (!this.all(text)) return text;
+    const letters = lettersOf(text);
+    const spans = this.whole.flatMap((words) => {
+      const want = [...words.join("")];
+      return letters.flatMap((l, i): [number, number][] => {
+        const last = i + want.length - 1;
+        const end = letters[last];
+        if (end === undefined || !want.every((ch, k) => letters[i + k]?.ch === ch)) return [];
+        const apart = letters[i - 1]?.word !== l.word && letters[last + 1]?.word !== end.word;
+        return apart || (words.length > 1 && want.length >= GLUED) ? [[l.from, end.to]] : [];
+      });
+    });
+    let [out, at] = ["", 0];
+    for (const [from, to] of spans.sort((a, b) => a[0] - b[0])) {
+      if (from >= at) out += `${text.slice(at, from)}\u2026`;
+      at = Math.max(at, to);
+    }
+    out += text.slice(at);
+    return this.all(out) ? "\u2026" : out;
   }
 
   /** Whether the letters of a drawing have any of them, whose blanks are not sure: a long word may stand apart, letter by letter. */
