@@ -470,7 +470,7 @@ written: `"whole"`, with nothing left in it of what was replaced, or `"added"`, 
 
 #### What changed between two files, and two versions made into one
 
-`compare` and `join` take Word files.
+`compare` and `join` take Word files. For workbooks and decks the types stand, to write against, and the calls come next.
 
 ```js
 import { compare, join } from "agentic-office/calls";
@@ -505,6 +505,45 @@ both changed one line at different words, both stand; at the same words `now` st
 texts of all three. Tracked changes in `theirs` come over under their own
 authors. What it did directly is tracked where `now` tracks changes, or as `tracked` says. `differs` says what a program
 that shows `theirs` has to change to show the file given back.
+
+Of a workbook, rows and columns are told by what stands in them. A person sorts a list, puts a row in and corrects a fee,
+while a script fills in another column: the fee and the script's figures both stand, each on its row.
+
+```js
+const seen = await compare(base, theirs); // both hold the list "Hires"
+for (const c of seen.changes) console.log(c.kind, c.oldLine, c.line, c.now);
+// moved Hires!2:5 Hires!2:6 sort rows 2 to 6 by D descending
+// added null Hires!4:4 4 | Gig 7 | 2027-04-08 | 2 | 28 | → 56
+// text Hires!D3 Hires!D5 D5: 24
+// text Hires!E3 Hires!E5 E5: =C5*D5 → 72, and `followed`: its formula is the one it had
+
+seen.moved; // [{ sheet: "Hires", axis: "rows", from: 2, count: 1, to: 3 }, …], where each row went
+const both = await join({ base, theirs, now }, { author: "Ann Teal" });
+```
+
+`moved` is for a program that keeps places in a workbook, as notes beside it: with `to: null`, the row is gone. In `join`
+the same cell changed on both sides is a clash, and stands as `prefer` says; a formula goes with its row and is worked
+out again. `differs` has what somebody who has `theirs` open must still take in, cell by cell.
+
+A deck is compared and joined slide by slide and box by box. Each change says where it stands in both files, and a line
+with other words in another place is two changes, so that each can be taken back by itself:
+
+```js
+// `theirs` is the deck as a person's program saved it whole; meanwhile a script changed slides 3 and 7 of `base`.
+const seen = await compare(base, theirs);
+for (const c of seen.changes) console.log(c.kind, c.slide, c.what ?? `${c.was} → ${c.now}`);
+// text 3 • Fees rise by 3% → • Fees rise by 4%
+// place 5 x 0.50 y 2.00 → x 1.50 y 2.00
+// moved 6 slide 9 → slide 6
+
+const one = await join({ base, theirs, now }, { author: "Ann Teal" });
+one.changes.length; // 3
+one.clashes; // [], where the script changed other words
+one.differs.map((c) => c.slide); // [3, 7], the slides the person's program has to show anew
+```
+
+What a program that wrote the whole file anew spells otherwise, as a place its layout gives or a theme's colour as a
+figure, is no change where the slide looks the same. What that program lost stays in the file and is named in `notes`.
 
 #### New files, and what a file still holds
 
@@ -554,46 +593,6 @@ for (const h of seen.holds) console.log(h.kind, h.said);
 ```
 
 With `against`, the file as it was, `found` also says what a change since lost or broke, as `ao check` does.
-
-Of a workbook, rows and columns are told by what stands in them. A person sorts a list, puts a row in and corrects a fee,
-while a script fills in another column: the fee and the script's figures both stand, each on its row.
-
-```js
-const seen = await compare(base, theirs); // both hold the list "Hires"
-for (const c of seen.changes) console.log(c.kind, c.oldLine, c.line, c.now);
-// moved Hires!2:5 Hires!2:6 sort rows 2 to 6 by D descending
-// added null Hires!4:4 4 | Gig 7 | 2027-04-08 | 2 | 28 | → 56
-// text Hires!D3 Hires!D5 D5: 24
-// text Hires!E3 Hires!E5 E5: =C5*D5 → 72, and `followed`: its formula is the one it had
-
-seen.moved; // [{ sheet: "Hires", axis: "rows", from: 2, count: 1, to: 3 }, …], where each row went
-const both = await join({ base, theirs, now }, { author: "Ann Teal" });
-```
-
-`moved` is for a program that keeps places in a workbook, as notes beside it: with `to: null`, the row is gone. In `join`
-the same cell changed on both sides is a clash, and stands as `prefer` says; a formula goes with its row and is worked
-out again. `differs` has what somebody who has `theirs` open must still take in, cell by cell. The two calls for
-workbooks come next; until then their types stand.
-
-A deck is compared and joined slide by slide and box by box. Each change says where it stands in both files, and a line
-with other words in another place is two changes, so that each can be taken back by itself:
-
-```js
-// `theirs` is the deck as a person's program saved it whole; meanwhile a script changed slides 3 and 7 of `base`.
-const seen = await compare(base, theirs);
-for (const c of seen.changes) console.log(c.kind, c.slide, c.what ?? `${c.was} → ${c.now}`);
-// text 3 • Fees rise by 3% → • Fees rise by 4%
-// place 5 x 0.50 y 2.00 → x 1.50 y 2.00
-// moved 6 slide 9 → slide 6
-
-const one = await join({ base, theirs, now }, { author: "Ann Teal" });
-one.changes.length; // 3
-one.clashes; // [], where the script changed other words
-one.differs.map((c) => c.slide); // [3, 7], the slides the person's program has to show anew
-```
-
-What a program that wrote the whole file anew spells otherwise, as a place its layout gives or a theme's colour as a
-figure, is no change where the slide looks the same. What that program lost stays in the file and is named in `notes`.
 
 ### What else it uses
 
