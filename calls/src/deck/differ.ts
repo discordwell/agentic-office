@@ -202,6 +202,9 @@ export function differences(old: LaidDeck, now: LaidDeck): Difference[] {
   const whole = (kind: "added" | "removed", ls: readonly Laid[]): void => {
     for (const l of ls) if (!isBlank(l)) out.push(kind === "added" ? { kind, was: null, now: l } : { kind, was: l, now: null });
   };
+  // A slide read once for both decks (read-once.ts) has every part it is drawn from in the same bytes.
+  const [oldSlides, nowSlides] = [old, now].map((s) => new Map(s.layout.filed.deck.slides.map((x) => [x.key as number, x] as const))) as [Map<number, unknown>, Map<number, unknown>];
+  const isSame = (id: number, a: readonly Laid[], b: readonly Laid[]): boolean => oldSlides.get(id) === nowSlides.get(id) && a.length === b.length && a.every((l, k) => l.kind === "slide" || l.text === b[k]?.text);
   const elsewhere = (was: Laid, l: Laid): Difference => ({ kind: "moved", was, now: l, what: `slide ${was.slide} → slide ${l.slide}` });
   for (const id of nowIds) {
     const [a, b] = [olds.get(id), news.get(id) ?? []];
@@ -211,6 +214,7 @@ export function differences(old: LaidDeck, now: LaidDeck): Difference[] {
     }
     const [head, is] = [a, b].map((ls) => ls.find((l) => l.kind === "slide"));
     if (head !== undefined && is !== undefined) out.push(...(steady.has(shared.indexOf(id)) ? [] : [elsewhere(head, is)]), ...own(head, is));
+    if (isSame(id, a, b)) continue;
     out.push(...boxes(a, b, top(a), top(b)));
     const notes = (ls: readonly Laid[]): Laid[] => ls.filter((l) => l.part === "notes" && l.kind === "paragraph");
     out.push(...paragraphs(notes(a), notes(b)));

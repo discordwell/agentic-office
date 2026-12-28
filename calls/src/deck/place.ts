@@ -52,6 +52,7 @@ const POLICY: DocPolicy = {
   maxOpsPerTurn: Number.MAX_SAFE_INTEGER,
   closing: "built",
   literalText: true,
+  unstated: true,
   wholeRead: true,
   everyLook: true,
 };

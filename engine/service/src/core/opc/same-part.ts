@@ -1,22 +1,7 @@
-// Whether a part, or an archive entry, holds the same bytes in two documents, without inflating what was copied.
+// Whether a part holds the same bytes in two documents, without inflating what was copied.
 import type { OpenDocument } from "@agentic-office/contracts";
 import { partBytes, slotOf } from "./package.ts";
-import type { ZipEntry } from "./zip-read.ts";
-
-export const sameBytes = (x: Uint8Array, y: Uint8Array): boolean => Buffer.compare(x, y) === 0;
-
-/** Whether two entries hold the same bytes packed alike, so what one inflates to the other does. */
-export function samePacked(a: ZipEntry, b: ZipEntry): boolean {
-  const packed = (e: ZipEntry): Uint8Array =>
-    e.record.subarray(e.dataStart, e.dataStart + e.compressedSize);
-  return (
-    a === b ||
-    (a.method === b.method &&
-      a.size === b.size &&
-      a.crc === b.crc &&
-      sameBytes(packed(a), packed(b)))
-  );
-}
+import { sameBytes, samePacked } from "./packed.ts";
 
 /**
  * Whether the part holds the same bytes, uncompressed, in both documents: false when either lacks it or cannot be

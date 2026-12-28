@@ -42,6 +42,8 @@ export function kindOfMain(contentType: string): PackageKind | null {
  * to have refused a part that is not well formed; a workbook's reader asks partXml for the parts it touches.
  */
 export const TOKENIZED_AT_OPEN: ReadonlySet<PackageKind> = new Set(["wordprocessing"]);
+/** Kinds whose packages opened last are looked through for the same bytes, and a deck's for each part it shares. */
+export const HELD_OPEN: ReadonlySet<PackageKind> = new Set(["wordprocessing", "presentation"]);
 
 const TRANSITIONAL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/";
 const STRICT = "http://purl.oclc.org/ooxml/officeDocument/relationships/";
