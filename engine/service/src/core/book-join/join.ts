@@ -424,7 +424,8 @@ class Joiner {
         for (const c of cellsOf(n.now, own)) {
           const [was, is] = [n.map.cols.from(c.at.col), n.map.cols.from(c.at.col) === null ? null : t.map.cols.to(n.map.cols.from(c.at.col) ?? 0)];
           const at = was === null || is === null ? null : place(r, is);
-          if (holds(c) || at === null || was === null || is === null || t.now.cells.get(r, is) !== undefined || t.old.cells.get(base, was) === undefined || lookPairs(this.#meanwhile).changed(xfAt(t.old, { row: base, col: was }), c.xf).length > 0) continue;
+          const { xf } = c;
+          if (holds(c) || at === null || was === null || is === null || t.now.cells.get(r, is) !== undefined || t.old.cells.get(base, was) === undefined || lookPairs(this.#meanwhile).changed(xfAt(t.old, { row: base, col: was }), xf).length > 0) continue;
           add({ at, xf: looks.of(xfAt(t.now, { row: r, col: is })), content: { kind: "empty" } }, itemOf.added(t, "rows", r), spot(t.now.key, r, is));
         }
       }
