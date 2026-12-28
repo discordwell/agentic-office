@@ -131,3 +131,9 @@ test("a line made one with the next, and an empty line put in, are known again a
     expect([await words(once.file), (await joined(file(...base), file(...theirs), once.file)).changes]).toEqual([reads, []]);
   }
 });
+
+test("two lines of which one begins like the other are not taken for one that was cut", async () => {
+  const [short, long] = ["The deposit comes back at the end of the term", "The deposit comes back at the end of the term and the landlord mends the roof and the pipes in May"];
+  const r = await compare(file(KEPT, short, long), file(KEPT, short.replace("at", "by"), long.replace("mends", "cleans")));
+  expect(r.ok && r.changes.map((c) => c.kind)).toEqual(["text", "text"]);
+});

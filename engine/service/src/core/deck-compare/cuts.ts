@@ -11,6 +11,8 @@ export interface Cut {
 const PIECES = 4;
 /** A half that was written in after the cut has more than this of the words it had. */
 const STILL = 0.6;
+/** So much longer at most two halves are together, both written in. */
+const MORE = 1.3;
 
 const bare = (text: string): string => text.replace(/\s+/gu, "");
 /** What stays of a line when it is cut: its letters and figures, as a comma or a full stop there goes or comes with it. */
@@ -47,7 +49,8 @@ function areHalves(whole: string, first: string, second: string): boolean {
   const holds = (is: readonly string[], was: readonly string[]): boolean => is.length > was.length && [0, is.length - was.length].some((from) => was.every((w, k) => letters(w) === letters(is[from + k] ?? "")));
   const [rest, front] = [cutAt(l1.length)[1], cutAt(said.length - l2.length)[0]];
   if ((begins && (isStill(rest, tail) || holds(tail, rest))) || (ends && (isStill(front, head) || holds(head, front)))) return true;
-  return all.some((_, k) => isStill(all.slice(0, k), head) && isStill(all.slice(k), tail));
+  // Two lines that have a good deal more words than the one are no halves of it, but it and another like its beginning.
+  return head.length + tail.length <= all.length * MORE && all.some((_, k) => isStill(all.slice(0, k), head) && isStill(all.slice(k), tail));
 }
 
 /** `became`: what lines of the older version read in the other one, which they may do here: a whole one, or a piece. */
