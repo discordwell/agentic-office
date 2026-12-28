@@ -2,13 +2,13 @@
 // by Word's id of them (pair.ts); a pair differs where its words, its look or its tracked changes do. For a file that
 // `change` gave back the list is the one `change` gave, but for which edit asked for what.
 import { DEFAULTS, keyOf, pairLines, styleLooks, turnsOf, turnsSaid, viewOf, type Item, type Look, type Turn } from "@agentic-office/service/core";
+import { giveWay } from "@agentic-office/contracts/turns";
 import { lineBefore, orderOf, toldChanges, type SaidChange } from "../changes.ts";
 import { commentChanges, commentPairs } from "../comments.ts";
 import { openedFile } from "../file.ts";
 import { placed, unsectioned, unworded, type Laid, type Layout } from "../layout.ts";
 import { lastPageRevisions, newRevisions } from "../revisions.ts";
-import { drawnOtherwise } from "../objects/drawn.ts";
-import { picturesOn } from "../objects/pictures.ts";
+import { drawingLines, drawnOtherwise } from "../objects/drawn.ts";
 import { linesOf } from "../session.ts";
 import type { Note, Pending, Refusal, Refused, Renamed, WordChange, WordCompared } from "../types.ts";
 import { among, lastPageChange, PAGE, stylesBeside, styleTurns, type StyleTurns } from "./beside.ts";
@@ -44,26 +44,39 @@ export function pairsOf(before: Layout, after: Layout, known: readonly (readonly
   held.set(after, pairs);
   return pairs;
 }
+/** As pairsOf, for a call, which gives way before and after. */
+export async function paired(before: Layout, after: Layout): Promise<Pairs> {
+  for (const x of [before, after]) {
+    unitsOf(x);
+    await giveWay();
+  }
+  const pairs = pairsOf(before, after);
+  await giveWay();
+  return pairs;
+}
 /**
- * The lines of page heads that are one before all others are looked at: in the part of one name, those that read the same,
- * and then those that say the same; and in a part that only one file has, as where Word numbered them anew. A header for
- * some pages that says what the one for all pages does is no other place of that.
+ * The lines of page heads that are one: those of the part of one name first, by all that tells lines apart, and only then
+ * those of a part that one file alone has, as where Word numbered them anew. A header for some pages that says what the
+ * one for all pages does is no other place of that.
  */
-function headsAlike(xs: readonly Unit[], ys: readonly Unit[]): (readonly [number, number])[] {
-  const [freeX, freeY] = [new Set(xs), new Set(ys)];
-  const [partsX, partsY] = [xs, ys].map((some) => new Set(some.map((u) => u.line.partName))) as [Set<string>, Set<string>];
+function headsPaired(xs: readonly Unit[], ys: readonly Unit[], item: (u: Unit) => Item): (readonly [number, number])[] {
+  const of = (some: readonly Unit[]): Map<string, Unit[]> => {
+    const out = new Map<string, Unit[]>();
+    for (const u of some) out.set(u.line.partName, [...(out.get(u.line.partName) ?? []), u]);
+    return out;
+  };
+  const [partsX, partsY] = [of(xs), of(ys)];
   const out: (readonly [number, number])[] = [];
-  const text = (u: Unit): string => unsectioned(u.line.text);
-  for (const is of [
-    (x: Unit, y: Unit) => x.line.partName === y.line.partName && text(x) === text(y),
-    (x: Unit, y: Unit) => x.line.partName === y.line.partName && x.kind === y.kind && x.words !== "" && x.words === y.words,
-    (x: Unit, y: Unit) => (!partsY.has(x.line.partName) || !partsX.has(y.line.partName)) && text(x) === text(y),
-  ])
-    for (const x of freeX) {
-      const y = [...freeY].find((u) => is(x, u));
+  for (const [name, some] of partsX) {
+    const others = partsY.get(name);
+    if (others !== undefined) out.push(...pairLines(some.map(item), others.map(item)).of);
+  }
+  const free = new Set([...partsY].flatMap(([name, some]) => (partsX.has(name) ? [] : some)));
+  for (const [name, some] of partsX)
+    for (const x of partsY.has(name) ? [] : some) {
+      const y = [...free].find((u) => unsectioned(u.line.text) === unsectioned(x.line.text));
       if (y === undefined) continue;
-      freeX.delete(x);
-      freeY.delete(y);
+      free.delete(y);
       out.push([x.at, y.at]);
     }
   return out;
@@ -86,7 +99,7 @@ function pairsIn(before: Layout, after: Layout, known: readonly (readonly [strin
       const [i, j] = [atX?.get(x), atY?.get(y)];
       return i === undefined || j === undefined ? [] : [[i, j] as const];
     });
-    if ((part === "header" || part === "footer") && known.length === 0) told.push(...headsAlike(xs, ys));
+    if ((part === "header" || part === "footer") && known.length === 0) told.push(...headsPaired(xs, ys, (u) => itemOf(null, apart)(u)));
     const cuts = part === "body" && known.length + apart.size === 0 ? cutsBetween(xs, ys) : null;
     if (cuts !== null) told.push(...cuts.told);
     const item = (were: ((u: Unit) => string) | null) => (u: Unit): Item => ({ ...itemOf(were, apart)(u), ...(cuts?.apart.has(u) === true ? { alone: true as const } : {}) });
@@ -205,7 +218,7 @@ export function changesBetween(before: Layout, after: Layout, all: Pairs, known:
   const habits = program === null ? NO_HABITS : habitsOf(found, before, after, pairs, program);
   // What the pictures and charts of a line show otherwise, whichever way the file writes them.
   const drawings = new Map<Laid, string>();
-  for (const l of picturesOn(after).keys()) {
+  for (const l of drawingLines(after)) {
     const old = was.get(l);
     const what = old === undefined ? null : drawnOtherwise(before, old, after, l);
     if (what !== null) drawings.set(l, what);
@@ -306,7 +319,7 @@ function ownKind(
 
 /** A file laid out as its lines; `like`: another version of it that is laid out, whose blocks are read once for both. */
 export async function laidOut(file: Uint8Array, like?: LaidOut): Promise<LaidOut> {
-  const opened = openedFile(file, like?.ok === true ? like.layout.doc : undefined);
+  const opened = await openedFile(file, like?.ok === true ? like.layout.doc : undefined);
   return opened.ok ? { ok: true, layout: await linesOf(opened.file) } : opened;
 }
 export type LaidOut = { readonly ok: true; readonly layout: Layout } | { readonly ok: false; readonly refused: Refusal };
@@ -323,7 +336,8 @@ export async function compareWord(old: Uint8Array, now: Uint8Array): Promise<Wor
     ...(b.ok ? [] : [{ ...b.refused, said: `The newer file: ${b.refused.said}` }]),
   ];
   if (!a.ok || !b.ok) return { ok: false, refused };
-  const pairs = pairsOf(a.layout, b.layout);
+  await giveWay();
+  const pairs = await paired(a.layout, b.layout);
   const { changes, notes } = changesBetween(a.layout, b.layout, pairs);
   return { ok: true, format: "word", changes, renamed: renamedIn(pairs), notes };
 }

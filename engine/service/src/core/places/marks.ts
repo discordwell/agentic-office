@@ -30,9 +30,17 @@ const LONGEST = 60;
 /** Words in square brackets that are an editor's, and no place to fill in. */
 const EDITORS = /^(?:sic|recte|emphasis .*|.*\bleft blank|.*\bomitted|deleted|reserved|redacted|(?:signature|signatures?) .*|.*\bfollows?|\.{3}|…)$/iu;
 
+/** What a chemist's formula, a workbook's own words and an address have in brackets: "[M+H]", "[#Headers]", "[info@heron.example]". */
+const NO_NAME = /^#|=|^\S*[@+]\S*$|:\/\/|^www\./u;
+/** A unit or a currency, "[min]", "[km/h]", "[EUR]", a source, "[PLDI’15]", "[Smith 2019]", or a standard's number: words that a heading or a text has in brackets. */
+const NO_PLACE = /^(?:\p{Ll}{1,3}|\S*\p{L}\/\p{L}{1,3}|EUR|USD|GBP|CHF|JPY|CNY|SEK|NOK|DKK|PLN|CZK|HUF|RUB|INR|AUD|CAD|\S*\p{L}[’'-]?\d{2,}\p{L}?|\p{Lu}\p{L}+(?: et al\.?)?,? \d{4}\p{L}?)$/u;
+
 /** Whether a typed mark that nobody gave a value for reads as a place to fill in: a bracket is often a word's. */
 export function isOpen({ name, mark }: Mark): boolean {
   if (/^[●•*_]+$/u.test(name)) return mark.startsWith("[");
+  if (/^(?:tbd|tbc)$/iu.test(name)) return true;
   if (!/\p{L}.*\p{L}/su.test(name) || name.length > LONGEST) return false;
-  return !mark.startsWith("[") || !EDITORS.test(name);
+  // Many a language quotes in these signs: a place has a name of one piece there, as a merge field has.
+  if (mark.startsWith("«")) return /^\p{Script=Latin}[\p{Script=Latin}\d]*(?:_[\p{Script=Latin}\d]+)*$/u.test(name);
+  return !mark.startsWith("[") || !(EDITORS.test(name) || NO_NAME.test(name) || NO_PLACE.test(name));
 }

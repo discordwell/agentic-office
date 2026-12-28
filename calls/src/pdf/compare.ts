@@ -3,7 +3,7 @@
 import { withIds } from "../change-id.ts";
 import type { Box } from "../types.ts";
 import { sharedWords, type PagesPaired } from "./same-pages.ts";
-import type { PdfChange, PdfLine, PdfMark, PdfPage, PdfRunning, PdfWords } from "./types.ts";
+import type { PdfChange, PdfField, PdfLine, PdfMark, PdfPage, PdfRunning, PdfWords } from "./types.ts";
 
 /** A line of the old file and the one of the new file that it is now; null for one put in or taken out. */
 export type Pair = readonly [was: PdfLine | null, now: PdfLine | null];
@@ -129,6 +129,31 @@ function marksOf(was: readonly PdfMark[], now: readonly PdfMark[], pages: PagesP
   return [...now.map((n): Pair => [found.get(n) ?? null, n]), ...[...left].map((w): Pair => [w, null])];
 }
 
+/** The words of a page in two states, held against each other as they lie on it before it is turned either way. */
+function upright(was: readonly PdfWords[], now: readonly PdfWords[], black: readonly Box[], from: PdfPage | undefined, to: PdfPage | undefined): Pair[] {
+  if (from?.turn === to?.turn) return wordsOf(was, now, black);
+  const laid = (lines: readonly PdfWords[], page: PdfPage | undefined): PdfWords[] => lines.map((l) => ({ ...l, box: unturned(l.box, page) }));
+  const shown = (l: PdfLine | null, lines: readonly PdfWords[]): PdfLine | null => {
+    const own = lines.find((x) => x.line === l?.line);
+    return l === null || own === undefined ? null : l.text === own.text ? own : { ...own, text: l.text };
+  };
+  return wordsOf(laid(was, from), laid(now, to), black.map((b) => unturned(b, to))).map(([w, n]): Pair => [shown(w, was), shown(n, now)]);
+}
+
+/**
+ * The words of a page that prints what it printed: each line is the one in its place, however the page is turned now.
+ * One that is read together with others there has none, and neither has any where one of the two pages was not read.
+ */
+function standing(was: readonly PdfWords[], now: readonly PdfWords[], from: PdfPage | undefined, to: PdfPage | undefined): Pair[] {
+  const left = new Set(now);
+  return was.flatMap((w): Pair[] => {
+    const n = [...left].find((x) => bare(words(x)) === bare(words(w)) && samePlace(unturned(w.box, from), unturned(x.box, to), 1));
+    if (n === undefined) return [];
+    left.delete(n);
+    return [[w, n]];
+  });
+}
+
 /**
  * Each line of both files with the one that it is in the other. A page that comes or goes stands for all that it prints;
  * its fields and marks are told by themselves. The words of a page drawn from the same streams are as they were.
@@ -148,9 +173,8 @@ export function pairsOf(was: readonly PdfLine[], now: readonly PdfLine[], pages:
   return [
     ...pages.was.flatMap((i, j) => {
       const [olds, news] = [oldWords.get(i ?? -1) ?? [], newWords.get(j) ?? []];
-      if (!pages.alike.has(j)) return i === null ? [] : wordsOf(olds, news, pages.black?.get(j) ?? []);
-      // One of the two may not have been read.
-      return olds.length === news.length ? olds.map((l, k): Pair => [l, news[k] ?? null]) : [];
+      if (!pages.alike.has(j)) return i === null ? [] : upright(olds, news, pages.black?.get(j) ?? [], oldPages[i], newPages[j]);
+      return standing(olds, news, oldPages[i ?? -1], newPages[j]);
     }),
     ...byKey(partOf(was, "fields"), partOf(now, "fields"), (l) => l.field),
     ...marksOf(partOf(was, "marks"), partOf(now, "marks"), pages),
@@ -174,6 +198,10 @@ const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.str
 const NEAR = 0.05;
 const samePlace = (a: Box, b: Box, more = 0): boolean => a.every((v, i) => Math.abs(v - (b[i] ?? 0)) <= NEAR + more);
 
+/** Words begin where they began, on the same line: how wide they run differs by a hair where a program sets each letter by itself. */
+const sameStart = (a: Box, b: Box): boolean =>
+  Math.abs(a[0] - b[0]) <= NEAR && Math.min(Math.abs(a[1] - b[1]), Math.abs(a[1] + a[3] - b[1] - b[3])) <= 0.5 && Math.abs(a[2] - b[2]) <= Math.max(NEAR, 0.02 * a[2]);
+
 const looks = (l: PdfLine): unknown => {
   switch (l.part) {
     case "marks":
@@ -188,7 +216,9 @@ const looks = (l: PdfLine): unknown => {
       return null;
   }
 };
-const says = (l: PdfLine): unknown => (l.part === "fields" ? l.value : l.part === "marks" || l.part === "running" ? l.words : l.part === "pages" ? null : words(l));
+/** A field's value. A number is the same however many zeros it is kept with, where the field shows it in a form of its own. */
+const valued = ({ value, format }: PdfField): unknown => (format !== null && typeof value === "string" && /^-?\d+(?:\.\d+)?$/u.test(value) ? Number(value) : value);
+const says = (l: PdfLine): unknown => (l.part === "fields" ? valued(l) : l.part === "marks" || l.part === "running" ? l.words : l.part === "pages" ? null : words(l));
 
 /** A box as it lies on its page before the page is turned. */
 function unturned(box: Box, page: PdfPage | undefined): Box {
@@ -213,14 +243,19 @@ function stands(was: PdfLine, now: PdfLine, { pages, was: olds, now: news }: Pla
   if (!there || (was.part === "running" && now.part === "running" && !same(onNow(was.pages, pages), now.pages))) return false;
   if (was.box === null || now.box === null) return was.box === now.box;
   const [from, to] = [olds[was.page - 1], news[now.page - 1]];
+  if (was.part === "words" && from?.turn === to?.turn) return sameStart(was.box, now.box);
+  if (was.part === "words") return sameStart(unturned(was.box, from), unturned(now.box, to));
   // An icon stands upright on a page however that is turned, about one of its corners.
   const upright = now.part === "marks" && now.kind === "note" && from?.turn !== to?.turn;
   return samePlace(unturned(was.box, from), unturned(now.box, to), upright ? Math.max(now.box[2], now.box[3]) : 0);
 }
 
 /** Whether black lies now where a printed line stood. */
-const isBlack = (was: PdfLine, { pages }: Places): boolean =>
-  was.part === "words" && (pages.black?.get(pages.was.indexOf(was.page - 1)) ?? []).some((b) => over(was.box, b) > 0.1);
+function isBlack(was: PdfLine, { pages, was: olds, now: news }: Places): boolean {
+  const j = pages.was.indexOf(was.page - 1);
+  const [from, to] = [olds[was.page - 1], news[j]];
+  return was.part === "words" && (pages.black?.get(j) ?? []).some((b) => over(unturned(was.box, from), unturned(b, to)) > 0.1);
+}
 
 /** What became of a line that is in both files; null where it is as it was. */
 function kindOf(was: PdfLine, now: PdfLine, places: Places): PdfChange["kind"] | null {
@@ -253,10 +288,11 @@ function changeOf([was, now]: Pair, places: Places): Omit<PdfChange, "id"> | nul
 /** The changes from one state of a file to another, in the order of the pages, each with the pair it is of. */
 export function changesOf(was: readonly PdfLine[], now: readonly PdfLine[], pages: PagesPaired, pairs: readonly Pair[] = pairsOf(was, now, pages)): { readonly change: PdfChange; readonly pair: Pair }[] {
   // Black that no printed line lost words to is told of its page.
+  const [olds, news] = [partOf(was, "pages"), partOf(now, "pages")];
   const lost = (j: number, boxes: readonly Box[]): boolean =>
-    pairs.some(([w, n]) => w?.part === "words" && w.page - 1 === pages.was[j] && (n === null || says(w) !== says(n)) && boxes.some((b) => over(w.box, b) > 0.1));
+    pairs.some(([w, n]) => w?.part === "words" && w.page - 1 === pages.was[j] && (n === null || says(w) !== says(n)) && boxes.some((b) => over(unturned(w.box, olds[w.page - 1]), unturned(b, news[j])) > 0.1));
   const blackAlone = new Set([...(pages.black ?? [])].flatMap(([j, boxes]) => (lost(j, boxes) ? [] : [j])));
-  const places = { pages, was: partOf(was, "pages"), now: partOf(now, "pages"), blackAlone };
+  const places = { pages, was: olds, now: news, blackAlone };
   const at = (l: PdfLine | null): readonly number[] => [l?.page ?? 0, l?.box?.[1] ?? 0, l?.box?.[0] ?? 0];
   const before = (a: readonly number[], b: readonly number[]): number => a.map((v, i) => v - (b[i] ?? 0)).find((d) => d !== 0) ?? 0;
   const found = pairs

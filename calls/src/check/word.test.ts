@@ -1,8 +1,7 @@
 // check, of a Word file: what it holds beside what its reader sees, each once, by its line, as data.
-import { DEFAULT_LIMITS, openPackage, replaceParts, savePackage } from "@agentic-office/service/core";
-import type { PartName } from "@agentic-office/types";
 import { expect, test } from "vitest";
 import { check, read, type Held } from "../index.ts";
+import { over } from "../testing/over.ts";
 import { commented, field, para, partOf, run, table, tracked, word } from "../testing/word.ts";
 
 const held = async (file: Uint8Array): Promise<readonly Held[]> => {
@@ -16,14 +15,6 @@ const lineOf = async (file: Uint8Array, words: string): Promise<string | undefin
   return r.ok ? r.lines[0]?.line : undefined;
 };
 const look = (props: string, text: string): string => `<w:r><w:rPr>${props}</w:rPr><w:t xml:space="preserve">${text}</w:t></w:r>`;
-/** The file with these parts written over or new. */
-function over(file: Uint8Array, texts: Readonly<Record<string, string>>): Uint8Array {
-  const r = openPackage(file, DEFAULT_LIMITS);
-  if (!r.ok) throw new Error(r.refusal.detail);
-  const made = replaceParts(r.doc, Object.entries(texts).map(([part, text]) => ({ part: part as PartName, text })));
-  if (!made.ok) throw new Error(made.refusal.detail);
-  return savePackage(made.doc);
-}
 
 test("tracked changes are counted by their author, and comments given with their words and their line", async () => {
   const file = word(

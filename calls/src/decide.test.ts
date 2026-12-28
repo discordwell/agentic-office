@@ -2,7 +2,7 @@
 import { expect, test } from "vitest";
 import type { Edit } from "./index.ts";
 import { changed, decided, linesOf, named, pendingIn, texts } from "./testing/calls.ts";
-import { commented, field, ITEM, link, marked, noteMark, para, partOf, run, table, tracked, word } from "./testing/word.ts";
+import { commented, field, ITEM, link, marked, noteMark, para, partOf, run, SECTION_END, table, tracked, word } from "./testing/word.ts";
 
 const BY_TOVE = 'w:author="Tove Berg" w:date="2027-03-02T09:00:00Z"';
 const links = { rId20: "https://alder.example/rules" };
@@ -80,6 +80,14 @@ test("a number that a second author moves back leaves no empty insertion in the 
   const breach = (await linesOf(file)).at(-1);
   expect(breach?.pending.filter((p) => p.text === "")).toEqual([]);
   expect(breach?.text).toBe('A breach of clause ⟦field REF: "2"⟧ ends the licence.');
+});
+
+test("a paragraph struck right after a section break is accepted and rejected as any other", async () => {
+  const file = word(para(run("Rules")) + SECTION_END + para(run("Boats")) + para(run("Ropes")));
+  const { file: pending } = await changed(file, [{ remove: await named(file, "Boats") }], { tracked: true });
+  const words = async (f: Uint8Array): Promise<string[]> => (await texts(f)).filter((t) => !t.includes("section break"));
+  expect(await words(await decided(pending, "accept"))).toEqual(["Rules", "Ropes"]);
+  expect(await words(await decided(pending, "reject"))).toEqual(["Rules", "Boats", "Ropes"]);
 });
 
 test("a moved line is one change, whose id takes the move back", async () => {

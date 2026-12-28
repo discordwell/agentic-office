@@ -1,12 +1,14 @@
 // What a program gets of `check`: what a file still holds that a person would want to know before it leaves the house, as
 // data and without advice, and, held against the file as it was, what a change lost or broke.
-import type { Format, Reason } from "../types.ts";
+import type { CallOptions, Format, Reason } from "../types.ts";
 
 interface HeldBase {
   /** How many of it there are: tracked changes of one author, rows of one run. */
   readonly count: number;
   /** The lines it stands on, as `read` names them, in the file's order; none for what stands on no line. */
   readonly lines: readonly string[];
+  /** Of a PDF: the pages it stands on, from 1. */
+  readonly pages?: readonly number[];
   /** The same in a sentence, for a person or a model. */
   readonly said: string;
 }
@@ -74,7 +76,7 @@ export interface Found extends Reason {
   readonly line: string | null;
 }
 
-export interface CheckOptions {
+export interface CheckOptions extends CallOptions {
   /** The file as it was. With it `found` says what was lost, broken or left behind since. */
   readonly against?: Uint8Array;
 }

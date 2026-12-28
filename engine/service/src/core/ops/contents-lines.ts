@@ -19,8 +19,8 @@ export interface NewPara {
 export type Line =
   | { readonly k: "kept" | "gone"; readonly para: WPara }
   | { readonly k: "edited"; readonly para: WPara; readonly regions: readonly Region[] }
-  /** Its page number alone, in the field that shows it. */
-  | { readonly k: "paged"; readonly para: WPara; readonly page: string }
+  /** Its page number alone, in the field that shows it, where it `was` another. */
+  | { readonly k: "paged"; readonly para: WPara; readonly was: string; readonly page: string }
   /** Its entry struck and another written in its place; `pPr` null where that is of the same level. */
   | { readonly k: "retyped"; readonly para: WPara; readonly runs: string; readonly pPr: string | null }
   | ({ readonly k: "new" } & NewPara);
@@ -77,27 +77,29 @@ function changes(old: OldEntry, e: Entry): Region[] {
   return [...wordRegions(old.words, 0, e.words, true), ...(old.page === e.page ? [] : [page])];
 }
 
-/** The field's paragraphs where nothing but page numbers differ, `fields` telling which entries show theirs in a field; else null. */
-export function pagedLines(f: TocField, news: readonly Entry[], fields: (para: WPara) => boolean): Line[] | null {
+/** The field's paragraphs where nothing but page numbers differ, `inField` telling which entries show theirs in a field; else null. */
+export function pagedLines(f: TocField, news: readonly Entry[], inField: (old: OldEntry) => boolean): Line[] | null {
   const by = new Map(f.entries.map((old, k) => [old.para, [old, news[k]] as const] as const));
   if (news.length !== f.entries.length || by.size !== news.length) return null;
-  const same = [...by.values()].every(([old, e]) => e !== undefined && e.level === old.level && e.words === old.words && (e.page === old.page || (e.page !== "" && fields(old.para))));
+  const same = [...by.values()].every(([old, e]) => e !== undefined && e.level === old.level && e.words === old.words && (e.page === old.page || (e.page !== "" && inField(old))));
   if (!same) return null;
   return f.paras.map((para): Line => {
     const [old, e] = by.get(para) ?? [];
-    return old === undefined || e === undefined || old.page === e.page ? { k: "kept", para } : { k: "paged", para, page: e.page };
+    return old === undefined || e === undefined || old.page === e.page ? { k: "kept", para } : { k: "paged", para, was: old.page, page: e.page };
   });
 }
 
 /**
  * What becomes of the field's paragraphs, in order, `leads` telling whether an old entry leads to a wanted one's
- * heading. Null where its first or last paragraph cannot stay, or it shows no entry or is to show none.
+ * heading, `inField` which of them take a page number alone in the field that shows it. Null where its first or last
+ * paragraph cannot stay, or it shows no entry or is to show none.
  */
 export function linesOf(
   f: TocField,
   news: readonly Entry[],
   leads: (old: OldEntry, e: Entry) => boolean,
   make: (e: Entry) => NewPara,
+  inField: (old: OldEntry) => boolean,
 ): Line[] | null {
   const olds = f.entries;
   const end = olds.length - 1;
@@ -111,6 +113,7 @@ export function linesOf(
 
   const one = (old: OldEntry, e: Entry, k: number): Line => {
     const para = old.para;
+    if (found[k] !== null && made[k] === found[k] && old.level === e.level && old.words === e.words && old.page !== e.page && e.page !== "" && inField(old)) return { k: "paged", para, was: old.page, page: e.page };
     const paged = (old.page === "") === (e.page === "");
     if (found[k] === null || made[k] !== found[k] || !paged) {
       const next = make(e);

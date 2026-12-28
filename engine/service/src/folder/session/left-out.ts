@@ -58,9 +58,9 @@ function withInner(base: FolderBase, t: AnchorId): AnchorId[] {
 /** The tables the save deleted, a replaced or copied one's line the agent kept: its new table is drawn instead. */
 export const replacedTables = (read: ReadDoc): AnchorId[] =>
   read.changes.flatMap((c) => {
-    if (c.c === "moved") return c.copied === true ? withInner(read.doc.base, c.anchor) : [];
-    const gone = c.c === "deleted" ? c.anchors : [];
-    return gone.filter((a) => read.doc.base.blocks.get(a)?.block.kind === "table");
+    const isTable = (a: AnchorId): boolean => read.doc.base.blocks.get(a)?.block.kind === "table";
+    if (c.c === "moved") return c.copied === true && isTable(c.anchor) ? withInner(read.doc.base, c.anchor) : [];
+    return c.c === "deleted" ? c.anchors.filter(isTable) : [];
   });
 
 /**

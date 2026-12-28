@@ -16,21 +16,22 @@ import {
 } from "@agentic-office/contracts";
 import { atomText, PARAGRAPH_BREAK } from "@agentic-office/contracts/marks";
 import { checkNames, notCheckedText } from "@agentic-office/contracts/results";
+import { giveWay, inTurns } from "@agentic-office/contracts/turns";
 import type { AnchorId, AnchorMap, DocOp, DraftRev, FileId, OpId } from "@agentic-office/types";
 import {
   AnchorMapMismatch,
+  anchorSteps,
   bindAnchors,
   withCellAnchors,
   withWordNames,
-  wordAnchors,
 } from "../../core/anchors/index.ts";
 import { byAnchor, differences, NOT_CHECKED, shownStories } from "../../core/checks/index.ts";
-import { verifyEffect } from "../../core/guard/index.ts";
+import { verifySteps } from "../../core/guard/index.ts";
 import { showsMarks } from "../../core/marks/index.ts";
-import { openPackage, reopenPackage, savePackage } from "../../core/opc/index.ts";
-import { applyNumbered } from "../../core/ops/index.ts";
+import { openSteps, reopenPackage, reopenSteps, savePackage } from "../../core/opc/index.ts";
+import { applySteps } from "../../core/ops/index.ts";
 import { uprightPicture } from "../../core/pictures/upright.ts";
-import { viewOf } from "../../core/projection/index.ts";
+import { viewOf, viewSteps } from "../../core/projection/index.ts";
 import { rebase, targetsOf } from "../../core/rebase/index.ts";
 import { applyGroups, liveGroups } from "../../core/replay/index.ts";
 import { revisionsOf } from "../../core/revisions/registry/index.ts";
@@ -38,6 +39,7 @@ import { idFloor } from "../../core/revisions/write/index.ts";
 import {
   claimInMatchText,
   hardChecks,
+  hardChecksAhead,
   hasChanges,
   judgeClaim,
   markedChanges,
@@ -203,22 +205,26 @@ export function wordCore(deps: DocSessionDeps): WordCore {
       notChecked: NOT_CHECKED.map(notCheckedText),
     },
     async open(bytes, version, max) {
-      const opened = openPackage(bytes, max);
+      const opened = await inTurns(openSteps(bytes, max));
       if (!opened.ok) return opened;
+      await inTurns(viewSteps(opened.doc));
       const stored = fitting(opened.doc, wordAnchorMap(await deps.sidecar.anchorMap(version)));
       if (stored !== null) return { ok: true, state: fresh({ doc: opened.doc, anchors: stored }) };
-      const anchors = wordAnchors(opened.doc, wordAnchorMap(await deps.sidecar.lastAnchors?.()));
+      const last = wordAnchorMap(await deps.sidecar.lastAnchors?.());
+      const anchors = await inTurns(anchorSteps(opened.doc, last));
       await deps.sidecar.putAnchorMap(version, anchors);
       return { ok: true, state: fresh({ doc: opened.doc, anchors }) };
     },
     save: (state) => savePackage(state.doc.doc),
     heldDates: (state, author) =>
       revisionsOf(state.doc.doc).entries.flatMap((e) => (e.author === author ? [e.date] : [])),
-    saved: (version, state) =>
-      deps.sidecar.putAnchorMap(version, withWordNames(state.doc.doc, state.doc.anchors)),
+    saved: async (version, state) =>
+      deps.sidecar.putAnchorMap(version, await inTurns(withWordNames(state.doc.doc, state.doc.anchors))),
     async reopen(next) {
-      const reopened = reopenPackage(next.doc.doc, deps.limits);
+      await giveWay();
+      const reopened = await inTurns(reopenSteps(next.doc.doc, deps.limits));
       if (!reopened.ok) return reopened;
+      await inTurns(viewSteps(reopened.doc));
       return {
         ok: true,
         state: { ...next, doc: { doc: reopened.doc, anchors: next.doc.anchors } },
@@ -238,7 +244,7 @@ export function wordCore(deps: DocSessionDeps): WordCore {
       // Its new ids are above the turn's base's, which a decision earlier in the turn may have taken out of the draft.
       const floor = idFloor(view.base.doc.doc, ctx.floor);
       const images = await imagesOf(b.ops, deps.attachments);
-      const r = applyNumbered(view.state.doc, numbered, { ...ctx, floor, images });
+      const r = await inTurns(applySteps(view.state.doc, numbered, { ...ctx, floor, images }));
       if (!r.outcome.ok) {
         const reason = withOps(view, r.outcome.reason);
         return { ok: false, reason: withLine(view, reason, marks(view)), index: r.outcome.index };
@@ -255,7 +261,8 @@ export function wordCore(deps: DocSessionDeps): WordCore {
       return { ok: true, next: { ...view.state, doc: next }, effect, notes, entries };
     },
     async verify(before, reopened, effect) {
-      const first = verifyEffect(before.doc, reopened.doc, effect)[0];
+      await giveWay();
+      const [first] = await inTurns(verifySteps(before.doc, reopened.doc, effect));
       return first === undefined ? null : `${first.what} ${first.anchor ?? ""}`.trim();
     },
     land: (view, after, batch, applied, ctx) =>
@@ -317,7 +324,10 @@ export function wordCore(deps: DocSessionDeps): WordCore {
         ),
       };
     },
-    check: async (view) => hardChecks(view, deps),
+    check: async (view) => {
+      await inTurns(hardChecksAhead(view, deps));
+      return hardChecks(view, deps);
+    },
     changed: hasChanges,
     statement: (view, ledger) => statementOf(view, ledger, marks(view)),
     claims: (j) => {

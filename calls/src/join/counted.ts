@@ -42,13 +42,13 @@ export interface Joined {
   /** The lines of the clashes. */
   readonly met: ReadonlySet<Laid>;
 }
-/** A word that stands in the file too often or not often enough; null where all are accounted for. */
-export function lostWord(joined: Joined): string | null {
-  const word = unaccounted(joined, readIn);
+/** The words that stand in the file too often or not often enough, in their order there; none where all are accounted for. */
+export function lostWords(joined: Joined): string[] {
+  const words = unaccounted(joined, readIn);
   // Two words between which a control or a picture went read as one: then every letter is there all the same.
-  return word === null || unaccounted(joined, (words) => readIn(words).flatMap((w) => [...w])) === null ? null : word;
+  return words.length === 0 || unaccounted(joined, (line) => readIn(line).flatMap((w) => [...w])).length === 0 ? [] : words;
 }
-function unaccounted({ base, theirs, now, file, told, whole, met }: Joined, readIn: (words: string) => string[]): string | null {
+function unaccounted({ base, theirs, now, file, told, whole, met }: Joined, readIn: (words: string) => string[]): string[] {
   const add = (to: Count, some: readonly Unit[], by: 1 | -1): void => {
     for (const u of some) for (const w of readIn(u.words)) to.set(w, (to.get(w) ?? 0) + by);
   };
@@ -62,7 +62,7 @@ function unaccounted({ base, theirs, now, file, told, whole, met }: Joined, read
   const [gone, came] = [beyond(B, T).filter((u) => told(u.line)), beyond(T, B).filter((u) => told(u.line))];
   const [did, made] = [more(gone, came), more(beyond(N, F), beyond(F, N))];
   const off = [...new Set([...did.keys(), ...made.keys()])].filter((w) => (did.get(w) ?? 0) !== (made.get(w) ?? 0));
-  if (off.length === 0) return null;
+  if (off.length === 0) return [];
   // Whatever both sides took out or put in is in the file as `now` has it, once: so much less can have come over.
   const count = (some: readonly Unit[]): Count => more([], some);
   const [gT, cT, gN, cN] = [count(gone), count(came), count(beyond(B, N)), count(beyond(N, B))];
@@ -70,13 +70,15 @@ function unaccounted({ base, theirs, now, file, told, whole, met }: Joined, read
   const clash = new Set(met.size === 0 ? [] : [base, theirs, now].flatMap((l) => [...unitsOf(l).values()].flatMap((units) => units.filter((u) => met.has(u.line)).flatMap((u) => readIn(u.words.replaceAll("\n", " "))))));
   // Words that somebody typed into a table of contents can stand there without it.
   for (const l of [base, theirs, now]) for (const u of unitsOf(l).get("body") ?? []) if (rebuilt(u)) for (const w of readIn(u.words.replace(/[⟦⟧"]|\w+: "/gu, " "))) clash.add(w);
-  return (
-    off.find((w) => {
-      if (clash.has(w)) return false;
-      const [d, f] = [did.get(w) ?? 0, made.get(w) ?? 0];
-      const alike = (x: Count, y: Count): number => Math.min(x.get(w) ?? 0, y.get(w) ?? 0);
-      const [least, most] = [d - alike(cT, cN), d + alike(gT, gN)];
-      return whole ? f < least || f > most : f < Math.min(0, -(gT.get(w) ?? 0)) || f > (cT.get(w) ?? 0);
-    }) ?? null
-  );
+  const wrong = off.filter((w) => {
+    if (clash.has(w)) return false;
+    const [d, f] = [did.get(w) ?? 0, made.get(w) ?? 0];
+    const alike = (x: Count, y: Count): number => Math.min(x.get(w) ?? 0, y.get(w) ?? 0);
+    const [least, most] = [d - alike(cT, cN), d + alike(gT, gN)];
+    return whole ? f < least || f > most : f < Math.min(0, -(gT.get(w) ?? 0)) || f > (cT.get(w) ?? 0);
+  });
+  if (wrong.length === 0) return [];
+  const order = [...T.values(), ...N.values()].flat().sort((a, b) => a.at - b.at).flatMap((u) => readIn(u.words));
+  const place = new Map(order.map((w, k) => [w, k] as const).reverse());
+  return wrong.sort((a, b) => (place.get(a) ?? 0) - (place.get(b) ?? 0));
 }

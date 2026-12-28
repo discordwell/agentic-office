@@ -13,6 +13,7 @@ import type {
   ViewContext,
 } from "@agentic-office/contracts";
 import { matchText } from "@agentic-office/contracts/marks";
+import type { Steps } from "@agentic-office/contracts/turns";
 import { keptWith } from "../../core/kept.ts";
 import { buildChangeCard } from "../../core/card/index.ts";
 import { boundOf, commentFacts, declaredComments, listedSets } from "../../core/comments/index.ts";
@@ -21,6 +22,7 @@ import {
   byAnchor,
   checkClaim,
   checkDraft,
+  checksAhead,
   differences,
   engineKept,
   formattedBlocks,
@@ -243,6 +245,9 @@ const checksOf = keptWith<readonly CheckResult[]>();
 /** The checks of a draft as it stands, which a close asks for again after the claim did. */
 export const hardChecks = (doc: WordView, deps: CheckDeps): readonly CheckResult[] =>
   checksOf(doc.state, standing(doc), () => checkDraft(doc.base.doc, doc.state.doc, doc.entries, checkContext(doc, deps)));
+
+/** What the hard checks of a draft look at, in steps. */
+export const hardChecksAhead = (doc: WordView, deps: CheckDeps): Steps<void> => checksAhead(doc.base.doc, doc.state.doc, checkContext(doc, deps));
 
 /** What a draft's checks and its net changes are read from besides its state: its base, and the entries it has so far. */
 const standing = (doc: WordView): readonly unknown[] => [doc.base, doc.mode, doc.stamp, doc.entries, doc.entries.length, doc.entries.at(-1)];

@@ -80,8 +80,7 @@ import { endsKept, hadMarks, keepEnds, marksSaid, marksWritten, openLimit } from
 import { pagesOpened, pagesSaid } from "./page-news.ts";
 import { offStopNotes } from "./footer-stops.ts";
 import { drawnLeft } from "./drawn-left.ts";
-import { brokenLeft, savedBroken } from "./narrow-columns.ts";
-import { savedWide, wideIn, wideLeft } from "./wide-tables.ts";
+import { brokenLeft, savedBroken, savedWide, wideIn, wideLeft, wrongDayLine } from "@agentic-office/service/ao/found";
 import { pageCountPass } from "./page-count.ts";
 import { putBack } from "./put-back.ts";
 import { unsourcedInWord } from "./dates-given.ts";
@@ -108,7 +107,6 @@ import { withHeld, withLinesNow } from "./not-written.ts";
 import { typedRules } from "./typed-rules.ts";
 import { unitSpaceLine } from "./unit-space.ts";
 import { versionWritten } from "./versions.ts";
-import { wrongDayLine } from "./wrong-weekday.ts";
 import { scratchEnd } from "./scratch.ts";
 import { listed } from "./scratch-files.ts";
 import { wordOpened } from "./word-opened.ts";

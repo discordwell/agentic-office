@@ -75,15 +75,19 @@ describe.each(SAVES)("rows in another order, saved $how", ({ how, flags }) => {
     });
   });
 
-  it("two rows with a picture each cannot change places, and no line without the picture is offered", async () => {
-    const file = await sailings(
-      HEAD + SKUA + KEPT["a picture"] + row(run("Gull"), run("Dawn ") + picture(2, "A buoy")) + AUK,
-    );
+  it("two rows with a picture each change places directly, and tracked, where no copy can hold one, the save says how", async () => {
+    const gull = row(run("Gull"), run("Dawn ") + picture(2, "A buoy"));
+    const file = await sailings(HEAD + SKUA + KEPT["a picture"] + gull + AUK);
     const was = readFileSync(file);
     editBody(file, moved("Gull", "Tern"));
     const out = await runAo(["save", file, ...flags], {});
+    if (how !== "tracked") {
+      expect(out.exit, out.text).toBe(0);
+      expect(mainXml(file)).toContain(gull + KEPT["a picture"]);
+      return;
+    }
     expect(out.exit).toBe(1);
-    expect(out.text).toMatch(/line 5: \{\w{6}\} was moved: it is now after line 4\. .*"A buoy".*put it back after line 6/u);
+    expect(out.text).toMatch(/line 5: \{\w{6}\} was moved: it is now after line 4\. .*"A buoy".*put it back after line 6, or save the move in a save without --track/u);
     expect(out.text).not.toContain("write instead");
     expect(readFileSync(file).equals(was)).toBe(true);
   });

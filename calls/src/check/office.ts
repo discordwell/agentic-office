@@ -21,6 +21,7 @@ import {
   usedParts,
   type FileProperty,
 } from "@agentic-office/service/core";
+import { photoSays } from "./photo.ts";
 import { holdsMacros, isSigned } from "../kept.ts";
 import type { Held } from "./types.ts";
 
@@ -50,10 +51,13 @@ const NAMES: readonly (readonly [FileProperty, Extract<Held, { kind: "name" }>["
 ];
 /** Names that a program puts there for nobody. */
 const NOBODY = /^(?:python-docx|openpyxl|microsoft office user|user|author|unknown|-)?$/iu;
+/** Titles that a program gives a new file, and custom properties that it keeps its own settings in. */
+const UNTITLED = /^(?:power ?point[- ]?(?:presentation|präsentation)|présentation powerpoint|presentación de powerpoint|slide 1|(?:document|book|presentation) ?1)$/iu;
+const OF_PROGRAM = /^(?:AppVersion|DocSecurity|HyperlinksChanged|LinksUpToDate|ScaleCrop|ShareDoc|ContentTypeId|KSO\w*|ICV|WorkbookGuid|_MarkAsFinal|_?Slides?UpdateLink|_NewReviewCycle)$/iu;
 const WORDS: readonly (readonly [FileProperty, string])[] = [["title", "title"], ["subject", "subject"], ["keywords", "keywords"], ["description", "comments"], ["category", "category"]];
 
 export const nameHeld = (name: string, as: Extract<Held, { kind: "name" }>["as"], said: string): Held => ({ kind: "name", name, as, count: 1, lines: [], said: `The file names ${name} ${said}.` });
-const propertyHeld = (name: string, value: string, of = "properties"): Property => ({ kind: "property", name, value, count: 1, lines: [], said: `Its ${of} say ${name}: "${short(value)}".` });
+export const propertyHeld = (name: string, value: string, of = "properties"): Property => ({ kind: "property", name, value, count: 1, lines: [], said: `Its ${of} say ${name}: "${short(value)}".` });
 
 /** The custom properties by name: a matter's number, and what a mail program or a server left. */
 export function customProperties(doc: OpenDocument): { readonly name: string; readonly value: string }[] {
@@ -72,8 +76,8 @@ export function propertiesHeld(doc: OpenDocument): Held[] {
   const own = fileProperties(doc);
   return [
     ...NAMES.flatMap(([key, as, said]) => (NOBODY.test(own[key]?.trim() ?? "") ? [] : [nameHeld(own[key]?.trim() ?? "", as, said)])),
-    ...WORDS.flatMap(([key, name]) => ((own[key] ?? "").trim() === "" ? [] : [propertyHeld(name, own[key] ?? "")])),
-    ...customProperties(doc).map(({ name, value }) => propertyHeld(name, value)),
+    ...WORDS.flatMap(([key, name]) => ((own[key] ?? "").trim() === "" || (key === "title" && UNTITLED.test(own[key]?.trim() ?? "")) ? [] : [propertyHeld(name, own[key] ?? "")])),
+    ...customProperties(doc).filter((p) => !OF_PROGRAM.test(p.name) && p.value !== own.company?.trim()).map(({ name, value }) => propertyHeld(name, value)),
   ];
 }
 
@@ -131,6 +135,12 @@ export function pathsHeld(doc: OpenDocument, lineAt: LineAt): Path[] {
       if (LOCAL.test(path)) found.push({ path, as: m[1] === "Template" ? "template" : "folder", said: m[1] === "Template" ? "It was made from the template" : "Its links begin at", line: null });
     }
   }
+  for (const { name } of packageParts(doc)) {
+    const read = /\/printerSettings\d*\.bin$/iu.test(name) ? partBytes(doc, name) : undefined;
+    // A printer's settings begin with its name, 32 characters of two bytes each (DEVMODEW).
+    const printer = read?.ok === true ? new TextDecoder("utf-16le").decode(read.bytes.subarray(0, 64)).replace(/\0.*$/su, "") : "";
+    if (LOCAL.test(printer)) found.push({ path: printer, as: "other", said: "It was last printed on", line: null });
+  }
   return pathsOnce(found);
 }
 
@@ -172,7 +182,7 @@ export function insideHeld(doc: OpenDocument, lineAt: LineAt): Held[] {
 }
 
 /** Data parts that no control shows: what a server or an add-in keeps in the file, often with people's names. */
-export function strayData(doc: OpenDocument): { readonly part: PartName; readonly id: string; readonly text: string; readonly ofServer: boolean }[] {
+export function strayData(doc: OpenDocument): { readonly part: PartName; readonly id: string; readonly text: string; readonly ofServer: boolean; readonly isQueries: boolean }[] {
   const main = mainDocumentPart(doc);
   const all = packageParts(doc).filter((p) => p.xml !== null && !/^\/customXml\//u.test(p.name)).map((p) => p.xml?.text ?? "");
   return relationshipsOf(doc, main).flatMap((r) => {
@@ -183,7 +193,7 @@ export function strayData(doc: OpenDocument): { readonly part: PartName; readonl
     if (item !== undefined && all.some((text) => text.toUpperCase().includes(item.toUpperCase()))) return [];
     const read = partXml(doc, r.part);
     const text = read?.ok === true ? short(textContent(read.xml.tokens, read.xml.tokens.root)) : "";
-    return text === "" || /officeDocument\/2006\/bibliography"/u.test(xml) ? [] : [{ part: r.part, id: r.id, text, ofServer: OF_SERVER.test(xml) }];
+    return text === "" || /officeDocument\/2006\/bibliography"/u.test(xml) ? [] : [{ part: r.part, id: r.id, text, ofServer: OF_SERVER.test(xml), isQueries: /<(?:\w+:)?DataMashup\b/u.test(xml) }];
   });
 }
 const OF_SERVER = /schemas\.microsoft\.com\/(?:sharepoint|office\/(?:2006\/metadata|infopath|2006\/documentManagement))/u;
@@ -192,19 +202,29 @@ export function leftHeld(doc: OpenDocument, lineAt: LineAt): Held[] {
   const used = usedParts(doc);
   const preview = relationshipsOf(doc, null).some((r) => r.type.endsWith("/metadata/thumbnail"));
   const parts = packageParts(doc).filter((p) => !p.name.endsWith(".rels") && !/^\/\[content_types\]/iu.test(p.name));
-  const strays = parts.filter((p) => !used.has(partKey(p.name))).map((p) => {
+  const strays = parts.filter((p) => !used.has(partKey(p.name))).flatMap((p) => {
     const words = p.xml !== null ? short(decodeText(xmlText(doc, p.name).replace(/<[^>]*>/gu, " "))) : "";
+    // A look that nothing has is nobody's secret.
+    if (p.xml !== null && words === "") return [];
     return left(words, p.name.slice(1), `Nothing in the file shows its part ${p.name.slice(1)}${words === "" ? "" : `, which says "${words}"`}.`);
   });
   const cuts = parts.flatMap((p) => (p.xml === null ? [] : [...p.xml.text.matchAll(/<a:srcRect\b([^>]*)>/gu)].filter((m) => [...(m[1] ?? "").matchAll(/\b[ltrb]="(-?\d+)"/gu)].some((x) => Number(x[1]) >= 1000)).map((m) => lineAt(p.name, m.index))));
   const sheets = parts.flatMap((p) => (/\/charts?\/[^/]*\.xml$/iu.test(p.name) || p.contentType?.includes("chart+xml") === true ? otherSheets(doc, p.name) : []));
   const addresses = parts.flatMap((p) => (p.xml === null ? [] : relationshipsOf(doc, p.name).filter((r) => r.external && !isNamed(p.xml?.text ?? "", r.id, p.name)).map((r) => readable(r.target))));
   const data = strayData(doc);
+  const photos = parts.flatMap(({ name }): Held[] => {
+    const read = used.has(partKey(name)) && /\.jpe?g$/iu.test(name) ? partBytes(doc, name) : undefined;
+    const says = read?.ok === true ? photoSays(read.bytes) : null;
+    if (says === null) return [];
+    const people = says.people.join(", ");
+    return [left(people, name.slice(1), `Its photo ${name.slice(1)} says${people === "" ? "" : ` whose it is, ${people}`}${people !== "" && says.place ? ", and" : ""}${says.place ? " where it was taken" : ""}.`)];
+  });
   return [
     ...[...new Set(addresses)].map((x) => left(x, "the address of a link that is gone", `It still holds the address of a link that is gone: ${x}.`)),
-    ...data.map((d) => left(d.text, d.part.slice(1), `Its data part ${d.part.slice(1)}, which nothing in the text shows, says "${d.text}".`)),
+    ...data.map((d) => d.isQueries ? left("", d.part.slice(1), "It keeps the queries that fetch its data, with where they fetch it from.") : left(d.text, d.part.slice(1), `Its data part ${d.part.slice(1)}, which nothing in the text shows, says "${d.text}".`)),
     ...(preview ? [left("", "the preview picture", "It holds a picture of its first page as that was when somebody saved it.")] : []),
     ...strays,
+    ...photos,
     ...(cuts.length === 0 ? [] : [left("", "a picture that was cut to size", `${counted(cuts.length, "picture holds", "pictures hold")} the parts that were cut off.`, cuts.length, [...new Set(cuts.flatMap((l) => l ?? []))])]),
     ...(sheets.length === 0 ? [] : [left(sheets.join(", "), "the workbook behind a chart", `The workbook behind a chart holds ${counted(sheets.length, "sheet")} that it does not draw: ${sheets.join(", ")}.`, sheets.length)]),
   ];
