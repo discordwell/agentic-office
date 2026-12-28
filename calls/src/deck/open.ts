@@ -26,7 +26,7 @@ export type OpenedDeck =
 
 export function openedDeck(bytes: Uint8Array): OpenedDeck {
   const open = openFile(bytes);
-  return open.held("deck file", () => openedAnew(open));
+  return open.held("deck opened", () => openedAnew(open));
 }
 
 function openedAnew(open: OpenFile): OpenedDeck {
