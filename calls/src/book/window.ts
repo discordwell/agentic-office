@@ -2,10 +2,10 @@
 // and columns sized, panes frozen, filter buttons and choices set, a table made or sized, cells copied or moved. Each
 // becomes what a save of ao's folder does for the line that asks the same.
 import type { From, SheetEdit } from "@agentic-office/service/ao/xlsx";
-import { printWith, refText, shownFormula, tokenizeFormula, translateFormula } from "@agentic-office/service/core/formula";
+import { shownFormula, translateFormula } from "@agentic-office/service/core/formula";
 import { isFilled } from "@agentic-office/service/core/regions";
 import type { CellModel, SheetModel, WorkbookModel } from "@agentic-office/service/core/sml";
-import { columnLetters, quoteSheet, type Area, type ValueInput } from "@agentic-office/types";
+import { columnLetters, MAX_COLS, MAX_ROWS, type Area, type ValueInput } from "@agentic-office/types";
 import { addressOf, cellSaid, cellsSaid, meets, type Place } from "./address.ts";
 import type { List } from "./lists.ts";
 
@@ -21,6 +21,8 @@ export interface Host {
   /** A line put into the sheet's rules. */
   rule(sheet: SheetModel, text: string): void;
   set(sheet: string, row: number, col: number, value: ValueInput, from: From): void;
+  /** Marks a cell as written by this edit. */
+  takes(sheet: string, row: number, col: number): void;
   push(e: SheetEdit): void;
   from(sheet: string, after: string): From;
   /** Refuses what changes the workbook's sheets where Protect Workbook is on. */
@@ -43,8 +45,8 @@ export function windowEdit(e: Loose, h: Host): boolean {
   else if (isText(e["filter"])) filter(e["filter"], e["off"] === true, h);
   else if ("choices" in e && isText(e["of"])) choices(e["of"], e["choices"], h);
   else if (isText(e["table"]) && isText(e["over"])) table(e["table"], e["over"], h);
-  else if (isText(e["copy"]) && isText(e["to"])) carry(e["copy"], e["to"], false, h);
-  else if (isText(e["move"]) && isText(e["to"])) carry(e["move"], e["to"], true, h);
+  else if (isText(e["copy"]) && isText(e["to"])) copied(e["copy"], e["to"], h);
+  else if (isText(e["move"]) && isText(e["to"])) moved(e["move"], e["to"], h);
   else return false;
   return true;
 }
@@ -147,8 +149,8 @@ function heldBy(c: CellModel): ValueInput {
   return v.kind === "number" ? v.n : v.kind === "text" ? { text: v.s } : v.kind === "bool" ? v.b : null;
 }
 
-/** Cells copied, their formulas by their distance as Excel copies them, or moved, the formulas that read them after them. */
-function carry(name: string, to: string, moves: boolean, h: Host): void {
+/** The cells an edit takes and where they go to; or why it names none. `h`: how it refuses. */
+export function goes(name: string, to: string, moves: boolean, h: Pick<Host, "place" | "refuse">): { readonly from: Place & { readonly area: Area }; readonly to: SheetModel; readonly lands: Area; readonly down: number; readonly along: number } {
   const [source, target] = [h.place(name), h.place(to)];
   const { sheet, area } = source;
   if (area === null || target.area === null || source.whole !== null)
@@ -156,71 +158,44 @@ function carry(name: string, to: string, moves: boolean, h: Host): void {
   const [down, along] = [target.area.top - area.top, target.area.left - area.left];
   const count = (area.bottom - area.top + 1) * (area.right - area.left + 1);
   if (count > MOST_CELLS) h.refuse("cells_many", `${addressOf(sheet.name, cellsSaid(area))} holds ${count.toLocaleString("en-US")} cells, and one edit takes up to ${MOST_CELLS.toLocaleString("en-US")}: name them in parts.`);
-  if (down === 0 && along === 0 && target.sheet === sheet) return;
-  const there: Area = { top: area.top + down, bottom: area.bottom + down, left: area.left + along, right: area.right + along };
-  const odd = [...cellsIn(sheet, area), ...cellsIn(target.sheet, there)].find((c) => c.role !== "own");
-  if (odd !== undefined) h.refuse("cells_filled", `${addressOf(nameOf(h.model, odd), cellSaid(odd.at.row, odd.at.col))} is one of several cells that a formula, a pivot table or a what-if table fills, and does not go alone.`);
-  const joined = [...sheet.merges.filter((m) => meets(m, area)), ...target.sheet.merges.filter((m) => meets(m, there))][0];
+  const lands: Area = { top: area.top + down, bottom: area.bottom + down, left: area.left + along, right: area.right + along };
+  if (lands.bottom > MAX_ROWS || lands.right > MAX_COLS) h.refuse("place_unread", `From ${cellSaid(lands.top, lands.left)} on there is no room for ${cellsSaid(area)}: a sheet ends at XFD1048576.`);
+  return { from: { ...source, area }, to: target.sheet, lands, down, along };
+}
+
+/** Cells copied, their formulas by their distance as Excel copies them. */
+function copied(name: string, to: string, h: Host): void {
+  const { from: { sheet, area }, to: other, lands: there, down, along } = goes(name, to, false, h);
+  if (down === 0 && along === 0 && other === sheet) return;
+  const isIn = (a: Area, c: CellModel): boolean => c.at.row >= a.top && c.at.row <= a.bottom && c.at.col >= a.left && c.at.col <= a.right;
+  // A formula that fills several cells is copied by its first one, and fills those there again.
+  const whole = [...cellsIn(sheet, area)].flatMap((c) => (c.role === "spill_anchor" && c.formula?.spill != null ? [c.formula.spill] : []));
+  const isFilledHere = (c: CellModel): boolean => c.role === "spill_member" && whole.some((a) => isIn(a, c));
+  const odd = [...[...cellsIn(sheet, area)].filter((c) => c.role !== "spill_anchor" && !isFilledHere(c)), ...cellsIn(other, there)].find((c) => c.role !== "own");
+  if (odd !== undefined) h.refuse("cells_filled", `${addressOf(nameOf(h.model, odd), cellSaid(odd.at.row, odd.at.col))} is one of several cells that a formula, a pivot table or a what-if table fills, and does not go alone${odd.role === "spill_member" ? ": name the cell of the formula too" : ""}.`);
+  const joined = [...sheet.merges.filter((m) => meets(m, area)), ...other.merges.filter((m) => meets(m, there))][0];
   if (joined !== undefined) h.refuse("in_merged_cell", `${cellsSaid(joined)} are joined cells: part them first.`);
-  const from = h.from(target.sheet.name, `${cellsSaid(area)} ${moves ? "moved" : "copied"}`);
-  const holds = new Map<string, { readonly sheet: SheetModel; readonly row: number; readonly col: number; readonly value: ValueInput }>();
-  const put = (on: SheetModel, row: number, col: number, value: ValueInput): void => void holds.set(`${on.key}!${row},${col}`, { sheet: on, row, col, value });
-  const into = (text: string, host: SheetModel, lands = host): string => following(text, host, lands, sheet, area, target.sheet, down, along, h.model);
-  if (moves) for (const c of cellsIn(sheet, area)) if (isFilled(c)) put(sheet, c.at.row, c.at.col, null);
+  const from = h.from(other.name, `${cellsSaid(area)} copied`);
   for (let row = area.top; row <= area.bottom; row++)
     for (let col = area.left; col <= area.right; col++) {
       const c = sheet.cells.get(row, col);
       const [r, k] = [row + down, col + along];
-      const had = target.sheet.cells.get(r, k);
-      if ((c === undefined || !isFilled(c)) && (had === undefined || !isFilled(had))) continue;
-      const value = c === undefined ? null : heldBy(c);
-      const text = typeof value === "string" ? (moves ? into(value.slice(1), sheet, target.sheet) : (translateFormula(value.slice(1), { row, col }, { row: r, col: k })?.text ?? value.slice(1))) : null;
-      put(target.sheet, r, k, text === null ? value : `=${text}`);
+      const had = other.cells.get(r, k);
+      if ((c?.xf ?? 0) !== (had?.xf ?? 0)) h.push({ kind: "look", sheet: other.name, target: { range: cellSaid(r, k), like: other === sheet ? cellSaid(row, col) : addressOf(sheet.name, cellSaid(row, col)) }, from });
+      if ((c === undefined || !isFilled(c) || c.role === "spill_member") && (had === undefined || !isFilled(had))) continue;
+      const value = c === undefined || c.role === "spill_member" ? null : heldBy(c);
+      h.set(other.name, r, k, typeof value === "string" ? `=${translateFormula(value.slice(1), { row, col }, { row: r, col: k })?.text ?? value.slice(1)}` : value, from);
     }
-  // Every other formula that reads just cells that moved reads them where they are.
-  if (moves)
-    for (const s of h.model.sheets)
-      for (const n of s.cells.rowNumbers())
-        for (const c of s.cells.row(n)) {
-          if (c.formula === null || c.role !== "own" || holds.has(`${s.key}!${c.at.row},${c.at.col}`)) continue;
-          const had = shownFormula(c.formula.stored);
-          const now = into(had, s);
-          if (now !== had) put(s, c.at.row, c.at.col, `=${now}`);
-        }
-  for (const x of holds.values()) h.set(x.sheet.name, x.row, x.col, x.value, from);
-  for (let row = area.top; row <= area.bottom; row++)
-    for (let col = area.left; col <= area.right; col++) {
-      const c = sheet.cells.get(row, col);
-      const had = target.sheet.cells.get(row + down, col + along);
-      if ((c?.xf ?? 0) !== (had?.xf ?? 0))
-        h.push({ kind: "look", sheet: target.sheet.name, target: { range: cellSaid(row + down, col + along), like: target.sheet === sheet ? cellSaid(row, col) : addressOf(sheet.name, cellSaid(row, col)) }, from });
-    }
+}
+
+/** Cells that the call has moved already (cuts.ts): no other edit of it writes where they stand now. */
+function moved(name: string, to: string, h: Host): void {
+  const { to: other, lands } = goes(name, to, true, h);
+  for (let row = lands.top; row <= lands.bottom; row++) for (let col = lands.left; col <= lands.right; col++) h.takes(other.name, row, col);
 }
 
 const nameOf = (model: WorkbookModel, c: CellModel): string => model.sheets.find((s) => s.key === c.at.sheet)?.name ?? "";
 
 function* cellsIn(sheet: SheetModel, a: Area): Iterable<CellModel> {
   for (const row of sheet.cells.rowNumbers()) if (row >= a.top && row <= a.bottom) for (const c of sheet.cells.row(row)) if (c.at.col >= a.left && c.at.col <= a.right) yield c;
-}
-
-/**
- * A formula of `host` with each reference to nothing but moved cells at where they go; `lands`: the sheet it stands on
- * then, where one that names no sheet gets that of its own.
- */
-function following(text: string, host: SheetModel, lands: SheetModel, from: SheetModel, area: Area, to: SheetModel, down: number, along: number, model: WorkbookModel): string {
-  const t = tokenizeFormula(text);
-  if (!t.ok) return text;
-  const named = (name: string): SheetModel | undefined => model.sheets.find((s) => s.name.toLowerCase() === name.toLowerCase());
-  const sheetOf = (s: SheetModel) => ({ book: null, first: s.name, last: null, quoted: quoteSheet(s.name) !== s.name });
-  return printWith(t.tokens, (k) => {
-    const { prefix: p, target: g } = k;
-    const stays = p !== null || lands === host || g.kind === "name" || g.kind === "structured" || g.kind === "error" ? null : refText(sheetOf(host), g);
-    if ((g.kind !== "cell" && g.kind !== "area") || (p !== null && (p.book !== null || p.last !== null || p.first === null))) return stays;
-    if ((p === null || p.first === null ? host : named(p.first)) !== from) return stays;
-    const ends = g.kind === "cell" ? [g.a] : [g.a, g.b];
-    if (!ends.every((c) => c.row.n >= area.top && c.row.n <= area.bottom && c.col.n >= area.left && c.col.n <= area.right)) return stays;
-    const moved = <C extends (typeof ends)[number]>(c: C): C => ({ ...c, row: { ...c.row, n: c.row.n + down }, col: { ...c.col, n: c.col.n + along } });
-    const next = g.kind === "cell" ? { ...g, a: moved(g.a) } : { ...g, a: moved(g.a), b: moved(g.b) };
-    return refText(p === null && to === lands ? null : sheetOf(to), next);
-  });
 }

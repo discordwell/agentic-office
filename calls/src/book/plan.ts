@@ -177,6 +177,7 @@ class Plan {
       headed: (list, heading) => this.#headed(list, heading),
       rule: (sheet, text) => this.#into(sheet.name, text, "rules"),
       set: (sheet, row, col, value, from) => this.#set(sheet, row, col, value, from),
+      takes: (sheet, row, col) => this.#takes(sheet, cellSaid(row, col)),
       push: (e) => void this.beside.push(e),
       from: (sheet, after) => this.#fromHere(sheet, after),
       unlocked: () => this.#unlocked(),
@@ -439,19 +440,24 @@ class Plan {
 
   /** `goes`: the row it is put in under, or that its row is one of the list right above. */
   #set(sheet: string, row: number, col: number, value: ValueInput, from: From, goes?: number | "ofList"): void {
-    const under = goes === "ofList" ? undefined : goes;
+    const under = typeof goes === "number" ? goes : undefined;
     const at = cellSaid(row, col);
     const merge = under === undefined ? this.#mergeOver(sheet, row, col) : undefined;
     // An empty value for a cell that shows nothing of its own asks for nothing.
     if (merge !== undefined && value === null) return;
     if (merge !== undefined)
       throw new Unread("in_merged_cell", `${addressOf(sheet, at)} is under the merged cells ${cellsSaid(merge)}, which show what ${cellSaid(merge.top, merge.left)} holds: write that cell, or one outside them.`);
-    const key = `${sheet.toLowerCase()}!${at}`;
-    const had = this.#cells.get(key);
-    if (had !== undefined && under === undefined) throw new Unread("cell_twice", `Edit ${had} writes ${addressOf(sheet, at)} already: give each cell one edit.`);
-    this.#cells.set(key, this.#edit);
+    this.#takes(sheet, at, under !== undefined);
     const departure = !(typeof value === "string" && value.startsWith("="));
     this.beside.push({ kind: "set", sheet, at, value, expect: null, departure, from, ...(goes === undefined ? {} : goes === "ofList" ? { ofList: true } : { under: { axis: "rows", after: goes } }) });
+  }
+
+  /** Marks a cell as written by this edit, where no other one writes it; `isNew`: it is one of a new row. */
+  #takes(sheet: string, at: string, isNew = false): void {
+    const key = `${sheet.toLowerCase()}!${at}`;
+    const had = this.#cells.get(key);
+    if (had !== undefined && !isNew) throw new Unread("cell_twice", `Edit ${had} writes ${addressOf(sheet, at)} already: give each cell one edit.`);
+    this.#cells.set(key, this.#edit);
   }
 
   /** The merge that covers a cell but for its first one. */

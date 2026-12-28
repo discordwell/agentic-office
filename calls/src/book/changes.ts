@@ -7,7 +7,9 @@ import { placedAt } from "@agentic-office/service/folder/xlsx";
 import { parseA1, type Area, type ValueInput } from "@agentic-office/types";
 import { changesOf as toldBetween, movedOf } from "../book-pairs/changes.ts";
 import type { Reason } from "../types.ts";
+import { landing } from "@agentic-office/service/core/refs";
 import { addressOf, cellSaid, cellsSaid, meets } from "./address.ts";
+import type { WithCuts } from "./cuts.ts";
 import { movedIn, movesOf, type Moves } from "./moves.ts";
 import type { InMemory } from "./session.ts";
 import type { BookChange, BookMoved, BookPart } from "./types.ts";
@@ -18,6 +20,8 @@ export interface Compared {
   /** The edits the save wrote. */
   readonly written: readonly SheetEdit[];
   readonly editOf: (e: SheetEdit) => number | undefined;
+  /** The cells that edits moved, and where they stand now. */
+  readonly cuts: WithCuts["cuts"];
   /** Those of the country whose Excel shows the cells. */
   readonly habits: Habits;
   /** Why a formula has no value in the file given back, by its cell there, "Hires!E7". */
@@ -47,9 +51,10 @@ export function changesOf(x: Compared): { readonly changes: BookChange[]; readon
     return { ...own, ...(why === undefined ? {} : { empty: why }), ...(edit === undefined ? { followed: true as const } : { edit }) };
   });
   // Where rows go in among others that read alike, the edits know which of them are new, and the files do not say it. A
-  // list that was sorted is read from the files.
+  // list that was sorted, and cells that were cut, are read from the files.
   const sorted = new Set(x.written.flatMap((e) => (e.kind === "sort" ? [e.sheet] : [])));
-  const known = new Map(pairs.filter((p) => !sorted.has(p.was.name) && !sorted.has(p.now.name)).map((p) => [p.was.name, movedIn(p.was, p.moves)]));
+  const cut = new Set(x.cuts.flatMap((c) => [c.cut.sheet, c.cut.to]));
+  const known = new Map(pairs.filter((p) => !sorted.has(p.was.name) && !sorted.has(p.now.name) && !cut.has(p.was.key)).map((p) => [p.was.name, movedIn(p.was, p.moves)]));
   const moved = [...movedOf(d).filter((m) => m.axis === "sheet" || !known.has(m.sheet)), ...[...known.values()].flat()];
   return { changes, moved };
 }
@@ -87,9 +92,17 @@ function valueKey(c: CellModel | undefined): string | null {
 function askedIn(x: Compared, pairs: readonly Pair[]): (c: BookChange) => number | undefined {
   const cells = new Map<string, number>();
   const valued: { readonly sheet: string; readonly area: Area; readonly edit: number }[] = [];
-  const places: { readonly part: BookPart; readonly sheet: string | null; readonly area: Area | null; readonly cells?: string; readonly gone: boolean; readonly edit: number }[] = [];
+  const places: { readonly part: BookPart; readonly sheet: string | null; readonly area: Area | null; readonly cells?: string; /** Only what lies in it whole is of the edit. */ readonly whole?: true; readonly gone: boolean; readonly edit: number }[] = [];
   // A sheet that the call renames is told of by either name.
   const nameNow = new Map(pairs.map((p) => [p.was.name, p.now.name]));
+  // Where one edit puts cells and another takes some, what stands there now is of the first.
+  for (const side of ["to", "from"] as const)
+    for (const { k: edit, cut } of x.cuts) {
+      const [key, a] = side === "to" ? [cut.to, landing(cut)] : [cut.sheet, cut.area];
+      const pair = pairs.find((p) => p.was.key === key);
+      const area = pair?.moves.area(a);
+      if (pair !== undefined && area != null) for (const part of ["cells", "looks", "rules"] as const) places.push({ part, sheet: pair.now.name, area, whole: true, gone: false, edit });
+    }
   for (const e of x.written) {
     const edit = x.editOf(e);
     if (edit === undefined) continue;
@@ -180,20 +193,22 @@ function askedIn(x: Compared, pairs: readonly Pair[]): (c: BookChange) => number
       const own = [`${on}!${c.cells}`, ...[...c.holds, ...c.held].map((h) => `${nameNow.get(h.sheet) ?? h.sheet}!${h.cell}`)].map((at) => cells.get(at)).find((k) => k !== undefined);
       if (own !== undefined) return own;
     }
+    const lies = (a: Area): boolean => [...c.holds, ...c.held].some((h) => { const at = parsed(h.cell); return at !== null && isWithin(at, a); });
     // The look a value brought with it, as a day its format, is of the edit that wrote the value.
     const here = places.filter(
       (p) =>
         p.part === c.part &&
         (p.sheet === on || p.sheet === c.sheet) &&
         // A rule beside the one asked for grew with the rows it stands on.
-        (c.part === "rules" && p.cells !== undefined && c.kind !== "removed" ? p.cells === c.cells : p.area === null || area === null || meets(p.area, area)),
+        (c.part === "rules" && p.cells !== undefined && c.kind !== "removed" ? p.cells === c.cells : p.area === null || area === null || (p.whole === true ? meets(p.area, area) && (c.kind === "moved" || isWithin(area, p.area) || lies(p.area)) : meets(p.area, area))),
     );
     const isGone = c.kind === "removed" && /^(?:\d+:\d+|[A-Z]+:[A-Z]+)$/u.test(c.cells ?? "");
     const asked = (here.find((p) => c.part !== "cells" || p.gone === isGone) ?? here.find((p) => !p.gone))?.edit;
-    if (asked !== undefined || c.part !== "looks" || area === null) return asked;
+    if (asked !== undefined || (c.part !== "looks" && c.kind !== "moved") || area === null) return asked;
     return valued.find((v) => v.sheet === on && meets(v.area, area))?.edit;
   };
 }
+const isWithin = (a: Area, b: Area): boolean => a.top >= b.top && a.bottom <= b.bottom && a.left >= b.left && a.right <= b.right;
 /** A typed value as valueKey has it, without its kind. */
 const plainOf = (v: ValueInput): string | null => (v === null ? null : typeof v === "object" ? String(Object.values(v)[0]) : String(v));
 const isBesideName = (line: string): boolean => /^(?:note|link):/u.test(line);

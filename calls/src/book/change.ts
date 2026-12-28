@@ -10,6 +10,7 @@ import { parseA1, type SheetKey } from "@agentic-office/types";
 import type { ChangeOptions, Edit, Note, Refusal, Refused, Reason } from "../types.ts";
 import { macroNotes, signatureNotes } from "../kept.ts";
 import { faultSaid } from "../said.ts";
+import { withCuts } from "./cuts.ts";
 import { withBooks } from "./links.ts";
 import { withNames } from "./names.ts";
 import { addressOf, cellSaid } from "./address.ts";
@@ -83,7 +84,7 @@ async function anew(file: Uint8Array, book: Book, { was: before, at, writing }: 
     const own = older.get(cell);
     return own === undefined ? { code: "not_computed", said: "It was not worked out here: Excel does as it opens the file." } : { code: own.code, said: sentence(own.why) };
   };
-  const changes = after === before ? [] : changesOf({ before, after, written: [], editOf: () => undefined, habits: writing.reader.habits, empty: why }).changes;
+  const changes = after === before ? [] : changesOf({ before, after, written: [], editOf: () => undefined, cuts: [], habits: writing.reader.habits, empty: why }).changes;
   const { model } = after.book;
   const valueless = new Set(formulaCells(model).flatMap((c) => (c.cached === null ? [placeOf(model, c.at)] : [])));
   const [first, ...more] = [...older.keys()].filter((at) => !valueless.has(at));
@@ -118,7 +119,10 @@ interface Given {
 
 /** The edits written in a save of their own; or why nothing of them stands, with none named where a check of the file failed. */
 async function tried(given: Given, edits: Numbered): Promise<Outcome> {
-  const { was, at: now, writing } = given;
+  const { was, writing } = given;
+  const cut = await withCuts(given.at, edits, writing.reader, writing.left());
+  if ("refused" in cut) return { ok: false, refused: cut.refused };
+  const now = cut.at;
   const plan = planned(now, edits, writing.reader);
   if (plan.refused.length > 0) return { ok: false, refused: plan.refused };
   const files = (at: InMemory, changed: ReadonlyMap<string, string>): Files => ({
@@ -153,6 +157,7 @@ async function tried(given: Given, edits: Numbered): Promise<Outcome> {
     after: saved.end,
     written,
     editOf: (e) => plan.editOf(e.from),
+    cuts: cut.cuts,
     habits: writing.reader.habits,
     empty: emptyIn(saved, writing.limitMs),
   });
@@ -165,7 +170,7 @@ async function tried(given: Given, edits: Numbered): Promise<Outcome> {
   const notes = [...plan.notes, ...[...saved.notes, ...saved.sent.said].map((words): Note => ({ code: "said", line: null, said: sentence(words) })), ...pivotsOlder(saved), ...valuesStood(saved), ...looksLost(now, changes), ...readsPast(saved), ...valuesMissing(saved.end.book.model, changes)];
   // What was written on a sheet the call adds is told with the sheet.
   const fresh = new Set(changes.flatMap((c) => (c.part === "sheets" && c.kind === "added" ? [c.sheet] : [])));
-  const told = [...changes.map((c) => c.edit), ...written.flatMap((e) => (e.kind !== "tab" && fresh.has(e.sheet) ? [plan.editOf(e.from)] : []))];
+  const told = [...changes.map((c) => c.edit), ...cut.cuts.map((c) => c.k), ...written.flatMap((e) => (e.kind !== "tab" && fresh.has(e.sheet) ? [plan.editOf(e.from)] : []))];
   return { ok: true, made: { file: saved.end.file.bytes, changes, moved, notes: [...notes, ...idle(edits, new Set(told))] } };
 }
 

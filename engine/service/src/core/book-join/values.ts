@@ -83,13 +83,7 @@ export async function valued(made: HolderBook, now: HolderBook, theirs: HolderBo
   }
   let book = known.length === 0 ? made : read(written(made, valueEdits(made.doc, made.model, known), "values"));
   if (rest.length > 0) book = await worked(book, now, fromNow, rest, reckoning);
-  const drop = chainDrop(book.doc, now.model, book.model);
-  if (drop === null) return book;
-  const r = replaceParts(book.doc, drop.edits);
-  const out = r.ok ? withoutParts(r.doc, [drop.part]) : r;
-  if (!out.ok) return book;
-  const again = readWorkbook(out.doc);
-  return again.ok ? { doc: out.doc, model: again.model } : book;
+  return withoutChain(now, book);
 }
 
 const read = (b: HolderBook | { readonly code: string }): HolderBook => {
@@ -118,4 +112,15 @@ async function worked(book: HolderBook, now: HolderBook, fromNow: BookDiff, rest
     today,
   });
   return read(written(book, recalc.edits, "values"));
+}
+
+/** A workbook without its list of formula cells, where these are not those of `was` any more: Excel makes it anew. */
+export function withoutChain(was: { readonly model: WorkbookModel }, book: HolderBook): HolderBook {
+  const drop = chainDrop(book.doc, was.model, book.model);
+  if (drop === null) return book;
+  const r = replaceParts(book.doc, drop.edits);
+  const out = r.ok ? withoutParts(r.doc, [drop.part]) : r;
+  if (!out.ok) return book;
+  const again = readWorkbook(out.doc);
+  return again.ok ? { doc: out.doc, model: again.model } : book;
 }

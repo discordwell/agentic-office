@@ -1,0 +1,74 @@
+// The cells a call moves, cut and put where they go before its other edits are planned, with whatever reads them or lies
+// on them, and what counts other cells for it worked out anew.
+import { replaceParts } from "@agentic-office/service/core";
+import { withoutChain } from "@agentic-office/service/core/book-join";
+import { nameOf } from "@agentic-office/service/core/calc";
+import type { FormulaRef } from "@agentic-office/service/core/formula";
+import { cutCells, landing, type Cut, type CutRefusal } from "@agentic-office/service/core/refs";
+import { readWorkbook, type WorkbookModel } from "@agentic-office/service/core/sml";
+import type { SheetKey } from "@agentic-office/types";
+import type { Refusal } from "../types.ts";
+import { addressOf, cellsSaid, isPlace, meets, placeOf } from "./address.ts";
+import type { Numbered } from "./plan.ts";
+import type { Reader } from "./reader.ts";
+import { workedOut, type InMemory } from "./session.ts";
+import { goes } from "./window.ts";
+
+/** An edit that the plan refuses in its own words. */
+class Unplaced extends Error {}
+
+function cutsIn(model: WorkbookModel, edits: Numbered): { readonly k: number; readonly cut: Cut }[] {
+  return edits.flatMap(([k, e]) => {
+    if (typeof e !== "object" || e === null || !("move" in e) || typeof e.move !== "string" || typeof e.to !== "string") return [];
+    const refuse = (): never => { throw new Unplaced(); };
+    try {
+      const { from, to, down, along } = goes(e.move, e.to, true, { place: (address) => { const p = placeOf(model, address); return isPlace(p) ? p : refuse(); }, refuse });
+      return down === 0 && along === 0 && to === from.sheet ? [] : [{ k, cut: { sheet: from.sheet.key, area: from.area, to: to.key, down, along } }];
+    } catch (error) {
+      if (error instanceof Unplaced) return [];
+      throw error;
+    }
+  });
+}
+
+function refusalOf(model: WorkbookModel, { why, cut, what }: CutRefusal, edit: number | null): Refusal {
+  const sheet = model.sheets.find((s) => s.key === cut.sheet)?.name ?? "";
+  const [from, things] = [addressOf(sheet, cellsSaid(cut.area)), what.length < 2 ? (what[0] ?? "") : `${what.slice(0, -1).join(", ")} and ${what.at(-1)}`];
+  const said = {
+    things: `On ${from} there is ${things}, which goes with its cells on their own sheet and to no other one: take it off first, or move the cells within ${sheet}.`,
+    parted: `Only a part of ${things} on ${from} would go: name all the cells it is on, or take it off first.`,
+    taken: `Where ${from} would go there is ${things}: take it off first, or name other cells in \`to\`.`,
+    pivot: `${from}, or the cells it would go to, hold ${things}, which Excel alone moves.`,
+  }[why];
+  return { edit, code: why === "taken" ? "move_taken" : why === "pivot" ? "move_pivot" : "move_parts", said };
+}
+
+export interface WithCuts {
+  readonly at: InMemory;
+  /** The cells each edit took and where they stand now, by sheet key. */
+  readonly cuts: readonly { readonly k: number; readonly cut: Cut }[];
+}
+
+export async function withCuts(from: InMemory, edits: Numbered, reader: Reader, limitMs: number): Promise<WithCuts | { readonly refused: Refusal[] }> {
+  const { doc, model } = from.book;
+  const cuts = cutsIn(model, edits);
+  if (cuts.length === 0) return { at: from, cuts };
+  const fault = (): { readonly refused: Refusal[] } => ({ refused: [{ edit: cuts[0]?.k ?? null, code: "core_fault", said: "The cells could not be moved, which is a fault of ao and not of the edit." }] });
+  const made = cutCells({ doc, model }, cuts.map((c) => c.cut));
+  if ("why" in made) return { refused: [refusalOf(model, made, cuts.find((c) => c.cut === made.cut)?.k ?? null)] };
+  const parts = replaceParts(doc, made);
+  const read = parts.ok ? readWorkbook(parts.doc) : null;
+  if (!parts.ok || read?.ok !== true) return fault();
+  // What reads a cell that went, or one that stood where they went, counts other values now.
+  const areas = cuts.flatMap(({ cut }) => [{ sheet: cut.sheet, area: cut.area }, { sheet: cut.to, area: landing(cut) }]);
+  const reads = (refs: readonly FormulaRef[], on: SheetKey, deep = 0): boolean =>
+    refs.some((r) => {
+      if (r.kind === "cell" || r.kind === "range") return areas.some((a) => a.sheet === (r.sheet ?? on) && meets(a.area, r.range));
+      if (r.kind === "whole_rows") return areas.some((a) => a.sheet === (r.sheet ?? on) && a.area.top <= r.last && r.first <= a.area.bottom);
+      if (r.kind === "whole_cols") return areas.some((a) => a.sheet === (r.sheet ?? on) && a.area.left <= r.last && r.first <= a.area.right);
+      const named = r.kind === "name" && deep < 12 ? nameOf(read.model, r.name, r.sheet ?? on) : undefined;
+      return r.kind === "name" ? named !== undefined && reads(named.refs, on, deep + 1) : r.kind !== "external";
+    });
+  const { at } = await workedOut(from, reader, (c) => c.formula !== null && (c.formula.volatile === "indirect" || reads(c.formula.refs, c.at.sheet)), limitMs, withoutChain(from.book, { doc: parts.doc, model: read.model }));
+  return { at, cuts };
+}
