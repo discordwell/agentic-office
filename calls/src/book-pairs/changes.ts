@@ -176,7 +176,7 @@ class SheetChanges {
   #movedBlock(x: Strip): Placed[] {
     const { rows } = x;
     const { old, now } = this.#s;
-    const went = Array.from({ length: old.used?.bottom ?? 0 }, (_, k) => k + 1).filter((n) => rows.to(n) !== null && rows.to(n) !== n);
+    const went = old.cells.rowNumbers().filter((n) => rows.to(n) !== null && rows.to(n) !== n && old.cells.row(n).some((c) => c.at.col >= x.old.left && c.at.col <= x.old.right && (c.input.kind !== "empty" || c.cached !== null)));
     const isSorted = rows.reordered.length > 0;
     const [first, last] = isSorted ? [Math.min(...rows.reordered.map((r) => r.first)), Math.max(...rows.reordered.map((r) => r.last))] : [went[0] ?? 0, went.at(-1) ?? -1];
     const to = Array.from({ length: Math.max(0, last - first + 1) }, (_, k) => rows.to(first + k)).filter((n) => n !== null);

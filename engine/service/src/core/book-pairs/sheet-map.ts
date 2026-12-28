@@ -171,6 +171,13 @@ const LINE = 1.5;
 /** What it takes to tell the newer sheet from the older one by these maps: cells that differ, and lines that moved. */
 function costOf(old: readonly Line[], had: Filled, now: Filled, rows: AxisMap, cols: AxisMap, counts: ReadonlySet<number>, named: readonly Pair[] = []): number {
   let cost = 0;
+  // A column that was blank, or is blank now, costs what a line does, or its cells where these are fewer.
+  const [fOld, fNow] = [filledCols(old), colsFilled(now)];
+  const isEmptied = (col: number): boolean => { const to = cols.to(col); return to !== null && !fNow.has(to); };
+  const isWritten = (col: number): boolean => { const was = cols.from(col); return was !== null && !fOld.has(was); };
+  const hasOwn = [...fOld].some(isEmptied) || [...fNow].some(isWritten);
+  const own = new Map<string, number>();
+  const count = (key: string): void => void own.set(key, (own.get(key) ?? 0) + 1);
   // One that is told to be gone, and new, though its name stands there.
   for (const [a, b] of named) if (rows.to(a) === null && rows.from(b) === null) cost += SPLIT;
   const met = new Set<number>();
@@ -183,6 +190,11 @@ function costOf(old: readonly Line[], had: Filled, now: Filled, rows: AxisMap, c
     }
     met.add(is.n);
     let [same, gone] = [0, 0];
+    let [emptied, written] = [0, 0];
+    if (hasOwn) {
+      for (const at of l.at) if (isEmptied(at)) { emptied++; count(`old ${at}`); }
+      for (const at of is.at) if (isWritten(at)) { written++; count(`now ${at}`); }
+    }
     // Another number in a column that only counts the rows says nothing of which row it is.
     for (const col of counts) {
       const [i, j] = [l.at.indexOf(col), is.at.indexOf(cols.to(col) ?? 0)];
@@ -202,9 +214,10 @@ function costOf(old: readonly Line[], had: Filled, now: Filled, rows: AxisMap, c
         else if (j >= 0 && is.signs[j] === l.signs[i]) same++;
       }
     const added = cols.same ? 0 : is.at.filter((c) => cols.from(c) === null).length;
-    cost += Math.max(l.at.length - gone, is.at.length - added) - same;
+    cost += Math.max(l.at.length - gone - emptied, is.at.length - added - written) - same;
   }
   for (const n of now.keys()) if (!met.has(n)) cost += LINE;
+  for (const n of own.values()) cost += Math.min(LINE, n);
   return cost + tellingOf(rows, had, now);
 }
 
@@ -439,6 +452,14 @@ const linesIn = (lines: readonly Line[], span: Span): Line[] =>
     const keep = l.at.flatMap((at, k) => (isWithin(span, at) ? [k] : []));
     return keep.length === 0 ? [] : [{ n: l.n, at: keep.map((k) => l.at[k] ?? 0), signs: keep.map((k) => l.signs[k] ?? "") }];
   });
+const FILLED_NOW = new WeakMap<Filled, ReadonlySet<number>>();
+function colsFilled(lines: Filled): ReadonlySet<number> {
+  const known = FILLED_NOW.get(lines);
+  if (known !== undefined) return known;
+  const out = filledCols([...lines.values()]);
+  FILLED_NOW.set(lines, out);
+  return out;
+}
 const FILLED = new WeakMap<readonly Line[], ReadonlySet<number>>();
 function filledCols(lines: readonly Line[]): ReadonlySet<number> {
   const known = FILLED.get(lines);

@@ -186,4 +186,19 @@ describe("compare of two workbooks", () => {
     const r = await compare(of([21, 24, 27]), of([21, 24, 26, 27]));
     expect(r.ok && r.changes).toMatchObject([{ kind: "added", line: "Hires!4:4" }, { line: "Sum!A1", followed: true }]);
   });
+
+  it("tells a column taken out and another put in at the end as these two, and not the one between them", async () => {
+    const all: Readonly<Record<string, readonly (string | number)[]>> = { Boat: ["Gig 1", "Gig 2", "Gig 3", "Gig 4"], Fee: [21, 24, 27, 30], Hours: [3, 9, 2, 8], Berth: ["Pier 4", "Pier 2", "Pier 9", "Pier 7"], Wood: ["oak", "tar", "tin", "elm"] };
+    const of = (...heads: string[]): Uint8Array => book({ Hires: [heads, ...[0, 1, 2, 3].map((k) => heads.map((h) => all[h]?.[k] ?? null))] });
+    const r = await compared(of("Boat", "Fee", "Hours", "Berth"), of("Boat", "Fee", "Berth", "Wood"));
+    expect(r.changes.map((c) => [c.kind, c.oldCells, c.cells])).toEqual([["removed", "C:C", "C:C"], ["added", null, "D:D"]]);
+    expect(r.moved).toMatchObject([{ axis: "columns", from: 3, count: 1, to: null }, { axis: "columns", from: 4, to: 3 }]);
+  });
+
+  it("gives a list that moved up beside a longer one its own rows, the same there and back", async () => {
+    const of = (berths: readonly number[]): Uint8Array => book({ Hires: [["Boat", "Fee", null, "Berth", "Rate"], ...[21, 24, 27, 30, 33, 36].map((fee, k) => [`Gig ${fee}`, fee, null, ...(berths[k] === undefined ? [] : [`Pier ${berths[k]}`, berths[k] ?? 0])])] });
+    const [long, short] = [of([8, 12, 7, 6]), of([8, 7, 6])];
+    const area = async (a: Uint8Array, b: Uint8Array): Promise<unknown[]> => (await compared(a, b)).changes.filter((c) => c.kind === "moved").map((c) => [c.oldCells, c.cells]);
+    expect([await area(long, short), await area(short, long)]).toEqual([[["D4:E5", "D3:E4"]], [["D3:E4", "D4:E5"]]]);
+  });
 });
