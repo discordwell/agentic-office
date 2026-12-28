@@ -14,7 +14,7 @@ import { packagePart, partKey, relationshipsOf, savePackage, type Relationship }
 import { viewSteps, type CountedItem, type StoryView } from "../projection/index.ts";
 import { PPR_ORDER } from "../revisions/write/para.ts";
 import { styleParaProps, type StyleSheet } from "../styles/index.ts";
-import { attr, child, children, namedPart, relTypeIs, wVal, type Named, type Story } from "../wml/index.ts";
+import { attr, child, children, namedPart, placesOf, relTypeIs, wVal, type Named, type Story } from "../wml/index.ts";
 import { attributesOf, elementRange, localName, spliceXml, type XmlSplice } from "../xml/index.ts";
 import type { Asked } from "./asked.ts";
 import { besideOf, type LineBeside } from "./found.ts";
@@ -195,7 +195,9 @@ export function* cutSteps(doc: OpenDocument, asked: readonly Asked[], along: Alo
     const n = made.get(name);
     const own = n === undefined ? null : relationsIn(n);
     const names = (id: string): boolean => own?.has(id) ?? (text.includes(`"${id}"`) || text.includes(`'${id}'`));
-    for (const r of relationshipsOf(doc, name)) if (!names(r.id) && !(name === main && serves(r))) plan.unrelate(name, r.id);
+    // The part of a note with a comment in it leads to the comments as the body does.
+    const hasRemark = n !== undefined && placesOf(n, "w:commentReference").length > 0;
+    for (const r of relationshipsOf(doc, name)) if (!names(r.id) && !(name === main && serves(r)) && !(hasRemark && relTypeIs(r.type, "comments"))) plan.unrelate(name, r.id);
   }
   for (const r of relationshipsOf(doc, null)) {
     if (!OF_THE_FILE.test(r.type)) plan.unrelate(null, r.id);
