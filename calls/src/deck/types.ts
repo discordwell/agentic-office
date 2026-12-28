@@ -1,6 +1,6 @@
 // What a program gives and gets of a deck (.pptx): each slide's lines as ao's folder writes them, with the numbers other
 // programs know a slide and a shape by, a table's cells and a chart's figures as data, and edits by line or by those.
-import type { Box, ChangeBase, ChangedBase, LineBase, ReadingBase } from "../types.ts";
+import type { Box, ChangeBase, ChangedBase, LineBase, Note, ReadingBase } from "../types.ts";
 
 /** Where a line stands: on its slide, or in the notes for its speaker. */
 export type DeckPart = "slide" | "notes";
@@ -155,22 +155,82 @@ export type DeckEdit =
   | { readonly reopen: string }
   | { readonly uncomment: string };
 
-/** A line that is another one now. */
+/**
+ * One thing that is different between two decks: of `change` between the file given and the one given back, of `compare`
+ * between `old` and `now`. A line with other words in another place and another look is three of them, so that each can
+ * be taken back by itself.
+ */
 export interface DeckChange extends ChangeBase {
+  /** What `join`'s `only` takes: the same whichever of the two files is called the older. */
+  readonly id: string;
   /**
-   * "format": the line shows the same words, and their look changed. "moved": it stands elsewhere, on this slide or
-   * another one. "comment": the comments on it.
+   * "text": other words, or other figures of a chart. "place": the box stands elsewhere on its slide, or is larger,
+   * smaller or turned. "moved": a slide, box, row, column or paragraph stands elsewhere in its order, or on another
+   * slide. "format": the same words and place in another look, or a slide's layout, background, movements or whether it
+   * is hidden. "comment": a comment on the slide or box; `was` and `now` are its words.
    */
-  readonly kind: "text" | "added" | "removed" | "moved" | "format" | "comment";
-  readonly part: DeckPart;
-  readonly line: string;
-  /** Where the line stands in the file given back; for a removed one, in the file given. */
-  readonly slide: number;
-  readonly slideId: number;
+  readonly kind: "text" | "added" | "removed" | "moved" | "place" | "format" | "comment";
+  /** Null for what stands on no slide: a master's or layout's words and looks, the theme, the slides' size. */
+  readonly part: DeckPart | null;
+  readonly line: string | null;
+  /** Of a change in a table's cell: the cell, by the name `read` gives it. `was` and `now` are then its words. */
+  readonly cell?: string;
+  /** Where the line stands in the newer file; for a removed one, in the older. */
+  readonly slide: number | null;
+  readonly slideId: number | null;
   readonly shape: number | null;
+  /** The line in the older file, and where it stands there; null for an added one. */
+  readonly oldLine: string | null;
+  readonly oldSlide: number | null;
+  readonly oldSlideId: number | null;
+  readonly oldShape: number | null;
+  /** Of an added or a moved line: the line of the newer file that it stands after; null for the first. */
+  readonly after?: string | null;
+  /** What changed where the two texts do not show it, as "18 pt → 24 pt", "hidden" or `on the layout "Title Slide"`. */
+  readonly what?: string;
 }
 
 export interface DeckChanged extends ChangedBase {
   readonly format: "deck";
   readonly changes: readonly DeckChange[];
+}
+
+/** What two decks differ in, whoever made one of the other. */
+export interface DeckCompared {
+  readonly ok: true;
+  readonly format: "deck";
+  readonly changes: readonly DeckChange[];
+  /** What a program that wrote the whole file anew lost or wrote its own way everywhere, which no person changed. */
+  readonly notes: readonly Note[];
+}
+
+/** A place that `theirs` and `now` both changed, each its own way. The texts in each file; null where it is gone. */
+export interface DeckClash {
+  /** The change of `theirs`, as `compare(base, theirs)` names it. */
+  readonly id: string;
+  /** What of the line both changed. */
+  readonly kind: DeckChange["kind"];
+  readonly part: DeckPart | null;
+  /** The line in the file given back; where it is gone there, in `theirs`. */
+  readonly line: string | null;
+  readonly slide: number | null;
+  readonly slideId: number | null;
+  readonly shape: number | null;
+  readonly base: string | null;
+  readonly theirs: string | null;
+  readonly now: string | null;
+  readonly stands: "now" | "theirs";
+}
+
+export interface DeckJoined {
+  readonly ok: true;
+  readonly format: "deck";
+  /** `now` with what `theirs` changed; the bytes of `now` where nothing came over. */
+  readonly file: Uint8Array;
+  /** What came over: `compare(now, file)`. */
+  readonly changes: readonly DeckChange[];
+  readonly clashes: readonly DeckClash[];
+  /** What a program that shows `theirs` has to change to show `file`: `compare(theirs, file)`. Empty: they read alike. */
+  readonly forTheirs: readonly DeckChange[];
+  readonly notes: readonly Note[];
 }
