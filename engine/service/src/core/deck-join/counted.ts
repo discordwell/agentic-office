@@ -3,20 +3,25 @@
 // it alike, or a clash has it. And each word that `theirs` put in still has a neighbour that it has there.
 import type { SlideModel } from "../pml/index.ts";
 import type { Act, Place } from "../deck-compare/acts.ts";
+import { readChart } from "../charts/index.ts";
+import { chartPart } from "../deck-compare/chart.ts";
 import { piecesIn } from "../deck-compare/pair-pieces.ts";
-import type { DeckSide } from "../deck-compare/side.ts";
+import { tokensOf, type DeckSide } from "../deck-compare/side.ts";
 import { deckThreads } from "../deck-comments/index.ts";
-import { diagramPoints } from "../deck-diagrams/index.ts";
+import { diagramPoints, drawnLines } from "../deck-diagrams/index.ts";
 import type { ParagraphModel } from "../pml/index.ts";
 import { wordsOf } from "../threeway/index.ts";
+import { packagePart } from "../opc/index.ts";
 import type { Clashed } from "./merge.ts";
 
 /** A line of a deck: its words, and where it stands. */
-interface Line {
+interface Line extends SlideLine {
+  readonly slide: number;
+}
+interface SlideLine {
   readonly words: readonly string[];
   readonly key: string;
-  readonly slide: number;
-  readonly unit: "paragraph" | "alt" | "diagram" | "comment";
+  readonly unit: "paragraph" | "alt" | "diagram" | "chart" | "comment";
   readonly path: readonly number[];
   readonly cell: readonly [row: number, col: number] | null;
   readonly at: number;
@@ -28,32 +33,52 @@ const wordsIn = (text: string): string[] => wordsOf(text.replaceAll("↵", " "))
 /** What a field shows is made anew, and an equation has no words. */
 const textOf = (p: ParagraphModel): string => p.runs.map((r) => (r.kind === "text" ? r.text : " ")).join("");
 
+const lineOf = (text: string, unit: Line["unit"], path: readonly number[], at = 0, cell: Line["cell"] = null): SlideLine[] => {
+  const words = wordsIn(text);
+  return words.length === 0 ? [] : [{ words, key: words.join(" "), unit, path, cell, at }];
+};
+const OWN = new WeakMap<SlideModel, readonly SlideLine[]>();
+/** The lines that stand in a slide's own part and in its notes. */
+function ownLines(s: SlideModel): readonly SlideLine[] {
+  const had = OWN.get(s);
+  if (had !== undefined) return had;
+  const made = [
+    ...piecesIn(s.pieces).flatMap(({ piece, path }) => [
+      ...(piece.text?.paragraphs ?? []).flatMap((p, at) => lineOf(textOf(p), "paragraph", path, at)),
+      ...(piece.table?.rows ?? []).flatMap((row, r) => row.cells.flatMap((cell, c) => cell.text.paragraphs.flatMap((p, at) => lineOf(textOf(p), "paragraph", path, at, [r, c])))),
+      ...lineOf(piece.alt ?? "", "alt", path),
+    ]),
+    ...(s.notes?.body?.paragraphs ?? []).flatMap((p, at) => lineOf(textOf(p), "paragraph", [-1], at)),
+  ];
+  OWN.set(s, made);
+  return made;
+}
+
 /** The lines of a deck, but for the slides `same`. */
 function linesOf({ doc, asRead: deck }: DeckSide, same: ReadonlySet<SlideModel>): Lines {
   const all: Line[] = [];
-  const add = (text: string, slide: number, unit: Line["unit"], path: readonly number[], at = 0, cell: Line["cell"] = null): void => {
-    const words = wordsIn(text);
-    if (words.length > 0) all.push({ words, key: words.join(" "), slide, unit, path, cell, at });
-  };
+  const add = (text: string, slide: number, unit: Line["unit"], path: readonly number[], at = 0): void => void all.push(...lineOf(text, unit, path, at).map((l) => ({ ...l, slide })));
   const slideOf = new Map(deck.slides.map((s: SlideModel, k) => [s.key, k] as const));
   for (const [k, s] of deck.slides.entries()) {
     if (same.has(s)) continue;
+    for (const l of ownLines(s)) all.push({ ...l, slide: k });
     for (const { piece, path } of piecesIn(s.pieces)) {
-      for (const [at, p] of (piece.text?.paragraphs ?? []).entries()) add(textOf(p), k, "paragraph", path, at);
-      for (const [r, row] of (piece.table?.rows ?? []).entries()) for (const [c, cell] of row.cells.entries()) for (const [at, p] of cell.text.paragraphs.entries()) add(textOf(p), k, "paragraph", path, at, [r, c]);
-      add(piece.alt ?? "", k, "alt", path);
-      if (piece.kind === "smartart") for (const [at, p] of diagramPoints(doc, piece).entries()) add(p.text.replaceAll("\n", " "), k, "diagram", path, at);
+      const chart = chartPart(piece);
+      const drawn = chart === null || packagePart(doc, chart)?.xml == null ? null : readChart(tokensOf({ doc }, chart));
+      if (drawn !== null)
+        for (const text of [drawn.title?.text, ...drawn.axes.map((a) => a.title?.text), ...drawn.series.map((s) => s.name?.text), ...(drawn.series[0]?.categories.points ?? [])]) add(String(text ?? ""), k, "chart", path);
+      // What viewers show of a diagram is a drawing beside its data.
+      if (piece.kind === "smartart") for (const [at, text] of [...diagramPoints(doc, piece).map((p) => p.text), ...drawnLines(doc, piece)].entries()) add(text.replaceAll("\n", " "), k, "diagram", path, at);
     }
-    for (const [at, p] of (s.notes?.body?.paragraphs ?? []).entries()) add(textOf(p), k, "paragraph", [-1], at);
   }
   for (const c of deckThreads(doc, deck)) for (const r of [c, ...c.answers]) add(r.text.replaceAll("\n", " "), slideOf.get(c.slide) ?? -1, "comment", []);
   return Map.groupBy(all, (l) => l.key);
 }
 
-/** The slides that are one and the same in all these decks, read once for all: they count alike. A diagram's words are parts of their own. */
+/** The slides that are one and the same in all these decks, read once for all: they count alike. The words of a diagram or a chart are in parts of their own. */
 function sameIn([first, ...others]: readonly DeckSide[]): ReadonlySet<SlideModel> {
   const there = others.map((d) => new Set(d.asRead.slides));
-  return new Set((first?.asRead.slides ?? []).filter((s) => there.every((some) => some.has(s)) && !piecesIn(s.pieces).some((p) => p.piece.kind === "smartart")));
+  return new Set((first?.asRead.slides ?? []).filter((s) => there.every((some) => some.has(s)) && !piecesIn(s.pieces).some((p) => p.piece.kind === "smartart" || p.piece.kind === "chart")));
 }
 
 /** Whether a line is in what stands at a place. */
@@ -66,7 +91,8 @@ function isAt(l: Line, p: Place): boolean {
   if (p.unit === "row") return l.cell?.[0] === p.at;
   if (p.unit === "column") return l.cell?.[1] === p.at;
   if (p.unit === "cell") return l.cell !== null && l.cell[0] === p.cell?.[0] && l.cell[1] === p.cell[1];
-  return p.unit === "alt" ? l.unit === "alt" : p.unit === "box";
+  if (p.unit === "alt") return l.unit === "alt";
+  return p.unit === "box" || (p.unit.startsWith("chart ") && l.unit === "chart");
 }
 
 /** The lines of one deck that the other has not, or has less often, of those that count. */
@@ -88,6 +114,8 @@ export interface Joined {
   readonly file: DeckSide;
   /** What theirs did, by its places in `base` and in `theirs`. */
   readonly acts: readonly { readonly act: Act; readonly base: Place | null; readonly theirs: Place | null }[];
+  /** What now did, from `base` to `now`. */
+  readonly own: readonly Act[];
   /** Another program wrote `theirs` anew: what it did besides its acts is told in notes, and does not come over. */
   readonly isAnew: boolean;
   /** All of it was asked for, and not single changes. */
@@ -100,28 +128,38 @@ export interface Unaccounted {
   readonly misplaced: readonly string[];
 }
 
-export function unaccounted({ base, theirs, now, file, acts, isAnew, whole, clashes }: Joined): Unaccounted {
+export function unaccounted({ base, theirs, now, file, acts, own, isAnew, whole, clashes }: Joined): Unaccounted {
   const same = sameIn([base, theirs, now, file]);
   const [B, T, N, F] = [base, theirs, now, file].map((d) => linesOf(d, same)) as [Lines, Lines, Lines, Lines];
   const keys = (d: DeckSide): Set<number> => new Set(d.asRead.slides.map((x) => x.key));
   const [ofB, ofT, ofN] = [keys(base), keys(theirs), keys(now)];
   const says = acts.filter(({ act }) => act.kind === "text" || act.kind === "added" || act.kind === "removed" || act.kind === "comment");
-  const isTold = (l: Line, of: "base" | "theirs"): boolean => !isAnew || says.some((x) => x[of] !== null && (isAt(l, x[of]) || (l.unit === "comment" && x.act.kind === "comment")));
+  const isTold = (l: Line, of: "base" | "theirs"): boolean => says.some((x) => x[of] !== null && (isAt(l, x[of]) || (l.unit === "comment" && x.act.kind === "comment")));
   /** What went from a deck: with the slides that the other has not all that is on them, though it stands elsewhere there. */
-  const without = (lines: Lines, own: DeckSide, those: ReadonlySet<number>, other: Lines, otherSide: DeckSide, had: ReadonlySet<number>, counts?: (l: Line) => boolean): Line[] => {
+  const without = (lines: Lines, own: DeckSide, those: ReadonlySet<number>, other: Lines, otherSide: DeckSide, had: ReadonlySet<number>): Line[] => {
     const isIn = (side: DeckSide, some: ReadonlySet<number>) => (l: Line): boolean => some.has(side.asRead.slides[l.slide]?.key ?? -1);
     const [still, there] = [isIn(own, those), isIn(otherSide, had)];
     const kept = (all: Lines, stays: (l: Line) => boolean): Lines => new Map([...all].map(([key, some]) => [key, some.filter(stays)] as const));
-    return [...beyond(kept(lines, still), kept(other, there), counts), ...[...lines.values()].flat().filter((l) => !still(l) && (counts?.(l) ?? true))];
+    return [...beyond(kept(lines, still), kept(other, there)), ...[...lines.values()].flat().filter((l) => !still(l))];
   };
-  const [gone, came] = [without(B, base, ofT, T, theirs, ofB, (l) => isTold(l, "base")), without(T, theirs, ofB, B, base, ofT, (l) => isTold(l, "theirs"))];
+  const toldOf = (lines: Lines, of: "base" | "theirs"): Line[] => [...lines.values()].flat().filter((l) => isTold(l, of));
+  const turned = (): readonly [Line[], Line[]] => {
+    // Of single changes each is looked at for itself, though another of them gives back what it took.
+    if (!whole) return [toldOf(B, "base"), toldOf(T, "theirs")];
+    // A program that writes a deck anew numbers its slides anew.
+    if (isAnew) return [beyond(B, T, (l) => isTold(l, "base")), beyond(T, B, (l) => isTold(l, "theirs"))];
+    return [without(B, base, ofT, T, theirs, ofB), without(T, theirs, ofB, B, base, ofT)];
+  };
+  const [gone, came] = turned();
   const [did, made] = [more(gone, came), more(beyond(N, F), beyond(F, N))];
   const inFile = new Set([...F.values()].flatMap(([l]) => l?.words ?? []));
   const met = clashes.flatMap((c) => {
     const act = acts.find((x) => x.act === c.act);
-    return ([[B, act?.base], [T, act?.theirs], [N, c.now]] as const).flatMap(([lines, at]) => (at == null ? [] : [...lines.values()].flat().filter((l) => isAt(l, at) || (l.unit === "comment" && c.act.kind === "comment" && l.slide === at.slide))));
+    return ([[B, act?.base], [T, act?.theirs], [N, c.now], ...(c.more ?? []).map((x) => [N, x] as const)] as const).flatMap(([lines, at]) => (at == null ? [] : [...lines.values()].flat().filter((l) => isAt(l, at) || (l.unit === "comment" && c.act.kind === "comment" && l.slide === at.slide))));
   });
-  const clash = new Set(met.flatMap((l) => l.words));
+  const told = new Set([...met.flatMap((l) => l.words), ...clashes.flatMap((c) => (c.texts ?? []).flatMap(wordsIn))]);
+  // A word cut in two, or made of two, is in the clash with its other half.
+  const clash = { has: (w: string): boolean => told.has(w) || (w.length > 1 && [...told].some((x) => x.startsWith(w) || x.endsWith(w))) };
   // What a clash says that stands is there: the words that this side alone has at that place.
   const unkept = clashes.flatMap((c) => {
     const act = acts.find((x) => x.act === c.act);
@@ -132,14 +170,19 @@ export function unaccounted({ base, theirs, now, file, acts, isAnew, whole, clas
   // What `now` took out comes back whole for words that theirs wrote in it: a row, a box, the slide.
   const back = new Set(
     clashes.flatMap((c) => {
-      const act = c.now === null && c.stands === "theirs" ? acts.find((x) => x.act === c.act) : undefined;
+      const act = (c.now === null || c.act.kind === "moved") && c.stands === "theirs" ? acts.find((x) => x.act === c.act) : undefined;
       const [lines, slide] = act?.theirs == null ? [B, act?.base?.slide] : [T, act.theirs.slide];
       return slide == null ? [] : [...lines.values()].flat().flatMap((l) => (l.slide === slide ? l.words : []));
     }),
   );
 
   // Whatever both sides took out or put in is in the file as `now` has it, once: so much less can have come over.
-  const [gT, cT, gN, cN] = [more([], gone), more([], came), more([], without(B, base, ofN, N, now, ofB)), more([], without(N, now, ofB, B, base, ofN))];
+  // A line or a box that went from one place to another counts at both.
+  const carried = (lines: Lines, some: readonly Line[], places: readonly (Place | null)[]): Count => more([], [...new Set([...some, ...[...lines.values()].flat().filter((l) => places.some((p) => p !== null && isAt(l, p)))])]);
+  const isElsewhere = (act: Act): boolean => act.kind === "added" || act.kind === "removed" || (act.kind === "moved" && act.a?.slide !== act.b?.slide);
+  const [byTheirs, byNow] = [acts.filter((x) => isElsewhere(x.act)), own.filter(isElsewhere)];
+  const [gT, cT] = [carried(B, gone, byTheirs.map((x) => x.base)), carried(T, came, byTheirs.map((x) => x.theirs))];
+  const [gN, cN] = [carried(B, without(B, base, ofN, N, now, ofB), byNow.map((x) => x.a)), carried(N, without(N, now, ofB, B, base, ofN), byNow.map((x) => x.b))];
   const alike = (x: Count, y: Count, w: string): number => Math.min(x.get(w) ?? 0, y.get(w) ?? 0);
   const lost = [...new Set([...did.keys(), ...made.keys(), ...unkept])].filter((w) => {
     if (unkept.includes(w)) return true;

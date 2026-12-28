@@ -1,6 +1,7 @@
 // Comments of theirs brought onto now's slides, each under its own author and date, of the kind it was written in, an
 // answer under the one it answers. An author now does not know is listed there.
 import type { PartName } from "@agentic-office/types";
+import type { Act } from "../deck-compare/acts.ts";
 import { isSame, type CommentAt, type CommentDiff } from "../deck-compare/comments.ts";
 import { relKind, type DeckSide } from "../deck-compare/side.ts";
 import { XML_DECLARATION } from "../opc/edits.ts";
@@ -40,15 +41,20 @@ export class Comments {
     const e = (x: CommentAt) => this.#m.edit(x.part);
     if (c.b === null) {
       if (had === undefined) return;
-      // Somebody answered in now what theirs took out.
+      // Words that somebody wrote in now, an answer or others in it, keep what theirs took out.
       const known = new Set(all.base.map((x) => x.key));
-      const answered = all.now.some((x) => x.answers === had.key && !known.has(x.key));
-      if (answered && !this.#m.clash(act, null)) return;
+      const wrote = [...(had.text === c.a?.text ? [] : [had.text]), ...all.now.filter((x) => x.answers === had.key && !known.has(x.key)).map((x) => x.text)];
+      if ((wrote.length > 0 || had.settled !== c.a?.settled) && !this.#m.clash(act, null, wrote.length > 0 ? "now" : null, { comments: wrote })) return;
       e(had).cut(had.el);
-      if (had.kind === "old") for (const x of all.now) if (x.answers === had.key && !known.has(x.key)) e(x).cut(x.el);
       return;
     }
     if (c.a !== null) {
+      if (had === undefined && there === undefined) {
+        // Now took out what theirs wrote other words in, or settled.
+        if (c.a.text === c.b.text) this.#m.lost(act);
+        else this.#back(act, c.b, c.b, all.theirs, slide, shape);
+        return;
+      }
       if (had === undefined || (had.text !== c.a.text && had.text !== c.b.text && !this.#m.clash(act, null))) return;
       this.#rewrite(had, c.b);
       return;
@@ -56,13 +62,15 @@ export class Comments {
     if (there !== undefined) return;
     const parent = c.b.answers === null ? undefined : all.theirs.find((x) => x.key === c.b?.answers);
     const above = find(parent ?? null);
+    // Now took out the one it answers, which comes back for the answer's words.
+    if (above === undefined && parent !== undefined && all.base.some((x) => x.key === parent.key)) {
+      this.#back(act, parent, c.b, all.theirs, slide, shape);
+      return;
+    }
     const xml = this.#written(c.b, shape, undefined);
     if (c.b.kind === "new" && c.b.answers !== null) {
-      // The one it answers came over with its answers in it, or now took it out.
-      if (above === undefined) {
-        if (parent !== undefined && all.base.some((x) => x.key === parent.key)) this.#m.lost(act);
-        return;
-      }
+      // The one it answers came over with its answers in it.
+      if (above === undefined) return;
       const t = this.#m.now.tokens(above.part);
       const list = childNamed(t, above.el, "replyLst");
       if (list !== undefined) e(above).append(list, xml);
@@ -71,6 +79,17 @@ export class Comments {
     }
     this.#put(c.b, slide, xml);
   }
+
+  /** A comment that now took out set in again with all its answers, once, as `wrote`, it or an answer to it, has words that theirs wrote. */
+  #back(act: Act, c: CommentAt, wrote: CommentAt, theirs: readonly CommentAt[], slide: PartName, shape: (id: number) => number): void {
+    this.#m.clash(act, null, "theirs", { comments: [wrote.text] });
+    if (this.#returned.has(c.key)) return;
+    this.#returned.add(c.key);
+    this.#put(c, slide, this.#written(c, shape, undefined));
+    // Those of the old kind stand beside the one they answer.
+    if (c.kind === "old") for (const x of theirs) if (x.answers === c.key) this.#put(x, slide, this.#written(x, shape, undefined));
+  }
+  readonly #returned = new Set<string>();
 
   /** A comment on a slide that came over whole, whose shapes keep their ids. */
   bring(c: CommentAt, slide: PartName, id: number): void {

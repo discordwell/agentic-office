@@ -11,7 +11,7 @@ const side = (...lines: readonly string[]): DeckSide => {
   if (!r.ok) throw new Error(r.refusal.detail);
   return r.side;
 };
-const counted = (base: DeckSide, theirs: DeckSide, now: DeckSide, file: DeckSide, whole = true): unknown => unaccounted({ base, theirs, now, file, acts: [], isAnew: false, whole, clashes: [] });
+const counted = (base: DeckSide, theirs: DeckSide, now: DeckSide, file: DeckSide, whole = true): unknown => unaccounted({ base, theirs, now, file, acts: [], own: [], isAnew: false, whole, clashes: [] });
 
 test("a word that is gone, stands twice, or went into another line is named, and what both wrote alike is not", () => {
   const [base, theirs, now] = [side("Fees rise in May", "Open all year"), side("Fees rise in early May", "Open all year"), side("Fees rise in May", "Open all winter")];

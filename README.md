@@ -923,11 +923,11 @@ Comments, movements, sections, the words and looks of masters and layouts, and t
 
 Where one side presses Enter in a line, or makes one line of two, each part has the words that the other wrote in it. The
 shapes of a SmartArt diagram are joined one by one, by their words. Words that somebody typed in a box stand, with the
-group or the slide it is in, where the other side took that out.
+group or the slide it is in, where the other side took that out, and so does a box or a slide with a new comment on it.
 
-`join` counts the words of the deck it made against the three it was given, on slides and in their tables, diagrams,
-notes, comments and alt texts. If one were lost, doubled or in another line, and no clash said so, it would give no file:
-the refusal has the code `words_lost` or `words_misplaced`, and the words in `words`.
+`join` counts the words of the deck it made against the three it was given, on slides and in their tables, charts,
+diagrams, notes, comments and alt texts. If one were lost, doubled or in another line, and no clash said so, it would give
+no file: the refusal has the code `words_lost` or `words_misplaced`, and the words in `words`.
 
 `{ base: after, theirs: before, now }` takes back what was done between `before` and `after`, all of it or `only` some,
 days later too. A slide copied from another deck brings its pictures, layout, master, theme and packed fonts, and takes
