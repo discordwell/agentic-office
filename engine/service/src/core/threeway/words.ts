@@ -182,7 +182,8 @@ export function stretchesOf(base: readonly Word[], theirs: readonly Word[], now:
     const [t, n] = sides.map((s) => s.units[(s.at[k] ?? -1) >= 0 ? (s.at[k] as number) : (s.edits.find((e) => e.from === k && e.to > k)?.a ?? 0)]) as [Unit, Unit];
     // Beside a picture that somebody put in there, the space stays as `now` has it.
     const beside = sides.some((s) => s.edits.some((e) => e.from === k && e.to === k));
-    const by = beside || t.before === n.before ? "both" : !N.spaced.has(k) ? "theirs" : !T.spaced.has(k) ? "now" : "clash";
+    // Two other spaces at one place are no matter for anybody: that of `now` stays.
+    const by = beside || t.before === n.before || (T.spaced.has(k) && N.spaced.has(k)) ? "both" : T.spaced.has(k) ? "theirs" : "now";
     out.push({ base: [u.space, u.word], theirs: [t.space, t.word], now: [n.space, n.word], by, wrote: null });
   });
   return out.sort((p, q) => p.base[0] - q.base[0] || p.base[1] - q.base[1] || p.now[0] - q.now[0]);
