@@ -1,0 +1,60 @@
+import { describe, expect, it } from "vitest";
+import { nameElements } from "../wml/names.ts";
+import { earlier, madeFrom, tokenizeAgain } from "./again.ts";
+import { tokenizeXml, type XmlTokens } from "./tokenize.ts";
+
+const W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+const p = (k: number, words = `Clause ${k} stands as it was agreed between the two of them, and nothing in it is new.`): string =>
+  `<w:p w:id="${k}"><w:r><w:t>${words}</w:t></w:r></w:p>`;
+const part = (body: string): string => `<?xml version="1.0"?>\n<w:document xmlns:w="${W}"><w:body>${body}</w:body></w:document>`;
+const all = (n: number, but: (k: number) => string = p): string => part(Array.from({ length: n }, (_, k) => but(k)).join("\n"));
+const whole = (text: string): XmlTokens => {
+  const r = tokenizeXml(text);
+  if (!r.ok) throw new Error(r.fault.detail);
+  return r.tokens;
+};
+
+describe("a part tokenized again where its text changed", () => {
+  const was = all(400);
+  const cases: readonly (readonly [string, string])[] = [
+    ["a word", all(400, (k) => (k === 7 ? p(k, "Clause 7 is new.") : p(k)))],
+    ["two far apart", all(400, (k) => (k === 3 || k === 390 ? p(k, "New.") : p(k)))],
+    ["one gone, one put in", all(400, (k) => (k === 5 ? "" : k === 200 ? p(k) + p(999) : p(k)))],
+    ["the first and the last", all(400, (k) => (k === 0 || k === 399 ? p(k, "") : p(k)))],
+    ["text beside the first", was.replace("<w:body>", "<w:body>  ")],
+    ["an element round one", all(400, (k) => (k === 9 ? `<w:x xmlns:v="urn:v" v:a="1">${p(k)}</w:x>` : p(k)))],
+    ["none left", part("")],
+  ];
+  it.each(cases)("gives the tokens and the names a whole reading gives: %s", (_, now) => {
+    const old = whole(was);
+    nameElements(old);
+    const again = tokenizeAgain(old, now);
+    if (again === null) throw new Error("the change is inside the root");
+    expect(again.tokens).toEqual(whole(now));
+    madeFrom(again.tokens, old, again.copied);
+    const [mine, theirs] = [nameElements(again.tokens), nameElements(whole(now))];
+    expect(mine.name).toEqual(theirs.name);
+    expect(mine.scope).toEqual(theirs.scope);
+  });
+
+  it("says over two changes what is still where it was", () => {
+    const [a, b, c] = [whole(was), all(400, (k) => p(k, k === 100 ? "New." : undefined)), all(400, (k) => p(k, k === 100 ? "New." : k === 50 ? "New too." : undefined))];
+    const one = tokenizeAgain(a, b);
+    const two = one === null ? null : tokenizeAgain(one.tokens, c);
+    if (one === null || two === null) throw new Error("the changes are inside the root");
+    madeFrom(one.tokens, a, one.copied);
+    madeFrom(two.tokens, one.tokens, two.copied);
+    const from = earlier(two.tokens, (t) => (t === a ? t : undefined));
+    const text = (t: XmlTokens, i: number): string => t.source.slice(t.start[i], t.start[i + 1]);
+    for (const x of from?.copied ?? []) for (let i = 0; i < x.to - x.from; i++) expect(text(two.tokens, x.at + i)).toBe(text(a, x.from + i));
+    expect(from?.copied.length).toBe(3);
+  });
+
+  it("leaves to a whole reading what is not well formed, or is outside the root", () => {
+    const old = whole(was);
+    expect(tokenizeAgain(old, was.replace("Clause 7 ", "Clause <w:b> "))).toBeNull();
+    expect(tokenizeAgain(old, was.replace("Clause 7 ", "Clause & "))).toBeNull();
+    expect(tokenizeAgain(old, was.replace("Clause 7 ", '<?xml version="1.0"?>'))).toBeNull();
+    expect(tokenizeAgain(old, `${was}<!-- end -->`)).toBeNull();
+  });
+});
