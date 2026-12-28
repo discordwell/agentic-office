@@ -59,8 +59,9 @@ class Flattener implements TableHost {
     comments: [],
   };
   private readonly attached = new Set<string>();
-  /** The first block that one after it changed. */
+  /** The first block that one past a mark after it changed, and how many blocks were shown at the last mark. */
   private late = Number.POSITIVE_INFINITY;
+  private marked = 0;
   private counter: ListCounter;
   /** The lists as Word counts them while the pending changes are open, from the first item on that one of them deletes. */
   private open: ListCounter | null = null;
@@ -172,6 +173,7 @@ class Flattener implements TableHost {
           }
         }
         marks.push(this.mark(k, j));
+        this.marked = this.blocks.length;
       }
       const b = blocks[k];
       if (b === undefined || (this.hidden.size > 0 && this.hidden.has(noteAt(this.story, b.at) ?? ""))) continue;
@@ -237,10 +239,10 @@ class Flattener implements TableHost {
     );
   }
 
-  /** A block shown before is changed by one after it, so no later draft goes on from between the two. */
-  private changeEarlier(at: number, b: ViewBlock): void {
+  /** Changes a block shown before. Where one past a mark does, no later draft goes on from between the two. */
+  private change(at: number, b: ViewBlock): void {
     this.blocks[at] = b;
-    this.late = Math.min(this.late, at);
+    if (at < this.marked) this.late = Math.min(this.late, at);
   }
 
   /** Lists the changes of a paragraph deleted whole that no text block follows under the last text block shown. */
@@ -250,7 +252,7 @@ class Flattener implements TableHost {
     const body = last?.body;
     if (this.carried.length === 0 || last === undefined || body?.k !== "text") return;
     const pending = [...body.pending, ...this.carried];
-    this.changeEarlier(at, { ...last, body: listing({ ...body, pending }, this.gone) });
+    this.change(at, { ...last, body: listing({ ...body, pending }, this.gone) });
     this.carried = [];
     this.gone = { paras: [], comments: [] };
   }
@@ -297,7 +299,6 @@ class Flattener implements TableHost {
         : x,
     );
     this.setBody(at, { ...body, pending });
-    this.late = Math.min(this.late, at);
   }
 
   /** Counts a paragraph in its list. */
@@ -543,7 +544,7 @@ class Flattener implements TableHost {
 
   setBody(at: number, body: ViewBody): void {
     const b = this.blocks[at];
-    if (b !== undefined) this.blocks[at] = { ...b, body };
+    if (b !== undefined) this.change(at, { ...b, body });
   }
 }
 
