@@ -136,7 +136,7 @@ test("a text that leaves out a box's place and looks changes its words alone", a
   const file = deckOf([{ layout: "Title Only", pieces: [title("Berths"), textBox("Red", 3, "North quay", { color: { rgb: "C00000" }, size: 30 })] }]);
   const done = await changed(file, [{ line: (await lineWith(file, "North quay")).line, text: "text box: South quay" }]);
   expect(said(done)).toEqual([
-    { kind: "text", slide: 1, was: "text box · x 1.00 y 3.00 w 7.00 h 0.60: North quay", now: "text box · x 1.00 y 3.00 w 7.00 h 0.60: South quay", edit: 0 },
+    { kind: "text", slide: 1, was: "text box · x 1.00 y 3.00 w 7.00 h 0.60 · text 30 pt · words C00000: North quay", now: "text box · x 1.00 y 3.00 w 7.00 h 0.60 · text 30 pt · words C00000: South quay", edit: 0 },
   ]);
 });
 
@@ -226,7 +226,7 @@ test("a chart whose values go below zero keeps where its names stand", async () 
   const file = harbour();
   const line = (await reading(file)).lines.find((l) => l.chart !== undefined);
   const done = await changed(file, [{ chart: line?.line ?? "", series: [{ name: "Boats", values: [-12, 30, 44] }, { name: "Guests", values: [40, 85, 120] }] }]);
-  expect(done.changes.map((c) => c.now)).toEqual(['series "Boats": -12 · 30 · 44']);
+  expect(done.changes.map((c) => c.now)).toEqual(['series "Boats": -12 · 30 · 44 · colour accent1']);
 });
 
 test("a slide is hidden and shown again, takes another layout, and goes into a section", async () => {
