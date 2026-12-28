@@ -1,21 +1,23 @@
 // What a deck still holds that a person would want to know before it leaves the house: comments, slides, notes and boxes
 // that nobody sees in the show, places nobody has filled in, and what any Office file holds beside.
 import type { OpenDocument } from "@agentic-office/contracts";
-import { packageParts, partXml } from "@agentic-office/service/core";
+import { partXml } from "@agentic-office/service/core";
 import type { DeckLine, DeckReading } from "../deck/types.ts";
+import { commentAuthors, deckComments } from "./deck-comments.ts";
 import { openIn, openingsHeld, type Opening } from "./marks.ts";
 import { counted, insideHeld, leftHeld, nameHeld, pathsHeld, propertiesHeld, short, type LineAt } from "./office.ts";
 import type { Held } from "./types.ts";
 
 type Hidden = Extract<Held, { kind: "hidden" }>;
 
-function commentsHeld(lines: readonly DeckLine[]): Held[] {
-  return lines.flatMap((l) =>
-    (l.comments ?? []).map((c): Held => {
-      const more = c.answers.length === 0 ? "" : `, with ${counted(c.answers.length, "answer")}`;
-      return { kind: "comment", author: c.author, date: c.date, text: c.text, settled: c.settled, answers: c.answers.map(({ author, date, text }) => ({ author, date, text })), count: 1, lines: [l.line], said: `A comment by ${c.author === "" ? "nobody named" : c.author} on slide ${l.slide} is ${c.settled ? "settled" : "open"}${more}: "${short(c.text)}".` };
-    }),
-  );
+function commentsHeld(doc: OpenDocument, deck: DeckReading, slides: ReadonlyMap<string, number>): Held[] {
+  return deckComments(doc, slides.keys()).map(({ slide, shape, ...c }): Held => {
+    const on = deck.facts.slides.find((s) => s.slideId === slides.get(slide));
+    const box = shape === null ? undefined : deck.lines.find((l) => l.kind === "box" && l.slideId === on?.slideId && l.shape === shape);
+    const line = box?.line ?? on?.line;
+    const more = c.answers.length === 0 ? "" : `, with ${counted(c.answers.length, "answer")}`;
+    return { kind: "comment", ...c, count: 1, lines: line === undefined ? [] : [line], said: `A comment by ${c.author === "" ? "nobody named" : c.author} on slide ${on?.slide ?? "?"} is ${c.settled ? "settled" : "open"}${more}: "${short(c.text)}".` };
+  });
 }
 
 /** A line's words without what ao writes before them, a box's place, a paragraph's bullet and what a picture's description begins with. */
@@ -47,11 +49,6 @@ const xmlOf = (doc: OpenDocument, part: string): string => {
   return read?.ok === true ? read.xml.text : "";
 };
 
-/** The people whom the deck lists for their comments, whether these still stand or not. */
-const peopleOf = (doc: OpenDocument): string[] => [
-  ...new Set(packageParts(doc).flatMap(({ name }) => (/\/(?:commentAuthors|authors)\.xml$/u.test(name) ? [...xmlOf(doc, name).matchAll(/<\w+:(?:cmAuthor|author)\b[^>]*?\bname="([^"]*)"/gu)].map((m) => m[1] ?? "") : []))),
-];
-
 /** The shapes marked as hidden (p:cNvPr's hidden), by their slide's id and their own. `slides`: each slide's part. */
 export function unseenShapes(doc: OpenDocument, slides: ReadonlyMap<string, number>): ReadonlySet<string> {
   return new Set([...slides].flatMap(([part, id]) => [...xmlOf(doc, part).matchAll(/<p:cNvPr\b([^>]*)>/gu)].flatMap((m) => (/\bhidden="(?:1|true)"/u.test(m[1] ?? "") ? [`${id} ${/\bid="(\d+)"/u.exec(m[1] ?? "")?.[1] ?? ""}`] : []))));
@@ -65,7 +62,7 @@ export function deckHolds(doc: OpenDocument, deck: DeckReading, slides: Readonly
     const id = slides.get(part);
     return deck.facts.slides.find((s) => s.slideId === id)?.line ?? null;
   };
-  const comments = commentsHeld(deck.lines);
+  const comments = commentsHeld(doc, deck, slides);
   const known = new Set(comments.flatMap((h) => ("answers" in h ? [h.author, ...h.answers.map((a) => a.author)] : [])));
   const open = deck.lines.flatMap((l): Opening[] => {
     if (l.kind === "slide" || l.kind === "chart" || l.kind === "notes") return [];
@@ -77,7 +74,7 @@ export function deckHolds(doc: OpenDocument, deck: DeckReading, slides: Readonly
     ...openingsHeld(open),
     ...hiddenIn(deck, unseenShapes(doc, slides)),
     ...propertiesHeld(doc),
-    ...peopleOf(doc).filter((name) => name !== "" && !known.has(name)).map((name) => nameHeld(name, "person", "in its list of people who commented")),
+    ...[...new Set(commentAuthors(doc).values())].filter((name) => name !== "" && !known.has(name)).map((name) => nameHeld(name, "person", "in its list of people who commented")),
     ...pathsHeld(doc, lineAt),
     ...insideHeld(doc, lineAt),
     ...leftHeld(doc, lineAt),

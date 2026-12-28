@@ -40,12 +40,12 @@ export const unshownLines = async (p: Paths, pages: readonly number[]): Promise<
 const LOOK_MS = 5_000;
 
 /** Those lines, and one for each page that has none and letters the second reader leaves blank, in the pages' order. */
-export async function blankInAny(p: Paths, pages: readonly number[], second: SecondReader): Promise<string[]> {
+export async function blankInAny(p: Paths, pages: readonly number[], second: SecondReader | null): Promise<string[]> {
   const laidOut: FileOf = (page, of) => (existsSync(join(p.folder, pageFile(page, of))) ? pageFile(page, of) : null);
   const { named, of } = await namedOn(p, pages, laidOut);
   const rest = pages.filter((n) => named.every((x) => x.page !== n));
   if (rest.length === 0) return named.map((n) => n.line);
-  const read = await second.letters(new Uint8Array(readFileSync(p.file)), rest.map((n) => n - 1), LOOK_MS).catch(() => []);
+  const read = (await second?.letters(new Uint8Array(readFileSync(p.file)), rest.map((n) => n - 1), LOOK_MS).catch(() => [])) ?? [];
   const blank = read.flatMap((r, k): Named[] => {
     const [page, letters] = [rest[k] ?? 0, lettersIn(r.blank)];
     if (letters === "") return [];

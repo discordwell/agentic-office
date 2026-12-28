@@ -138,10 +138,14 @@ function anyOnLine(glyphs: readonly Glyph[]): boolean {
 export function blanksInWords(glyphs: readonly Glyph[]): Set<number> {
   if (!anyOnLine(glyphs)) return new Set();
   const most = glyphs.some((g) => !g.generated && isBlank(g)) ? SET_APART_DRAWN : SET_APART;
+  const lines = linesOf(glyphs);
+  // A line too short to say how far apart its letters are set is set as the page's others are.
+  const told = lines.flatMap((line) => setApart(line, most) ?? []).sort((a, b) => a - b);
+  const ofPage = told[Math.floor((told.length - 1) / 2)] ?? 0;
   return new Set(
-    linesOf(glyphs).flatMap((line) => {
+    lines.flatMap((line) => {
       if (line.every((p) => p.generated.length === 0)) return [];
-      const ofLine = setApart(line, most) ?? 0;
+      const ofLine = setApart(line, most) ?? ofPage;
       return piecesOf(line).flatMap((piece) => {
         const apart = setApart(piece, most) ?? ofLine;
         return piece.flatMap((p) => (p.gap <= apart + WORD_GAP ? p.generated : []));

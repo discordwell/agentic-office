@@ -121,7 +121,7 @@ export interface FieldLine {
   readonly choices: readonly ChoiceOption[];
   /** The value as the field shows it under its format: "$1,240.00", "checked", "none chosen", "empty". */
   readonly shown: string;
-  /** A typed text of several lines, with its line breaks, each of which `shown` prints as " / "; absent for any other value. */
+  /** A typed text of several lines, with its line breaks, each of which `shown` prints as " / "; absent for any other value. A box of several lines whose text has a backslash before an n gives it here too. */
   readonly text?: string;
   readonly states: readonly string[];
   readonly page: number;

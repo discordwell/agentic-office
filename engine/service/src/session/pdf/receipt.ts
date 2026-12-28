@@ -166,7 +166,7 @@ export function writeFacts(
   const target = (n: NoteStep["note"]): string => {
     if (n.op === "reply") return n.to;
     if (n.op === "stamp" || n.op === "unstamp") return `pages ${n.stamp.pages.join(",")}`;
-    if (n.op === "answer") return `page ${n.page}`;
+    if (n.op === "answer" || n.op === "lay" || n.op === "put_back") return `page ${n.page}`;
     return n.op !== "note" ? n.note : "field" in n.on ? n.on.field : `page ${n.on.page}`;
   };
   return {

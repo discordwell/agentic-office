@@ -90,7 +90,7 @@ test("all of them take the look of another file, and its heads where they are to
 
 test("a part that is no Word file refuses the call and is named by its place", async () => {
   const r = await make({ as: "word", parts: [{ file: RULES, name: "Rules" }, { file: new TextEncoder().encode("%PDF-1.7"), name: "Map" }] });
-  expect(r.ok ? [] : r.refused.map((x) => [x.edit, x.code, x.said])).toEqual([[1, "format_not_served", expect.stringMatching(/^Map: /u)]]);
+  expect(r.ok ? [] : r.refused.map((x) => [x.edit, x.code, x.said])).toEqual([[1, "format_not_served", "Map: This is no Word file (.docx)."]]);
 });
 
 test("a style based on itself, as some programs write one, is joined as one that stands on none", async () => {

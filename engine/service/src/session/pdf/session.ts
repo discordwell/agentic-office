@@ -19,7 +19,7 @@ import { resolveDoc } from "../kernel/docs.ts";
 import { openKernel, type Kernel } from "../kernel/kernel.ts";
 import { refuse } from "../kernel/refuse.ts";
 import type { CheckDeps } from "./checks.ts";
-import { pdfCore } from "./core.ts";
+import { pdfCore, type PdfHeld } from "./core.ts";
 import { pdfClaimFix } from "./fix.ts";
 import {
   pdfCheckOf,
@@ -31,7 +31,7 @@ import {
   type PdfRead,
 } from "./reads.ts";
 import { shutRefusal } from "./shut.ts";
-import type { PdfParts, PdfTool } from "./types.ts";
+import type { PdfDraft, PdfParts, PdfTool } from "./types.ts";
 
 type CorrectedCall = NonNullable<RefusalFacts["corrected"]>;
 
@@ -64,6 +64,8 @@ export interface PdfSession {
   turnCheck: DocSession["turnCheck"];
   closeTurn(why: CloseReason): Promise<TurnStatement>;
   drafts: DocSession["drafts"];
+  /** The file as the turn's last write left it, read again; null before it is read. */
+  now(): PdfDraft | null;
 }
 
 const docOf = (input: unknown): string | undefined =>
@@ -121,6 +123,7 @@ function pdfDoors(
     turnCheck: () => k.turnCheck(),
     closeTurn: (why) => k.closeTurn(why),
     drafts: () => k.drafts(),
+    now: () => k.states()[0] ?? null,
   };
 }
 
@@ -129,8 +132,9 @@ export function openPdfSession(
   session: SessionId,
   turn: TurnId,
   actor: ToolActor,
+  given: PdfHeld = {},
 ): PdfSession {
-  return pdfDoors(openKernel<PdfParts>(deps, [pdfCore(deps)], session, turn, actor), deps, {
+  return pdfDoors(openKernel<PdfParts>(deps, [pdfCore(deps, given)], session, turn, actor), deps, {
     session,
     turn,
     actor,

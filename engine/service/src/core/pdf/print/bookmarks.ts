@@ -4,7 +4,7 @@ import { textBytes } from "../fill/text-bytes.ts";
 import { dictOf, numOf, pdfDict, pdfNum, pdfRef, pdfStr, refOf, withKey, type ObjectChange, type ObjectDoc, type PdfValue } from "../objects/index.ts";
 import { at, catalogOf } from "../read/index.ts";
 import { textAt } from "../read/values.ts";
-import { destOf, destPage } from "../pages/outline.ts";
+import { destOf, destPage } from "../read/destinations.ts";
 import { titled } from "./aim.ts";
 
 export interface Bookmark {
