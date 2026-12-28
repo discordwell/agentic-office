@@ -45,6 +45,7 @@ const STEPS: Readonly<Record<string, readonly string[]>> = {
   "Enter in front of a line, whose name the empty line takes, and the next one joined to it": [two("", HEADING), first + line(2, "") + para(run(TAR) + run(GATE)) + last],
   "a line taken out beside a bold one, and taken back": [first + line(2, `<w:r><w:rPr><w:b/></w:rPr><w:t>${TAR}</w:t></w:r>`) + line(3, field("PAGE", "3")) + last, first + line(2, `<w:r><w:rPr><w:b/></w:rPr><w:t>${TAR}</w:t></w:r>`) + last, first + line(2, `<w:r><w:rPr><w:b/></w:rPr><w:t>${TAR}</w:t></w:r>`) + line(3, field("PAGE", "3")) + last],
   "a line joined to another, in a range that some may edit": [first + line(2, run(TAR)) + line(3, `<w:permStart w:id="12" w:edGrp="everyone"/>${run(GATE)}`) + line(9, `${run(KEYS)}<w:permEnd w:id="12"/>`), first + line(2, run(TAR) + `<w:permStart w:id="12" w:edGrp="everyone"/>${run(GATE)}`) + line(9, `${run(KEYS)}<w:permEnd w:id="12"/>`)],
+  "Enter behind the space that follows a comment": [first + line(2, commented(1, run("The tar")) + run(" stays.")) + last, first + line(2, commented(1, run("The tar")) + run(" ")) + line(4, run("stays.")) + last],
   "Enter, and a comment on the second half, and taken back": [first + line(2, run(TAR)) + last, first + line(2, run("The tar ")) + line(4, commented(1, run("is kept outside."))) + last, first + line(2, run(TAR)) + last],
 };
 test.each(Object.entries(STEPS))("%s", async (_, bodies) => {
@@ -79,6 +80,23 @@ test("a line that comes back has its own style where another has the same name b
   const styles = '<w:style w:type="paragraph" w:styleId="Tender"><w:name w:val="Tender"/></w:style><w:style w:type="paragraph" w:styleId="tender0"><w:name w:val="tender"/></w:style>';
   const [base, theirs] = [one(""), two("", '<w:pStyle w:val="tender0"/>')].map((body) => word(body, { styles })) as [Uint8Array, Uint8Array];
   expect(partOf((await joined(base, theirs)).file)).toContain('<w:pStyle w:val="tender0"/>');
+});
+
+test("the end of a section that both sides moved, each to another line, stays once where now has it, and a clash says so", async () => {
+  const body = (...some: readonly string[]): Uint8Array => word(first + some.join("") + last);
+  const [above, below] = [line(2, run(TAR)), line(3, run(GATE), LAND)];
+  const base = body(above, below);
+  const split = body(above, line(3, run("The gate ")), line(5, run("is shut at dusk."), LAND));
+  const after = body(above, line(3, run(GATE)), line(4, "", LAND));
+  const made = body(line(2, run(TAR) + run(GATE), LAND));
+  const reworded = body(above, line(3, run("The gate is shut at nine."), LAND));
+  const at = async (theirs: Uint8Array, now: Uint8Array): Promise<unknown> => {
+    const r = await join({ base, theirs, now }, { author: "Ann Teal", date: NOW, tracked: false });
+    return r.ok ? [seen(r.file).slice(1, -1), r.clashes.map((c) => c.stands)] : r.refused;
+  };
+  expect(await at(split, made)).toEqual([[`${TAR}The gate `, "§ is shut at dusk."], ["now"]]);
+  expect(await at(after, split)).toEqual([[TAR, "The gate ", "§ is shut at dusk.", ""], ["now"]]);
+  expect(await at(after, reworded)).toEqual([[TAR, "The gate is shut at nine.", "§ "], []]);
 });
 
 test("a heading that is joined to a line through a cut, and taken back, is a heading in the whole file", async () => {
