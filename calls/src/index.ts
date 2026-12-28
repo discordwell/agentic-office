@@ -4,6 +4,8 @@ export { plain } from "@agentic-office/contracts/marks";
 export { change, compare, join, origin, read } from "./by-format.ts";
 export { cut } from "./cut/cut.ts";
 export { forget } from "./open.ts";
+export { check } from "./check/index.ts";
+export { make } from "./make/index.ts";
 export type * from "./types.ts";
 export type * from "./book/types.ts";
 export type * from "./deck/types.ts";

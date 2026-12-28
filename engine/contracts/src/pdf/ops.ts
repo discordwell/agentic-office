@@ -27,6 +27,7 @@ export const CharRunSchema: Schema<CharRun> = z.strictObject({
 });
 export const FillValueSchema: Schema<FillValue> = z.union([
   z.strictObject({ t: z.literal("text"), text: z.string() }),
+  z.strictObject({ t: z.literal("number"), value: z.number() }),
   z.strictObject({ t: z.literal("check"), on: z.boolean() }),
   z.strictObject({ t: z.literal("choose"), exports: z.array(z.string()) }),
   z.strictObject({ t: z.literal("clear") }),
@@ -70,6 +71,7 @@ export const PdfOpSchema: Schema<PdfOp> = z.union([
     field: AnchorIdSchema,
     value: FillValueSchema,
     expect: z.union([z.string(), z.boolean(), z.null()]),
+    asGiven: opt(z.literal(true)),
   }),
   z.strictObject({
     op: z.literal("markup"),

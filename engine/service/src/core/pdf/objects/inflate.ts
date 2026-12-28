@@ -1,14 +1,33 @@
 // FlateDecode with PNG predictors (ISO 32000-2 7.4.4), for cross-reference streams: the core reads them before any
 // library sees the bytes, and pdf-lib's decoder applies no predictor.
-import { inflateSync, unzlibSync } from "fflate";
+import { Inflate, inflateSync, unzlibSync } from "fflate";
 import { numOf, type PdfDict } from "./value.ts";
 
-/** Zlib data, else raw deflate when the header is missing or damaged. */
+/** What can be read of data that ends before its end, as some writers leave off its last bytes. */
+function untilCut(data: Uint8Array): Uint8Array {
+  const parts: Uint8Array[] = [];
+  const reader = new Inflate((part) => parts.push(part));
+  reader.push(data.subarray(2), false);
+  const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+  let at = 0;
+  for (const p of parts) {
+    out.set(p, at);
+    at += p.length;
+  }
+  if (out.length === 0) throw new Error("no data can be read");
+  return out;
+}
+
+/** Zlib data, else raw deflate when the header is missing or damaged, else what stands before its end is cut off. */
 export function inflate(data: Uint8Array): Uint8Array {
   try {
     return unzlibSync(data);
   } catch {
-    return inflateSync(data.subarray(2));
+    try {
+      return inflateSync(data.subarray(2));
+    } catch {
+      return untilCut(data);
+    }
   }
 }
 

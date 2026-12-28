@@ -5,8 +5,6 @@
 // template's place on its writer's disk, the preview picture and the signatures.
 import type { OpenDocument } from "@agentic-office/contracts";
 import type { PartName } from "@agentic-office/types";
-import { counter } from "../anchors/counter.ts";
-import { mintInitialAnchors } from "../anchors/index.ts";
 import { PartPlan } from "../deck-write/parts.ts";
 import {
   mainDocumentPart,
@@ -15,8 +13,6 @@ import {
   type PackageResult,
   type Relationship,
 } from "../opc/index.ts";
-import { revisionsOf } from "../revisions/registry/index.ts";
-import { acceptRevisions } from "../revisions/write/index.ts";
 import { attributesOf, decodeAttribute } from "../xml/index.ts";
 
 /** The kinds the main part's markup never names, that give the look or what a control of a header asks for. */
@@ -46,13 +42,6 @@ function shownItem(doc: OpenDocument, item: Relationship, stories: readonly stri
     (r) => /\bitemID="([^"]+)"/u.exec(textOf(doc, r.part))?.[1] ?? [],
   );
   return ids.some((id) => stories.some((text) => text.includes(id)));
-}
-
-/** The file with the tracked changes of its headers and footers accepted, so none names who made it and when. */
-export function settled(doc: OpenDocument): OpenDocument {
-  const keys = revisionsOf(doc).entries.flatMap((e) => (e.shape === null ? [e.key] : []));
-  if (keys.length === 0) return doc;
-  return acceptRevisions({ doc, anchors: mintInitialAnchors(doc, counter()) }, keys).doc;
 }
 
 /** The file without the parts and links that are not of its look. */

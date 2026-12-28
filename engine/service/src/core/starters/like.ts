@@ -20,7 +20,8 @@ import {
 import type { OpenDocument, OwnList } from "@agentic-office/contracts";
 import type { PartName } from "@agentic-office/types";
 import { listsUsed } from "../styles/used-lists.ts";
-import { onlyLook, settled } from "./like-parts.ts";
+import { decideWhole } from "../revisions/write/whole.ts";
+import { onlyLook } from "./like-parts.ts";
 import { tableUsed } from "./like-table.ts";
 import {
   attr,
@@ -180,7 +181,8 @@ export function docxLike(bytes: Uint8Array, bare = false): MadeLike | string {
     if (next !== null && next !== read.xml.text) edits.push({ part: part.name, text: next });
   }
   const cut = replaceParts(doc, edits);
-  const made = cut.ok ? onlyLook(settled(cut.doc)) : cut;
+  // Its headers and footers with their tracked changes accepted, so that none names who made it and when.
+  const made = cut.ok ? onlyLook(decideWhole(cut.doc, "accept")) : cut;
   if (!made.ok) return made.refusal.detail;
   const wdoc = readDocument(doc);
   return { bytes: savePackage(made.doc), lists: listsUsed(wdoc), table: tableUsed(wdoc) };

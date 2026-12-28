@@ -5,7 +5,7 @@ import { boxLabel } from "@agentic-office/contracts/marks";
 import { layoutOf } from "../ops/layout.ts";
 import { atomToken } from "../projection/coverage.ts";
 import { removes } from "../revisions/read/shape.ts";
-import { child, type Named, type Piece } from "../wml/index.ts";
+import { child, type ControlProps, type Named, type Piece } from "../wml/index.ts";
 import { descendant } from "../wml/objects.ts";
 import { elementRange, tagName, TOKEN, type XmlSplice } from "../xml/index.ts";
 import { boxChecked, type BoxPiece, type CheckPlan } from "./check.ts";
@@ -18,14 +18,10 @@ const prefixOf = (n: Named, el: number): string => {
   return colon < 0 ? "" : `${name.slice(0, colon)}:`;
 };
 
-/** A content control's state element, and each text of its content: the first the state's glyph, the rest emptied. */
-function controlSplices(
-  n: Named,
-  box: Extract<BoxPiece, { k: "control" }>,
-  checked: boolean,
-): XmlSplice[] {
-  const state = box.props.box;
-  const holder = box.props.pr < 0 ? -1 : child(n, box.props.pr, "w14:checkbox");
+/** A content control's state element, and each of the texts it shows, by its w:t: the first the state's glyph, the rest emptied. */
+export function tickedControl(n: Named, props: ControlProps, texts: readonly number[], checked: boolean): XmlSplice[] {
+  const state = props.box;
+  const holder = props.pr < 0 ? -1 : child(n, props.pr, "w14:checkbox");
   if (state === null || holder < 0) return [];
   const p = prefixOf(n, holder);
   const element = `<${p}checked ${p}val="${checked ? "1" : "0"}"/>`;
@@ -33,7 +29,6 @@ function controlSplices(
     state.at >= 0
       ? [{ ...elementRange(n.t, state.at), text: element }]
       : [{ from: n.t.start[holder + 1] ?? 0, to: n.t.start[holder + 1] ?? 0, text: element }];
-  const texts = textsOf(box.children);
   texts.forEach((el, k) => {
     const tag = tagName(n.t, el);
     const glyph = k === 0 ? (checked ? state.on : state.off) : "";
@@ -52,12 +47,7 @@ function textsOf(pieces: readonly Piece[]): number[] {
 }
 
 /** A form field's w:checked, last in its w:checkBox (CT_FFCheckBox), written or replaced. */
-function fieldSplices(
-  n: Named,
-  box: Extract<BoxPiece, { k: "field" }>,
-  checked: boolean,
-): XmlSplice[] {
-  const holder = descendant(n, box.at, "w:checkBox");
+export function tickedField(n: Named, holder: number, checked: boolean): XmlSplice[] {
   if (holder < 0) return [];
   const p = prefixOf(n, holder);
   const element = `<${p}checked ${p}val="${checked ? "1" : "0"}"/>`;
@@ -71,7 +61,7 @@ function fieldSplices(
 
 /** The splices that tick a check box, or clear it. */
 export const tickSplices = (n: Named, box: BoxPiece, checked: boolean): XmlSplice[] =>
-  box.k === "control" ? controlSplices(n, box, checked) : fieldSplices(n, box, checked);
+  box.k === "control" ? tickedControl(n, box.props, textsOf(box.children), checked) : tickedField(n, descendant(n, box.at, "w:checkBox"), checked);
 
 export function writeCheck(s: ConstructState, plan: CheckPlan): void {
   const { n, box, para, target } = plan;
