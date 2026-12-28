@@ -8,7 +8,7 @@ import { ListIds } from "../join/lists.ts";
 import { Filling, leadsTo, namedXml, Root, withAttributes } from "../join/parts.ts";
 import { opened, Source } from "../join/source.ts";
 import { mainDocumentPart, packagePart, packageParts, partBytes, relationshipsOf, type PackageResult } from "../opc/index.ts";
-import { attr, child, children, nameElements, namedPart, relTypeIs, wVal, type Named } from "../wml/index.ts";
+import { attr, child, children, nameElements, namedPart, placesOf, relTypeIs, wVal, type Named } from "../wml/index.ts";
 import { attributesOf, elementRange, escapeAttribute, localName, spliceXml, TOKEN, type XmlSplice } from "../xml/index.ts";
 import { markupOf } from "./align.ts";
 import type { MoreList } from "./lists.ts";
@@ -61,6 +61,8 @@ export class Carry {
   private readonly lists = new Map<number, number>();
   private readonly definitions = new Map<string, string>();
   private readonly abstracts: string[] = [];
+  /** The bookmarks that the small file has now, by their names. */
+  private readonly marked: ReadonlySet<string>;
   private readonly nums: string[] = [];
 
   /**
@@ -75,6 +77,7 @@ export class Carry {
       if (has) this.before.set(`${what} ${cut}`, of);
     }
     this.now = now;
+    this.marked = new Set(partsNamed(now).flatMap((n) => placesOf(n, "w:bookmarkStart").map((at) => attr(n, at, "w", "name") ?? "")));
     this.fill = new Filling(long);
     this.was = partsNamed(small).map(idsIn);
     const [own, there] = [small, long].map((doc) => definitionsOf(doc));
@@ -140,7 +143,8 @@ export class Carry {
     for (let i = el; i <= (n.t.pair[el] ?? el); i++) {
       const name = n.name[i] ?? "";
       if (name === "") continue;
-      for (const x of idsAt(n, i)) to(x, x.value, this.id(x.kind, x.value));
+      // A link names a bookmark, which can be on a line that the small file has not.
+      for (const x of idsAt(n, i)) if (x.kind !== "bookmark" || name === "w:bookmarkStart" || this.marked.has(x.value)) to(x, x.value, this.id(x.kind, x.value));
       for (const a of attributesOf(n.t, i)) {
         const colon = a.name.indexOf(":");
         const at = { from: a.valueStart, to: a.valueEnd };

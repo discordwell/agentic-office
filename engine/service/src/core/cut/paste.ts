@@ -361,6 +361,9 @@ class Story {
       if (place !== null) {
         place.item.els.push(now);
         [last, reached] = [place, place];
+      } else if (front !== undefined && reached !== null && reached.spot.from === this.n.t.start[front]) {
+        // A line that came back right before that one stands before this one.
+        reached.item.els.push(now);
       } else if (front !== undefined && pending.length === 0) this.insert(now, this.outside(now, this.n.t.start[front] ?? 0, n, -1), whole);
       else if (before === null) pending.push(now);
       else this.insert(now, whole ? before : this.outside(now, before, n, 1), whole);
