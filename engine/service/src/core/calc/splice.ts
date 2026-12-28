@@ -45,10 +45,10 @@ export function valueEdits(
   model: WorkbookModel,
   writes: readonly ValueWrite[],
 ): PartEdit[] {
-  const parts = new Map(model.sheets.map((s) => [s.key, s.part] as const));
+  const sheets = new Map(model.sheets.map((s) => [s.key, s] as const));
   const byPart = new Map<PartName, ValueWrite[]>();
   for (const w of writes) {
-    const part = parts.get(w.cell.at.sheet);
+    const part = sheets.get(w.cell.at.sheet)?.part;
     if (part == null) continue;
     const list = byPart.get(part);
     if (list === undefined) byPart.set(part, [w]);
@@ -59,11 +59,10 @@ export function valueEdits(
     const read = partXml(doc, part);
     if (read === undefined || !read.ok) continue;
     const text = read.xml.text;
-    const splices = list.map((w) => ({
-      from: w.cell.src.start,
-      to: w.cell.src.end,
-      text: rewriteCell(text.slice(w.cell.src.start, w.cell.src.end), w.value),
-    }));
+    const splices = list.flatMap((w) => {
+      const src = sheets.get(w.cell.at.sheet)?.cells.srcOf(w.cell);
+      return src === undefined ? [] : [{ from: src.start, to: src.end, text: rewriteCell(text.slice(src.start, src.end), w.value) }];
+    });
     edits.push({ part, text: spliceXml(text, splices) });
   }
   return edits;

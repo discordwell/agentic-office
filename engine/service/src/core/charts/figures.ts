@@ -10,11 +10,13 @@ import type { XmlSplice } from "../xml/patch.ts";
 import type { XmlTokens } from "../xml/tokenize.ts";
 import type { BlockMove } from "./book-tables.ts";
 import type { BookCell } from "./book-write.ts";
+import { cellLabels, labelCellsMoved } from "./cell-labels.ts";
 import { paletteOf } from "./colours.ts";
 import { placesOf, withoutEmpty } from "./combine.ts";
 import { chartSource, openEmbedded, refCells, type ChartSource } from "./data.ts";
 import { blockCells, blockOf, headed, linesAfter, madeRoom, pointsAfter, refsAfter, type Block, type Refs } from "./layout.ts";
 import type { ChartRead } from "./model.ts";
+import type { PointsFrom } from "./points.ts";
 import type { SeriesColours } from "./series-look.ts";
 import type { Ground } from "./shades.ts";
 import { categoryAxis, tickLabelsAt, tickLabelSplice } from "./tick-labels.ts";
@@ -38,6 +40,8 @@ export interface FigureRow {
   readonly from: number | null;
   /** The code its own values are drawn in; absent: the one it has. */
   readonly format?: string | undefined;
+  /** Which of its old points each of its points is (points.ts), where they stand otherwise: what the chart draws at one alone goes with it. */
+  readonly points?: PointsFrom | undefined;
 }
 
 /** Why a chart's figures are not written. */
@@ -147,6 +151,13 @@ function ownCells(read: ChartRead, book: WorkbookModel, { categories, series }: 
   return all.some((x) => x === null) ? null : all.flatMap((x) => x ?? []);
 }
 
+/** Why other figures have no cells to go to where a series is read from none: from a name, or from cells that are gone. */
+function noCells(read: ChartRead, { series }: Figures): NotWritten | null {
+  const k = read.series.findIndex(({ values: { ref } }, i) => ref !== null && !parseA1(ref).ok && series.some((s) => s.from === i));
+  const s = read.series[k];
+  return s === undefined ? null : kept("cells", `the values of "${s.name?.text ?? `Series ${k + 1}`}" are read from ${s.values.ref}, which names no line of cells`);
+}
+
 /** The references the part names after the change, null where it keeps those it has; and what the workbook takes. */
 interface Placed {
   readonly refs: Refs | null;
@@ -166,7 +177,7 @@ function placed({ doc, part, read, figures, program, over }: FiguresIn): Placed 
   if (typeof book === "string") return kept("workbook", `its workbook: ${book}`);
   if (typeof own === "string") {
     const cells = ownCells(read, book.model, figures);
-    return cells === null ? kept("layout", own) : { refs: null, book: { part: src.part, cells, moves: [] } };
+    return cells === null ? (noCells(read, figures) ?? kept("layout", own)) : { refs: null, book: { part: src.part, cells, moves: [] } };
   }
   const block = headed(own, book.model);
   const [n, lines] = [pointsAfter(block, figures.categories, figures.series), linesAfter(block, figures.series.length, book.model)];
@@ -176,11 +187,41 @@ function placed({ doc, part, read, figures, program, over }: FiguresIn): Placed 
   return { refs: refsAfter(block, n, lines), book: unchanged(read, figures) ? null : { part: src.part, cells: [...cells, ...room], moves } };
 }
 
+/** What else the part takes from its workbook than its figures: labels by the place of their series, and its title. */
+interface TakenBeside {
+  readonly labels: readonly (string | null | undefined)[];
+  readonly title: string | undefined;
+}
+
+/** The same once the workbook takes `book`, and what this takes with the labels whose points stand otherwise. */
+function placedBeside({ doc, part, tokens, read, figures }: FiguresIn, book: FiguresOut["book"]): TakenBeside & Pick<FiguresOut, "book"> {
+  const opened = book === null ? null : openEmbedded(doc, book.part);
+  const model = opened === null || typeof opened === "string" ? null : opened.model;
+  const more: BookCell[] = [];
+  const labels = figures.series.map(({ from, points }) => {
+    const was = from === null ? undefined : read.series[from];
+    const taken = was === undefined || points === undefined ? null : cellLabels(tokens, was.el);
+    if (was === undefined || points === undefined || taken === null) return undefined;
+    if (book === null || model === null) return null;
+    const moved = labelCellsMoved(model, taken, { from: points, count: was.values.count }, book.cells);
+    more.push(...(moved?.cells ?? []));
+    return moved?.ref;
+  });
+  const ref = read.title?.from === "cell" ? read.title.ref : null;
+  const at = (r: string, index: number): string | undefined => {
+    const c = model === null ? undefined : refCells(model, r);
+    return c == null ? undefined : `${c.sheet.key}|${c.cells[index]?.row}|${c.cells[index]?.col}`;
+  };
+  const said = ref === null ? undefined : book?.cells.findLast((c) => at(c.ref, c.index) === at(ref, 0))?.value;
+  return { labels, title: said == null ? undefined : String(said), book: book === null ? null : { ...book, cells: [...book.cells, ...more] } };
+}
+
 /** What the chart part is written to hold: the figures, with the references the block gives or the ones it had. */
-function dataOut({ read, figures, colours, labelFormat }: FiguresIn, refs: Refs | null): DataOut {
+function dataOut({ read, figures, colours, labelFormat }: FiguresIn, refs: Refs | null, beside: TakenBeside): DataOut {
   return {
     colours,
     labelFormat,
+    title: beside.title,
     categories: figures.categories,
     categoriesRef: refs?.categories ?? read.series[0]?.categories.ref ?? null,
     series: figures.series.map((s, i) => {
@@ -193,6 +234,8 @@ function dataOut({ read, figures, colours, labelFormat }: FiguresIn, refs: Refs 
         ...(s.stays === undefined ? {} : { stays: s.stays }),
         x: s.x === undefined ? undefined : { ref: was?.categories.ref ?? null, points: s.x },
         format: s.format,
+        points: s.points,
+        labelCells: beside.labels[i],
         valuesRef: refs?.series[i]?.values ?? was?.values.ref ?? null,
       };
     }),
@@ -222,8 +265,10 @@ export function figuresWritten(x: FiguresIn): FiguresOut | NotWritten {
     return kept("kind", `a stock chart draws ${read.series.length} series, and this would give it ${figures.series.length}`);
   const at = placed(x);
   if ("why" in at) return at;
-  const splices = dataSplices(tokens, read, dataOut(x, at.refs), paletteOf(doc, part, tokens), ground);
+  const beside = placedBeside(x, at.book);
+  const splices = dataSplices(tokens, read, dataOut(x, at.refs, beside), paletteOf(doc, part, tokens), ground);
   if (typeof splices === "string") return kept("plots", splices);
   const fewer = read.series.some((_, i) => figures.series.every((s) => s.from !== i));
-  return { splices: [...splices, ...(x.clear === true ? namesClear(tokens, read, figures) : [])], then: read.plots.length > 1 && fewer ? withoutEmpty : null, book: at.book };
+  const clear = x.clear === true ? namesClear(tokens, read, figures) : [];
+  return { splices: [...splices, ...clear], then: read.plots.length > 1 && fewer ? withoutEmpty : null, book: beside.book };
 }

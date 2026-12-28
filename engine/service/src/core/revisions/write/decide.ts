@@ -4,7 +4,7 @@
 // A rejected property change and a cell merge rewrite their properties element, each in a later pass (restore.ts).
 import type { ReviewDecision } from "@agentic-office/contracts";
 import type { Named } from "../../wml/index.ts";
-import { attr, children } from "../../wml/index.ts";
+import { attr, children, placesAmong } from "../../wml/index.ts";
 import { elementRange, TOKEN, type XmlSplice } from "../../xml/index.ts";
 import type { Found } from "../registry/walk.ts";
 import { carriedWith, type MoveHalf } from "./moves.ts";
@@ -18,12 +18,12 @@ const DELETED_TEXT: Readonly<Record<string, string>> = {
   "w:delText": "t",
   "w:delInstrText": "instrText",
 };
-const MOVE_RANGE_NAMES = new Set([
+const MOVE_RANGE_NAMES = [
   "w:moveFromRangeStart",
   "w:moveFromRangeEnd",
   "w:moveToRangeStart",
   "w:moveToRangeEnd",
-]);
+];
 
 export interface Target {
   readonly found: Found;
@@ -278,9 +278,8 @@ function decideProperty(
 function moveMarkers(n: Named, names: ReadonlySet<string>, out: PartDecision): void {
   if (names.size === 0) return;
   const ids = new Set<string>();
-  for (let i = 0; i < n.t.count; i++) {
+  for (const i of placesAmong(n, MOVE_RANGE_NAMES)) {
     const name = n.name[i] ?? "";
-    if (!MOVE_RANGE_NAMES.has(name) || n.t.kind[i] === TOKEN.end) continue;
     const start = name.endsWith("Start");
     const id = `${name.includes("From") ? "f" : "t"}|${attr(n, i, "w", "id") ?? ""}`;
     if (start && names.has(attr(n, i, "w", "name") ?? "")) ids.add(id);

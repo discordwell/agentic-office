@@ -33,6 +33,7 @@ import { Lacking, standIns, standsIn, type StandIn } from "./stand-in.ts";
 import { boxesOf, nowOf, plannedLetters, type PlannedLetter } from "./planned.ts";
 import type { PrintedBlock } from "./printed.ts";
 import { roomOf, sideOf } from "./side.ts";
+import { spokenOut } from "./spoken.ts";
 import { pageWritten } from "./write.ts";
 
 /** A line of a page's file changed: its page, from 1, which of its blocks it prints, from 0, and it as laid out and now. */
@@ -221,6 +222,17 @@ function onceRead(read: (at: number) => Promise<Page | null>): (at: number) => P
   };
 }
 
+/** Two lists of changes as one: where both write an object, the first list's, without what the second takes out of it. */
+function apart(first: readonly ObjectChange[], second: readonly ObjectChange[]): ObjectChange[] {
+  const had = new Map(first.map((c) => [c.ref, c] as const));
+  const both = new Set(second.filter((c) => had.has(c.ref)).map((c) => c.ref));
+  const less = (c: ObjectChange): ObjectChange => {
+    const d = both.has(c.ref) ? dictOf(c.value) : null;
+    return d === null ? c : { ...c, value: pdfDict([...d].filter(([k]) => k !== "ActualText")) };
+  };
+  return [...first.map(less), ...second.filter((c) => !both.has(c.ref))];
+}
+
 /** What a file's pages are asked to print: lines of theirs changed, lines that are new, and what runs in their margins. */
 export interface Asked {
   readonly changed: readonly AskedLine[];
@@ -257,6 +269,7 @@ export async function changeWords(
   const running = new Map((asks.running ?? []).map((r) => [r.page, r]));
   const [answers, printed, run]: [AskedAnswer[], NewAnswer[], RunAnswer[]] = [[], [], []];
   const [changes, pages]: [ObjectChange[], TouchedPage[]] = [[], []];
+  const gone = new Map<ObjRef, readonly { readonly line: string; readonly words: readonly string[] }[]>();
   const numbers = new Set([...asks.changed.map((a) => a.page), ...asks.fresh.map((a) => a.page), ...running.keys()]);
   for (const number of [...numbers].sort((a, b) => a - b)) {
     const index = number - 1;
@@ -277,6 +290,9 @@ export async function changeWords(
     const fresh = [...rows, ...rest];
     const printer = new Printer(doc, model, p, fonts, { fresh, changed: [...lines.flatMap((l) => nowOf(p, l)), ...runs.drawn.flatMap(boxesOfLine)], still: asks.still === true });
     const put = fresh.map((l) => printer.print(l));
+    const reworded = own.flatMap((a) => ("done" in a && a.done.length > 0 ? [a] : []));
+    for (const a of reworded) going.retitle(a.was, a.now, p.node.ref);
+    gone.set(p.node.ref, reworded.map((a) => ({ line: a.was, words: a.done.map((w) => w.was).filter((w) => w !== "") })));
     const shows = changedShows(edits);
     const now = printer.page;
     const out = own.flatMap((a) => ("done" in a && a.now.trim() === "" ? (p.blocks[a.asked.block]?.cells.flat() ?? []) : [])).flatMap((l) => p.page.lines[l]?.rect ?? []);
@@ -302,7 +318,7 @@ export async function changeWords(
     });
   }
   if (pages.length === 0 || !fonts.finish()) return { answers, printed, run, changes: [], pages: [] };
-  return { answers, printed, run, changes: [...changes, ...going.finish(tags?.keyOfLink ?? (() => null)), ...(tags?.finish() ?? []), ...news.changes], pages };
+  return { answers, printed, run, changes: [...changes, ...going.finish(tags?.keyOfLink ?? (() => null)), ...apart([...(tags?.finish() ?? [])], spokenOut(doc, gone)), ...news.changes], pages };
 }
 export { lettersIn, missesNone, newlyMissed, type Missed, type TwoReads } from "./missed.ts";
 export { asPlanned, sameOutside } from "./shown.ts";

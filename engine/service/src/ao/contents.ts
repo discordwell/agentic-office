@@ -1,6 +1,6 @@
 // A save's tables of contents: update_toc, Word's Update Table, applied in a batch of its own on a turn's draft, as the
 // citations are (cited.ts). The core leaves a table whose entries match its headings as it is: a no_change refusal.
-import type { DocSession, ReceiptNote } from "@agentic-office/contracts";
+import type { DocSession, ReceiptNote, RefusalReason } from "@agentic-office/contracts";
 import type { AnchorId, CallId, ContentsHeld, FileId } from "@agentic-office/types";
 import {
   contentsBehind,
@@ -68,13 +68,15 @@ export interface ContentsUpdate {
   readonly unchecked: Unchecked | null;
   /** The blocks an update wrote; none for another outcome. */
   readonly wrote: readonly AnchorId[];
+  /** Why the core refused; null for another outcome. */
+  readonly reason: RefusalReason | null;
 }
 
 export async function updateContents(
   doc: DocSession,
   file: FileId,
   held: readonly ContentsHeld[],
-  pages: ReadonlyMap<AnchorId, number> | null,
+  pages: ReadonlyMap<AnchorId, number | null> | null,
   call: CallId,
 ): Promise<ContentsUpdate> {
   const draft = doc.drafts().find((d) => d.file === file)?.draft;
@@ -85,9 +87,11 @@ export async function updateContents(
   const r = out.result;
   if (r.outcome === "applied") {
     const note = r.notes.find((n): n is Unchecked => n.note === "pages_unchecked") ?? null;
-    return { outcome: "updated", unchecked: note, wrote: r.changed.map((u) => u.anchor) };
+    return { outcome: "updated", unchecked: note, wrote: r.changed.map((u) => u.anchor), reason: null };
   }
-  if (r.outcome === "refused")
-    return { outcome: r.reason.code === "no_change" ? "same" : "refused", unchecked: null, wrote: [] };
+  if (r.outcome === "refused") {
+    const same = r.reason.code === "no_change";
+    return { outcome: same ? "same" : "refused", unchecked: null, wrote: [], reason: same ? null : r.reason };
+  }
   throw new Error("a session in this process answered UNKNOWN");
 }

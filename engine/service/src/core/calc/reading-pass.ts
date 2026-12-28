@@ -9,14 +9,16 @@ import { formatA1, type CellAt, type RangeAt, type SheetKey } from "@agentic-off
 import { functionName, type FormulaNode, type FormulaRef, type Tokens } from "../formula/index.ts";
 import type { CellModel, TableModel, WorkbookModel } from "../sml/index.ts";
 import { isCut, writtenOver } from "./branches.ts";
-import { allCells, keyOf } from "./cells.ts";
+import { allCells, formulaCells, keyOf } from "./cells.ts";
 import { formulaFacts, type BookFacts } from "./features.ts";
 import { severalAt, type Takes } from "./lift-engine.ts";
 import { nameOf } from "./named.ts";
-import { engineFormula, literalOf } from "./package.ts";
+import { literalOf } from "./number-literal.ts";
+import { engineFormula } from "./package.ts";
 import { READABLE, TOTALS } from "./reading-functions.ts";
-import { buildsText, planOf, type Plan, type Site, type SiteAs } from "./reading-sites.ts";
-import { Places } from "./sources.ts";
+import { buildsText, planOf, type Plan, type SaidPlace, type Site, type SiteAs } from "./reading-sites.ts";
+import { saidIn } from "./said-sites.ts";
+import { literalValue, Places } from "./sources.ts";
 import { shortened, textsIn, textsOf, whySeveral, type Rewrite } from "./several-texts.ts";
 import { formExcelReads, regionOf } from "./text-forms.ts";
 import { readText, type ReadAs, type ReadContext } from "./text-reading.ts";
@@ -96,6 +98,8 @@ const readAs = (as: SiteAs): ReadAs =>
  * a text by itself and not in several at once, and a no-break space is one to IronCalc and none to Excel.
  */
 export const suspect = (s: string): boolean => /\d/u.test(s) && !(PLAIN.test(s) && Number.isFinite(Number(s)));
+/** The same for another country's Excel, which reads "3.5" as a day where a comma parts its numbers. */
+const suspectIn = (b: BookReading, s: string): boolean => suspect(s) || (b.cx.region != null && b.cx.region.decimal !== "." && s.includes("."));
 
 const NONE: Found = { kind: "none" };
 
@@ -106,11 +110,11 @@ export function valueAt(model: WorkbookModel, outcome: Ok, at: CellAt): EngineVa
 }
 
 /** Each cell whose value is a text IronCalc may read otherwise than Excel. */
-function holdersOf(model: WorkbookModel, outcome: Ok): Holders {
+function holdersOf(b: BookReading, outcome: Ok): Holders {
   const out = new Map<SheetKey, Map<number, number[]>>();
-  for (const c of allCells(model)) {
+  for (const c of allCells(b.model)) {
     const v = c.formula === null ? c.cached : outcome.values.get(keyOf(c.at));
-    if (v?.kind !== "text" || !suspect(v.s)) continue;
+    if (v?.kind !== "text" || !suspectIn(b, v.s)) continue;
     const cols = out.get(c.at.sheet) ?? new Map<number, number[]>();
     out.set(c.at.sheet, cols);
     const rows = cols.get(c.at.col);
@@ -206,8 +210,8 @@ export function oneCell(b: BookReading, r: FormulaRef, c: CellModel): CellAt | n
 }
 
 const LITERAL = /"((?:[^"]|"")*)"/gu;
-const holdsSuspect = (text: string): boolean =>
-  [...text.matchAll(LITERAL)].some((m) => suspect((m[1] ?? "").replaceAll('""', '"')));
+const holdsSuspect = (b: BookReading, text: string): boolean =>
+  [...text.matchAll(LITERAL)].some((m) => suspectIn(b, (m[1] ?? "").replaceAll('""', '"')));
 
 /** Whether the formula can meet a text IronCalc may read otherwise than Excel. */
 function meets(c: CellModel, b: BookReading, holders: Holders): boolean {
@@ -219,8 +223,9 @@ function meets(c: CellModel, b: BookReading, holders: Holders): boolean {
   if (facts === null || facts.external || facts.lacks !== null || facts.risky !== null) return false;
   const stored = writtenOver(f.stored, facts.cuts);
   return (
+    (planFor(b, c)?.plan.said.length ?? 0) > 0 ||
     buildsText(facts.functions, stored) ||
-    holdsSuspect(stored) ||
+    holdsSuspect(b, stored) ||
     (stored.includes('"') && facts.functions.some((fn) => TOTALS.has(fn) || fn === "COUNT")) ||
     (f.volatile === "indirect" && holders.size > 0) ||
     f.refs.some((r) => !isCut(facts.cuts, r.span) && touches(r, c.at, b, holders))
@@ -234,10 +239,11 @@ function planFor(
   const key = keyOf(c.at);
   let p = b.plans.get(key);
   if (p === undefined) {
-    const plan = c.formula === null ? null : planOf(c.formula.stored);
+    const plan = c.formula === null ? null : planOf(c.formula.stored, b.cx.region ?? null);
     const cuts = formulaFacts(c, b.book)?.cuts ?? [];
     // What a branch left for Excel converts is not worked out here.
-    p = plan === null ? null : { plan: { ...plan, sites: plan.sites.filter((s) => !isCut(cuts, s.span)) }, cell: c };
+    const left = <S extends { readonly span: Site["span"] }>(of: readonly S[]): S[] => of.filter((s) => !isCut(cuts, s.span));
+    p = plan === null ? null : { plan: { ...plan, sites: left(plan.sites), said: left(plan.said) }, cell: c };
     b.plans.set(key, p);
   }
   return p;
@@ -249,7 +255,8 @@ function converts(b: BookReading, c: CellModel): boolean {
   if (form === undefined) return false;
   let known = b.forms.get(form);
   if (known === undefined) {
-    known = (planFor(b, c)?.plan.sites.length ?? 0) > 0;
+    const plan = planFor(b, c)?.plan;
+    known = (plan?.sites.length ?? 0) + (plan?.said.length ?? 0) > 0;
     b.forms.set(form, known);
   }
   return known;
@@ -262,10 +269,10 @@ export interface Reach {
 }
 
 export function reachOf(b: BookReading, outcome: Ok): Reach {
-  const holders = holdersOf(b.model, outcome);
+  const holders = holdersOf(b, outcome);
   return {
     holders,
-    cells: [...allCells(b.model)].filter((c) => converts(b, c) && meets(c, b, holders)),
+    cells: formulaCells(b.model).filter((c) => converts(b, c) && meets(c, b, holders)),
   };
 }
 
@@ -342,7 +349,7 @@ function found(x: Pass, c: CellModel, t: Tokens, s: Site, id: string): Found {
   const inside = (c.formula?.refs ?? []).filter((r) => r.span[0] >= a && r.span[1] <= z);
   const may =
     o.builds ||
-    holdsSuspect(t.text.slice(a, z)) ||
+    holdsSuspect(x.b, t.text.slice(a, z)) ||
     inside.some((r) => touches(r, c.at, x.b, x.holders)) ||
     ((c.formula?.volatile ?? "none") === "indirect" && x.holders.size > 0);
   // The engine passes over a text of a list in SUM and COUNT, as Excel does: no array formula converts one there.
@@ -358,7 +365,7 @@ function found(x: Pass, c: CellModel, t: Tokens, s: Site, id: string): Found {
   if (v === undefined) return { kind: "pending" };
   if (!several) return v.kind === "text" ? { kind: "text", s: v.s, from: null } : NONE;
   const whole = v.kind === "text" ? textsIn(v.s) : null;
-  if (whole !== null && !whole.some(suspect)) return NONE;
+  if (whole !== null && !whole.some((w) => suspectIn(x.b, w))) return NONE;
   return { kind: "not", why: whySeveral(NOUN[readAs(s.as)]) };
 }
 
@@ -367,7 +374,7 @@ function found(x: Pass, c: CellModel, t: Tokens, s: Site, id: string): Found {
  * out at the cell; "pending" where a condition is not worked out yet. A condition ao cannot work out on its own, or
  * one that gives no truth value or number, leaves the site reached, as a formula with no IF is.
  */
-function reached(x: Pass, c: CellModel, t: Tokens, s: Site, id: string): "yes" | "no" | "pending" {
+function reached(x: Pass, c: CellModel, t: Tokens, s: Pick<Site, "guards" | "takes">, id: string): "yes" | "no" | "pending" {
   let pending = false;
   for (const [k, g] of s.guards.entries()) {
     if (!probeable(x.b, c, t, g.node) || gives(x, c, t, g.node, s.takes)) continue;
@@ -379,6 +386,63 @@ function reached(x: Pass, c: CellModel, t: Tokens, s: Site, id: string): "yes" |
       return "no";
   }
   return pending ? "pending" : "yes";
+}
+
+/** What an expression of a formula comes to: its value, "pending" where an evaluation more tells it, or why ao cannot learn it. */
+type Learned = { readonly value: EngineValue } | "pending" | { readonly why: string };
+
+function learned(x: Pass, c: CellModel, t: Tokens, node: FormulaNode, here: Takes, id: string): Learned {
+  const typed = literalValue(node, t);
+  if (typed !== null) return { value: typed };
+  const r = refAt(c, t, node);
+  const one = r === null ? null : oneCell(x.b, r, c);
+  if (one !== null) return { value: valueAt(x.b.model, x.outcome, one) ?? { kind: "blank" } };
+  const why = "it writes values into a text that ao cannot learn first";
+  if (gives(x, c, t, node, here)) return { why: "it writes several values into a text, which ao does not work out by the habits of another country" };
+  if (!probeable(x.b, c, t, node)) return { why };
+  x.needs.push({ id, cell: c, t, node, several: false });
+  const v = x.probe(id);
+  return v === undefined ? "pending" : { value: v };
+}
+
+/** The reference an expression is, or null. */
+function refAt(c: CellModel, t: Tokens, node: FormulaNode): FormulaRef | null {
+  const [a, z] = spanOf(t, node);
+  return c.formula?.refs.find((r) => r.span[0] === a && r.span[1] === z) ?? null;
+}
+
+/** A range whose cells all go into a text as they stand: none is a number with a fraction, or a truth value. */
+function plainRange(x: Pass, c: CellModel, t: Tokens, s: SaidPlace): boolean {
+  const r = refAt(c, t, s.value);
+  if (s.as !== "joined" || (r?.kind !== "cell" && r?.kind !== "range")) return false;
+  const cells = x.b.model.sheets.find((q) => q.key === (r.sheet ?? c.at.sheet))?.cells;
+  if (cells === undefined || x.b.cx.region == null) return false;
+  for (const row of cells.rowNumbers())
+    if (row >= r.range.top && row <= r.range.bottom)
+      for (const k of cells.row(row)) {
+        const v = k.at.col < r.range.left || k.at.col > r.range.right ? null : valueAt(x.b.model, x.outcome, k.at);
+        if (v !== null && saidIn(s, v, null, { ...x.b.cx, region: x.b.cx.region }) !== "as it is") return false;
+      }
+  return true;
+}
+
+/** What each place of a formula that the country decides says there: written in, or the cell left for Excel. */
+function decideSaid(x: Pass, c: CellModel, plan: Plan, swaps: Map<string, Swap>, notComputed: Map<string, string>): void {
+  const { region } = x.b.cx;
+  if (region == null) return;
+  const key = keyOf(c.at);
+  for (const s of plan.said) {
+    const id = `${key}@${s.span[0]}-${s.span[1]}`;
+    const way = reached(x, c, plan.tokens, s, id);
+    if (plainRange(x, c, plan.tokens, s)) continue;
+    const value = learned(x, c, plan.tokens, s.value, s.takes, `${id}=`);
+    const code = s.code === null ? null : learned(x, c, plan.tokens, s.code, s.takes, `${id}#`);
+    if (way !== "yes" || value === "pending" || code === "pending") continue;
+    const said = "why" in value ? value : code !== null && "why" in code ? code : saidIn(s, value.value, code?.value ?? null, { ...x.b.cx, region });
+    if (said === "as it is") continue;
+    if ("why" in said) notComputed.set(key, said.why);
+    else swaps.set(id, { cell: c, span: s.span, literal: said.literal });
+  }
 }
 
 /** Each site's text and Excel's reading of it, and what the next evaluation needs. */
@@ -396,6 +460,7 @@ export function decidePass(
     const p = planFor(b, c);
     const key = keyOf(c.at);
     if (p === null) continue;
+    decideSaid(x, c, p.plan, swaps, notComputed);
     for (const s of p.plan.sites) {
       const id = `${key}@${s.span[0]}-${s.span[1]}`;
       const way = reached(x, c, p.plan.tokens, s, id);
@@ -406,7 +471,7 @@ export function decidePass(
       if (f.kind !== "text") continue;
       // A why names no text, so the receipt counts the cells of one cause together.
       if (s.as === "argument") {
-        if (suspect(f.s))
+        if (suspectIn(b, f.s))
           notComputed.set(
             key,
             `it hands a text to ${s.fn ?? "a function"}, which ao does not work out as Excel does`,
@@ -429,7 +494,7 @@ export function decidePass(
       const region = regionOf(f.s, b.cx);
       texts.push({ at: key, text: f.s, as, from: f.from, unread, form, region });
       // SUM and the like may read even a plain text otherwise than Excel: each is written in.
-      if (s.as === "total" || suspect(f.s))
+      if (s.as === "total" || suspectIn(b, f.s))
         swaps.set(id, { cell: c, span: s.span, literal: unread ? "#VALUE!" : literalOf(r.n) });
     }
   }

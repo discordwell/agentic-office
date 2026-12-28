@@ -3,7 +3,7 @@
 import type { Calculator } from "@agentic-office/contracts";
 import type { CellAt } from "@agentic-office/types";
 import { diffBooks, type BookDiff } from "../book-pairs/index.ts";
-import { affectedSet, calcFlagEdit, checkAtOpen, graphOf, keyOf, recalculate, valueEdits, type ValueWrite } from "../calc/index.ts";
+import { affectedSet, askedAt, calcFlagEdit, graphOf, keyOf, recalculate, trustWhenAsked, valueEdits, type ValueWrite } from "../calc/index.ts";
 import { written } from "../refs/step.ts";
 import type { HolderBook } from "../refs/index.ts";
 import { chainDrop } from "../sheet-write/index.ts";
@@ -105,17 +105,13 @@ async function worked(book: HolderBook, now: HolderBook, fromNow: BookDiff, rest
     return read(written(book, [...valueEdits(book.doc, book.model, writes), ...(flag === null ? [] : [flag])], "values"));
   }
   const { calculator, deadlineMs, today } = reckoning;
-  const open = await checkAtOpen(now.doc, now.model, calculator, deadlineMs);
   const anew = new Set(rest.map(keyOf));
   const recalc = await recalculate({
     doc: book.doc,
     model: book.model,
     set: rest,
     rewritten: [],
-    trustAt: (at) => {
-      const was = anew.has(keyOf(at)) ? undefined : before(fromNow, at);
-      return was === undefined ? undefined : open.trust.get(keyOf(was.at));
-    },
+    trusted: askedAt(trustWhenAsked(now.doc, now.model, calculator, () => deadlineMs), (at) => (anew.has(keyOf(at)) ? null : (before(fromNow, at)?.at ?? null))),
     baseFlag: now.model.calc.fullCalcOnLoad,
     calculator,
     deadlineMs,

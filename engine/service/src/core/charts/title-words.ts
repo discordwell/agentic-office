@@ -9,6 +9,9 @@ import type { XmlTokens } from "../xml/tokenize.ts";
 import { drawingMl } from "./colours.ts";
 import { A, CHART } from "./read.ts";
 
+/** The runs of `text`, a line break between two of its lines; `run` writes the words of one, escaped. */
+export const lineRuns = (text: string, a: string, run: (words: string) => string): string => text.split(/\r\n?|\n/u).map((x) => run(escapeText(x))).join(`<${a}br/>`);
+
 const slice = (t: XmlTokens, el: number | undefined): string => {
   if (el === undefined) return "";
   const r = elementRange(t, el);
@@ -24,8 +27,10 @@ function inFirstRun(t: XmlTokens, rich: number, text: string): XmlSplice[] | nul
   if (para === undefined || run === undefined || words === undefined) return null;
   const others = ["r", "br", "fld"].flatMap((name) => kids(t, para, name, A)).filter((k) => k !== run);
   const open = tokenText(t, words).replace(/\s*\/?>$/u, ">");
+  const [whole, said] = [elementRange(t, run), elementRange(t, words)];
+  const like = (line: string): string => `${t.source.slice(whole.from, said.from)}${open}${line}</${tagName(t, words)}>${t.source.slice(said.to, whole.to)}`;
   return [
-    { ...elementRange(t, words), text: `${open}${escapeText(text)}</${tagName(t, words)}>` },
+    { ...whole, text: lineRuns(text, tagName(t, run).slice(0, -1), like) },
     ...[...others, ...paras.filter((p) => p !== para)].map((k) => ({ ...elementRange(t, k), text: "" })),
   ];
 }
@@ -36,7 +41,7 @@ function worded(t: XmlTokens, body: number, c: string, text: string): string {
   const para = kid(t, body, "p", A);
   const ppr = para === undefined ? undefined : kid(t, para, "pPr", A);
   const look = slice(t, ppr === undefined ? undefined : kid(t, ppr, "defRPr", A)).replaceAll(/^(<[^\s/>]*?)defRPr|(<\/[^\s>]*?)defRPr(?=\s*>$)/gu, "$1$2rPr");
-  const run = `<${a}r>${look}<${a}t>${escapeText(text)}</${a}t></${a}r>`;
+  const run = lineRuns(text, a, (line) => `<${a}r>${look}<${a}t>${line}</${a}t></${a}r>`);
   const before = slice(t, kid(t, body, "bodyPr", A)) + slice(t, kid(t, body, "lstStyle", A));
   return `<${c}tx${ns}><${c}rich>${before}<${a}p>${slice(t, ppr)}${run}</${a}p></${c}rich></${c}tx>`;
 }

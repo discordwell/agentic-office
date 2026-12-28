@@ -1,10 +1,11 @@
 // set_level: a bullet's level, its sub-bullets moving by the same step unless it goes alone. The level is a:pPr's lvl,
 // one less than a person counts; explicit marL, indent and bullet that equal what the old level's class gives are
-// dropped, so the paragraph takes its new level's indent and bullet, and values that departed stay. A title or a
+// dropped, so the paragraph takes its new level's indent and bullet. An own left edge that departed moves by as much as
+// the two levels lie apart, as PowerPoint's Tab moves it; an own indent and bullet that departed stay. A title or a
 // one-paragraph text box has no levels to set.
 import type { RefusalReason } from "@agentic-office/contracts";
 import type { BulletsOp, OpId } from "@agentic-office/types";
-import { declaredPara } from "../pml/index.ts";
+import { declaredPara, levelPara } from "../pml/index.ts";
 import { bulletKey } from "../pieces/looks.ts";
 import { A } from "../pml/xml.ts";
 import { classOfParagraph } from "./class-look.ts";
@@ -50,12 +51,20 @@ function bulletOf(pPr: El): string | null {
   return null;
 }
 
+/** A paragraph's own left edge moved by as much as the edges its two levels give lie apart. */
+function movedEdge(w: DeckWork, loc: BodyLoc, own: number, was: number, level: number): string {
+  const edge = (l: number): number => levelPara(w.state.deck, loc.slide, loc.at, l)?.marL ?? 0;
+  return String(Math.max(0, own + edge(level) - edge(was)));
+}
+
 /** The paragraph at `level`, with what its old level's class gave it explicitly dropped. */
 export function releveled(w: DeckWork, loc: BodyLoc, p: number, para: Para, level: number): Para {
   let pPr = para.pPr ?? { qname: `${para.pfx}pPr`, attrs: [], kids: [] };
   const old = declaredPara(w.state.deck, loc.slide, loc.at, p);
   const cls = classOfParagraph(w, loc, p);
-  if (attrOf(pPr, "marL") === String(old.marL)) pPr = withAttr(pPr, "marL", null, PPR_ATTRS);
+  const own = attrOf(pPr, "marL");
+  if (own !== undefined)
+    pPr = withAttr(pPr, "marL", own === String(old.marL) ? null : movedEdge(w, loc, Number(own), levelOf(para), level), PPR_ATTRS);
   if (attrOf(pPr, "indent") === String(old.indent)) pPr = withAttr(pPr, "indent", null, PPR_ATTRS);
   const bullet = bulletOf(pPr);
   if (bullet !== null && bullet === (cls?.look.bullet ?? bulletKey(old.bullet)))

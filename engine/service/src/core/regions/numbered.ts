@@ -3,7 +3,7 @@
 // else but headings, and the rows right under it each begin with a label, in the first heading's column or, where the
 // corner is empty, beside the first number. A row that begins with a word may be one of a list, "Finch | 1 | 2 | 3":
 // it heads one where it has five numbers, a look of its own, or no number under it. The counts are inferred.
-import type { CellModel } from "../sml/model.ts";
+import type { CellModel, StyleTable } from "../sml/model.ts";
 import type { Scope } from "./detect.ts";
 import { isHeading, kindOf, textOf, valueOf } from "./grid.ts";
 import { apart, typingKind } from "./grid-rows.ts";
@@ -11,14 +11,16 @@ import { apart, typingKind } from "./grid-rows.ts";
 const NUMBERS = 3;
 const NUMBERS_ENOUGH = 5;
 const LABELED_ROWS = 2;
-const LOOKED_AT = 5;
+/** The rows under a row of numbers that are looked at for their labels. */
+export const LOOKED_AT = 5;
 
 /** A cell's whole number, typed as a number or as text, or null. */
-function whole(s: Scope, c: CellModel): number | null {
+export function wholeOf(c: CellModel, styles: StyleTable): number | null {
   const v = valueOf(c);
   if (v?.kind === "text") return /^\d{1,4}$/u.test(v.s.trim()) ? Number(v.s) : null;
-  return v?.kind === "number" && Number.isInteger(v.n) && kindOf(c, s.grid.styles) === "number" ? v.n : null;
+  return v?.kind === "number" && Number.isInteger(v.n) && kindOf(c, styles) === "number" ? v.n : null;
 }
+const whole = (s: Scope, c: CellModel): number | null => wholeOf(c, s.grid.styles);
 
 /** Whether each cell's whole number is one more than the one before. */
 function counts(s: Scope, cells: readonly CellModel[]): boolean {

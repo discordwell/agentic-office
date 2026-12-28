@@ -8,8 +8,8 @@
 import type { DocState, OpenDocument, RevisionShape } from "@agentic-office/contracts";
 import type { PartName, RevisionKey } from "@agentic-office/types";
 import { packagePart, replaceParts } from "../../opc/index.ts";
-import { revisionsOf, type RawEntry } from "../registry/index.ts";
-import { attr, nameElements, type Named } from "../../wml/index.ts";
+import { revisionsOf, type RawEntry, type RawRegistry } from "../registry/index.ts";
+import { attr, nameElements, placesOf, type Named } from "../../wml/index.ts";
 import { spliceXml } from "../../xml/index.ts";
 import { joinedRuns, seamsOf, type Seams } from "./joined-runs.ts";
 import { wordsJoined } from "./cell-words.ts";
@@ -27,7 +27,7 @@ import {
   wrapperPass,
   type Emptied,
 } from "./notes.ts";
-import { ordinals, Survivors } from "./survivors.ts";
+import { nthOf, Survivors } from "./survivors.ts";
 
 function named(doc: OpenDocument, part: PartName): Named {
   const xml = packagePart(doc, part)?.xml;
@@ -71,8 +71,7 @@ function firstPass(
   const s = new Survivors(n);
   s.remove(n, d.removed);
   pass.survivors.set(part, s);
-  const pOrd = ordinals(n, "w:p");
-  const merges = d.merges.map((p) => pOrd.get(p) ?? -1).filter((o) => o >= 0);
+  const merges = d.merges.map((p) => nthOf(n, "w:p", p)).filter((o) => o >= 0);
   pass.doc = write(pass.doc, part, spliceXml(n.t.source, d.splices));
   mergePass(
     pass,
@@ -98,8 +97,7 @@ function apart(joins: readonly Merge[]): boolean {
 function mergePass(pass: Pass, part: PartName, s: Survivors, olds: readonly number[]): void {
   if (olds.length === 0) return;
   const n = named(pass.doc, part);
-  const token = new Map([...ordinals(n, "w:p")].map(([t, o]) => [o, t] as const));
-  const going = new Set(olds.flatMap((old) => token.get(s.now("w:p", old)) ?? []));
+  const going = new Set(olds.flatMap((old) => placesOf(n, "w:p")[s.now("w:p", old)] ?? []));
   const joins = [...going].flatMap((p) => mergeParagraph(n, p, going) ?? []);
   if (apart(joins)) {
     s.remove(
@@ -118,7 +116,7 @@ function mergePass(pass: Pass, part: PartName, s: Survivors, olds: readonly numb
   }
   for (const old of olds) {
     const m2 = named(pass.doc, part);
-    const at = [...ordinals(m2, "w:p").entries()].find(([, o]) => o === s.now("w:p", old))?.[0];
+    const at = placesOf(m2, "w:p")[s.now("w:p", old)];
     const m = at === undefined ? null : mergeParagraph(m2, at, new Set());
     if (m === null) continue;
     s.remove(m2, m.removed);
@@ -171,8 +169,8 @@ function joinedAnew(raw: ReturnType<typeof revisionsOf>, decided: readonly RawEn
     if (n === undefined || n.name[el] !== "w:cellMerge") continue;
     const [now, was] = [attr(n, el, "w", "vMerge"), attr(n, el, "w", "vMergeOrig")];
     if (now === undefined || was !== undefined) continue;
-    const nth = ordinals(n, "w:tc").get(n.t.parent[n.t.parent[el] ?? -1] ?? -1);
-    if (nth !== undefined) out.push({ key: e.key, part: e.part, nth, starts: now === "rest" });
+    const nth = nthOf(n, "w:tc", n.t.parent[n.t.parent[el] ?? -1] ?? -1);
+    if (nth >= 0) out.push({ key: e.key, part: e.part, nth, starts: now === "rest" });
   }
   return out.sort((a, b) => Number(a.starts) - Number(b.starts));
 }
@@ -193,8 +191,7 @@ function raised(state: DocState, cells: readonly JoinedCell[]): { readonly state
     pass.survivors.set(c.part, s);
     for (;;) {
       const n = named(pass.doc, c.part);
-      const at = s.now("w:tc", c.nth);
-      const tc = [...ordinals(n, "w:tc").entries()].find(([, o]) => o === at)?.[0];
+      const tc = placesOf(n, "w:tc")[s.now("w:tc", c.nth)];
       const up = tc === undefined ? null : wordsJoined(n, tc);
       if (up === null) break;
       s.moveUp(n, up.from, up.at, up.gone?.from ?? up.at);
@@ -242,12 +239,13 @@ function encloses(n: Named, outer: number, inner: number): boolean {
 }
 
 /** Joins the halves of each undecided split revision that the decision left side by side (rejoin.ts). */
-function rejoinPass(pass: Pass, entries: readonly RawEntry[]): void {
+function rejoinPass(pass: Pass, before: RawRegistry, entries: readonly RawEntry[]): void {
   for (const part of new Set(entries.filter((e) => e.elements.length > 1).map((e) => e.part))) {
     const n = named(pass.doc, part);
     const splices = rejoinSplices(
       n,
       entries.filter((e) => e.part === part),
+      before.named.get(part),
     );
     if (splices.length > 0) pass.doc = write(pass.doc, part, spliceXml(n.t.source, splices));
   }
@@ -258,9 +256,8 @@ function joinPass(pass: Pass, seams: ReadonlyMap<PartName, ReadonlyMap<number, S
   for (const [part, by] of seams) {
     if (by.size === 0) continue;
     const n = named(pass.doc, part);
-    const at = new Map([...ordinals(n, "w:p")].map(([token, o]) => [o, token] as const));
     const splices = [...by].flatMap(([old, s]) => {
-      const p = at.get(pass.survivors.get(part)?.now("w:p", old) ?? -1);
+      const p = placesOf(n, "w:p")[pass.survivors.get(part)?.now("w:p", old) ?? -1];
       return p === undefined ? [] : joinedRuns(n, p, s);
     });
     if (splices.length > 0) pass.doc = write(pass.doc, part, spliceXml(n.t.source, splices));
@@ -311,6 +308,7 @@ function decidePass(
   commentPass(pass, comments, write);
   rejoinPass(
     pass,
+    raw,
     raw.entries.filter((e) => !asked.has(e)),
   );
   joinPass(pass, seams);

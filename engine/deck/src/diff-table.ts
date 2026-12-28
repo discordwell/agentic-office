@@ -108,35 +108,29 @@ const wordsOf = (cell: CellNode): string => matchText(cell.text.split(" ¶ ").jo
 /** The indices of a row's cells with no anchor, joined: where its new cells are. */
 const newAt = (r: RowNode): number[] => r.cells.flatMap((c, i) => (c.anchor === null ? [i] : []));
 
+interface ColumnChange {
+  readonly add: readonly number[];
+  readonly del: readonly number[];
+}
+
 /**
- * The columns every row gained (cells with no anchor at the same places in each row) or lost (the same base columns
+ * The columns every row gained (cells with no anchor at the same places in each row) and lost (the same base columns
  * gone from each), by their place: in the rows now for an add, in the base for a delete; null when the rows say
  * neither.
  */
-function columnChange(
-  base: readonly RowNode[],
-  now: readonly RowNode[],
-): { readonly add: readonly number[] } | { readonly del: readonly number[] } | null {
+function columnChange(base: readonly RowNode[], now: readonly RowNode[]): ColumnChange | null {
   const kept = now.filter((r) => r.cells.some((c) => c.anchor !== null));
-  const length = kept[0]?.cells.length ?? 0;
-  if (kept.length === 0 || !kept.every((r) => r.cells.length === length)) return null;
+  const [first] = kept;
+  if (first === undefined || !kept.every((r) => r.cells.length === first.cells.length)) return null;
   const width = base[0]?.cells.length ?? 0;
-  if (length > width) {
-    const at = newAt(kept[0] ?? { cells: [], line: 0 });
-    const same = kept.every((r) => newAt(r).join() === at.join());
-    return same && at.length === length - width ? { add: at } : null;
-  }
-  if (length === width) return null;
-  const byAnchor = new Map(
-    base.flatMap((r) => r.cells.map((c, i) => [c.anchor ?? "", i] as const)),
-  );
-  const lost = kept.map((r) => {
-    const idx = new Set(r.cells.map((c) => byAnchor.get(c.anchor ?? "") ?? -1));
-    return [...Array(width).keys()].filter((i) => !idx.has(i));
-  });
-  const first = lost[0] ?? [];
-  const same = lost.every((l) => l.join() === first.join());
-  return same && first.length === width - length ? { del: first } : null;
+  const byAnchor = new Map(base.flatMap((r) => r.cells.map((c, i) => [c.anchor ?? "", i] as const)));
+  const lostBy = (r: RowNode): number[] => {
+    const has = new Set(r.cells.map((c) => byAnchor.get(c.anchor ?? "") ?? -1));
+    return [...Array(width).keys()].filter((i) => !has.has(i));
+  };
+  const [add, del] = [newAt(first), lostBy(first)];
+  const isSame = kept.every((r) => newAt(r).join() === add.join() && lostBy(r).join() === del.join());
+  return isSame && add.length + del.length > 0 && first.cells.length === width + add.length - del.length ? { add, del } : null;
 }
 
 /** Each cell's changed words, those it writes returned; a cell whose anchor is none of the table's is named, not written. */
@@ -175,29 +169,12 @@ function columnOps(
   c: TableCtx,
   base: readonly RowNode[],
   now: readonly RowNode[],
-  col: NonNullable<ReturnType<typeof columnChange>>,
+  col: ColumnChange,
   asked: ReturnType<typeof addedColours>,
   out: Change[],
 ): void {
   const top = base[0];
   const at: At = { file: c.file, line: now[0]?.line ?? null };
-  if ("del" in col) {
-    for (const d of col.del) {
-      const cell = top?.cells[d];
-      if (cell?.anchor == null) continue;
-      out.push(
-        change(
-          at,
-          `column ${d + 1} deleted`,
-          "deck.table",
-          { deleteColumn: cell.anchor, expect: wordsOf(cell) },
-          [cell.anchor],
-          c.slide,
-        ),
-      );
-    }
-    return;
-  }
   // The column goes in while the rows stand as the base has them, one that goes or is moved included, so its cells go in
   // that order, "" for a row whose line is gone.
   const kept = base.map((r) => {
@@ -206,9 +183,10 @@ function columnOps(
   });
   // Each new column goes beside the base column before it, or before the first; several beside one go in so that
   // each lands in its place: those after it from the last, those before the first from the first.
+  const stays = (top?.cells ?? []).filter((_, i) => !col.del.includes(i));
   const adds = col.add.map((k) => {
     const left = k - col.add.filter((x) => x < k).length;
-    return { k, where: left === 0 ? "before" : "after", beside: top?.cells[left === 0 ? 0 : left - 1] };
+    return { k, where: left === 0 ? "before" : "after", beside: stays[left === 0 ? 0 : left - 1] };
   });
   const ordered = [
     ...adds.filter((x) => x.where === "before"),
@@ -237,6 +215,11 @@ function columnOps(
         c.slide,
       ),
     );
+  }
+  for (const d of col.del) {
+    const cell = top?.cells[d];
+    if (cell?.anchor == null) continue;
+    out.push(change(at, `column ${d + 1} deleted`, "deck.table", { deleteColumn: cell.anchor, expect: wordsOf(cell) }, [cell.anchor], c.slide));
   }
 }
 
@@ -353,7 +336,8 @@ export function tableChanges(
     return { ...r, cells: r.cells.map((x) => ({ ...x, anchor: null })) };
   });
   const reworded = cellEdits(c, base, now, out, problems);
-  const col = columnChange(base, now);
+  // A cell typed anew in the place of one that is gone is that one with other words, as cellEdits has it.
+  const col = columnChange(base, rowsNow(base, now));
   const width = base[0]?.cells.length ?? 0;
   // A row of a table made with rows of several lengths has as many cells as it had.
   const had = new Map(base.flatMap((r) => r.cells.map((x) => [x.anchor, r.cells.length] as const)));
@@ -366,6 +350,6 @@ export function tableChanges(
       why: `the rows of {${c.table}} no longer have ${width} cells each: add cells, or delete them, at the same places in every row, each place a column`,
     });
   out.push(...statesFollowed({ ...c, others: c.coded }, reworded));
-  rowOps(c, base, now, moved, asked, col !== null && "del" in col ? col.del : [], out);
+  rowOps(c, base, now, moved, asked, col?.del ?? [], out);
   return out;
 }

@@ -19,7 +19,7 @@ import {
   type PdfValue,
 } from "../objects/index.ts";
 import { latin1Bytes } from "../objects/syntax.ts";
-import type { Drawer, FormDrawn, Show } from "../content/walk.ts";
+import type { Drawer, FormDrawn, ImageDrawn, Show } from "../content/walk.ts";
 import { at, resolve, type PageNode } from "../read/index.ts";
 import { contentStreams } from "../read/pages.ts";
 import { nameWritten, rewritten, type PutLetters, type ShowChange } from "./rewrite.ts";
@@ -41,6 +41,12 @@ export interface Splice {
   readonly text: string;
   /** The property list of the content's resources the old bytes named and the new do not. */
   readonly unnamed?: string;
+}
+
+/** A picture that a content draws, and the one it is to draw in its place. */
+export interface Repainted {
+  readonly drawn: ImageDrawn;
+  readonly by: PdfValue;
 }
 
 /** What a content's resources gain and lose. */
@@ -134,6 +140,16 @@ class PageWrite {
     this.splices.set(s.in, [...(this.splices.get(s.in) ?? []), s]);
     if (s.unnamed !== undefined) this.addedTo(this.formOf(s.in)).lists.add(s.unnamed);
   }
+  /** Another picture drawn where one was, which the content's resources hold no more unless it draws it elsewhere. */
+  repaint({ drawn, by }: Repainted): void {
+    const form = this.formOf(drawn.in);
+    const held = dictOf(at(this.doc, this.resourcesOf(form), "XObject"));
+    const to = this.addedTo(form);
+    const name = freeName("AOPicture", (n) => held?.has(n) === true || to.forms.has(n));
+    to.forms.set(name, by);
+    if (drawn.name !== null) to.gone.add(drawn.name);
+    this.splice({ in: drawn.in, at: drawn.at, end: drawn.end, text: `${nameWritten(name)} Do` });
+  }
   /** The name the content's resources give a font, one added to them where they hold it under none. */
   fontName(d: Drawer, font: DrawFont): string {
     const form = this.formOf(d);
@@ -209,11 +225,12 @@ class PageWrite {
 export function pageWritten(
   doc: ObjectDoc,
   node: PageNode,
-  change: { readonly shows: readonly ShowEdit[]; readonly splices: readonly Splice[] },
+  change: { readonly shows: readonly ShowEdit[]; readonly splices: readonly Splice[]; readonly pictures?: readonly Repainted[] },
   next: (value: PdfValue) => ObjRef,
 ): PdfValue {
   const w = new PageWrite(doc, node, next);
   for (const s of change.splices) w.splice(s);
+  for (const p of change.pictures ?? []) w.repaint(p);
   for (const { show, moves, puts } of change.shows) {
     const named = puts.map((p) => ({ ...p, named: p.own ? null : w.fontName(show.in, p.font) }));
     w.splice({ in: show.in, at: show.at, end: show.end, text: rewritten(show, { moves, puts: named }) });

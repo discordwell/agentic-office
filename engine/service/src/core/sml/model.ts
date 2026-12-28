@@ -139,6 +139,8 @@ export interface CellStore {
   /** Row numbers that hold a cell, ascending. */
   rowNumbers(): readonly number[];
   readonly count: number;
+  /** The <c> element of a cell of this store in its part's text. */
+  srcOf(cell: CellModel): Src;
 }
 export interface ExtBlock {
   readonly uri: string;
@@ -177,8 +179,8 @@ export interface CellModel {
   // spill_anchor and array_master: the formula cell of a spill or legacy array whose ref holds more than one cell. Its
   // members hold only cached results, with no formula and no marker (xlookup.xlsx in POI), so all are read-only.
   readonly role: CellRole;
-  /** The <c> element in the part text. */
-  readonly src: Src;
+  /** The <c> element from where its row begins, so that it stays as the rows above change: CellStore.srcOf places it. */
+  readonly inRow: Src;
 }
 export type FormulaStorage =
   | "plain"

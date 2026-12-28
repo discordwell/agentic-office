@@ -106,7 +106,7 @@ function notesGone(now: Lines, drawn: ReadonlySet<string>): string[] {
   });
 }
 
-const REF = /⟦field (?:REF|(?:SEQ|STYLEREF)(?: [^⟦⟧]*?)?): "[^"⟧]*"⟧/gu;
+const REF = /⟦field (?:REF|NOTEREF|(?:SEQ|STYLEREF)(?: [^⟦⟧]*?)?): "[^"⟧]*"⟧/gu;
 const REFERENCE = "⟦field REF⟧";
 
 /** A text with these words, outside its tokens, as references. */
@@ -173,6 +173,7 @@ interface Styles {
   /** The rendered block is an item its style alone numbers: a line naming the style with no marker makes one. */
   readonly listed?: boolean;
 }
+const OTHER = "other formatting";
 const factsIn = (meta: readonly string[]): string => meta.filter((m) => FACTS.has(m)).join("·");
 /** The styles a line made a list item takes with no tag of its own, by name in lower case. */
 const LIST_STYLES = new Set(["list paragraph", "list bullet", "list number"]);
@@ -244,8 +245,10 @@ function differs(
   // Own look words are the format's to check, on either side (looks.ts). A new line takes the look of the block it
   // copies, hand-set formatting too.
   const asked = style.now === style.was ? wrote.meta : turnedFree(wrote, now, was);
-  const own = asTurned(readLook(asked, false).meta, style.marks);
   const shown = asTurned(readLook(now.meta, false).meta, style.marks);
+  // The words that had a face of their own may be those that the line's new ones took the place of.
+  const isLost = !shown.includes(OTHER) && was?.kind === "block" && lineText(was) !== lineText(wrote);
+  const own = asTurned(readLook(asked, false).meta, style.marks).filter((m) => !isLost || m !== OTHER);
   const copied = wrote.anchor === "new" && factsIn(own) === "";
   const seen = { ...now, meta: copied ? shown.filter((m) => !FACTS.has(m)) : shown };
   const tag = tagDiffers({ ...wrote, meta: own }, seen, style);
@@ -412,7 +415,7 @@ function readsAlike(
   const all: Shown[] = [];
   let first = 0;
   for (const f of each) {
-    if (alike.has(f.path)) all.push(...f.lines);
+    if (alike.has(f.path)) for (const l of f.lines) all.push(l);
     else
       f.lines.forEach((l, k) => {
         if (!kept(l) || emptied.has(l.anchor) || gap(l, first + k) || drawnAgain(l)) return;
@@ -474,6 +477,11 @@ function readsAlike(
       listed: rendered.styleListed?.has(l.anchor as AnchorId) === true,
     };
   };
+  /** The mark a note's line shows before its words where the file's paragraph has none. */
+  const opens = (base: FolderBase, l: Shown): string => {
+    const b = base.blocks.get(l.anchor as AnchorId)?.block;
+    return b !== undefined && "text" in b && b.opens !== undefined ? b.opens : "";
+  };
   const plainStyles = markerDefaults(censusOf(before === null ? [] : blocksIn(before)));
   const problems: FolderProblem[] = [];
   for (let i = 0; i < Math.max(wrote.length, lines.length); i++) {
@@ -500,7 +508,7 @@ function readsAlike(
               ? styleOf(r).now
               : untagged(a, before, plainStyles),
           })
-        : decidedDiffers(a, r, text, notes);
+        : decidedDiffers(a, r, { before: `${opens(before ?? rendered, a)}${text.before}`, after: `${opens(rendered, r)}${text.after}` }, notes);
     const d = seen ?? refDiffers(a, r, o.refreshed);
     const number = d === null ? numberDiffers(a, r, o.numbers) : null;
     if (number !== null) problems.push(number);

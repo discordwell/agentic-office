@@ -28,7 +28,7 @@ import {
 import type { NearLook } from "./near-look.ts";
 import { levelOf, onRuns, type Item, type Para } from "./para.ts";
 import type { DeckWork } from "./work.ts";
-import { proofed, unlinked, withBreaks, withMarks } from "./words.ts";
+import { proofed, unlinked, withBreaks, withMarks, wordsRun } from "./words.ts";
 
 /** Where a new paragraph's look comes from. */
 export type LookSource =
@@ -48,9 +48,9 @@ export type LookSource =
   | { readonly kind: "like"; readonly para: Para }
   | { readonly kind: "copy"; readonly para: Para | null };
 
-function firstRun(p: Para | null): El | null {
-  const r = p?.items.find((x) => x.kind === "run");
-  return r?.kind === "run"
+function ownRun(p: Para | null): El | null {
+  const r = p === null ? undefined : wordsRun(p);
+  return r !== undefined
     ? r.rPr
     : p?.end === null || p?.end === undefined
       ? null
@@ -58,12 +58,12 @@ function firstRun(p: Para | null): El | null {
 }
 
 /**
- * The paragraph's own explicit look: its a:pPr and its first run's a:rPr, the look the a:pPr states for its text on that
+ * The paragraph's own explicit look: its a:pPr and the a:rPr its words stand in, the look the a:pPr states for its text on that
  * run, with no link and no proofing marks.
  */
 function ownLook(from: Para | null, pfx: string): { pPr: El | null; rPr: El | null } {
   const p = from === null ? null : onRuns(from);
-  const rPr = firstRun(p);
+  const rPr = ownRun(p);
   return {
     pPr: p?.pPr ?? null,
     rPr: rPr === null ? null : unlinked(proofed(rPr) ?? newEl(`${pfx}rPr`)),
@@ -71,7 +71,7 @@ function ownLook(from: Para | null, pfx: string): { pPr: El | null; rPr: El | nu
 }
 
 const langOf = (p: Para | null): string | undefined => {
-  const r = firstRun(p);
+  const r = ownRun(p);
   return r === null ? undefined : attrOf(r, "lang");
 };
 

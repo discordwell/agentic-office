@@ -58,6 +58,45 @@ export function modelOf(
   return { doc: opened.doc, model: read.model };
 }
 
+function once<T>(make: () => T): () => T {
+  let made: { readonly value: T } | null = null;
+  return () => (made ??= { value: make() }).value;
+}
+
+/** A map whose values are made as they are asked for, each once. */
+class Made<V> implements ReadonlyMap<string, V> {
+  readonly #make: ReadonlyMap<string, () => V>;
+  readonly #made = new Map<string, V>();
+
+  constructor(make: readonly (readonly [string, () => V])[]) {
+    this.#make = new Map(make);
+  }
+
+  get size(): number {
+    return this.#make.size;
+  }
+  has = (key: string): boolean => this.#make.has(key);
+  keys = (): MapIterator<string> => this.#make.keys();
+  get(key: string): V | undefined {
+    const make = this.#make.get(key);
+    if (make === undefined || this.#made.has(key)) return this.#made.get(key);
+    const value = make();
+    this.#made.set(key, value);
+    return value;
+  }
+  *entries(): MapIterator<[string, V]> {
+    for (const key of this.#make.keys()) yield [key, this.get(key) as V];
+  }
+  *values(): MapIterator<V> {
+    for (const [, v] of this.entries()) yield v;
+  }
+  [Symbol.iterator] = (): MapIterator<[string, V]> => this.entries();
+  forEach(each: (value: V, key: string, map: ReadonlyMap<string, V>) => void): void {
+    for (const [key, v] of this.entries()) each(v, key, this);
+  }
+}
+
+/** The folder of a workbook. Each of its files is laid out as it is asked for: a large sheet's takes seconds. */
 export function layoutOf(
   name: string,
   opened: { readonly doc: OpenDocument; readonly model: WorkbookModel },
@@ -65,19 +104,26 @@ export function layoutOf(
 ): WorkbookLayout {
   const { model } = opened;
   const book = sheetLinesOf(model);
-  const drawings = drawingsOf(opened.doc, model);
-  const sheets = new Map(
-    model.sheets.map((s) => [sheetPath(s.name), sheetLayout(model, s, drawings)] as const),
-  );
-  const looks = looksLayout(model);
-  const charts = chartsLayout(model, guide);
-  const files = new Map<string, LaidFile>([
-    ["README.md", { text: `${xlsxGuide(name, model, guide)}\n`, editable: false }],
-    ["book.md", { text: bookText(name, book), editable: true }],
-    ["names.md", { text: namesText(model), editable: false }],
-    ["format.md", { text: looks.text, editable: true }],
-    ["charts.md", { text: charts.text, editable: true }],
-    ...[...sheets].map(([path, s]) => [path, { text: s.text, editable: true }] as const),
-  ]);
-  return { ...opened, book, sheets, looks, charts, files };
+  const [looksOnce, chartsOnce, drawings] = [once(() => looksLayout(model)), once(() => chartsLayout(model, guide)), once(() => drawingsOf(opened.doc, model))];
+  const sheets = new Made(model.sheets.map((s) => [sheetPath(s.name), () => sheetLayout(model, s, drawings())] as const));
+  const file = (text: () => string, editable = true): (() => LaidFile) => () => ({ text: text(), editable });
+  return {
+    ...opened,
+    book,
+    sheets,
+    get looks() {
+      return looksOnce();
+    },
+    get charts() {
+      return chartsOnce();
+    },
+    files: new Made<LaidFile>([
+      ["README.md", file(() => `${xlsxGuide(name, model, guide)}\n`, false)],
+      ["book.md", file(() => bookText(name, book))],
+      ["names.md", file(() => namesText(model), false)],
+      ["format.md", file(() => looksOnce().text)],
+      ["charts.md", file(() => chartsOnce().text)],
+      ...[...sheets.keys()].map((path) => [path, file(() => sheets.get(path)?.text ?? "")] as const),
+    ]),
+  };
 }

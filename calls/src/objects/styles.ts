@@ -93,9 +93,9 @@ export const keptByWord = (name: string): boolean => builtinNamed(name, "table")
 
 /** The style of each paragraph that a line shows, a row's cells' among them. */
 function* usesOf(layout: Layout): Generator<{ readonly id: string | null; readonly para: WPara; readonly line: Laid }> {
-  for (const s of viewOf(layout.doc).stories)
-    for (const b of s.blocks) {
-      const line = b.source.k === "p" ? layout.lineAt(b.scope, b.path) : undefined;
+  for (const [k, s] of viewOf(layout.doc).stories.entries())
+    for (const [i, b] of s.blocks.entries()) {
+      const line = b.source.k === "p" ? layout.lineOn(k, i) : undefined;
       if (b.source.k === "p" && line !== undefined) yield { id: b.source.para.styleId, para: b.source.para, line };
     }
 }
@@ -132,9 +132,22 @@ export function stylesOf(layout: Layout): Style[] {
 
 /** The name of the style that each line's paragraph has; none for a table, a row or an object. */
 export function styleOn(layout: Layout): ReadonlyMap<Laid, string> {
+  const styles = STYLES.get(layout) ?? stylesIn(layout);
+  STYLES.set(layout, styles);
+  return styles;
+}
+const STYLES = new WeakMap<Layout, ReadonlyMap<Laid, string>>();
+
+function stylesIn(layout: Layout): ReadonlyMap<Laid, string> {
   const sheet = sheetOf(layout);
   const out = new Map<Laid, string>();
-  for (const { id, line } of usesOf(layout)) if (line.kind !== "row") out.set(line, displayName(sheet, drawnIn(sheet, id), "Normal"));
+  const names = new Map<string | null, string>();
+  for (const { id, line } of usesOf(layout)) {
+    if (line.kind === "row") continue;
+    const name = names.get(id) ?? displayName(sheet, drawnIn(sheet, id), "Normal");
+    names.set(id, name);
+    out.set(line, name);
+  }
   return out;
 }
 

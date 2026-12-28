@@ -23,13 +23,13 @@ it.each([
   const file = bookFile("Loft.xlsx", [s]);
   await runAo(["open", file], NO_RENDERER);
   const path = join(`${file}.ao`, "sheets/Loft.md");
-  const lines = `D1: Seen\n${above}insert 20000 rows after 4\nA5: Mast\nB5: 2031-02-30\n`;
+  const lines = `D1: Seen\n${above}insert 2000000 rows after 4\nA5: Mast\nB5: 2031-02-30\n`;
   writeFileSync(path, `${readFileSync(path, "utf8")}${lines}`);
   const r = await runAo(["save", file], NO_RENDERER);
   expect(r.exit).toBe(1);
   expect(r.text).toMatch(/B5: 2031-02-30: 2031-02-30 is no date/u);
   const laid = readFileSync(path, "utf8");
-  writeFileSync(path, laid.replace("2031-02-30", "2031-03-02").replace("20000 rows", "1 row"));
+  writeFileSync(path, laid.replace("2031-02-30", "2031-03-02").replace("2000000 rows", "1 row"));
   await runAo(["save", file], NO_RENDERER);
   const now = readFileSync(path, "utf8");
   for (const row of ["Rope | 10", "Oar | 20", "Keel | 30", "Sail | 40"]) expect(now).toContain(row);

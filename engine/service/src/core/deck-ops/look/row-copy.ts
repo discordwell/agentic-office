@@ -14,7 +14,7 @@ import { emptyPara, levelOf, paraText, readPara, writePara, type Para } from "..
 import { slideLang } from "../../deck-write/shapes/add.ts";
 import { inMainLook, rewordedItems } from "../../deck-write/reworded.ts";
 import { prefixFor } from "../../deck-refs/run-rels.ts";
-import { markupIn } from "../../ops/text.ts";
+import { markupOf } from "../../deck-write/markup.ts";
 import { bodyRun, type PieceModel } from "../../pml/index.ts";
 import { A, kid, P } from "../../pml/xml.ts";
 import { elementRange } from "../../xml/access.ts";
@@ -66,7 +66,7 @@ export function newTexts(
     const paras: NewText[] = [];
     for (const text of typeof texts === "string" ? [texts] : texts) {
       const path = `ops[${index}].row.add[${j}]`;
-      const markup = markupIn(text, index, path, true, "");
+      const markup = markupOf(w.d.ctx, text, index, path, true);
       if (markup !== null) return markup;
       const nw = written(w.d, text, path, null);
       if (!nw.ok) return nw.reason;

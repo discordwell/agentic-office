@@ -12,6 +12,7 @@ import {
 import type { WPara } from "../wml/index.ts";
 import { countsIn, seriesOf } from "./captions.ts";
 import type { TocField, TocSwitches } from "./fields.ts";
+import { listedIn } from "./listed.ts";
 import { words } from "./parted.ts";
 
 /**
@@ -48,7 +49,9 @@ export const titles = (f: TocField, sheet: StyleSheet, p: WPara): boolean => {
  */
 export interface Candidate {
   readonly para: WPara;
+  /** Its words as an entry has them, and what it shows beside them that no entry holds (listed.ts). */
   readonly text: string;
+  readonly left: readonly string[];
   readonly label: string | null;
   readonly uncounted: boolean;
   readonly block: number;
@@ -85,31 +88,44 @@ function collected(f: TocField, sheet: StyleSheet, blocks: readonly ViewBlock[])
   const [first, last] = [Math.min(...own), Math.max(...own)];
   const { styles, levels: range, outline, captions } = f.switches;
   const levelled = levelsBy(JSON.stringify([range, outline, captions, ...styles]));
-  const runs = worded(blocks, [], [], (from, to) => candidatesIn(blocks.slice(from, to), from)).flatMap((all) => {
+  const runs = listedOf(blocks).flatMap((run) => {
+    const all = worded(run, [], () => run.filter((c) => c.words !== ""));
     const [a, b] = [all[0]?.para.at, all.at(-1)?.para.at];
     if (a === undefined || b === undefined) return [];
     const levels = levelled(all, [sheet], () => all.map((c) => levelOf(f.switches, sheet, c.para)));
     if (a >= f.part.from && b < f.part.to && (b < first || a > last)) return [{ all, levels }];
-    const within = all.map(({ para }) => !own.has(para.at) && para.at >= f.part.from && para.at < f.part.to);
+    const within = all.map(({ para }) => ofPart(f, own, para));
     return [{ all: all.filter((_, k) => within[k]), levels: levels.filter((_, k) => within[k]) }];
   });
   return { runs, all: runs.flatMap((r) => r.all), levels: runs.flatMap((r) => r.levels) };
 }
-const worded = keptInPlace<readonly Candidate[]>();
+const worded = keptWith<readonly Candidate[]>();
 /** The levels of a run's paragraphs, by the switches that give them. */
 const levelsBy = remembering(() => keptWith<readonly (number | null)[]>());
 
-/** The paragraphs with words of a story's blocks, the first of them its `from`th. */
-const candidatesIn = (blocks: readonly ViewBlock[], from: number): Candidate[] =>
-  blocks.flatMap((b, k): Candidate[] => {
-    const of = (para: WPara, text: string, label: string | null, uncounted: boolean, held: boolean): Candidate[] => {
-      const shown = words(text);
-      const kind = `${para.styleId ?? ""}|${para.outlineLvl ?? ""}|${label === null ? "" : "numbered"}`;
-      return shown === "" ? [] : [{ para, text, label, uncounted, block: from + k, held, words: shown, tail: tailOf(shown), kind }];
-    };
-    if (b.body.k === "text" && b.source.k === "p") {
-      const label = b.body.list?.label ?? null;
-      return of(b.source.para, b.body.text, label, b.body.list !== null && label === null, false);
-    }
-    return b.body.k !== "opaque" ? [] : (b.body.held ?? []).flatMap((h) => of(h.para, h.text, h.label, false, true));
-  });
+const ofPart = (f: TocField, own: ReadonlySet<number>, para: WPara): boolean => !own.has(para.at) && para.at >= f.part.from && para.at < f.part.to;
+
+/** The same with those that have none. */
+export function inPart(f: TocField, blocks: readonly ViewBlock[]): Candidate[] {
+  const own = new Set(f.paras.map((p) => p.at));
+  return listedOf(blocks).flat().filter(({ para }) => ofPart(f, own, para));
+}
+
+const listedBy = keptInPlace<readonly Candidate[]>();
+/** The paragraphs of a story's blocks, run by run. */
+const listedOf = (blocks: readonly ViewBlock[]): readonly (readonly Candidate[])[] =>
+  listedBy(blocks, [], [], (from, to) => blocks.slice(from, to).flatMap((b, k) => paragraphsOf(b, from + k)));
+
+function paragraphsOf(b: ViewBlock, block: number): Candidate[] {
+  const of = (para: WPara, label: string | null, uncounted: boolean, held: boolean): Candidate => {
+    const { text, left } = listedIn(para.pieces);
+    const shown = words(text);
+    const kind = `${para.styleId ?? ""}|${para.outlineLvl ?? ""}|${label === null ? "" : "numbered"}`;
+    return { para, text, left, label, uncounted, block, held, words: shown, tail: tailOf(shown), kind };
+  };
+  if (b.body.k === "text" && b.source.k === "p") {
+    const label = b.body.list?.label ?? null;
+    return [of(b.source.para, label, b.body.list !== null && label === null, false)];
+  }
+  return b.body.k !== "opaque" ? [] : (b.body.held ?? []).map((h) => of(h.para, h.label, false, true));
+}

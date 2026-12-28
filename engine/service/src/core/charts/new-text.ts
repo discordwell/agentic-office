@@ -1,8 +1,8 @@
 // The texts of a new chart part (ECMA-376 Part 1): in greys of the text colour, plain and in the body face, or as a
 // chart the file holds states its own (taken-look.ts), a part it leaves unsaid left unsaid here too.
-import { escapeText } from "../xml/escape.ts";
 import { facesXml, type Faces, type Paint } from "./paint.ts";
 import type { TextLook } from "./taken-look.ts";
+import { lineRuns } from "./title-words.ts";
 
 /** A text look as the attributes and the children of a run's properties, "" where it states none. */
 interface Stated {
@@ -43,7 +43,8 @@ export const lookXml = (look: TextLook, faces: Faces, p: string, a: string): str
 /** A title of `text`, its words as `s` states. */
 function titled(text: string, s: Stated, body = "<a:bodyPr/>"): string {
   const ppr = says(s) ? `<a:pPr>${defRPr(s)}</a:pPr>` : "";
-  return `<c:title><c:tx><c:rich>${body}<a:lstStyle/><a:p>${ppr}<a:r><a:rPr lang="en-US"${s.attrs}/><a:t>${escapeText(text)}</a:t></a:r></a:p></c:rich></c:tx><c:overlay val="0"/></c:title>`;
+  const runs = lineRuns(text, "a:", (line) => `<a:r><a:rPr lang="en-US"${s.attrs}/><a:t>${line}</a:t></a:r>`);
+  return `<c:title><c:tx><c:rich>${body}<a:lstStyle/><a:p>${ppr}${runs}</a:p></c:rich></c:tx><c:overlay val="0"/></c:title>`;
 }
 
 /** A chart's title in the fill and face `kids` gives, at `sz` hundredths of a point, not bold. */

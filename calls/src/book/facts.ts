@@ -4,7 +4,7 @@ import { partXml, relationshipsOf } from "@agentic-office/service/core";
 import type { SheetModel, WorkbookModel } from "@agentic-office/service/core/sml";
 import { attributesOf, childElements, localName, tagName, type XmlTokens } from "@agentic-office/service/core/xml";
 import type { Area, PartName } from "@agentic-office/types";
-import { isSigned } from "../file.ts";
+import { holdsMacros, isSigned } from "../kept.ts";
 import { addressOf, cellSaid, cellsSaid } from "./address.ts";
 import type { Book } from "./open.ts";
 import type { BookFacts, BookSheet } from "./types.ts";
@@ -75,25 +75,32 @@ function pivotsOf(book: Book): BookFacts["pivots"] {
 }
 
 /** What `change` refuses in the workbook, whatever the edit's words. */
-function refusesOf({ model }: Book): BookFacts["refuses"] {
+function refusesOf(book: Book): BookFacts["refuses"] {
+  const { model } = book;
   if (model.strict)
     return [{ code: "strict_workbook", cells: null, said: "The workbook is a Strict one, which ao reads and does not write: saved in Excel as an ordinary .xlsx it is written." }];
-  return model.sheets.flatMap((s) => {
+  const locked = isLocked(book) ? [{ code: "protected_workbook", cells: null, said: "Protect Workbook is on: no sheet is added, renamed, moved or taken out until it is turned off in Excel." }] : [];
+  const sheets = model.sheets.flatMap((s) => {
     if (s.kind !== "worksheet") return [{ code: "read_only_sheet", cells: s.name, said: `${s.name} is a ${s.kind.replace("sheet", " sheet")}, which holds no cells to write.` }];
     if (!s.protected) return [];
     return [{ code: "protected_sheet", cells: s.name, said: `${s.name} is protected: turn Protect Sheet off in Excel to write it.` }];
   });
+  return [...locked, ...sheets];
+}
+
+/** Protect Workbook is on for its sheets. */
+export function isLocked(book: Book): boolean {
+  const t = xmlOf(book, book.model.part);
+  return isOn(attrOf(t, childOf(t, t?.root, "workbookProtection"), "lockStructure"));
 }
 
 export function factsOf(book: Book): BookFacts {
   const { doc, model } = book;
-  const t = xmlOf(book, model.part);
-  const lock = childOf(t, t?.root, "workbookProtection");
   const hidden = (kind: string): boolean => model.hidden.some((h) => h.kind === kind);
   return {
-    macros: hidden("macros"),
+    macros: holdsMacros(doc),
     signed: isSigned(doc),
-    locked: isOn(attrOf(t, lock, "lockStructure")),
+    locked: isLocked(book),
     links: model.hidden.flatMap((h) => (h.kind === "external_link" ? [h.target] : [])),
     pivots: pivotsOf(book),
     refuses: refusesOf(book),

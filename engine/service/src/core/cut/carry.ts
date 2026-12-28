@@ -5,16 +5,27 @@ import type { OpenDocument } from "@agentic-office/contracts";
 import type { PartName } from "@agentic-office/types";
 import { idsAt, Taken, type IdKind } from "../join/ids.ts";
 import { ListIds } from "../join/lists.ts";
-import { Filling, leadsTo } from "../join/parts.ts";
-import { Source } from "../join/source.ts";
+import { Filling, leadsTo, namedXml, Root, withAttributes } from "../join/parts.ts";
+import { opened, Source } from "../join/source.ts";
 import { mainDocumentPart, packagePart, packageParts, partBytes, relationshipsOf, type PackageResult } from "../opc/index.ts";
 import { attr, child, children, nameElements, namedPart, relTypeIs, wVal, type Named } from "../wml/index.ts";
-import { attributesOf, escapeAttribute, localName, spliceXml, type XmlSplice } from "../xml/index.ts";
+import { attributesOf, elementRange, escapeAttribute, localName, spliceXml, TOKEN, type XmlSplice } from "../xml/index.ts";
 import { markupOf } from "./align.ts";
 import type { MoreList } from "./lists.ts";
 import { oncePerPart } from "./units.ts";
 
-const keyOf = (kind: IdKind, value: string): string => `${kind} ${/^-?\d+$/u.test(value) ? Number(value) : value.toUpperCase()}`;
+const plain = (value: string): string => (/^-?\d+$/u.test(value) ? `${Number(value)}` : value.toUpperCase());
+const keyOf = (kind: IdKind, value: string): string => `${kind} ${plain(value)}`;
+
+/**
+ * What has one name in a small file and another in the long one, since a change brought it there: `what` is a kind of id,
+ * "part", or a part of the small file, of whose relationships it is one.
+ */
+export interface Renamed {
+  readonly what: string;
+  readonly cut: string;
+  readonly of: string;
+}
 const idsIn = oncePerPart((n): ReadonlySet<string> => {
   const out = new Set<string>();
   for (let i = 0; i < n.t.count; i++) for (const { kind, value } of idsAt(n, i)) out.add(keyOf(kind, value));
@@ -29,24 +40,40 @@ export function servingPart(doc: OpenDocument, kind: Parameters<typeof relTypeIs
   return part === null || n === null ? null : { part, n };
 }
 
+/** A part whose root can take elements: one closed in one tag, as a part with nothing in it may be, is opened. */
+export function openRoot(n: Named): Named {
+  if (n.t.kind[n.t.root] !== TOKEN.empty) return n;
+  return namedXml(spliceXml(n.t.source, [opened(n, n.t.root, "")]));
+}
+
 export class Carry {
   readonly fill: Filling;
   private readonly long: OpenDocument;
+  private readonly small: OpenDocument;
   private readonly now: OpenDocument;
   private readonly was: readonly ReadonlySet<string>[];
+  /** Names in the long file: of what earlier changes brought there, and of what this one brings. */
+  private readonly before = new Map<string, string>();
   private readonly fresh = new Map<string, string>();
   private taken: Taken | null = null;
-  private readonly rels = new Map<string, string>();
-  private readonly parts = new Map<PartName, PartName>();
+  private readonly turned = new Map<PartName, ReadonlySet<string>>();
   /** The lists of the small file whose number is another in the long one, and the definitions. */
   private readonly lists = new Map<number, number>();
   private readonly definitions = new Map<string, string>();
   private readonly abstracts: string[] = [];
   private readonly nums: string[] = [];
 
-  /** `lists`: those the small file has beside the long one's, each by the one its items are of there. */
-  constructor(long: OpenDocument, small: OpenDocument, lists: readonly Pick<MoreList, "numId" | "from">[], now: OpenDocument) {
+  /**
+   * `lists`: those the small file has beside the long one's, each by the one its items are of there; `renamed`: what else
+   * changes before this one brought into the long file under another name.
+   */
+  constructor(long: OpenDocument, small: OpenDocument, { lists, renamed }: { readonly lists: readonly Pick<MoreList, "numId" | "from">[]; readonly renamed: readonly Renamed[] }, now: OpenDocument) {
     this.long = long;
+    this.small = small;
+    for (const { what, cut, of } of renamed) {
+      const has = what === "part" ? packagePart(small, cut) !== undefined : !what.startsWith("/") || relationshipsOf(small, what as PartName).some((r) => r.id === cut);
+      if (has) this.before.set(`${what} ${cut}`, of);
+    }
     this.now = now;
     this.fill = new Filling(long);
     this.was = partsNamed(small).map(idsIn);
@@ -70,12 +97,26 @@ export class Carry {
     return [...this.lists].flatMap(([numId, from]) => (numId === from ? [] : [{ numId, from }]));
   }
 
+  /** What the small file has now that has another name in the long one. */
+  renamed(): Renamed[] {
+    return [...new Map([...this.before, ...this.fresh])].flatMap(([key, of]) => {
+      const [what = "", cut = ""] = [key.slice(0, key.indexOf(" ")), key.slice(key.indexOf(" ") + 1)];
+      return cut === of || (!what.startsWith("/") && cut === plain(of)) ? [] : [{ what, cut, of }];
+    });
+  }
+
+  /** What a part of the small file is called in the long one. */
+  partOf(part: PartName): PartName {
+    const key = `part ${part}`;
+    return (this.fresh.get(key) ?? this.before.get(key) ?? part) as PartName;
+  }
+
   /** What an id of the small file is in the long one: itself, or for a new one that is taken there a free one. */
   id(kind: IdKind, value: string): string {
     const key = keyOf(kind, value);
     const known = this.fresh.get(key);
     if (known !== undefined) return known;
-    if (kind === "store" || this.was.some((ids) => ids.has(key))) return value;
+    if (kind === "store" || this.was.some((ids) => ids.has(key))) return this.before.get(key) ?? value;
     if (this.taken === null) {
       this.taken = new Taken();
       this.taken.take(partsNamed(this.long));
@@ -113,34 +154,49 @@ export class Carry {
     return source.element(el);
   }
 
+  /** Whether an element names a relationship that leads elsewhere now, by the id that it had: its own markup is the same. */
+  leadsElsewhere(part: PartName, n: Named, el: number): boolean {
+    let ids = this.turned.get(part);
+    if (ids === undefined) {
+      const had = new Map(relationshipsOf(this.small, part).map((r) => [r.id, r] as const));
+      ids = new Set(relationshipsOf(this.now, part).flatMap((r) => (had.has(r.id) && !(had.get(r.id)?.type === r.type && had.get(r.id)?.target === r.target) ? [r.id] : [])));
+      this.turned.set(part, ids);
+    }
+    if (ids.size === 0) return false;
+    for (let i = el; i <= (n.t.pair[el] ?? el); i++) {
+      if ((n.name[i] ?? "") === "") continue;
+      for (const a of attributesOf(n.t, i)) if (ids.has(a.raw) && n.scope[i]?.get(a.name.slice(0, Math.max(0, a.name.indexOf(":")))) === "r") return true;
+    }
+    return false;
+  }
+
   /** The id a relationship of a part has in the long file, brought there with what it leads to where it is new. */
   private relation(part: PartName, id: string): string {
     const key = `${part} ${id}`;
-    const known = this.rels.get(key);
+    const known = this.fresh.get(key);
     if (known !== undefined) return known;
-    const r = relationshipsOf(this.now, part).find((x) => x.id === id);
-    const there = relationshipsOf(this.long, part).find((x) => x.id === id);
-    const same = r !== undefined && there !== undefined && r.type === there.type && r.target === there.target;
-    const own = r === undefined || same ? id : this.fill.link(part, leadsTo(r, r.part === null ? null : this.brought(r.part)));
-    this.rels.set(key, own);
+    const [r, had] = [this.now, this.small].map((doc) => relationshipsOf(doc, part).find((x) => x.id === id));
+    // One that the small file had is the long file's, and so is what it leads to; any other is new, whatever its id.
+    if (r === undefined || (had !== undefined && r.type === had.type && r.target === had.target)) return this.before.get(key) ?? id;
+    const own = this.fill.link(this.partOf(part), leadsTo(r, r.part === null ? null : this.brought(r.part)));
+    this.fresh.set(key, own);
     return own;
   }
 
   /** A new part, and what it leads to; its own markup names those by the ids it has. */
   private brought(part: PartName): PartName {
-    const known = this.parts.get(part);
-    if (known !== undefined) return known;
+    if (this.fresh.has(`part ${part}`) || packagePart(this.small, part) !== undefined) return this.partOf(part);
     const held = packagePart(this.now, part);
     const read = partBytes(this.now, part);
     if (held === undefined || read?.ok !== true) return part;
     const links = relationshipsOf(this.now, part);
     if (links.length === 0) {
       const own = this.fill.once(part, read.bytes, held.contentType);
-      this.parts.set(part, own);
+      this.fresh.set(`part ${part}`, own);
       return own;
     }
     const own = this.fill.name(part);
-    this.parts.set(part, own);
+    this.fresh.set(`part ${part}`, own);
     for (const r of links) this.fill.link(own, leadsTo(r, r.part === null ? null : this.brought(r.part)), r.id);
     this.fill.put({ part: own, bytes: read.bytes }, held.contentType);
     return own;
@@ -149,6 +205,7 @@ export class Carry {
   /** A part the long file has none of, whole, related to the body as in the small one. */
   part(part: PartName, text: string): void {
     const own = this.fill.name(part);
+    this.fresh.set(`part ${part}`, own);
     const type = relationshipsOf(this.now, mainDocumentPart(this.now)).find((r) => r.part === part)?.type;
     if (type !== undefined) this.fill.link(mainDocumentPart(this.long), { type, part: own });
     this.fill.put({ part: own, text }, packagePart(this.now, part)?.contentType ?? null);
@@ -187,31 +244,55 @@ export class Carry {
   }
 
   /** New styles, and those a change gave another look; new lists; the settings. */
-  finish(small: OpenDocument): PackageResult {
-    const [had, now, long] = [small, this.now, this.long].map((doc) => servingPart(doc, "styles"));
-    if (now !== null && now !== undefined && had !== null && had !== undefined && long !== null && long !== undefined && had.n.t.source !== now.n.t.source) {
+  finish(): PackageResult {
+    const [had, now, sheet] = [this.small, this.now, this.long].map((doc) => servingPart(doc, "styles"));
+    if (now && had && sheet && had.n.t.source !== now.n.t.source) {
+      const long = { part: sheet.part, n: openRoot(sheet.n) };
       const by = (n: Named): Map<string, number> => new Map(children(n, n.t.root).flatMap((c) => (n.name[c] === "w:style" ? [[attr(n, c, "w", "styleId") ?? "", c] as const] : [])));
       const [before, there] = [by(had.n), by(long.n)];
       const splices: XmlSplice[] = [];
+      const root = new Root(long.n);
+      const more = root.admit(now.n);
       const end = long.n.t.start[long.n.t.pair[long.n.t.root] ?? long.n.t.root] ?? 0;
       for (const [id, el] of by(now.n)) {
         const [old, own] = [before.get(id), there.get(id)];
-        if (own === undefined) splices.push({ from: end, to: end, text: markupOf(now.n, el) });
-        else if (old !== undefined && markupOf(had.n, old) !== markupOf(now.n, el)) splices.push({ from: long.n.t.start[own] ?? 0, to: long.n.t.start[(long.n.t.pair[own] ?? own) + 1] ?? end, text: markupOf(now.n, el) });
+        const text = (): string => withAttributes(this.text(now.part, now.n, el), more);
+        if (own === undefined) splices.push({ from: end, to: end, text: text() });
+        else if (old !== undefined && markupOf(had.n, old) !== markupOf(now.n, el)) splices.push({ ...elementRange(long.n.t, own), text: text() });
       }
-      if (splices.length > 0) this.fill.put({ part: long.part, text: spliceXml(long.n.t.source, splices) }, null);
+      if (splices.length > 0) this.fill.put({ part: long.part, text: spliceXml(long.n.t.source, [...root.splices(), ...splices]) }, null);
     }
     this.finishLists();
-    const [set, setNow, setLong] = [small, this.now, this.long].map((doc) => servingPart(doc, "settings"));
-    if (set && setNow && setLong && set.n.t.source !== setNow.n.t.source) this.fill.put({ part: setLong.part, text: setNow.n.t.source }, null);
+    const [set, setNow, setLong] = [this.small, this.now, this.long].map((doc) => servingPart(doc, "settings"));
+    if (set && setNow && setLong && set.n.t.source !== setNow.n.t.source) this.fill.put({ part: setLong.part, text: this.settings(set.n, setNow, openRoot(setLong.n)) }, null);
     return this.fill.finish();
+  }
+
+  /** The long file's settings with those that a change made others in the small one's, which lack what the cut left out. */
+  private settings(had: Named, now: { readonly part: PartName; readonly n: Named }, long: Named): string {
+    const [kids, own] = [children(now.n, now.n.t.root), children(long, long.t.root)];
+    const root = new Root(long);
+    const more = root.admit(now.n);
+    const markup = (n: Named, name: string): string => children(n, n.t.root).flatMap((c) => (n.name[c] === name ? [markupOf(n, c)] : [])).join("");
+    const names = new Set([had, now.n].flatMap((n) => children(n, n.t.root).map((c) => n.name[c] ?? "")));
+    const changed = new Set([...names].filter((name) => markup(had, name) !== markup(now.n, name)));
+    const splices = own.flatMap((c): XmlSplice[] => (changed.has(long.name[c] ?? "") ? [{ ...elementRange(long.t, c), text: "" }] : []));
+    const end = long.t.start[long.t.pair[long.t.root] ?? long.t.root] ?? 0;
+    for (const [k, el] of kids.entries()) {
+      if (!changed.has(now.n.name[el] ?? "")) continue;
+      // Settings stand in an order of their own: a new one goes before the next that both files have.
+      const next = kids.slice(k + 1).map((c) => own.find((x) => long.name[x] === now.n.name[c] && !changed.has(long.name[x] ?? ""))).find((x) => x !== undefined);
+      const at = next === undefined ? end : (long.t.start[next] ?? end);
+      splices.push({ from: at, to: at, text: withAttributes(this.text(now.part, now.n, el), more) });
+    }
+    return spliceXml(long.t.source, [...root.splices(), ...splices]);
   }
 
   private finishLists(): void {
     if (this.nums.length === 0) return;
     const [long, now] = [servingPart(this.long, "numbering"), servingPart(this.now, "numbering")];
     if (now === null) return;
-    const { n } = long ?? now;
+    const n = openRoot((long ?? now).n);
     const kids = children(n, n.t.root);
     const end = n.t.start[n.t.pair[n.t.root] ?? n.t.root] ?? 0;
     const at = (names: readonly string[]): number => n.t.start[kids.find((c) => names.includes(n.name[c] ?? "")) ?? -1] ?? end;

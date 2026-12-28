@@ -155,7 +155,7 @@ function viewOfBase(base: FolderBase): BaseView {
     const part = parts.find((p) => first?.kind !== "attach" && p.has(first?.anchor as AnchorId));
     const file = ownBy(part ?? lines, [group, seq.length, lines], () => ownFile(part, lines, group, seq.length));
     for (const e of file.entries.values()) seq.push(e);
-    under.push(...file.attach);
+    for (const a of file.attach) under.push(a);
     own.set(f.path, file);
     groups.set(group, seq);
     attach.set(group, under);

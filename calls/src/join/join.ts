@@ -1,10 +1,11 @@
 // join: what one side did to a Word file both sides come from, put onto the other side's. The lines of the three are
 // paired as `compare` pairs them, the core merges their markup (core/onto), and the file given back is read again to
 // say what changed in it and what `theirs` has otherwise.
-import { putOnto, savePackage, type Only, type PartKin, type PlacedMet } from "@agentic-office/service/core";
+import { putOnto, savePackage, viewOf, type Only, type PartKin, type PlacedMet } from "@agentic-office/service/core";
 import { tracksChanges } from "@agentic-office/service/ao";
-import { changesBetween, laidOut, pairsOf, type Pairs } from "../compare/compare.ts";
-import { isSigned } from "../file.ts";
+import { unknownIds } from "../change-id.ts";
+import { changesBetween, laidOut, pairsOf, renamedIn, type Pairs } from "../compare/compare.ts";
+import { signatureNotes } from "../kept.ts";
 import type { Laid, Layout } from "../layout.ts";
 import type { JoinOptions, Note, Refusal, Refused, Versions, WordChange, WordClash, WordJoined } from "../types.ts";
 import { askedIn, type Chosen } from "./asked.ts";
@@ -17,25 +18,26 @@ export async function joinWord({ base, theirs, now }: Versions, options: JoinOpt
   if (typeof author !== "string" || (author.trim() === "" && options.tracked !== false)) return refusal("author_missing", "`author` is the name that the tracked changes carry.");
   if (!(date instanceof Date) || Number.isNaN(date.getTime())) return refusal("date_unread", "`date` is a Date.");
   if (only !== undefined && !(Array.isArray(only) && only.every((id) => typeof id === "string"))) return refusal("only_unread", "`only` is a list of the ids of changes.");
-  const [b, t, n] = [await laidOut(base), await laidOut(theirs), await laidOut(now)];
+  const b = await laidOut(base);
+  const [t, n] = [await laidOut(theirs), await laidOut(now)];
   const refused: Refusal[] = [["base", b] as const, ["theirs", t] as const, ["now", n] as const].flatMap(([name, x]) => (x.ok ? [] : [{ ...x.refused, said: `\`${name}\`: ${x.refused.said}` }]));
   if (!b.ok || !t.ok || !n.ok) return { ok: false, refused };
   const [B, T, N] = [b.layout, t.layout, n.layout];
   const asked = askedIn(B, T, only ?? null);
-  if (typeof asked === "string") return refusal("change_unknown", `The two files \`base\` and \`theirs\` have no change ${asked} between them.`);
-  const { did, pairs, only: chosen } = asked;
+  const { did, pairs, only: chosen, unknown } = asked;
   const tracked = options.tracked ?? tracksChanges(N.doc);
   const made = putOnto({
     base: B.doc,
     theirs: T.doc,
     now: N.doc,
-    parts: partsOf(B, pairs, pairsOf(B, N), chosen, did.changes),
+    parts: partsOf([B, T, N], pairs, pairsOf(B, N), chosen, did.changes),
     prefer,
     stamp: tracked ? { author, date: date.toISOString().replace(/\.\d+Z$/u, "Z") } : null,
     habit: did.habit,
     anew: did.anew,
     styles: new Map([...did.styles].filter(([name, turns]) => turns.length > 0 && (chosen === null || chosen.styles.has(name)))),
     pages: chosen === null || chosen.pages,
+    heads: chosen === null ? null : chosen.heads,
     remarks: remarksOf(B, T, N, pairs, pairsOf(B, N), () => pairsOf(T, N), chosen === null ? null : chosen.changes),
   });
   if (!made.ok) return refusal("not_joined", `The files could not be made one: ${made.why}. That is a fault of ao.`);
@@ -43,36 +45,48 @@ export async function joinWord({ base, theirs, now }: Versions, options: JoinOpt
   const last = made.doc === null ? n : await laidOut(file);
   if (!last.ok) return refusal("not_joined", `The file made of the three does not open: ${last.refused.said} That is a fault of ao.`);
   const F = last.layout;
-  const into = changesBetween(N, F, pairsOf(N, F));
-  const differs = changesBetween(T, F, pairsOf(T, F));
+  const same = pairsOf(N, F);
+  const into = changesBetween(N, F, same);
+  // What the program that wrote `theirs` did all through it is not there for a person to take back.
+  const differs = changesBetween(T, F, pairsOf(T, F), ({ name, was, now }) => did.habit({ name, was: now, now: was }));
   const clashes = clashesOf(made.clashes, did.changes, { B, T, N, F }, prefer);
   const notes: Note[] = [
     ...did.notes,
+    ...unknownIds(unknown),
+    ...(chosen?.apart ?? []).map(([id, with_]): Note => ({ code: "not_alone", line: null, said: `The change ${id} comes and goes with ${listed(with_, "and")}: name ${with_.length > 1 ? "those" : "that"} too.` })),
     ...made.beside.map((m): Note => ({ code: "both_put_in", line: lineIn(F, N, lineAt(N, m, "now")), said: "Both sides put words in at one place of this line, and both stand: those of `now` first." })),
-    ...(isSigned(N.doc) && made.doc !== null ? [{ code: "signature_broken", line: null, said: "`now` was signed, and its signature does not hold for the file with these changes." }] : []),
+    ...(made.untracked.length === 0 ? [] : [{ code: "not_tracked", line: null, said: `Word tracks no change of ${listed(made.untracked, "or")}, so \`reject\` leaves what came over of that as it is now.` }]),
+    ...(made.doc !== null ? signatureNotes(N.doc, "`now`") : []),
   ];
-  return { ok: true, format: "word", file, changes: into.changes, clashes, differs: differs.changes, notes };
+  return { ok: true, format: "word", file, changes: into.changes, renamed: renamedIn(same), clashes, differs: differs.changes, notes };
 }
 
+const listed = (some: readonly string[], last: "and" | "or"): string => (some.length < 2 ? (some[0] ?? "") : `${some.slice(0, -1).join(", ")} ${last} ${some.at(-1) ?? ""}`);
+
+/** The part of the package that a scope is; one all lines of which are taken out has none left to pair it by. */
+const partNamed = ({ doc }: Layout, scope: Laid["scope"]): string | undefined => viewOf(doc).wdoc.stories.find((s) => s.scope === scope)?.part;
+
 /** The lines of each part of `base` with what they are in the other two. */
-function partsOf(B: Layout, theirs: Pairs, now: Pairs, chosen: Chosen | null, changes: readonly WordChange[]): PartKin[] {
+function partsOf([B, T, N]: readonly [Layout, Layout, Layout], theirs: Pairs, now: Pairs, chosen: Chosen | null, changes: readonly WordChange[]): PartKin[] {
   const [gone, came] = [new Set(changes.map((c) => c.oldLine)), new Set(changes.map((c) => c.line))];
   const own = new Set(B.lines);
   const scopes = new Map<Laid["scope"], Laid[]>();
+  scopes.set("body", []);
+  // A part all lines of which are gone from `base` is there still for what `theirs` has in it.
+  for (const scope of new Set(T.lines.map((l) => l.scope))) if (partNamed(B, scope) !== undefined && partNamed(B, scope) === partNamed(T, scope)) scopes.set(scope, []);
   for (const l of B.lines) scopes.set(l.scope, [...(scopes.get(l.scope) ?? []), l]);
   return [...scopes].flatMap(([scope, lines]): PartKin[] => {
     /** The part of another file that most of this one's lines are in. */
-    const there = (p: Pairs): Laid["scope"] | null => {
+    const there = (p: Pairs, other: Layout): Laid["scope"] | null => {
       const count = new Map<Laid["scope"], number>();
       for (const l of lines) {
         const to = p.nowOf.get(l)?.scope;
         if (to !== undefined) count.set(to, (count.get(to) ?? 0) + 1);
       }
-      return [...count].sort((x, y) => y[1] - x[1])[0]?.[0] ?? ([...p.units.keys()].some((l) => l.scope === scope && !own.has(l)) ? scope : null);
+      return [...count].sort((x, y) => y[1] - x[1])[0]?.[0] ?? ([...p.units.keys()].some((l) => l.scope === scope && !own.has(l)) || partNamed(other, scope) === partNamed(B, scope) ? scope : null);
     };
-    const [t, n] = [there(theirs), there(now)];
-    if (t === null || n === null) return [];
-    const elements = (p: Pairs, to: Laid["scope"]): Map<number, number> => {
+    const [t, n] = scope === "body" ? (["body", "body"] as const) : [there(theirs, T), there(now, N)];
+    const elements = (p: Pairs, to: Laid["scope"] | null): Map<number, number> => {
       const out = new Map<number, number>();
       // A paragraph's own line goes before one of an object or a section's end that stands in it.
       for (const l of [...lines].sort((x, y) => Number(apart(x)) - Number(apart(y)))) {
@@ -81,7 +95,7 @@ function partsOf(B: Layout, theirs: Pairs, now: Pairs, chosen: Chosen | null, ch
       }
       return out;
     };
-    const all = (p: Pairs, to: Laid["scope"]): Set<number> => new Set([...p.units.keys()].flatMap((l) => (l.scope === to && l.el >= 0 && !own.has(l) ? [l.el] : [])));
+    const all = (p: Pairs, to: Laid["scope"] | null): Set<number> => new Set([...p.units.keys()].flatMap((l) => (l.scope === to && l.el >= 0 && !own.has(l) ? [l.el] : [])));
     const kin: PartKin = {
       scope: { base: scope, theirs: t, now: n },
       theirs: elements(theirs, t),
@@ -98,8 +112,8 @@ function partsOf(B: Layout, theirs: Pairs, now: Pairs, chosen: Chosen | null, ch
 }
 const apart = (l: Laid): boolean => l.kind === "opaque" || l.kind === "section_mark";
 
-const onlyIn = (chosen: Chosen, scope: Laid["scope"], there: Laid["scope"]): Only => {
-  const elements = (some: ReadonlySet<Laid>, of: Laid["scope"]): Set<number> => new Set([...some].flatMap((l) => (l.scope === of ? [l.el] : [])));
+const onlyIn = (chosen: Chosen, scope: Laid["scope"], there: Laid["scope"] | null): Only => {
+  const elements = (some: ReadonlySet<Laid>, of: Laid["scope"] | null): Set<number> => new Set([...some].flatMap((l) => (l.scope === of ? [l.el] : [])));
   return { base: elements(chosen.base, scope), theirs: elements(chosen.theirs, there), revisions: chosen.revisions };
 };
 

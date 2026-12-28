@@ -138,7 +138,7 @@ export function bodyUnits(body: readonly Beside[], ctx: LineContext): Unit[] {
     if (cut.rows !== null) going.push(cut.rows);
     if (cut.units.length === 0) continue;
     end();
-    units.push(...cut.units);
+    for (const u of cut.units) units.push(u);
     const last = cut.units.at(-1);
     going = last?.table === true ? [last] : [];
   }

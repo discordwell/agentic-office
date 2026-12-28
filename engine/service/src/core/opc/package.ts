@@ -7,6 +7,7 @@ import type {
   OpenResult,
   PackageRefusal,
 } from "@agentic-office/contracts";
+import { emptiedToo } from "@agentic-office/contracts/marks";
 import type { PartName } from "@agentic-office/types";
 import { workMeter, type WorkMeter } from "../xml/meter.ts";
 import {
@@ -26,6 +27,7 @@ import {
   type PackageKind,
 } from "./kind.ts";
 import { holdsEncryptionInfo, holdsStream, isCompoundFile, PRESENTATION_STREAMS } from "./ole2.ts";
+import { samePacked } from "./packed.ts";
 import { itemNameOf, partKey, partNameOf, relationshipsSource } from "./part-name.ts";
 import { parseRelationships, type Relationship } from "./relationships.ts";
 import {
@@ -64,8 +66,9 @@ export interface Slot {
   readonly part: Part;
   /** The archive entry it was read from, or null for a part added since. */
   readonly entry: ZipEntry | null;
-  /** The part's new bytes, uncompressed, once it was edited. */
+  /** The part's new bytes, uncompressed, once it was edited, and those of the edit before. */
   readonly data: Uint8Array | null;
+  readonly before?: Uint8Array | null;
 }
 export interface Container {
   readonly comment: Uint8Array;
@@ -155,6 +158,7 @@ function compoundRefusal(
 const LAST = 16;
 /** Those packages, each read whole as it opened, for as long as something else holds them, and the bytes each owns. */
 let last: readonly WeakRef<OpenDocument>[] = [];
+emptiedToo(() => (last = []));
 const OWNED = new WeakMap<OpenDocument, Uint8Array>();
 /** The bytes nobody writes into any more, which a package opened from them keeps as they are. */
 const STILL = new WeakSet<Uint8Array>();
@@ -186,11 +190,73 @@ export function openedBefore(bytes: Uint8Array, limits: OpenLimits, accept: read
   return had;
 }
 
+/** An XML part of fewer bytes is tokenized whole as quickly as in part. */
+const LONG = 1 << 16;
+
+/** Whether two texts are alike in most of their length, as two versions of one document's are: seen in samples of the one. */
+function isLike(was: string, now: string): boolean {
+  const samples = 6;
+  let found = 0;
+  for (let k = 0; k < samples; k++) {
+    const at = Math.floor(((k + 0.5) * now.length) / samples);
+    if (was.includes(now.slice(at, at + 200))) found++;
+  }
+  return found * 2 >= samples;
+}
+
+/**
+ * The parts of a Word file as they were read in one of the packages opened last: the very part where it says the same,
+ * and a long one tokenized only where the two differ, where it is another version of it.
+ */
+function likeBefore(limits: OpenLimits): ReadBefore {
+  let held: PackageModel[] | null = null;
+  return (entry, contentType) => {
+    const name = partNameOf(entry.name);
+    if (!isXmlPart(name, contentType)) return null;
+    held ??= last.flatMap((r) => r.deref() ?? []).map(model).filter((m) => TOKENIZED_AT_OPEN.has(m.kind) && sameLimits(m.limits, limits));
+    const there = held.flatMap((m) => {
+      const s = m.slots[m.index.get(partKey(name)) ?? -1];
+      return s !== undefined && s.part.xml !== null && s.part.contentType === contentType ? [{ ...s, xml: s.part.xml }] : [];
+    });
+    const same = there.filter((s) => s.data === null && s.entry?.crc === entry.crc && s.entry.size === entry.size);
+    const packed = same.find((s) => s.entry !== null && samePacked(s.entry, entry));
+    if (packed !== undefined) return packed.part;
+    if (same.length === 0 && (entry.size < LONG || there.length === 0)) return null;
+    const read = decodeEntry(entry, name, limits, workMeter(), decodePart);
+    if (!read.ok) return null;
+    const { text, encoding } = read.xml;
+    const encoded = there.filter(({ xml }) => xml.encoding.form === encoding.form && xml.encoding.bom === encoding.bom);
+    const said = encoded.find(({ xml }) => xml.text === text);
+    if (said !== undefined) return said.part;
+    for (const { xml: was } of entry.size < LONG ? [] : encoded) {
+      const xml = isLike(was.text, text) ? was.withText(text, workMeter()) : null;
+      if (xml !== null) return { name, contentType, xml };
+    }
+    return null;
+  };
+}
+
+/**
+ * A deck's part as one of the decks opened last holds it, packed in the same bytes: a file made of another shares every
+ * part its edits did not touch, and what was read from them (read-once.ts).
+ */
+function partOfLast(limits: OpenLimits): ReadBefore {
+  const decks = last.flatMap((r) => r.deref() ?? []).map(model).filter((m) => m.kind === "presentation" && sameLimits(m.limits, limits)).slice(0, 3);
+  return (entry, contentType) => {
+    for (const m of decks) {
+      const at = m.index.get(partKey(partNameOf(entry.name)));
+      const s = at === undefined ? undefined : m.slots[at];
+      if (s?.entry != null && s.data === null && s.part.contentType === contentType && samePacked(s.entry, entry)) return s.part;
+    }
+    return null;
+  };
+}
+
 /**
  * Opens a package under the limits, if its main part is of a kind in accept. Every entry is inflated once and
  * checked against its CRC, every XML part is decoded and its prolog scanned, and the parts that open must read
  * are tokenized: the content types, the relationships, the main part, and for Word every XML part. A Word
- * file's same bytes asked for again, as each check of a save asks, are the document they opened as; what was refused is
+ * file's or a deck's same bytes asked for again, as each check of a save asks, are the document they opened as; what was refused is
  * opened anew, and so is what a caller counts the work of (`meter`). `before`: the parts a caller has read.
  */
 export function openPackage(
@@ -204,8 +270,9 @@ export function openPackage(
   if (had !== undefined) return { ok: true, doc: had };
   // The document keeps views into these bytes, so it owns a copy and stays a value whatever the caller does next.
   const own = STILL.has(bytes) ? bytes : new Uint8Array(bytes);
-  const opened = openedAnew(own, limits, accept, meter ?? workMeter(), before ?? (() => null));
-  if (meter === undefined && opened.ok && TOKENIZED_AT_OPEN.has(model(opened.doc).kind)) {
+  const like = meter !== undefined ? (): null => null : accept.includes("presentation") ? partOfLast(limits) : likeBefore(limits);
+  const opened = openedAnew(own, limits, accept, meter ?? workMeter(), before ?? like);
+  if (meter === undefined && opened.ok) {
     OWNED.set(opened.doc, own);
     last = [new WeakRef(opened.doc), ...last].slice(0, LAST);
   }
@@ -392,10 +459,16 @@ export function openedAsWritten(doc: OpenDocument, limits: OpenLimits, before: R
   return opened;
 }
 
-/** Writes the package. An entry that was not edited is copied as the raw bytes it was read as. */
+/** Writes the package. An entry that was not edited is copied as the raw bytes it was read as. Nobody changes what it gives. */
 export function savePackage(doc: OpenDocument, meter?: WorkMeter): Uint8Array {
-  const written = meter === undefined ? WRITTEN.get(doc) : undefined;
-  if (written !== undefined) return new Uint8Array(written);
+  const had = meter === undefined ? WRITTEN.get(doc) : undefined;
+  if (had !== undefined) return had;
+  const bytes = written(doc, meter);
+  if (meter === undefined) WRITTEN.set(doc, bytes);
+  return bytes;
+}
+
+function written(doc: OpenDocument, meter: WorkMeter | undefined): Uint8Array {
   const m = model(doc);
   const entries = m.slots.map((s): WriteEntry =>
     s.data === null && s.entry !== null
@@ -404,6 +477,7 @@ export function savePackage(doc: OpenDocument, meter?: WorkMeter): Uint8Array {
           kind: "data",
           name: itemNameOf(s.part.name),
           data: s.data ?? new Uint8Array(0),
+          before: s.before ?? null,
           like: s.entry,
         },
   );

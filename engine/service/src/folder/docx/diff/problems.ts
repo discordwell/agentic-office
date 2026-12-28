@@ -143,7 +143,7 @@ export function atomRefusal(
   if (typed !== undefined && atomKindOfToken(typed) === "note_ref")
     return says(
       typed,
-      `is no note of this document. A new note is ${atomText(typed)} right after its words in the body, and a line ${atomText(typed)}: its words in notes.md.`,
+      `is no note of this line in the document, and a number that another note has makes no new one. A new note is ${atomText(typed)} right after its words in the body, and a line ${atomText(typed)}: its words in notes.md.`,
     );
   // A new page is a paragraph's look.
   if (typed !== undefined && atomKindOfToken(typed) === "page_break")

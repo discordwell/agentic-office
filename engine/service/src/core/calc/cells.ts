@@ -2,7 +2,7 @@
 import type { CellValue, EngineValue } from "@agentic-office/contracts";
 import { columnLetters, columnNumber, type CellAt, type SheetKey } from "@agentic-office/types";
 import { escapeText } from "../xml/index.ts";
-import type { CellModel, SheetModel, WorkbookModel } from "../sml/index.ts";
+import type { CellModel, CellStore, SheetModel, WorkbookModel } from "../sml/index.ts";
 
 export function keyOf(at: CellAt): string {
   return `${String(at.sheet)}!${columnLetters(at.col)}${at.row}`;
@@ -24,6 +24,31 @@ export function sheetOf(model: WorkbookModel, key: SheetKey): SheetModel | undef
 export function* allCells(model: WorkbookModel): Iterable<CellModel> {
   for (const s of model.sheets)
     for (const r of s.cells.rowNumbers()) for (const c of s.cells.row(r)) yield c;
+}
+
+const IN_ROW = new WeakMap<readonly CellModel[], readonly CellModel[]>();
+const IN_SHEET = new WeakMap<CellStore, readonly CellModel[]>();
+const NONE: readonly CellModel[] = [];
+
+/** Every formula cell of the model, in the order of allCells. A draft shares the rows a write left with the one before. */
+export function formulaCells(model: WorkbookModel): readonly CellModel[] {
+  const of = model.sheets.map((s) => {
+    const had = IN_SHEET.get(s.cells);
+    if (had !== undefined) return had;
+    const out: CellModel[] = [];
+    for (const r of s.cells.rowNumbers()) {
+      const row = s.cells.row(r);
+      let own = IN_ROW.get(row);
+      if (own === undefined) {
+        own = row.some((c) => c.formula !== null) ? row.filter((c) => c.formula !== null) : NONE;
+        IN_ROW.set(row, own);
+      }
+      for (const c of own) out.push(c);
+    }
+    IN_SHEET.set(s.cells, out);
+    return out;
+  });
+  return of.length === 1 ? (of[0] ?? NONE) : of.flat();
 }
 
 const XSTRING_ESCAPE = /_x[0-9A-Fa-f]{4}_/gu;

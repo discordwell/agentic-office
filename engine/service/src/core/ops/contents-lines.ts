@@ -19,6 +19,8 @@ export interface NewPara {
 export type Line =
   | { readonly k: "kept" | "gone"; readonly para: WPara }
   | { readonly k: "edited"; readonly para: WPara; readonly regions: readonly Region[] }
+  /** Its page number alone, in the field that shows it. */
+  | { readonly k: "paged"; readonly para: WPara; readonly page: string }
   /** Its entry struck and another written in its place; `pPr` null where that is of the same level. */
   | { readonly k: "retyped"; readonly para: WPara; readonly runs: string; readonly pPr: string | null }
   | ({ readonly k: "new" } & NewPara);
@@ -73,6 +75,18 @@ function changes(old: OldEntry, e: Entry): Region[] {
   const from = old.words.length + 1;
   const page = { from, to: from + old.page.length, text: e.page };
   return [...wordRegions(old.words, 0, e.words, true), ...(old.page === e.page ? [] : [page])];
+}
+
+/** The field's paragraphs where nothing but page numbers differ, `fields` telling which entries show theirs in a field; else null. */
+export function pagedLines(f: TocField, news: readonly Entry[], fields: (para: WPara) => boolean): Line[] | null {
+  const by = new Map(f.entries.map((old, k) => [old.para, [old, news[k]] as const] as const));
+  if (news.length !== f.entries.length || by.size !== news.length) return null;
+  const same = [...by.values()].every(([old, e]) => e !== undefined && e.level === old.level && e.words === old.words && (e.page === old.page || (e.page !== "" && fields(old.para))));
+  if (!same) return null;
+  return f.paras.map((para): Line => {
+    const [old, e] = by.get(para) ?? [];
+    return old === undefined || e === undefined || old.page === e.page ? { k: "kept", para } : { k: "paged", para, page: e.page };
+  });
 }
 
 /**

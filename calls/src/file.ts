@@ -21,13 +21,13 @@ import {
   viewOf,
 } from "@agentic-office/service/core";
 import type { Layout } from "./layout.ts";
+import { holdsMacros, isSigned } from "./kept.ts";
 import { stylesOf } from "./objects/styles.ts";
 import { openFile, type OpenFile } from "./open.ts";
 import type { Head, HeadPages, Refusal, Section, WordFacts } from "./types.ts";
 
 export const ENTROPY: Entropy = { bytes: (n) => new Uint8Array(randomBytes(n)) };
 
-const SIGNED = /\/digital-signature\/origin$/u;
 const OTHER_FORMATS: ReadonlySet<PackageRefusal["reason"]> = new Set([
   "unsupported_main_part",
   "binary_workbook",
@@ -54,22 +54,31 @@ export function openedFile(bytes: Uint8Array): Opened {
   return open.held("word file", () => openedAnew(open));
 }
 
+const wordFile = (open: OpenFile, doc: OpenDocument): WordFile => {
+  for (const p of packageParts(doc)) open.weight += HELD * (p.xml?.text.length ?? 0);
+  return { open, id: newId<"file">({ now: () => new Date(0) }, ENTROPY), doc };
+};
+
+/** Holds a file that a call wrote open, as the document it was written from. */
+export function holdFile(bytes: Uint8Array, doc: OpenDocument): OpenFile {
+  const open = openFile(bytes);
+  open.held("word file", (): Opened => ({ ok: true, file: wordFile(open, doc) }));
+  return open;
+}
+
 function openedAnew(open: OpenFile): Opened {
   const { bytes } = open;
   const read = openPackage(bytes, DEFAULT_LIMITS);
-  if (read.ok) {
-    for (const p of packageParts(read.doc)) open.weight += HELD * (p.xml?.text.length ?? 0);
-    return { ok: true, file: { open, id: newId<"file">({ now: () => new Date(0) }, ENTROPY), doc: read.doc } };
-  }
+  if (read.ok) return { ok: true, file: wordFile(open, read.doc) };
   const { reason, detail } = read.refusal;
   const refused = (code: string, said: string): Opened => ({ ok: false, refused: { edit: null, code, said } });
   if (reason === "encrypted") return refused("encrypted", "The file is encrypted: only its password opens it.");
+  if (reason === "binary_presentation")
+    return refused("format_not_served", "This is a deck of the old form (.ppt), which is not read here: saved as a .pptx, it is.");
   if (OTHER_FORMATS.has(reason) || !isZip(bytes))
     return refused("format_not_served", "This is no Word file (.docx).");
   return refused("file_unreadable", `The file does not read: ${detail}.`);
 }
-
-export const isSigned = (doc: OpenDocument): boolean => relationshipsOf(doc, null).some((r) => SIGNED.test(r.type));
 
 const points = (twips: number): number => twips / 20;
 
@@ -77,12 +86,13 @@ const points = (twips: number): number => twips / 20;
 function headsOf({ doc, lines }: Layout): Map<number, Head[]> {
   const out = new Map<number, Head[]>();
   const { stories } = viewOf(doc);
+  const byScope = Map.groupBy(lines, (l) => l.scope);
   for (const s of stories)
     for (const { section, pages, linked } of s.shows ?? []) {
       const head: Head = {
         head: s.scope.startsWith("hdr") ? "header" : "footer",
         pages: pages === "first" || pages === "even" ? pages : "all",
-        lines: lines.flatMap((l) => (l.scope === s.scope ? [l.line] : [])),
+        lines: (byScope.get(s.scope) ?? []).map((l) => l.line),
         own: !linked,
       };
       out.set(section, [...(out.get(section) ?? []), head]);
@@ -101,8 +111,15 @@ function headsOf({ doc, lines }: Layout): Map<number, Head[]> {
   return out;
 }
 
+const SECTIONS = new WeakMap<Layout, readonly Section[]>();
 /** Each section's pages. The line that ends one shows the break its paragraph holds. */
-export function sectionsOf(layout: Layout): Section[] {
+export function sectionsOf(layout: Layout): readonly Section[] {
+  const sections = SECTIONS.get(layout) ?? sectionsIn(layout);
+  SECTIONS.set(layout, sections);
+  return sections;
+}
+
+function sectionsIn(layout: Layout): Section[] {
   const { doc, lines } = layout;
   const n = namedPart(doc, mainDocumentPart(doc));
   if (n === null) return [];
@@ -132,8 +149,9 @@ export function factsOf(layout: Layout): WordFacts {
     tracks: tracksChanges(doc),
     locked: lock === null ? null : { to: lock.kind, open: lock.open, password: lock.password },
     signed: isSigned(doc),
+    macros: holdsMacros(doc),
     language: documentLanguages(doc)?.val || null,
-    sections: sectionsOf(layout),
+    sections: structuredClone(sectionsOf(layout)) as Section[],
     styles: stylesOf(layout),
   };
 }

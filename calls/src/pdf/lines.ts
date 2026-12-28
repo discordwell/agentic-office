@@ -257,18 +257,18 @@ const HOLDS = {
 } as const;
 const FIRST = 7;
 
-function pageLine(p: PageModel, node: PageNode, page: number, printed: readonly PdfWords[]): PdfPage {
+function pageLine(p: PageModel, node: PageNode, page: number, printed: readonly PdfWords[], read: boolean): PdfPage {
   const { w, h } = displaySize(node);
-  const holds = p.blank ? "nothing" : ({ real: "words", mixed: "words", scanned: "scanned", ocr_layer: "recognised", none: "drawing" } as const)[p.text];
+  const holds = !read ? null : p.blank ? "nothing" : ({ real: "words", mixed: "words", scanned: "scanned", ocr_layer: "recognised", none: "drawing" } as const)[p.text];
   const words = printed.flatMap((l) => l.text.replace(/^# /u, "").split(/\s+/u)).filter((x) => x !== "" && x !== "·" && x !== "|");
   const count = `${words.length} word${words.length === 1 ? "" : "s"}: "${words.slice(0, FIRST).join(" ")}${words.length > FIRST ? "…" : ""}"`;
   const counted = (n: number, one: string): string[] => (n === 0 ? [] : [`${n} ${one}${n === 1 ? "" : "s"}`]);
   const beside = [...counted(p.widgets.length, "field"), ...counted(p.notes.length, "mark")];
-  const said = [...(holds === "words" ? [] : [HOLDS[holds]]), ...beside, ...(words.length === 0 ? [] : [count])].join(", ");
+  const said = [...(holds === null || holds === "words" ? [] : [HOLDS[holds]]), ...beside, ...(words.length === 0 ? [] : [count])].join(", ");
   return {
     line: pageName(page),
     part: "pages",
-    text: `page ${page} · ${sizeName({ ...node, userUnit: 1 })} · ${said}`,
+    text: `page ${page} · ${sizeName({ ...node, userUnit: 1 })}${said === "" ? "" : ` · ${said}`}`,
     page,
     field: null,
     box: null,
@@ -280,22 +280,19 @@ function pageLine(p: PageModel, node: PageNode, page: number, printed: readonly 
   };
 }
 
-/** The lines of the pages asked for, from 0, or of every page: what each page prints, then the fields, the marks, the running lines and the pages. */
-export function linesOf(read: Read, pages?: ReadonlySet<number>): PdfLine[] {
-  const { model } = read;
+/** Every line that is read of a file: what each page prints, then the fields, the marks, the running lines and the pages. */
+export function linesOf(read: Read): PdfLine[] {
+  const { model, engine } = read;
   const nodes = pageTree(read.doc);
   const pageOf = new Map(model.pages.map((p, i) => [p.key, i + 1] as const));
   const fields = model.form?.fields ?? [];
   const byAnchor = new Map(fields.map((f) => [f.anchor, f] as const));
   const printed = model.pages.map((_, i) => printedOn(read, i).map((p) => p.line));
-  const all: PdfLine[] = [
+  return [
     ...printed.flat(),
     ...fields.map((f) => fieldOf(read, f, byAnchor, pageOf)),
     ...marksOf(read, nodes, pageOf),
     ...runningOf(read),
-    ...model.pages.flatMap((p, i) => (nodes[i] === undefined ? [] : [pageLine(p, nodes[i], i + 1, printed[i] ?? [])])),
+    ...model.pages.flatMap((p, i) => (nodes[i] === undefined ? [] : [pageLine(p, nodes[i], i + 1, printed[i] ?? [], engine.only?.has(i) ?? true)])),
   ];
-  if (pages === undefined) return all;
-  const on = (l: PdfLine): readonly number[] => (l.part === "running" ? l.pages : l.part === "fields" && l.places.length > 0 ? l.places.map((p) => p.page) : [l.page]);
-  return all.filter((l) => on(l).some((p) => pages.has(p - 1)));
 }

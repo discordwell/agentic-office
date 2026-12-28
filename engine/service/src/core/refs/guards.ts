@@ -26,14 +26,14 @@ export function lineSheet(model: WorkbookModel, c: HolderChange): SheetModel | R
   return writableSheet(model, c.sheet);
 }
 
-/** An insert's count and place, and the sheet's limits once the lines are in. */
-export function insertProblem(sheet: SheetModel, c: HolderChange): RefusalReason | null {
+/** An insert's count and place, and the sheet's limits once the lines are in. `whole`: a whole save's puts in any number. */
+export function insertProblem(sheet: SheetModel, c: HolderChange, whole: boolean): RefusalReason | null {
   const max = c.axis === "row" ? MAX_ROWS : MAX_COLS;
-  if (!Number.isInteger(c.delta) || c.delta < 1 || c.delta > MAX_INSERT)
+  if (!Number.isInteger(c.delta) || c.delta < 1 || c.delta > (whole ? max : MAX_INSERT))
     return invalid(
       `ops[${c.index}].count`,
       `${c.delta} ${c.axis === "row" ? "rows" : "columns"} in one insert`,
-      `one takes 1 to ${MAX_INSERT}`,
+      `one takes 1 to ${whole ? max : MAX_INSERT}`,
     );
   if (!Number.isInteger(c.at) || c.at < 1 || c.at > max)
     return invalid(`ops[${c.index}].before`, `line ${c.at}`, `1 to ${max}`);

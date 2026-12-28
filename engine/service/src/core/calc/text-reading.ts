@@ -5,6 +5,8 @@
 // Excel 16.115 for Mac gave in contracts/fixtures/sheet/excel-text-readings.tsv; a shape that table does not settle
 // reads as unknown, and its cell is left for Excel to work out.
 
+import { inUnitedStates, type Region } from "./region.ts";
+
 export type ReadAs = "time" | "date" | "value" | "number";
 export type Reading =
   | { readonly kind: "number"; readonly n: number }
@@ -14,6 +16,8 @@ export interface ReadContext {
   /** The year of a date written without one: Excel takes the current year. */
   readonly year: number;
   readonly date1904: boolean;
+  /** Whose habits a text is read by; none for those of the United States. */
+  readonly region?: Region | null;
 }
 
 /** A plain number, or a day serial and a time of day, each as written or not. */
@@ -200,9 +204,22 @@ function parse(t: string, cx: ReadContext): Parse {
   return numberOf(t) ?? momentOf(t, cx) ?? unread(t);
 }
 
-/** How Excel reads `text` as `as`, in a US English region. */
+/** A text by the habits of a region: as the United States write what it reads there, and in words an error or not settled. */
+function parseIn(t: string, region: Region, cx: ReadContext): Parse {
+  if (!/\d/u.test(t) || t.includes("\u00a0")) return "error";
+  const us = inUnitedStates(t, region, cx.year);
+  if (us !== null) return parse(us, cx);
+  const words = t.toLowerCase().replace(/\p{L}+/gu, (w) => (region.months.has(w) || /^[ap]m?$/u.test(w) ? "" : w));
+  return SIGNS.test(words.replace(WORDS, "")) ? "unknown" : "error";
+}
+
+/** What a text is, typed into a cell: a number, a day or a time; "error" for words, "unknown" where that is not settled. */
+export const textForm = (text: string, cx: ReadContext): Parse => (cx.region == null ? parse(text, cx) : parseIn(text, cx.region, cx));
+
+/** How Excel reads `text` as `as`, by the habits of the region given, or of the United States. */
 export function readText(text: string, as: ReadAs, cx: ReadContext): Reading {
-  const p = parse(text.replace(/^[^\S\u00a0]+|[^\S\u00a0]+$/gu, ""), cx);
+  const own = text.replace(/^[^\S\u00a0]+|[^\S\u00a0]+$/gu, "");
+  const p = cx.region == null ? parse(own, cx) : parseIn(own, cx.region, cx);
   if (p === "error") return ERROR;
   if (p === "unknown") return UNKNOWN;
   if (p.form === "number")

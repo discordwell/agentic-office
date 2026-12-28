@@ -181,7 +181,7 @@ function emptyCell(sheet: SheetModel, row: number, col: number): CellModel {
     vm: null,
     rich: false,
     role: "own",
-    src: { start: 0, end: 0 },
+    inRow: { start: 0, end: 0 },
   };
 }
 

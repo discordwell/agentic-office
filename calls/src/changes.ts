@@ -2,15 +2,16 @@
 // back, the edit that asked for it or none, and the tracked changes that make it.
 import type { Applied } from "@agentic-office/contracts";
 import type { ChangeLine, LineAt } from "@agentic-office/contracts/folder";
-import type { AnchorId, AnchorMap } from "@agentic-office/types";
+import type { AnchorId } from "@agentic-office/types";
 import { withIds } from "./change-id.ts";
 import { commentChanges, type AskedOf } from "./comments.ts";
 import { lastPageChange, PAGE, stylesBeside, styleTurns } from "./compare/beside.ts";
 import type { Decided, Written } from "./edits.ts";
-import { idOf, placed, unsectioned, type Laid, type Layout } from "./layout.ts";
+import { idOf, placed, unsectioned, unworded, type Laid, type Layout } from "./layout.ts";
 import { drawnOtherwise } from "./objects/drawn.ts";
 import { movedLines } from "./objects/moved.ts";
 import { pageEdits, pagesChanged } from "./objects/pages.ts";
+import { picturesOn } from "./objects/pictures.ts";
 import { restyled, unlooked } from "./objects/styles.ts";
 import type { Wrote } from "./objects/write.ts";
 import { lastPageRevisions, newRevisions, pendingBefore, sameMarkup } from "./revisions.ts";
@@ -20,13 +21,15 @@ export interface Saved {
   readonly before: Layout;
   /** The file given back, read anew, so that its lines are those of any later call. */
   readonly after: Layout;
-  /** The blocks of the file given back as the save's own session names them: one of the file given keeps its name. */
-  readonly entries: ReadonlyMap<AnchorId, AnchorMap["entries"][number]>;
-  /** The line of the file given back that such a block is on. */
+  /** The line of the file given back that a block is on, as the save's own session names it: one of the file given keeps its name. */
   readonly lineNow: (anchor: AnchorId) => Laid | undefined;
+  /** Whether that is the block's own line, and not that of a block round it. */
+  readonly isOwn: (anchor: AnchorId, line: Laid) => boolean;
   readonly receipts: readonly Applied[];
   /** The lines of tables of contents brought to the headings. */
   readonly contents: readonly Laid[];
+  /** The edit that asked for that; undefined where it only followed. */
+  readonly refresh: number | undefined;
   readonly said: readonly ChangeLine[];
   /** The lines' edits; null where there are none. */
   readonly written: Written | null;
@@ -50,6 +53,9 @@ export const toldChanges = (changes: readonly SaidChange[]): WordChange[] =>
 /** The lines whose text says how their paragraphs look beside their styles; another such text of the same markup is a style's change. */
 const PARAGRAPHS: ReadonlySet<string> = new Set(["paragraph", "heading", "list_item", "row"]);
 
+/** A text without the numbers of its notes, which count on where a new one stands before them, as those of a list do. */
+const unnumbered = (text: string): string => text.replace(/\[\^(e?)\d+\]/gu, "[^$1]");
+
 /** Where the folder as written has each block a save wrote. */
 function placesOf(said: readonly ChangeLine[]): Map<AnchorId, LineAt> {
   const out = new Map<AnchorId, LineAt>();
@@ -61,7 +67,7 @@ function placesOf(said: readonly ChangeLine[]): Map<AnchorId, LineAt> {
 }
 
 /** The changes, and the edits that made one: a line moved has two, which takes it out and which puts it in. */
-export function changesOf({ before, after, entries, lineNow, receipts, contents, said, written, typed, asked, lines, tracked, author }: Saved): {
+export function changesOf({ before, after, lineNow, isOwn, receipts, contents, refresh, said, written, typed, asked, lines, tracked, author }: Saved): {
   readonly changes: readonly SaidChange[];
   readonly made: ReadonlySet<number>;
   /** Each line of the file given back that the file given had, by its line there. */
@@ -72,7 +78,7 @@ export function changesOf({ before, after, entries, lineNow, receipts, contents,
   const nowOf = new Map<Laid, Laid>();
   for (const l of before.lines) {
     const now = lineNow(l.line);
-    if (now === undefined || now.path.length !== entries.get(l.line)?.path.length) continue;
+    if (now === undefined || !isOwn(l.line, now)) continue;
     was.set(now, l);
     nowOf.set(l, now);
   }
@@ -102,6 +108,7 @@ export function changesOf({ before, after, entries, lineNow, receipts, contents,
   }
   // A link's new address changes neither the words nor the look that a receipt compares.
   for (const c of said) if (c.k === "op" && c.anchor !== null) touch(lineNow(c.anchor), false, c.at);
+  const listed = new Set(contents);
   for (const l of [...contents, ...moved]) touch(l, true, undefined);
   // A field in a text box or a control that is one line: no receipt tells of what is inside one.
   for (const l of lines.keys()) touch(nowOf.get(l) ?? l, true, undefined);
@@ -116,7 +123,11 @@ export function changesOf({ before, after, entries, lineNow, receipts, contents,
   // The last section's page stands on no line.
   const paged = pagesChanged(before, after, was);
   const styled = restyled(before, after, was);
-  const beside = new Map([...was].flatMap(([now, old]) => {
+  // Only a line with a picture, of another style or with another page may say so of itself.
+  const maybe = new Set([...styled.keys(), ...picturesOn(after).keys(), ...paged.keys()]);
+  const beside = new Map([...maybe].flatMap((now) => {
+    const old = was.get(now);
+    if (old === undefined) return [];
     const what = [styled.get(now) ?? null, drawnOtherwise(before, old, after, now), paged.get(now) ?? null].filter((x) => x !== null);
     return what.length === 0 ? [] : [[now, what.join(" · ")] as const];
   }));
@@ -128,10 +139,11 @@ export function changesOf({ before, after, entries, lineNow, receipts, contents,
   const last = after.end?.line;
   const ofPages = pageEdits(after, typed.pages, lineNow);
   const byPage = new Map([...ofPages].filter(([l]) => l !== last));
-  const byTyped = new Map([...typed.by].flatMap(([a, edit]) => {
+  const byTyped = new Map<Laid, readonly number[]>();
+  for (const [a, some] of typed.by) {
     const l = lineNow(a);
-    return l === undefined ? [] : [[l, edit] as const];
-  }));
+    if (l !== undefined) byTyped.set(l, [...(byTyped.get(l) ?? []), ...some]);
+  }
   const gone = before.lines.filter((l) => !nowOf.has(l));
   for (const l of gone) touch(l, true, undefined);
   for (const l of after.lines) if (!was.has(l)) touch(l, true, undefined);
@@ -161,19 +173,20 @@ export function changesOf({ before, after, entries, lineNow, receipts, contents,
       // A new note's line is written with the line its mark is on, which is all the save says of it.
       const note = old === undefined ? written?.editNew(l.text) : undefined;
       const put = moved.has(l) ? written?.editNew(l.text) : undefined;
-      const edits = [put, old === undefined ? undefined : written?.named.get(old), byTyped.get(l), byPage.get(l), at, note, old === undefined ? undefined : lines.get(old)].filter((x) => x !== undefined);
+      const edits = [put, old === undefined ? undefined : written?.named.get(old), ...(byTyped.get(l) ?? []), byPage.get(l), listed.has(l) ? refresh : undefined, at, note, old === undefined ? undefined : lines.get(old)].filter((x) => x !== undefined);
       const [edit] = edits;
-      const together = edit === undefined ? undefined : written?.together.get(edit);
+      const all = [...new Set(edits.flatMap((x) => [x, ...(written?.together.get(x) ?? [])]))].sort((a, b) => a - b);
+      const together = all.length < 2 ? undefined : all;
       // A decision beside a line, or in its table, names it too where it leaves it as it was.
-      const still =
+      const still = (): boolean =>
         !moved.has(l) && !beside.has(l) && old !== undefined && now !== null && !revisions.has(l) &&
-        (old.text === l.text || (PARAGRAPHS.has(l.kind) && unlooked(old) === unlooked(l))) && sameMarkup(before, old, after, l);
+        (old.text === l.text || (PARAGRAPHS.has(l.kind) && unnumbered(unlooked(old)) === unnumbered(unlooked(l)))) && sameMarkup(before, old, after, l);
       const own: SaidChange[] =
-        t === undefined || still || decisions.some((d) => edit === undefined || edit === d.edit)
+        t === undefined || still() || decisions.some((d) => edit === undefined || edit === d.edit)
           ? []
           : [
               {
-                kind: isGone ? "removed" : old === undefined ? "added" : moved.has(l) ? "moved" : pageAlone(l, old) ? "pages" : t.words && old.text !== l.text ? "text" : "format",
+                kind: isGone ? "removed" : old === undefined ? "added" : moved.has(l) ? "moved" : pageAlone(l, old) ? "pages" : t.words && unworded(old.text) !== unworded(l.text) ? "text" : "format",
                 ...place,
                 revisions: revisions.get(l) ?? [],
                 ...(beside.has(l) ? { what: beside.get(l) ?? "" } : {}),

@@ -1,7 +1,9 @@
 // Each kind of part the core does not model is shifted by its holder or refuses a structural op next to it. Every
 // applied case passes the effect guard on the reopened draft.
 import { describe, expect, test } from "vitest";
+import type { PartName } from "@agentic-office/types";
 import { partXml } from "../../opc/index.ts";
+import { partSource } from "./xml.ts";
 import { applied, deleteRows, insertRows, refusal, type Book } from "../refs.fixture.ts";
 import {
   anchor,
@@ -56,6 +58,18 @@ describe("parts a holder shifts", () => {
       gone.model.sheets[0]?.notes.length,
       gone.outcome.structure[0]?.removed,
     ]).toEqual([[[6, 3]], expect.stringContaining("Data!C6"), 0, ["note Data!C5"]]);
+  });
+
+  test("notes: the shape of one whose lines do not move stays as it is written, spaces and all", async () => {
+    const spec = both(note("C5", 4, 2), {});
+    const vml = spec.parts?.["xl/drawings/vmlDrawing1.vml"];
+    const text = String(vml?.text ?? "").replace(/<x:Anchor>[^<]*/u, "<x:Anchor>\n    3,15, 3,2, 5,31, 7,1");
+    const own = { ...spec, parts: { ...spec.parts, "xl/drawings/vmlDrawing1.vml": { contentType: vml?.contentType ?? "", text } } };
+    const below = await applied(parts(own), [insertRows(9)]);
+    const drawn = (b: Book): string => partSource(b.doc, "/xl/drawings/vmlDrawing1.vml" as PartName);
+    expect(drawn(below)).toBe(text);
+    const above = await applied(parts(own), [insertRows(2)]);
+    expect(drawn(above)).toContain("<x:Anchor>3, 15, 4, 2, 5, 31, 8, 1</x:Anchor>");
   });
 
   test("threaded comments: the thread's ref moves with its cell, and goes with it", async () => {
