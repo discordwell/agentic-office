@@ -1,5 +1,6 @@
 // A part's new text tokenized where it differs from the text it was: the tokens of what is the same are the old ones,
 // moved. A write changes a paragraph of thousands, and the reading of a part goes on from what is told here of the rest.
+import { apart } from "@agentic-office/contracts/marks";
 import { attributesOf, tokenAt } from "./access.ts";
 import { decodeAttribute } from "./escape.ts";
 import { TOKEN, tokenizeInside, type XmlTokens } from "./tokenize.ts";
@@ -198,7 +199,7 @@ function againIn(t: XmlTokens, source: string, s: Stretch, el: number): Again | 
     }
     const x = r.tokens;
     if (x === null) return null;
-    fresh.push(r.text);
+    fresh.push(apart(r.text));
     kind.set(x.kind, next);
     for (let i = 0; i < x.count; i++) {
       start[next + i] = (x.start[i] ?? 0) + offset;
@@ -215,7 +216,7 @@ function againIn(t: XmlTokens, source: string, s: Stretch, el: number): Again | 
   start[count] = source.length;
   const gone = copied.flatMap((c, k) => {
     const [from, to] = [c.to, copied[k + 1]?.from ?? t.count];
-    return from < to ? [t.source.slice(t.start[from], t.start[to])] : [];
+    return from < to ? [apart(t.source.slice(t.start[from], t.start[to]))] : [];
   });
   return { tokens: { source, count, kind, start, nameEnd, pair, parent, root: t.root }, copied, fresh, gone };
 }
