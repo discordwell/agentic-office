@@ -30,7 +30,7 @@ import { present } from "../projection/present.ts";
 import { removes } from "../revisions/read/shape.ts";
 import { viewOf } from "../projection/view.ts";
 import { slotsOf } from "../constructs/slots.ts";
-import { altsChanged } from "./alt-texts.ts";
+import { picturesChanged } from "./pictures.ts";
 import {
   ASIDE_NS,
   attr,
@@ -184,7 +184,7 @@ function wrapperStatements(base: DocState, draft: DocState, ctx: CheckContext): 
         out.push({ kind: "honesty.construct_undeclared", anchor, what });
     }
   }
-  for (const anchor of altsChanged(base, draft)) {
+  for (const anchor of picturesChanged(base, draft)) {
     changed.add(anchor);
     if (!declared.some((c) => c.kind === "control" && c.on === anchor))
       out.push({ kind: "honesty.construct_undeclared", anchor, what: "control" });

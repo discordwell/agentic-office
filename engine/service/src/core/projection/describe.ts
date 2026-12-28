@@ -12,7 +12,7 @@ import {
   type StyleSheet,
 } from "../styles/index.ts";
 import { attr, child, wVal, type Named, type WDoc, type WPara } from "../wml/index.ts";
-import type { ViewText } from "./model.ts";
+import type { CountedItem } from "./model.ts";
 
 export function headingOf(sheet: StyleSheet, p: WPara, pStyle: string | null): number | null {
   return headingLevel(sheet, pStyle, p.outlineLvl);
@@ -76,11 +76,11 @@ export function listOf(
   counter: ListCounter,
   p: WPara,
   pStyle: string | null,
-): ViewText["list"] {
+): CountedItem | null {
   const num = numberingOf(wdoc, p, pStyle);
   if (num === null) return null;
   const next = counter.next(num.numId, num.ilvl, markLang(wdoc, p, pStyle));
-  return next === null ? null : { listId: num.numId, level: num.ilvl, label: next.label };
+  return next === null ? null : { listId: num.numId, level: num.ilvl, ...next };
 }
 
 const SECTION_TYPES: Readonly<Record<string, string>> = {

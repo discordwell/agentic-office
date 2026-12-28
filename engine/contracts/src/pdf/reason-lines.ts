@@ -10,6 +10,7 @@ type Of<K extends PdfRefusal["code"]> = Extract<PdfRefusal, { readonly code: K }
 
 export const PDF_CAPABILITIES: { readonly [K in PdfCapability & Capability]: string } = {
   rich_text_fill: "filling a rich-text field",
+  mark_colour: "another colour for a mark that is a drawing",
   pdf_annotate: "adding, answering or removing notes and highlights in a PDF",
   pdf_pages: "rotating, moving, inserting or deleting PDF pages, or changing bookmarks",
   pdf_assemble: "making a new PDF from pages of attached PDFs",

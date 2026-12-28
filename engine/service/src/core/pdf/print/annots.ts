@@ -116,10 +116,12 @@ export class Going {
 
   /**
    * The page's /Annots as they are now, `p` with its lines moved and `lines` put in; null where they are as they were.
-   * `now`: the numbers of the entries changed with them, by their titles.
+   * `now`: the numbers of the entries changed with them, by their titles; `out`: the lines that are taken out, whose
+   * links go with them.
    */
-  annotsOf(p: Page, lines: readonly Done[], now: ReadonlyMap<string, string>): PdfValue | null {
-    const all = this.onPage(p);
+  annotsOf(p: Page, lines: readonly Done[], now: ReadonlyMap<string, string>, out: readonly Rect[] = []): PdfValue | null {
+    const was = this.onPage(p);
+    const all = was.filter((a) => a.kind !== "Link" || !out.some((r) => covers(a.rect, r)));
     const kept = all.map((a) => {
       const by = a.rect.top - a.was.top;
       // A field stays, and what stands on it.
@@ -133,7 +135,7 @@ export class Going {
     const made = lines.flatMap((d) => this.linksOf(p, d, all, now));
     this.held.push(...made);
     const inline = kept.some((v, k) => v !== all[k]?.entry);
-    return made.length === 0 && !inline ? null : pdfArray([...kept, ...made.map((m) => pdfRef(m.ref))]);
+    return made.length === 0 && !inline && all.length === was.length ? null : pdfArray([...kept, ...made.map((m) => pdfRef(m.ref))]);
   }
 
   private linksOf(p: Page, d: Done, all: readonly OnPage[], numbers: ReadonlyMap<string, string>): Held[] {

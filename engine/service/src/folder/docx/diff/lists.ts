@@ -86,8 +86,8 @@ export const sameForm = (typed: string, label: string | null): boolean =>
 const startOf = (text: readonly InlineToken[]): string =>
   text[0]?.t === "text" ? text[0].text : "";
 
-/** A line's words without the spaces before them, which name its level. */
-function unspaced(text: readonly InlineToken[]): InlineToken[] {
+/** A line's words without the spaces before them. */
+export function unspaced(text: readonly InlineToken[]): InlineToken[] {
   const [first, ...rest] = text;
   return first?.t === "text" ? [{ ...first, text: first.text.replace(/^ +/u, "") }, ...rest] : [...text];
 }
@@ -230,10 +230,10 @@ function markOf(e: Entry): Mark | null {
   };
 }
 
-/** A new line's words without the spaces before them, which name no level where no marker or number follows them. */
+/** A new line's words without the spaces before them, which name no level after a marker, or where no number follows them. */
 function unindented(line: BlockLine): BlockLine {
   const [first, ...rest] = line.text;
-  if (line.anchor !== "new" || line.marker !== null || first?.t !== "text") return line;
+  if (line.anchor !== "new" || first?.t !== "text") return line;
   const left = first.text.replace(/^ +/u, "");
   if (left === first.text) return line;
   return { ...line, text: left === "" ? rest : [{ ...first, text: left }, ...rest] };
@@ -260,9 +260,11 @@ function numberedAlone(entries: readonly Entry[], k: number): boolean {
  * ⟨1.⟩ goes too; typed in another form (a) for 1.), the item and those typed after it start a list in that form
  * (`reform`), as a new line typed so does; so do those typed with a number on a bulleted item, or with a bullet on a
  * numbered one. A lone letter and dot is words but in a run (inRun). Each is noted. A new
- * plain line's spaces before its words are none of them (unindented), but where the lines are taken as given (`asGiven`).
+ * line's spaces before its words are none of them (unindented), but where the lines are taken as given (`asGiven`).
  */
 export function readLists(seq: Seq, out: Sink, asGiven = false): void {
+  if (!asGiven)
+    for (const e of seq.entries) if (e.line.kind === "block" && e.line.marker !== null) e.line = unindented(e.line);
   const marks = seq.entries.map(markOf);
   for (const [k, e] of seq.entries.entries()) {
     // A line an outline numbers was read already (outline.ts).

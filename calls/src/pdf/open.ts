@@ -4,7 +4,9 @@ import { PDF_ENCRYPTED_WORDS, type PdfEngine, type PdfOpenRefusal } from "@agent
 import { pdfiumEngine, pdfiumHere } from "@agentic-office/runtime/pdf";
 import type { ObjectDoc } from "@agentic-office/service/core/pdf/objects";
 import type { PdfModel } from "@agentic-office/service/core/pdf/read";
-import { readOnce, type PdfDraft } from "@agentic-office/service/session/pdf";
+import { keptReads } from "@agentic-office/service/core/pdf/read";
+import { readObjects, readOnce, type ObjectsRead, type PdfDraft } from "@agentic-office/service/session/pdf";
+import { openFile } from "../open.ts";
 import type { Refusal } from "../types.ts";
 
 export interface Read {
@@ -14,7 +16,7 @@ export interface Read {
   readonly unlocked: boolean;
   /** What a session goes on from: the file as it was read, and the engine that read it. */
   readonly draft: PdfDraft;
-  readonly engine: PdfEngine;
+  readonly engine: Reader;
 }
 export type Opened = { readonly ok: true; readonly read: Read } | { readonly ok: false; readonly refused: Refusal };
 
@@ -30,37 +32,50 @@ export function refusalOf(r: PdfOpenRefusal): Refusal {
 /** Which pages of a file are read, from 0, told by its objects; all of them where it says none. */
 export type PagesOf = (doc: ObjectDoc) => ReadonlySet<number> | undefined;
 
-/** PDFium in this thread, for one call. A page that is not of `only` is as one with nothing on it, and is not read. */
-function engineHere(only: () => ReadonlySet<number> | undefined): PdfEngine {
+/** PDFium in this thread, for one call. */
+export interface Reader extends PdfEngine {
+  /** The pages that are read, from 0, of what it opens; all of them where it is not set. */
+  only: ReadonlySet<number> | undefined;
+}
+
+export function engineHere(): Reader {
   const engine = pdfiumEngine(pdfiumHere());
-  const reads = (p: number): boolean => only()?.has(p) ?? true;
-  return {
+  const reader: Reader = {
     ...engine,
+    only: undefined,
     async open(bytes, deadlineMs) {
       const doc = await engine.open(bytes, deadlineMs);
       if ("refused" in doc) return doc;
-      const { chars, objects, ahead, formFields } = doc;
       return {
         ...doc,
-        chars: (p) => (reads(p) ? chars(p) : Promise.resolve([])),
-        objects: (p) => (reads(p) ? objects(p) : Promise.resolve([])),
-        ahead: (all) => ahead?.(all.filter(reads)),
-        formFields: () => {
-          const pages = only();
-          return formFields(pages === undefined ? undefined : [...pages].filter((p) => p < doc.pageCount));
-        },
+        apart: true,
+        leaves: (p) => reader.only?.has(p) === false,
+        formFields: () => doc.formFields(reader.only === undefined ? undefined : [...reader.only].filter((p) => p < doc.pageCount)),
       };
     },
   };
+  return reader;
 }
 
-export const readOf = (draft: PdfDraft, engine: PdfEngine, unlocked = false): Read => ({ doc: draft.doc, model: draft.model, unlocked, draft, engine });
+export const readOf = (draft: PdfDraft, engine: Reader, unlocked = false): Read => ({ doc: draft.doc, model: draft.model, unlocked, draft, engine });
+
+/** A file's objects take about so many bytes each of its own, and a letter that is read so many. */
+const [UNPACKED, LETTER] = [4, 300];
+
+/** The objects of a file, held as long as the file is. */
+export async function objectsOf(file: Uint8Array): Promise<ObjectsRead> {
+  const open = openFile(file);
+  return open.held("pdf objects", () => readObjects(open.bytes, engineHere()));
+}
 
 export async function opened(file: Uint8Array, pagesOf: PagesOf = () => undefined): Promise<Opened> {
-  let pages: ReadonlySet<number> | undefined;
-  const engine = engineHere(() => pages);
-  const r = await readOnce(file, engine, (doc) => {
-    pages = pagesOf(doc);
-  });
-  return r.ok ? { ok: true, read: readOf(r.state, engine, r.unlocked) } : { ok: false, refused: refusalOf(r.refusal) };
+  const objects = await objectsOf(file);
+  if (!objects.ok) return { ok: false, refused: refusalOf(objects.refusal) };
+  const engine = engineHere();
+  engine.only = pagesOf(objects.doc);
+  const r = await readOnce(objects.doc, engine);
+  if (!r.ok) return { ok: false, refused: refusalOf(r.refusal) };
+  const letters = (keptReads(objects.doc) ?? []).reduce((n, p) => n + (p?.chars.length ?? 0), 0);
+  openFile(file).weight = file.length * UNPACKED + letters * LETTER;
+  return { ok: true, read: readOf(r.state, engine, objects.unlocked) };
 }

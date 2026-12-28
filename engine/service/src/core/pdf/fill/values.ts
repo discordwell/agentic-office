@@ -14,6 +14,7 @@ import type { FillValue } from "@agentic-office/types";
 import { drawnValue } from "../projection/index.ts";
 import type { Drawing } from "./appearance.ts";
 import { digitsOnly, formatValue } from "./formats.ts";
+import { drawnLetters } from "./letters.ts";
 import { marksOf, printedDigits, unambiguous } from "./numbers.ts";
 import { sameStored, type Stored } from "./types.ts";
 
@@ -189,12 +190,6 @@ function wordsInNumber(f: FieldModel, cx: ValueContext, sent: string): ValueRead
     },
   };
 }
-
-/**
- * Letters as they are drawn: each with its accent as one letter, as typefaces hold them, and every kind of blank as the
- * plain one, which every typeface has.
- */
-const drawnLetters = (text: string): string => text.normalize("NFC").replace(/[\t\u00a0\u1680\u2000-\u200a\u202f\u205f\u3000]/gu, " ");
 
 /** A number as a person writes it in the field, so that it reads one way there. */
 function numberText(f: FieldModel, value: number): string {

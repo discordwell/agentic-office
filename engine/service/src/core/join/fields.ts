@@ -11,6 +11,8 @@ import { goneAt } from "./theme.ts";
 export interface FieldNames {
   /** The bookmarks another file took the name of, upper case, each with its name now. */
   readonly bookmarks: ReadonlyMap<string, string>;
+  /** The bookmarks that went with the file's title line, upper case: a field of one shows what it showed, as words. */
+  readonly gone: ReadonlySet<string>;
   /** The styles that came under another name, lower case, each with that name. */
   readonly styles: ReadonlyMap<string, string>;
   /** The bookmark around the whole file, made where a table of contents asks for it. */
@@ -73,6 +75,7 @@ export function recoded(code: string, shown: string, by: FieldNames): Change {
     const pages = by.pages();
     return pages === null ? null : { code: code.replace(/NUMPAGES/iu, pages) };
   }
+  if (by.gone.size > 0 && !NO_BOOKMARK.has(name) && name !== "TOC" && [...code.matchAll(WORD)].some((m) => by.gone.has((m[1] ?? m[2] ?? "").toUpperCase()))) return "words";
   let now = code;
   if (name === "TOC") now = contents(code, by);
   if (name === "SEQ") now = caption(code, shown, by);

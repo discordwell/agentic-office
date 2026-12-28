@@ -152,7 +152,7 @@ function formula(code: string, values: readonly Value[], lid: string): Value | n
   try {
     const x = Number(sum().toPrecision(15));
     if (at < tokens.length || !Number.isFinite(x)) return null;
-    return { text: picture === null || picture === "" ? plainNumber(x, lid) : pictured(x, picture, lid), number: x };
+    return { text: picture === null || picture === "" ? plainNumber(x, lid) : pictured(x, picture), number: x };
   } catch (e) {
     if (e instanceof RangeError) return null;
     throw e;
