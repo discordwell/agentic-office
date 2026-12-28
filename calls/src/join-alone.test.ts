@@ -19,7 +19,7 @@ const seen = (file: Uint8Array): string[] =>
   (partOf(file).replace(/<w:sectPr>(?:(?!<w:sectPr>).)*<\/w:body>.*/su, "").match(/<w:p(?: [^>]*)?\/>|<w:p[ >].*?<\/w:p>/gsu) ?? []).map((p) => {
     const props = /<w:pPr>(.*?)<\/w:pPr>/su.exec(p)?.[1] ?? "";
     const looks = [["Heading1", "# "], ["<w:numPr>", "1. "], ["<w:jc ", ">< "], ["<w:sectPr>", "§ "]].map(([has = "", as]) => (props.includes(has) ? as : "")).join("");
-    const words = p.replace(/<w:pPr>.*?<\/w:pPr>/su, "").replace(/<w:bookmarkStart[^>]*>/gu, "[").replace(/<w:bookmarkEnd[^>]*>/gu, "]").replace(/<w:commentRangeStart[^>]*>/gu, "{").replace(/<w:commentRangeEnd[^>]*>/gu, "}");
+    const words = p.replace(/<w:pPr>.*?<\/w:pPr>/su, "").replace(/<w:bookmarkStart[^>]*>/gu, "[").replace(/<w:bookmarkEnd[^>]*>/gu, "]").replace(/<w:commentRangeStart[^>]*>/gu, "{").replace(/<w:commentRangeEnd[^>]*>/gu, "}").replace(/<w:permStart[^>]*>/gu, "(").replace(/<w:permEnd[^>]*>/gu, ")");
     return looks + words.replace(/<[^>]*>/gu, "");
   });
 async function joined(base: Uint8Array, theirs: Uint8Array, tracked = false): Promise<WordJoined> {
@@ -44,6 +44,7 @@ const STEPS: Readonly<Record<string, readonly string[]>> = {
   "a line of one short word with a bookmark joined to another": [first + line(2, run(TAR)) + line(3, marked("Tar", 7, run("Tar"))) + last, first + line(2, run(TAR) + marked("Tar", 7, run("Tar"))) + last],
   "Enter in front of a line, whose name the empty line takes, and the next one joined to it": [two("", HEADING), first + line(2, "") + para(run(TAR) + run(GATE)) + last],
   "a line taken out beside a bold one, and taken back": [first + line(2, `<w:r><w:rPr><w:b/></w:rPr><w:t>${TAR}</w:t></w:r>`) + line(3, field("PAGE", "3")) + last, first + line(2, `<w:r><w:rPr><w:b/></w:rPr><w:t>${TAR}</w:t></w:r>`) + last, first + line(2, `<w:r><w:rPr><w:b/></w:rPr><w:t>${TAR}</w:t></w:r>`) + line(3, field("PAGE", "3")) + last],
+  "a line joined to another, in a range that some may edit": [first + line(2, run(TAR)) + line(3, `<w:permStart w:id="12" w:edGrp="everyone"/>${run(GATE)}`) + line(9, `${run(KEYS)}<w:permEnd w:id="12"/>`), first + line(2, run(TAR) + `<w:permStart w:id="12" w:edGrp="everyone"/>${run(GATE)}`) + line(9, `${run(KEYS)}<w:permEnd w:id="12"/>`)],
   "Enter, and a comment on the second half, and taken back": [first + line(2, run(TAR)) + last, first + line(2, run("The tar ")) + line(4, commented(1, run("is kept outside."))) + last, first + line(2, run(TAR)) + last],
 };
 test.each(Object.entries(STEPS))("%s", async (_, bodies) => {
@@ -72,6 +73,12 @@ test("of two lines with a floating picture alone that are made one both pictures
   const [base, theirs] = [word(first + line(2, picture(1)) + line(3, picture(2)) + last), word(first + line(2, picture(1) + picture(2)) + last)];
   const { file } = await joined(base, theirs);
   expect(partOf(file).match(/<w:p[ >].*?<\/w:p>/gsu)?.map((p) => p.split("<w:drawing>").length - 1)).toEqual([0, 2, 0]);
+});
+
+test("a line that comes back has its own style where another has the same name but for its capitals", async () => {
+  const styles = '<w:style w:type="paragraph" w:styleId="Tender"><w:name w:val="Tender"/></w:style><w:style w:type="paragraph" w:styleId="tender0"><w:name w:val="tender"/></w:style>';
+  const [base, theirs] = [one(""), two("", '<w:pStyle w:val="tender0"/>')].map((body) => word(body, { styles })) as [Uint8Array, Uint8Array];
+  expect(partOf((await joined(base, theirs)).file)).toContain('<w:pStyle w:val="tender0"/>');
 });
 
 test("a heading that is joined to a line through a cut, and taken back, is a heading in the whole file", async () => {

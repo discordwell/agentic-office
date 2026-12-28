@@ -208,7 +208,8 @@ export function mergedParagraph(base: Version | null, theirs: Version, now: Vers
       }
       pPr = xml;
     }
-    if (markDecided.size > 0) {
+    // The end of a line has a look of its own, which counts for the height of its last row.
+    if (markDecided.size > 0 || (only === null && stamp === null && !ask.anew)) {
       const [x, y] = [markOf(pb.pPr), markOf(pt.pPr)];
       const all = [...propsIn(x), ...propsIn(y)].map((q) => q.name).filter((name) => !MARK.test(name));
       const m = patched("rPr", { base: x, theirs: y, now: markOf(pPr) }, new Set(all), ask.prefer, dress.mapped);

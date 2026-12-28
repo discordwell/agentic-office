@@ -158,7 +158,9 @@ export class Carrying {
     const [mine, own] = [this.#sheets.now.sheet.byId, this.#sheets.theirs.sheet.byId.get(id)];
     if (own === undefined) return id;
     const name = (own.name ?? id).toLowerCase();
-    const same = [...mine.values()].find((s) => s.type === own.type && (s.name ?? s.id).toLowerCase() === name);
+    // Two can have one name but for its capitals: then it is the one with its id.
+    const alike = [...mine.values()].filter((s) => s.type === own.type && (s.name ?? s.id).toLowerCase() === name);
+    const same = alike.find((s) => s.id === id) ?? alike[0];
     let to = same?.id ?? id;
     if (same === undefined) for (let k = 1; mine.has(to); k++) to = `${id}${String(k)}`;
     this.#styles.set(id, to);
@@ -352,9 +354,10 @@ export class Carrying {
       return head === null ? undefined : relationshipsOf(this.#now, into).find((x) => x.type === r.type && x.part === head);
     }
     const stamp = r.part === null ? null : partStamp(this.#theirs, r.part);
-    return relationshipsOf(this.#now, into).find((x) =>
+    const alike = relationshipsOf(this.#now, into).filter((x) =>
       x.type !== r.type ? false : r.external ? x.external && x.target === r.target : x.part !== null && stamp !== null && partStamp(this.#now, x.part) === stamp,
     );
+    return alike.find((x) => x.id === r.id) ?? alike[0];
   }
 
   /** A part of `theirs` in `now`, with all that it leads to. */
