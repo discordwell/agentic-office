@@ -28,8 +28,14 @@ export function keptBy<T>(): (of: object, name: string, make: () => T) => T {
   };
 }
 
+/** The first place from `i` on where two lists hold not the very same; the end of the first for none. */
+export function partAt(a: readonly unknown[], b: readonly unknown[], i = 0): number {
+  while (i < a.length && a[i] === b[i]) i++;
+  return i;
+}
+
 /** Whether two values of plain objects, lists and simple values say the same. */
-function alike(a: unknown, b: unknown): boolean {
+export function alike(a: unknown, b: unknown): boolean {
   if (Object.is(a, b)) return true;
   if (typeof a !== "object" || typeof b !== "object" || a === null || b === null || Array.isArray(a) !== Array.isArray(b)) return false;
   const [x, y] = [a as Record<string, unknown>, b as Record<string, unknown>];

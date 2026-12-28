@@ -69,19 +69,14 @@ function comparedAnew(before: CompareSide, after: CompareSide): Outcome {
   const [a, b] = [ra.side, rb.side];
   const stories = compareStories(a, b);
   const classified = stories.map((s) => classify(s, a, b));
-  const changes = stories.flatMap((s) =>
-    s.steps.flatMap((step) => (step.change === null ? [] : [step.change])),
-  );
+  const told = stories.flatMap((s) => s.steps.filter((step) => step.change !== null));
+  const changes = told.flatMap((step) => step.change ?? []);
   const unwritable: Unwritable[] = [
     ...classified.flatMap((c) => c.unwritable),
     ...structureDiffs(a, b),
   ];
-  const tokenPairs = stories.reduce(
-    (n, s) =>
-      n +
-      s.steps.reduce((m, step) => m + (step.k === "pair" ? (step.diff?.tokenPairs ?? 0) : 0), 0),
-    0,
-  );
+  // Two texts that differ are a change.
+  const tokenPairs = told.reduce((n, step) => n + (step.k === "pair" ? (step.diff?.tokenPairs ?? 0) : 0), 0);
   const count = (side: Side): number => side.stories.reduce((n, s) => n + s.items.length, 0);
   const list: ChangeList = {
     changes,

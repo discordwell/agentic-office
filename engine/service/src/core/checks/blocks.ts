@@ -100,21 +100,26 @@ const keyedBy = keptWith<readonly [ShownStories, ShownStories]>();
 
 function keyedAnew(b: BoundDoc, a: BoundDoc): readonly [ShownStories, ShownStories] {
   const keys = keyedNotes(b, a);
+  // Without a note in either, a text is keyed by itself alone.
+  const alone = [b, a].every((x) => x.view.wdoc.noteNumbers.size === 0);
   const keyed = (bound: BoundDoc, key: (text: string) => string): ShownStories => {
     const out = shownOf(bound).map((s) => {
-      const told = s.slice();
+      if (alone) return flatBy(s, [], [], (from, to) => s.slice(from, to).map((x) => told(x, flattenControls(x.text)))).flat();
+      const now = s.slice();
       for (const i of withTokens(s, [], [], (from, to) => tokensIn(s, from, to)).flat()) {
         const x = s[i] as Shown;
-        const text = flattenControls(key(x.text));
-        if (text !== x.text) told[i] = { ...x, text };
+        now[i] = told(x, flattenControls(key(x.text)));
       }
-      return told;
+      return now;
     });
     BOUND.set(out, bound);
     return out;
   };
   return [keyed(b, keys[0]), keyed(a, keys[1])];
 }
+
+const told = (x: Shown, text: string): Shown => (text === x.text ? x : { ...x, text });
+const flatBy = keptByRun<readonly Shown[]>();
 
 /** The blocks whose text holds a token, as a note's or a control's: no other text is keyed. */
 const withTokens = keptInPlace<readonly number[]>();
@@ -252,7 +257,7 @@ export function tableBlocks(
   anchors: ReadonlySet<AnchorId>,
   stamp: TurnStamp,
 ): { readonly anchor: AnchorId; readonly text: string | null }[] {
-  const stories = shownStories(state);
+  const stories = anchors.size === 0 ? null : shownStories(state);
   if (stories === null) return [];
   const goes = (b: Shown): boolean =>
     b.kind === "cell" &&

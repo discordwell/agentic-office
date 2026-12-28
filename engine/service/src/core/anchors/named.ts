@@ -4,7 +4,7 @@
 // apart by their order. A stored map holds each entry's name, so the units of the file's next version from another
 // program, which can drop every id or number them anew, find the anchors they had (match.ts).
 import type { AnchorId, AnchorMap, AnyAnchorEntry, DraftRev, RetiredAnchor } from "@agentic-office/types";
-import { keptWith, sameAsBefore } from "../kept.ts";
+import { keptWith } from "../kept.ts";
 import { matched, PART } from "./match.ts";
 import { fresh, hash32, issuedBy } from "./mint.ts";
 
@@ -73,10 +73,14 @@ export class StoredNames {
   }
   /** The names of the units of a run, the very list of an earlier draft where they are the same. */
   ofRun(run: readonly UnitName[]): readonly string[] {
-    return asBefore(run, partsIn(run, [], () => run.map(partsFor)).map((p) => this.#named(p)));
+    const names = partsIn(run, [], () => run.map(partsFor)).map((p) => this.#named(p));
+    const had = NAMES.get(run);
+    if (had?.every((name, i) => name === names[i]) === true) return had;
+    NAMES.set(run, names);
+    return names;
   }
 }
-const asBefore = sameAsBefore<readonly string[]>();
+const NAMES = new WeakMap<readonly UnitName[], readonly string[]>();
 
 export function storedNames(names: readonly UnitName[]): string[] {
   const stored = new StoredNames();

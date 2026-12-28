@@ -32,6 +32,7 @@ import {
   type WSdtBlock,
   type WTable,
 } from "../wml/index.ts";
+import { alike as saysTheSame } from "../kept.ts";
 import { boxForms, boxWords, plainParts } from "./box-words.ts";
 import { headingOf, listOf, sectionFacts } from "./describe.ts";
 import { storyLock } from "./lock.ts";
@@ -152,7 +153,7 @@ class Flattener implements TableHost {
           if (other === blocks.length && was.story.blocks.length === blocks.length && was.late === Number.POSITIVE_INFINITY) {
             marks.push(...this.takeOver(was, there, null));
             this.ordinal = was.total;
-            return this.flat(marks);
+            return this.flat(was, marks);
           }
           // Its last block is read anew, since one that ends the story can say more.
           const to = was.marks.findLast((m) => m.clean && m.at <= other && m.at < blocks.length && m.view <= was.late);
@@ -170,11 +171,16 @@ class Flattener implements TableHost {
       if (this.shown(b, [j], null).length > 0) j++;
     }
     this.settleCarry();
-    return this.flat(marks);
+    return this.flat(was, marks);
   }
 
-  private flat(marks: readonly Mark[]): Flat {
+  private flat(was: Flat | null, marks: readonly Mark[]): Flat {
     const { wdoc, story, late, ordinal: total } = this;
+    // A block made anew that says what the earlier draft's says at its place is that one.
+    was?.blocks.forEach((old, i) => {
+      const now = this.blocks[i];
+      if (now !== undefined && old !== now && isSame(old, now)) this.blocks[i] = old;
+    });
     return { wdoc, story, blocks: this.blocks, counted: this.counted, marks, late, total };
   }
 
@@ -684,7 +690,7 @@ interface Flat {
   readonly total: number;
 }
 /** So many of a story's blocks from one mark to the next. */
-const STEP = 256;
+const STEP = 128;
 const FLATS = new WeakMap<Story["named"]["t"], Flat>();
 
 const isPara = (x: object): x is WPara => "k" in x && x.k === "p";
@@ -724,6 +730,14 @@ function elementsOf({ source: s, body }: ViewBlock): readonly object[] {
   if (body.k === "text" && body.gone !== undefined) return [...own, ...body.gone];
   return body.k === "opaque" && body.held !== undefined ? [...own, ...body.held.map((h) => h.para)] : own;
 }
+
+function isSame(a: ViewBlock, b: ViewBlock): boolean {
+  if (a.source.k !== b.source.k || !samePath(a.path, b.path)) return false;
+  const [x, y] = [elementsOf(a), elementsOf(b)];
+  if (x.length !== y.length || x.some((e, i) => e !== y[i])) return false;
+  return a.kind === b.kind && a.ordinal === b.ordinal && saysTheSame(a.place, b.place) && saysTheSame(a.editable, b.editable) && saysTheSame(a.body, b.body);
+}
+const samePath = (a: BlockPath, b: BlockPath): boolean => a.length === b.length && a.every((x, i) => x === b[i]);
 
 /** An earlier draft's blocks, each of the element that stands in the story now. */
 function movedBlocks(were: readonly ViewBlock[], now: ReadonlyMap<object, object>): readonly ViewBlock[] {

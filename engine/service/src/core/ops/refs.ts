@@ -39,7 +39,7 @@ import { paraAt } from "../contents/links.ts";
 import { markCopies, NO_COPIES } from "./moved-marks.ts";
 import { parasIn, recounted, type Recounted } from "./captions.ts";
 import { pointersIn } from "./pointers.ts";
-import { showsTarget, shownNow, type Target } from "./ref-shown.ts";
+import { showsTarget, shownNow, type Shown, type Target } from "./ref-shown.ts";
 import { fieldSplices, resultSplices, shown, type Field } from "./ref-written.ts";
 
 /** Where a paragraph that a pending move took away stands now, by its element: its half in its new place. */
@@ -392,6 +392,9 @@ interface Changes {
   readonly direct: boolean;
 }
 
+/** What a field shows once its bookmark's target is `b`, was `a`: of the two and of its own place shownNow reads no more. */
+const shownBy = keptWith<{ readonly now: Shown }>();
+
 /**
  * The splices that make the field `f` of paragraph `p` show what its bookmark stands for now, and lead to the
  * bookmark's copy where it has one and the field is a reference a save writes anew; "left" where what it shows cannot
@@ -409,7 +412,9 @@ function refreshed(
   const place = { at: p.at, moved: c.movedHere.has(p.at) };
   const nexts = c.was.map((was) => {
     const a = was.get(name);
-    return a === undefined || b === undefined ? null : shownNow(f.instr, shown(f.result), a, b, place);
+    if (a === undefined || b === undefined) return null;
+    const by = [a.numbers, b.numbers, a.words, b.words, a.note, b.note, b.at < place.at, b.moved || place.moved];
+    return shownBy(f, by, () => ({ now: shownNow(f.instr, shown(f.result), a, b, place) })).now;
   });
   const text = nexts.find((x) => x !== null && x !== "left")?.text ?? null;
   const left = text === null && nexts.includes("left");

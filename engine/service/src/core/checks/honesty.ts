@@ -43,8 +43,10 @@ function firstDifferences(
   const statements: CheckStatement[] = [];
   const stories = new Set<string>();
   base.forEach((story, s) => {
+    const holds = (g: readonly Shown[] | undefined): boolean => g?.some((x) => x.anchor === story[0]?.anchor) === true;
+    // One story holds the anchor, mostly the one at the same place.
     const other =
-      got.find((g) => g.some((x) => x.anchor === story[0]?.anchor)) ??
+      (holds(got[s]) ? got[s] : got.find(holds)) ??
       got.find((g) => g[0]?.scope === story[0]?.scope) ??
       got[s] ??
       [];

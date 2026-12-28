@@ -5,7 +5,7 @@ import type { CheckStatement, OpenDocument } from "@agentic-office/contracts";
 import type { PartName } from "@agentic-office/types";
 import { REVISION_ELEMENTS } from "../revisions/registry/index.ts";
 import { packageParts, relationshipsOf, type PackagePart } from "../opc/index.ts";
-import { attr, nameElements, tally, type Named } from "../wml/index.ts";
+import { attr, factsBetween, nameElements, tally, type Facts, type Named } from "../wml/index.ts";
 import { attributesOf, tagName } from "../xml/index.ts";
 
 export interface Scan {
@@ -67,7 +67,7 @@ const PAIRS: ReadonlyMap<string, string> = new Map([
 const FIELD: Readonly<Record<string, string>> = { begin: "open|field|", end: "close|field|" };
 
 /** What an element says for the scan, its id last, which may hold any sign: "id|para|0A1B2C3D". */
-const facts = tally((n, i, say) => {
+const saidBy: Facts = (n, i, say) => {
   const name = n.name[i] ?? "";
   if (hasUnbound(n, i, false)) say("unbound");
   if (hasUnbound(n, i, true)) say("unbound|any");
@@ -91,7 +91,8 @@ const facts = tally((n, i, say) => {
   if (pair !== undefined) say(`${pair}|${attr(n, i, "w", "id") ?? ""}`);
   const field = name === "w:fldChar" ? FIELD[attr(n, i, "w", "fldCharType") ?? ""] : undefined;
   if (field !== undefined) say(field);
-});
+};
+const facts = tally(saidBy);
 
 function scanPart(doc: OpenDocument, { name: part, contentType }: PackagePart, all: Told, only: ReadonlySet<string> | null, into: MutableScan): void {
   const rels = new Set(relationshipsOf(doc, part).map((r) => r.id));
@@ -116,10 +117,16 @@ interface MutableScan {
 
 /** What a part's elements say, each with how often. */
 type Told = ReadonlyMap<string, number>;
-const told = (doc: OpenDocument): { readonly part: PackagePart; readonly all: Told }[] =>
-  packageParts(doc).flatMap((part) => (part.xml === null || part.name.endsWith(".rels") ? [] : [{ part, all: facts(nameElements(part.xml.tokens)) }]));
+const told = (doc: OpenDocument): { readonly part: PackagePart; readonly n: Named }[] =>
+  packageParts(doc).flatMap((part) => (part.xml === null || part.name.endsWith(".rels") ? [] : [{ part, n: nameElements(part.xml.tokens) }]));
 
-const NOTHING: Told = new Map();
+/** The facts that one part, or none, says more or less often than another. */
+function between(a: Named | undefined, b: Named | undefined): Iterable<string> {
+  const known = a === undefined || b === undefined ? null : factsBetween(saidBy, a, b);
+  if (known !== null) return known;
+  const [x, y] = [a, b].map((n): Told => (n === undefined ? new Map() : facts(n))) as [Told, Told];
+  return new Set([...x.keys(), ...y.keys()].filter((fact) => x.get(fact) !== y.get(fact)));
+}
 /** A start's fact and its end's: whether a marker is closed hangs on both. */
 const ends = (fact: string): readonly string[] => {
   const of = fact.slice(fact.indexOf("|") + 1);
@@ -129,13 +136,13 @@ const ends = (fact: string): readonly string[] => {
 /** What a part of one package says otherwise, or more or less often, than the same part of the other: all the rest scans alike. */
 export function factsApart(base: OpenDocument, draft: OpenDocument): Set<string> {
   const out = new Set<string>();
-  const was = new Map(told(base).map((x) => [x.part.name, x.all]));
-  const now = new Map(told(draft).map((x) => [x.part.name, x.all]));
+  const was = new Map(told(base).map((x) => [x.part.name, x.n]));
+  const now = new Map(told(draft).map((x) => [x.part.name, x.n]));
   for (const name of new Set([...was.keys(), ...now.keys()])) {
-    const [a, b] = [was.get(name) ?? NOTHING, now.get(name) ?? NOTHING];
+    const [a, b] = [was.get(name), now.get(name)];
     const [r, s] = [base, draft].map((doc) => relationshipsOf(doc, name).map((x) => x.id).join("\n"));
-    if (a !== b) for (const [x, y] of [[a, b], [b, a]] as const) for (const [fact, times] of x) if (y.get(fact) !== times) for (const f of ends(fact)) out.add(f);
-    if (r !== s) for (const x of [a, b]) for (const fact of x.keys()) if (fact.startsWith("rel|")) out.add(fact);
+    for (const fact of between(a, b)) for (const f of ends(fact)) out.add(f);
+    if (r !== s) for (const n of [a, b]) for (const fact of n === undefined ? [] : facts(n).keys()) if (fact.startsWith("rel|")) out.add(fact);
   }
   return out;
 }
@@ -151,7 +158,7 @@ export function scan(doc: OpenDocument, only: ReadonlySet<string> | null = null)
     unbound: new Set(),
     outOfRange: new Set(),
   };
-  for (const { part, all } of told(doc)) scanPart(doc, part, all, only, out);
+  for (const { part, n } of told(doc)) scanPart(doc, part, facts(n), only, out);
   if (only === null) cache.set(doc, out);
   return out;
 }
