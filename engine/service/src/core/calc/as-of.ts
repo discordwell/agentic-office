@@ -37,7 +37,7 @@ const ASKED: Record<AsOfWhat, (model: WorkbookModel) => readonly CellModel[]> = 
 const eitherOf = (one: TrustAsk, other: TrustAsk): TrustAsk => async (cells) => {
   const here = await one(cells);
   const there = await other(cells.filter((at) => here(at) === "disagrees"));
-  return Object.assign((at: CellAt) => (here(at) === "disagrees" && there(at) === "agrees" ? "agrees" : here(at)), here.engine === undefined ? {} : { engine: here.engine });
+  return Object.assign((at: CellAt) => (here(at) === "disagrees" && there(at) === "agrees" ? "agrees" : here(at)), { ...(here.engine === undefined ? {} : { engine: here.engine }), ...(here.isUnstored === undefined ? {} : { isUnstored: here.isUnstored }) });
 };
 
 export async function bookAsOf(book: Book, whose: Whose, calculator: Calculator, deadlineMs: number, what: AsOfWhat = "day"): Promise<AsOf> {

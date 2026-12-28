@@ -3,7 +3,7 @@
 // guard can hold each written value to the engine's.
 import type { CalcOutcome, CellValue, RecalcFacts, RefusalReason } from "@agentic-office/contracts";
 import type { CellAt, PartName } from "@agentic-office/types";
-import { addressOf, formulaCells, keyOf, recalculate, type BatchInput } from "../calc/index.ts";
+import { addressOf, cellsWithout, keyOf, recalculate, type BatchInput } from "../calc/index.ts";
 import { asCellValue } from "../calc/cells.ts";
 import { replaceParts, withoutParts, type PartEdit } from "../opc/index.ts";
 import { readWorkbook } from "../sml/index.ts";
@@ -71,7 +71,7 @@ export async function settle(
   writes: readonly CellWrite[],
   { rewritten = [], named = [], moved = null }: ReachedBeside = {},
 ): Promise<Settled | RefusalReason> {
-  const missing = ctx.worksOutMissing === true ? formulaCells(after.model).filter((c) => c.cached === null).map((c) => c.at) : [];
+  const missing = ctx.worksOutMissing === true ? cellsWithout(after.model).map((c) => c.at) : [];
   const recalc = await recalculate({
     doc: after.doc,
     model: after.model,

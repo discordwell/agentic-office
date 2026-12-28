@@ -44,7 +44,7 @@ export function* membersOf(model: WorkbookModel, c: CellModel): Iterable<CellMod
     }
 }
 
-function trustOfCell(
+export function trustOfCell(
   c: CellModel,
   book: BookFacts,
   outcome: Extract<CalcOutcome, { ok: true }>,
@@ -108,7 +108,7 @@ export const askedAt =
       const old = there.get(keyOf(at)) ?? null;
       return old === null ? undefined : say?.(old);
     };
-    return Object.assign(from(of), { engine: from(of.engine) });
+    return Object.assign(from(of), { engine: from(of.engine), isUnstored: (at: CellAt) => from(of.isUnstored)(at) === true });
   };
 
 /** The trust of a formula cell; undefined for one the base does not hold. */
@@ -116,6 +116,8 @@ export interface Trusted {
   (at: CellAt): Trust | undefined;
   /** What the engine makes of it in the base, where it was worked out. */
   readonly engine?: (at: CellAt) => EngineValue | undefined;
+  /** Whether the base stores no result for it: there is none to hold ao's to, so what is made of it now tells its trust. */
+  readonly isUnstored?: (at: CellAt) => boolean;
 }
 /** Says the trust of formula cells once it has worked out what it takes. */
 export type TrustAsk = (cells: readonly CellAt[]) => Promise<Trusted>;
@@ -127,15 +129,17 @@ export type TrustAsk = (cells: readonly CellAt[]) => Promise<Trusted>;
 export function trustWhenAsked(doc: OpenDocument, model: WorkbookModel, calculator: Calculator, deadlineMs: () => number, whose: Whose = AMERICAN): TrustAsk {
   const known = new Map<string, Trust>();
   const values = new Map<string, EngineValue>();
+  const unstored = new Set<string>();
   const book = bookFacts(model, whose);
   return async (cells) => {
-    const asked = cells.filter((at) => !known.has(keyOf(at)));
+    const asked = cells.filter((at) => !known.has(keyOf(at)) && !unstored.has(keyOf(at)));
     // One that counts by the day has another value than the file's on another one: what reads it is held to the file's.
     const fresh = asked.filter((at) => {
       const c = sheetOf(model, at.sheet)?.cells.get(at.row, at.col);
       const facts = c === undefined ? null : formulaFacts(c, book);
-      if (facts === null || !facts.environment || facts.external || facts.lacks !== null || facts.risky !== null) return true;
-      known.set(keyOf(at), "volatile_env");
+      if (facts?.environment === true && !facts.external && facts.lacks === null && facts.risky === null) known.set(keyOf(at), "volatile_env");
+      else if (c !== undefined && c.formula !== null && c.cached === null) unstored.add(keyOf(at));
+      else return true;
       return false;
     });
     if (fresh.length > 0) {
@@ -147,7 +151,7 @@ export function trustWhenAsked(doc: OpenDocument, model: WorkbookModel, calculat
       for (const [key, t] of trustMap(part, worked, whose)) if (!known.has(key)) known.set(key, t);
       if (worked.outcome.ok) for (const [key, v] of worked.outcome.values) if (!values.has(key)) values.set(key, v);
     }
-    return Object.assign((at: CellAt) => known.get(keyOf(at)), { engine: (at: CellAt) => values.get(keyOf(at)) });
+    return Object.assign((at: CellAt) => known.get(keyOf(at)), { engine: (at: CellAt) => values.get(keyOf(at)), isUnstored: (at: CellAt) => unstored.has(keyOf(at)) });
   };
 }
 
