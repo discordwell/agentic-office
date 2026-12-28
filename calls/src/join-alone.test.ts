@@ -45,6 +45,8 @@ const STEPS: Readonly<Record<string, readonly string[]>> = {
   "Enter in front of a line, whose name the empty line takes, and the next one joined to it": [two("", HEADING), first + line(2, "") + para(run(TAR) + run(GATE)) + last],
   "a line taken out beside a bold one, and taken back": [first + line(2, `<w:r><w:rPr><w:b/></w:rPr><w:t>${TAR}</w:t></w:r>`) + line(3, field("PAGE", "3")) + last, first + line(2, `<w:r><w:rPr><w:b/></w:rPr><w:t>${TAR}</w:t></w:r>`) + last, first + line(2, `<w:r><w:rPr><w:b/></w:rPr><w:t>${TAR}</w:t></w:r>`) + line(3, field("PAGE", "3")) + last],
   "a line joined to another, in a range that some may edit": [first + line(2, run(TAR)) + line(3, `<w:permStart w:id="12" w:edGrp="everyone"/>${run(GATE)}`) + line(9, `${run(KEYS)}<w:permEnd w:id="12"/>`), first + line(2, run(TAR) + `<w:permStart w:id="12" w:edGrp="everyone"/>${run(GATE)}`) + line(9, `${run(KEYS)}<w:permEnd w:id="12"/>`)],
+  "all words of a line deleted but for the bookmark that begins in it, and a line typed behind it": [first + line(2, run("Tar ") + START) + line(3, run(GATE) + END) + last, first + line(2, run(" ") + START) + line(4, run(KEYS)) + line(3, run(GATE) + END) + last],
+  "a comment over lines that were made one, and taken back": [first + line(2, run("The ") + '<w:commentRangeStart w:id="1"/>' + run("tar.")) + line(3, run("The gate") + '<w:commentRangeEnd w:id="1"/><w:r><w:commentReference w:id="1"/></w:r>' + run(" is shut.")) + last, para('<w:commentRangeStart w:id="1"/>' + run(LOFT) + run("The ") + run("tar."), { id: "1B000001" }) + line(3, run("The gate") + '<w:commentRangeEnd w:id="1"/><w:r><w:commentReference w:id="1"/></w:r>' + run(" is shut.")) + last, first + line(2, run("The ") + '<w:commentRangeStart w:id="1"/>' + run("tar.")) + line(3, run("The gate") + '<w:commentRangeEnd w:id="1"/><w:r><w:commentReference w:id="1"/></w:r>' + run(" is shut.")) + last],
   "Enter behind the space that follows a comment": [first + line(2, commented(1, run("The tar")) + run(" stays.")) + last, first + line(2, commented(1, run("The tar")) + run(" ")) + line(4, run("stays.")) + last],
   "Enter, and a comment on the second half, and taken back": [first + line(2, run(TAR)) + last, first + line(2, run("The tar ")) + line(4, commented(1, run("is kept outside."))) + last, first + line(2, run(TAR)) + last],
 };
@@ -148,6 +150,18 @@ test("Backspace between two lines waits as the end of the first one struck, and 
     const { file } = await joined(now, theirs, true);
     expect(partOf(file)).not.toContain("<w:delText");
     expect([seen(await decided(file, "accept")), seen(await decided(file, "reject"))]).toEqual([seen(theirs), seen(now)]);
+  }
+});
+
+test("Backspace waits in a cell, between words with no space, and beside an Enter at the very end, and is the one or the other file once decided", async () => {
+  const cell = (...some: readonly string[]): string => `<w:tbl><w:tblPr/><w:tblGrid><w:gridCol w:w="2000"/></w:tblGrid><w:tr><w:tc>${some.join("")}</w:tc></w:tr></w:tbl>`;
+  const [a, b] = [line(2, run("The tar is kept outside")), line(3, run("the gate is shut"))];
+  const both = line(2, run("The tar is kept outside") + run("the gate is shut"));
+  for (const [now, theirs] of [[first + cell(a, b) + last, first + cell(both) + last], [first + a + b, first + both + line(4, "")]] as const) {
+    const [N, T] = [word(now), word(theirs)];
+    const { file } = await joined(N, T, true);
+    expect(seen(await decided(file, "accept"))).toEqual(seen(T));
+    expect(seen(await decided(file, "reject")).filter((l) => l !== "")).toEqual(seen(N));
   }
 });
 

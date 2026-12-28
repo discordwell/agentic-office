@@ -22,14 +22,17 @@ export class Side {
 
   /** A comment of the file by its w:id, as all three versions call it; null for one that the others lack. */
   readonly #comment: (id: string) => string | null;
+  /** The same for one that stands on other lines than it did, too. */
+  readonly #anywhere: (id: string) => string | null;
   #bookmarks: Map<string, string> | null = null;
 
-  constructor(doc: OpenDocument, wdoc: WDoc, story: Story, note: (kind: "fn" | "en", id: string) => string, comment: (id: string) => string | null) {
+  constructor(doc: OpenDocument, wdoc: WDoc, story: Story, note: (kind: "fn" | "en", id: string) => string, comment: (id: string) => string | null, anywhere: (id: string) => string | null = comment) {
     this.at = { doc, wdoc, story };
     this.n = story.named;
     this.story = story;
     this.#note = note;
     this.#comment = comment;
+    this.#anywhere = anywhere;
     const walk = (blocks: readonly WBlock[]): void => {
       for (const b of blocks)
         if (b.k === "p") this.#paras.set(b.at, b);
@@ -148,7 +151,7 @@ export class Side {
     const out: string[] = [];
     for (let i = el; i <= (this.n.t.pair[el] ?? el); i++) {
       const [name = "", id] = [this.n.name[i], attr(this.n, i, "w", "id") ?? ""];
-      const is = /^w:bookmark(?:Start|End)$/u.test(name) ? this.#bookmarkOf(id) : /^w:comment(?:RangeStart|RangeEnd|Reference)$/u.test(name) ? this.#comment(id) : null;
+      const is = /^w:bookmark(?:Start|End)$/u.test(name) ? this.#bookmarkOf(id) : /^w:comment(?:RangeStart|RangeEnd|Reference)$/u.test(name) ? this.#anywhere(id) : null;
       if (is != null) out.push(`${name} ${is}`);
     }
     return out;

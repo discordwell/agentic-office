@@ -376,6 +376,8 @@ export class Blocks {
     const put = ends.filter((p) => p.name === "w:ins" || p.name === "w:moveTo");
     const range = elementRange(n.t, z);
     const own = this.splices.find((s) => s.from === range.from && s.to === range.to);
+    // The last line is one stretch with others, whose ends wait already.
+    if (own === undefined && this.splices.some((s) => s.from <= range.from && range.to <= s.to && s.to > s.from)) return;
     const line = headOf(own?.text ?? this.#n.source(z));
     const marks = waits.length > 0 ? waits.map((p) => ({ ...p, xml: this.#carry.loose(p.xml, this.#t.story.part, this.#n.story.part) })) : put.map((p) => ({ name: "w:ins", xml: p.xml.replace(/^<w:moveTo\b/u, "<w:ins") }));
     // With the end of a section goes the section.
@@ -708,7 +710,12 @@ export class Blocks {
         done.begins.set(p, z);
       }
     };
-    if (this.#ask.only === null || whole) for (const some of this.#stretches(all)) group(...some, this.#taken(some, all));
+    if (this.#ask.only === null || whole)
+      for (const some of this.#stretches(all)) {
+        const taken = this.#taken(some, all);
+        // One line for another is no line parted: it comes as it stands, or the two are what they are.
+        if (taken !== null || some[0].length + some[1].length > 2) group(...some, taken);
+      }
     for (const x of all.B) {
       const [y, z] = [all.toT.get(x), all.toN.get(x)];
       if (!isP(b, x) || !isP(t, y) || !isP(n, z) || done.has(x)) continue;
@@ -793,6 +800,8 @@ export class Blocks {
       const [xs, ys] = [with_("x"), with_("y")];
       /** By row, whether it is of one group with the next. */
       const goesOn = new Set<number>();
+      /** Rows between which a bookmark went. */
+      const marked = new Set<number>();
       const link = (p: number, q: number): void => {
         for (let r = Math.min(p, q); r < Math.max(p, q); r++) goesOn.add(r);
       };
@@ -805,6 +814,7 @@ export class Blocks {
         for (const mark of t.marksIn(el)) {
           const was = marks.get(mark);
           if (was !== undefined && (mark.startsWith("w:bookmark") || shared(was.i, m) !== null || !(isAlone(was.row) || isAlone(row)))) link(was.row, row);
+          if (was !== undefined && was.row !== row && mark.startsWith("w:bookmark")) marked.add(was.row).add(row);
         }
       });
       const ends = [xs.filter(({ el }) => sectionOf(b, el) >= 0), ys.filter(({ el }) => sectionOf(t, el) >= 0)].map((all, side, both) => all.filter(({ row }) => both[1 - side]?.every((o) => o.row !== row)));
@@ -815,7 +825,7 @@ export class Blocks {
         const own = some.slice(first, r + 1);
         const [gB, gT] = [own.flatMap(({ x }) => x ?? []), own.flatMap(({ y }) => y ?? [])];
         const gN = gB.flatMap((x) => toN.get(x) ?? []);
-        if (gB.length === 0 || gT.length === 0 || gB.length + gT.length < 3 || gN.length !== gB.length) continue;
+        if (gB.length === 0 || gT.length === 0 || own.length === 1 || (gB.length + gT.length < 3 && !marked.has(r)) || gN.length !== gB.length) continue;
         if (gN.some((z, i) => (i > 0 && atN.get(z) !== (atN.get(gN[i - 1] as number) ?? -1) + 1) || !isP(n, z) || this.#words(n, z, true) !== this.#words(b, gB[i] as number, true))) continue;
         out.push([gB, gT, gN]);
       }

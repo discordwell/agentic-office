@@ -171,10 +171,11 @@ export function putOnto(asked: OntoAsk): Onto {
   const nowNote = new Map([...noteN].map(([x, b]) => [b, x] as const));
   const added = new Set([...ask.remarks.added, ...ask.remarks.moved.map((c) => c.theirs)]);
   const shifted = ask.remarks.same.filter((c) => c.shifted);
-  const comment = (side: "base" | "theirs" | "now"): ((id: string) => string | null) => {
-    const names = new Map(ask.remarks.same.map((c) => [c[side], c.base] as const));
+  const named = (some: readonly { readonly base: string; readonly theirs: string; readonly now: string }[]) => (side: "base" | "theirs" | "now"): ((id: string) => string | null) => {
+    const names = new Map(some.map((c) => [c[side], c.base] as const));
     return (id) => names.get(id) ?? null;
   };
+  const [comment, anywhere] = [named(ask.remarks.same), named([...ask.remarks.same, ...ask.remarks.moved])];
   const placed = new Map<string, string>();
   /** A number that no comment of `theirs` comes over with. */
   const freeId = (): string => {
@@ -265,9 +266,9 @@ export function putOnto(asked: OntoAsk): Onto {
     if (b !== undefined && (t === undefined) !== (n === undefined) && (part.scope.base === "fn" || part.scope.base === "en")) clashes.push(...lostNotes(b, t, n, part));
     if (b === undefined || t === undefined || n === undefined) continue;
     const blocks = new Blocks(
-      new Side(ask.base, docs.base, b, (kind, id) => `${kind}:${id}`, comment("base")),
-      new Side(ask.theirs, docs.theirs, t, (kind, id) => noteT.get(`${kind}:${id}`) ?? `${kind} ${noteWords(docs.theirs, kind, id)}`, comment("theirs")),
-      new Side(ask.now, docs.now, n, (kind, id) => noteN.get(`${kind}:${id}`) ?? `${kind} ${noteWords(docs.now, kind, id)}`, comment("now")),
+      new Side(ask.base, docs.base, b, (kind, id) => `${kind}:${id}`, comment("base"), anywhere("base")),
+      new Side(ask.theirs, docs.theirs, t, (kind, id) => noteT.get(`${kind}:${id}`) ?? `${kind} ${noteWords(docs.theirs, kind, id)}`, comment("theirs"), anywhere("theirs")),
+      new Side(ask.now, docs.now, n, (kind, id) => noteN.get(`${kind}:${id}`) ?? `${kind} ${noteWords(docs.now, kind, id)}`, comment("now"), anywhere("now")),
       part,
       carry,
       { prefer: ask.prefer, stamp: ask.stamp, habit: ask.habit, anew: ask.anew, only: part.only, heads, shifted: new Set(shifted.map((c) => c.base)), revised: [b, t].some((s) => /<w:(?:ins|del|moveFrom|moveTo)\b/u.test(s.named.t.source)), remarked: roundMarks(t.named, new Set([...added, ...shifted.map((c) => c.theirs)])), newer: { theirs: roundMarks(t.named, newer.theirs), now: roundMarks(n.named, newer.now) }, back: (el) => comesBack(t.named, el), whole, again: (xml) => again(n.named, xml), both, keeps: (id) => void kept.add(id) },
