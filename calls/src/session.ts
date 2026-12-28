@@ -16,7 +16,7 @@ import type { FileId } from "@agentic-office/files";
 import { policyOf, SWITCHES } from "@agentic-office/host/session";
 import { newId, type Clock, type ToolActor } from "@agentic-office/ids";
 import { SideStore } from "@agentic-office/runtime/ao";
-import { attributeValues, DEFAULT_LIMITS, packageParts, revisionsIn, viewOf, type MadeLike } from "@agentic-office/service/core";
+import { attr, attributeValues, DEFAULT_LIMITS, packageParts, placesOf, revisionsIn, viewOf, type MadeLike, type Named } from "@agentic-office/service/core";
 import { folderFile, openFolderSession, renderDraft, type OpenedFolderSession, type Rendered } from "@agentic-office/service/folder";
 import { openDocSession } from "@agentic-office/service/session";
 import { regexRunner } from "@agentic-office/tools/regex";
@@ -177,9 +177,17 @@ function startOf(file: WordFile, author: string): Promise<Start> {
   });
 }
 
-/** The file's lines, which are the same whoever asks. */
+/** Whoever has a tracked change of a paragraph mark's look in the file: a line tells the look to them alone, as their own. */
+const markAuthorsOf = ({ open, doc }: WordFile): ReadonlySet<string | undefined> =>
+  open.held("word mark authors", () => {
+    const inMark = (n: Named, i: number): boolean => n.name[n.t.parent[n.t.parent[i] ?? -1] ?? -1] === "w:pPr";
+    return new Set(viewOf(doc).wdoc.stories.flatMap(({ named: n }) => placesOf(n, "w:rPrChange").flatMap((i) => (inMark(n, i) ? [attr(n, i, "w", "author")] : []))));
+  });
+
+/** The file's lines, which are the same whoever asks but for the looks of their own that they are told. */
 export function linesOf(file: WordFile, author = ""): Promise<Layout> {
-  return file.open.held("word lines", async () => {
+  const own = markAuthorsOf(file).has(author) ? ` of ${author}` : "";
+  return file.open.held(`word lines${own}`, async () => {
     const { rendered, anchors } = await startOf(file, author);
     return inTurns(layoutOf(rendered.files, rendered.base, file.doc, anchors));
   });
