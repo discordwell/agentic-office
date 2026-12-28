@@ -49,6 +49,7 @@ export function toldMoves(changes: readonly SaidChange[], p: Pairs): SaidChange[
       kind: table === now ? ("moved" as const) : ("text" as const),
       oldLine: old.line,
       oldPara: old.para,
+      oldPartName: old.partName,
       oldAt: old.at,
       ...(table === now && after !== undefined ? { after } : {}),
       was: r.was,

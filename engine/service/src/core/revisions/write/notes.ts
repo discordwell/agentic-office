@@ -6,7 +6,7 @@
 // those ranges, or stays without them once nothing in it is pending (17.13.5.4 to 17.13.5.7).
 import type { OpenDocument } from "@agentic-office/contracts";
 import type { PartName } from "@agentic-office/types";
-import { mainDocumentPart, packagePart, relationshipsOf } from "../../opc/index.ts";
+import { mainDocumentPart, packagePart, relationshipsOf, replaceParts } from "../../opc/index.ts";
 import {
   asidesWithout,
   attr,
@@ -97,6 +97,23 @@ export function notePass(pass: Pass, before: Refs, w: PartWriter): void {
       .map((c) => ({ ...elementRange(n.t, c), text: "" }));
     removeAll(pass, part, n, splices, w);
   }
+}
+
+/**
+ * `doc` without the notes that it refers to no more though `before` did, by "fn:<w:id>": a note goes with its mark also
+ * where that was the author's own pending insertion, which leaves nothing struck for an acceptance to take.
+ */
+export function withoutLostNotes(before: OpenDocument, doc: OpenDocument): { readonly doc: OpenDocument; readonly keys: ReadonlySet<string> } {
+  const [had, has] = [referencedNotes(before), referencedNotes(doc)];
+  const keys = new Set((["fn", "en"] as const).flatMap((kind) => [...had[kind]].filter((id) => !has[kind].has(id)).map((id) => `${kind}:${id}`)));
+  if (keys.size === 0) return { doc, keys };
+  const pass: Pass = { doc, survivors: new Map() };
+  notePass(pass, had, (d, part, text) => {
+    const r = replaceParts(d, [{ part, text }]);
+    if (!r.ok) throw new RangeError(`${part}: ${r.refusal.detail}`);
+    return r.doc;
+  });
+  return { doc: pass.doc, keys };
 }
 
 const COMMENT_MARKS = new Set(["w:commentRangeStart", "w:commentRangeEnd", "w:commentReference"]);

@@ -26,6 +26,8 @@ export interface TableSheet {
   readonly rows: readonly (readonly (TableCell | null)[])[];
   /** The header's row, from 0, bold and held in view with the rows above it; null for none. */
   readonly header: number | null;
+  /** Each column's width where it is asked for, in digits; what stands in it decides where it is not. */
+  readonly widths?: readonly (number | null)[];
 }
 
 const LEAST_WIDTH = 9;
@@ -71,7 +73,8 @@ function columnOf(sheet: TableSheet, col: number): Column {
     else if (r !== sheet.header) words++;
   });
   const wraps = breaks || need + PADDING > MAX_WIDTH;
-  return { width: Math.max(LEAST_WIDTH, widthFor(need + PADDING + AIR)), wraps, right: numbers > words, codes };
+  const asked = sheet.widths?.[col] ?? null;
+  return { width: asked ?? Math.max(LEAST_WIDTH, widthFor(need + PADDING + AIR)), wraps: wraps || (asked !== null && need + PADDING > asked), right: numbers > words, codes };
 }
 
 /** The width in digits a page takes upright and on its side, A4 or Letter with the margins a new workbook has. */

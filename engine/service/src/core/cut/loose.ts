@@ -1,5 +1,5 @@
-// What one piece of a cut opens and another part of the file closes, or the other way round: a bookmark, a comment's
-// words, a moved passage, a field over several paragraphs. The units stay as they are; the missing half goes beside them,
+// What runs over blocks of a cut and starts or ends outside them: a bookmark, a comment's words, a moved passage, a field
+// over several paragraphs. The units stay as they are; the missing half goes beside them,
 // a mark between two blocks, a field's in a paragraph of its own, so that every program reads the small file whole.
 import { markupAt } from "../constructs/xml.ts";
 import { attr, type Named } from "../wml/index.ts";
@@ -18,17 +18,29 @@ export interface Around {
 
 const RANGE = /^w:(bookmark|commentRange|moveFromRange|moveToRange|perm|customXml\w+Range)(Start|End)$/u;
 
-/** Each half of a range in the story by its kind and id: where it starts and ends; the first of each. */
-const rangesOf = oncePerPart((n): ReadonlyMap<string, { readonly start?: number; readonly end?: number }> => {
-  const out = new Map<string, { start?: number; end?: number }>();
+interface Range {
+  readonly kind: string;
+  start?: number;
+  end?: number;
+  /** Of a comment, the run with its mark. */
+  mark?: number;
+}
+/** Each range of the story by its kind and id: where it starts and ends; the first of each. */
+const rangesOf = oncePerPart((n): ReadonlyMap<string, Readonly<Range>> => {
+  const out = new Map<string, Range>();
+  const of = (kind: string, i: number): Range => {
+    const key = `${kind} ${attr(n, i, "w", "id") ?? ""}`;
+    const range = out.get(key) ?? { kind };
+    out.set(key, range);
+    return range;
+  };
   for (let i = 0; i < n.t.count; i++) {
+    if (n.name[i] === "w:commentReference") of("commentRange", i).mark ??= n.t.parent[i] ?? i;
     const m = RANGE.exec(n.name[i] ?? "");
     if (m === null) continue;
-    const key = `${m[1]} ${attr(n, i, "w", "id") ?? ""}`;
-    const had = out.get(key) ?? {};
-    if (m[2] === "Start") had.start ??= i;
-    else had.end ??= i;
-    out.set(key, had);
+    const range = of(m[1] ?? "", i);
+    if (m[2] === "Start") range.start ??= i;
+    else range.end ??= i;
   }
   return out;
 });
@@ -82,25 +94,24 @@ export function looseEnds(n: Named, blocks: readonly number[], holds: (token: nu
     return had;
   };
   const end = (el: number): number => n.t.pair[el] ?? el;
-  /** The last block that starts before a token, and the first that ends after it. */
-  const before = (token: number): number | undefined => blocks.findLast((b) => b < token);
-  const after = (token: number): number | undefined => blocks.find((b) => end(b) > token);
   const markup = (i: number): string => {
     const { from, to } = elementRange(n.t, i);
     return n.t.source.slice(from, to);
   };
-  for (const { start, end: stop } of rangesOf(n).values()) {
-    if (start === undefined || stop === undefined || holds(start) === holds(stop)) continue;
-    const beside = holds(start) ? before(stop) : after(start);
-    if (beside === undefined) continue;
-    if (holds(start)) at(beside).after.marks.push(markup(stop));
-    else at(beside).before.marks.push(markup(start));
+  for (const { kind, start, end: stop, mark } of rangesOf(n).values()) {
+    if (start === undefined || stop === undefined) continue;
+    const [first, last] = [blocks.find((b) => end(b) > start), blocks.findLast((b) => b < stop)];
+    if (first === undefined || last === undefined || first > last) continue;
+    if (!holds(start)) at(first).before.marks.push(markup(start));
+    if (!holds(stop)) at(last).after.marks.push(markup(stop));
+    // A program shows a comment by the mark that ends its words.
+    if (kind === "commentRange" && mark !== undefined && !holds(mark)) at(last).after.paragraphs.push(markup(mark));
   }
   for (const f of fieldsOf(n)) {
     if (holds(f.begin) ? holds(f.end) : !f.runs) continue;
     // A field runs on through blocks that hold neither end of it, as a table of contents does through its entries.
     const opens = holds(f.begin) ? undefined : blocks.find((b) => b > f.begin);
-    const closes = holds(f.end) ? undefined : (blocks.findLast((b) => end(b) < f.end) ?? (holds(f.begin) ? before(f.begin) : undefined));
+    const closes = holds(f.end) ? undefined : (blocks.findLast((b) => end(b) < f.end) ?? (holds(f.begin) ? blocks.findLast((b) => b < f.begin) : undefined));
     if (!holds(f.begin) && !holds(f.end) && (opens === undefined || closes === undefined || opens > closes)) continue;
     const m = markupAt(n, f.begin);
     const run = (inner: string): string => `<${m.w.el("r")}>${inner}</${m.w.el("r")}>`;

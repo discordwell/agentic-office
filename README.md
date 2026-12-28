@@ -402,7 +402,8 @@ it lists is named by a note, `contents_left`; `onlyAsked: false` brings it up to
 pending changes that hold the begin and the end of a tracked list are one, by one id, on each of its lines.
 
 A footnote or an endnote, the first of a file too, is an edit of its own. Its mark goes after the words `on` of the line,
-as the other edits leave them, or after all its words, and Word's numbers count on from it:
+as the other edits leave them, or after all its words, and Word's numbers count on from it. It looks as most notes of
+the file do:
 
 ```js
 await change(file, [
@@ -412,7 +413,8 @@ await change(file, [
 ```
 
 The words of a note have a line among the file's, "[^1]: In *winter*, two.", and are changed there as any others. A note
-goes when its mark is left out of the line it stands on.
+goes when its mark is left out of the line it stands on, or its first line is taken out. A paragraph is not added to a
+note that is there: a new note takes its place.
 
 An edit that cannot be made refuses the whole call, and the answer says which edit, with a code and a sentence. With
 `allOrNothing: false` the others are written. With `onlyAsked: false` a call also does what `ao save` does for an agent
@@ -426,16 +428,17 @@ const some = await cut(done.file, done.changes.flatMap((c) => (c.now === null ||
 if (!some.ok) throw new Error(some.refused[0].said);
 
 await writeFile("changed.docx", some.file); // about 30 KB of a contract of 700 pages
-some.places.blocks[0]; // { line: "k3m9xq", partName: "/word/document.xml", at: 412, cutAt: 0, count: 1 }
+some.places.blocks[0]; // { partName: "/word/document.xml", at: 412, cutAt: 0, count: 1 }
 ```
 
 The lines look and read there as in the long file: with their styles, fonts, pictures, notes, comments and tracked changes,
 a list going on at its number, each on the paper of its section. A row comes in its table, a table whole, a note with the
 line its mark is on, and a line of a header or footer in that header or footer. The markup of each paragraph stays as it
-is, and so do the ids in it. `places` is plain data that says where each stands: its line, the number of its first
-paragraph in the long file (`at`) and in the cut (`cutAt`), and how many it has. What the cut needs beside them, such as a
-paragraph that ends a section, is in no place. Where a cut leaves out items of a list between two that it has, those after
-the gap are in a list of their own, and `places.lists` names the list of the long file.
+is, and so do the ids in it. `places` is plain data that says where each stands: the number of its first paragraph in the
+long file (`at`) and in the cut (`cutAt`), and how many it has. What the cut needs beside them, such as a paragraph that
+ends a section, is in no place. Where a cut leaves out items of a list between two that it has, those after the gap are
+in a list of their own, and `places.lists` names the list of the long file. A reference to a clause that is not in the cut
+shows the number it has; a program that works such fields out anew as it draws, as LibreOffice does, finds none there.
 
 ##### Workbooks
 
@@ -539,9 +542,10 @@ With `onlyAsked`, as it is unless a call says otherwise, no box, column, row or 
 
 ##### PDFs
 
-`read` serves PDFs, and `change` serves the fields of their forms and what lies on their pages: marks, and words, ticks and
-pictures put at a place. The edits of whole pages, of printed words and of what is blacked out are the shape of what it
-will take: until a version serves one, it is refused with the code `not_served`.
+`read` serves PDFs, and `change` serves the fields of their forms, what lies on their pages (marks, and words, ticks and
+pictures put at a place), the pages themselves, lines that run over many of them and the words they print. The edits that
+black something out are the shape of what it will take: until a version serves them, they are refused with the code
+`not_served`.
 
 ```js
 const file = await readFile("mooring.pdf");
@@ -597,18 +601,37 @@ await change(
 ```
 
 A mark's `box` is its place and its size: a picture is drawn as wide and as high as it, and words go on to the next line
-in a narrower one. `{ back: line, from: earlier }` puts a mark back as another state of the file has it: one that was taken off, moved
-or worded otherwise since.
+in a narrower one. A mark that is taken off takes the answers to it along. `{ back: line, from: earlier }` puts a mark
+back as another state of the file has it, one that was taken off, moved or worded otherwise since, and its answers with it.
 
-`pages` is the list of all pages the file has from then on. A page that is not in it goes:
+`pages` is the list of all pages the file has from then on. A page that is not in it goes, and what was on it is gone from
+the file; `{ remove: "p3" }` takes out one:
 
 ```js
 await change(file, [{ pages: [2, { page: 1, turn: 90 }, { from: await readFile("map.pdf") }, { blank: true }] }], { author });
 ```
 
-A printed line is changed on its own place, in the page's typeface: `{ line, text }`, `{ after: line, text }` and
-`{ remove: line }`. `{ running: "Page 1", pages: [1, 2, 3], at: "bottom centre", numbered: true }` prints a line on many
-pages.
+A page put elsewhere, turned, taken out or brought in is one change, and the pages that only have another number are none.
+In every edit of a call a page is meant by the number it has in the file given, whatever becomes of the pages.
+
+A printed line is changed in its own place, in the page's typeface, and a new one goes under another:
+
+```js
+await change(
+  file,
+  [
+    { line: of("words")[3].line, text: "The berth is let until May." },
+    { after: of("words")[3].line, text: "It can be renewed in April." },
+    { remove: of("words")[5].line },
+    { running: "Page 1", pages: [1, 2, 3], at: "bottom centre", numbered: true },
+  ],
+  { author },
+);
+```
+
+No word of a PDF moves to another line, so a text that has no room where the old one stood is refused as `no_room`, with
+how many characters fit. What stands under a new line goes down for it where the page has room. A page that is a scan
+stays as it is: `{ page, at, text }` puts words over it.
 
 Words are blacked out for good: what is under the black is taken out of the file, and so are its copies in the
 properties, the attached files and the text a search finds. Where that cannot be shown, the call is refused:
@@ -623,7 +646,7 @@ written: `"whole"`, with nothing left in it of what was replaced, or `"added"`, 
 
 #### What changed between two files, and two versions made into one
 
-`compare` and `join` take Word files, workbooks and decks. For PDFs their types stand, to write against.
+`compare` and `join` take two or three files of one format: Word files, workbooks, decks or PDFs.
 
 ```js
 import { compare, join } from "agentic-office/calls";
@@ -780,17 +803,59 @@ await make({ as: "word", like: await readFile("house.docx"), text: "# Notice\nTh
 under that one's heads. What does not come along, as macros or a protection, stands in `notes`. A new file has the styles,
 paper and heads of `like` and none of its words; with no `like` it is plain, on the paper of its language.
 
-The types of the kinds below stand. Until a version serves them, `make` answers with the code `not_served`:
+A copy to send has none of what its reader is not meant to get:
 
-| Asked | Given |
-| ----- | ----- |
-| `{ as: "copy", of, changes: "accept" }` | A copy to send: no tracked changes, comments, hidden words, names of authors or earlier paths |
-| `{ as: "pdf", papers: [{ file, name, pages }, …], contents: { title }, numbers: { first: "1" } }` | One PDF of others' pages, with a linked list in front and page numbers |
-| `{ as: "workbook", sheets: [{ name, columns, rows }] }` | A workbook of rows with values of their kinds |
-| `{ as: "deck", like, text }` | A new deck in the look of another |
-| `{ as: "word", from, convert }` | A file of today's kind from a `.doc`, `.odt`, `.xls` and so on, by a program of yours, with what differs |
+```js
+const copy = await make({ as: "copy", of: await readFile("offer.docx"), changes: "accept" });
 
-`check` comes after them. It says what a file holds beside what its reader sees, as data and without advice:
+copy.took.map((h) => h.said); // ["3 tracked changes by Karl Wren are not decided.", "These words are hidden: …", …]
+copy.left; // what a person would still find in it, as `check` gives it: a link to a file on your disk, its title
+```
+
+`changes: "reject"` takes them back and `"keep"` leaves them. `keep: ["comments", "names", "hidden"]` names what stays
+all the same.
+
+PDFs are bound into one, with a list of them in front, each line of it a link, and a number on each page:
+
+```js
+const bound = await make({
+  as: "pdf",
+  papers: [
+    { file: await readFile("rules.pdf"), name: "House rules" },
+    { file: await readFile("minutes.pdf"), name: "Minutes of May", pages: [1, 3] },
+  ],
+  contents: { title: "Papers" },
+  numbers: { first: "Page 1 of 9" }, // the count of all pages is worked out
+});
+bound.papers[1]; // { name: "Minutes of May", page: 14, pages: 2 }
+```
+
+ao draws nothing here: a file of another kind goes in as the PDF that its own program makes of it.
+
+A workbook is made of sheets with rows, and a deck in the look of another one, with none of its slides:
+
+```js
+await make({
+  as: "workbook",
+  sheets: [
+    {
+      name: "Hires",
+      columns: ["Boat", { heading: "Day", format: "d mmm yyyy" }, { heading: "Fee", format: "#,##0.00" }],
+      rows: [["Heron", { date: "2027-04-03" }, 40], { Boat: "Gig 4", Fee: 27.5 }],
+    },
+  ],
+});
+await make({ as: "deck", like: await readFile("club.pptx") });
+```
+
+Words stay words, whatever they look like, "0042" and "=A1" too. The headings are bold and stay in view, and each column
+is as wide as what stands in it.
+
+In a refusal `edit` is the place, from 0, of what stands in the way: in `parts`, `papers`, `sheets` or among the names of
+`values`. The type for files made of older kinds, `{ as: "word", from, convert }`, stands; until a version serves it,
+`make` answers with the code `not_served`.
+
+`check` says what a file holds beside what its reader sees, as data and without advice:
 
 ```js
 const seen = await check(made.file);
@@ -799,7 +864,8 @@ for (const h of seen.holds) console.log(h.kind, h.said);
 // name The file names Karl Wren as its author.
 ```
 
-With `against`, the file as it was, `found` also says what a change since lost or broke, as `ao check` does.
+It reads Word files so far. With `against`, the file as it was, `found` will also say what a change since lost or broke,
+as `ao check` does.
 
 ### What else it uses
 

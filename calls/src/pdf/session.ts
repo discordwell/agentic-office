@@ -7,7 +7,10 @@ import {
   NO_RENDERER,
   type PdfApplied,
   type Refused,
+  type SessionAttachments,
 } from "@agentic-office/contracts";
+import { digest } from "@agentic-office/crypto/keyless";
+import type { ContentHash } from "@agentic-office/files";
 import { policyOf } from "@agentic-office/host/session";
 import { newId, type ToolActor } from "@agentic-office/ids";
 import { SideStore } from "@agentic-office/runtime/ao";
@@ -35,10 +38,11 @@ export interface By {
 }
 
 /** A turn on a file that the call has read. */
-export function openTurn(read: Read, by: By, beside: PdfHeld["beside"] = {}): PdfTurn {
+export function openTurn(read: Read, by: By, beside: PdfHeld["beside"] = {}, attachments: SessionAttachments = NO_ATTACHMENTS): PdfTurn {
   const clock = { now: () => by.now };
   const file = newId<"file">(clock, ENTROPY);
-  const door = new MemoryDoor({ id: file, open: openFile(read.doc.bytes) }, "file.pdf");
+  const { bytes } = read.doc;
+  const door = new MemoryDoor({ id: file, open: { bytes, hash: digest("sha256", bytes).slice("sha256:".length) as ContentHash } }, "file.pdf");
   const actor: ToolActor = { principal: "local", kind: "person", author: by.author };
   const s = openPdfSession(
     {
@@ -52,7 +56,7 @@ export function openTurn(read: Read, by: By, beside: PdfHeld["beside"] = {}): Pd
       calculator: NO_CALCULATOR,
       fonts: NO_FONTS,
       renderer: NO_RENDERER,
-      attachments: NO_ATTACHMENTS,
+      attachments,
       pdfium: read.engine,
       pdfjs: null,
     },

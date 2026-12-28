@@ -21,15 +21,16 @@ const END = (n: Named, el: number): number => n.t.pair[el] ?? el;
 
 export class Units {
   private readonly n: Named;
-  private readonly shown: ReadonlySet<number>;
+  /** The elements that blocks show, in order. */
+  private readonly order: readonly number[];
   private readonly siblings = new Map<number, readonly number[]>();
   private readonly taken = new Map<number, Unit>();
 
   constructor(n: Named, view: StoryView) {
     this.n = n;
-    this.shown = new Set(
-      view.blocks.map(({ source: s }) => (s.k === "tbl" ? s.table.at : s.k === "row" ? s.row.at : s.k === "sdt" ? s.sdt.at : s.para.at)),
-    );
+    this.order = view.blocks
+      .map(({ source: s }) => (s.k === "tbl" ? s.table.at : s.k === "row" ? s.row.at : s.k === "sdt" ? s.sdt.at : s.para.at))
+      .sort((a, b) => a - b);
   }
 
   /** The unit of an element, taken; the same one for each of its elements. */
@@ -49,10 +50,21 @@ export class Units {
     return all;
   }
 
+  /** Whether a block shows the element, or anything in it. */
+  private showsIn(el: number): boolean {
+    let [lo, hi] = [0, this.order.length];
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if ((this.order[mid] ?? 0) < el) lo = mid + 1;
+      else hi = mid;
+    }
+    return (this.order[lo] ?? Number.POSITIVE_INFINITY) <= END(this.n, el);
+  }
+
   private struckBeside(el: number): number[] {
     const all = this.besideOf(el);
     const at = all.indexOf(el);
-    const struck = (c: number): boolean => !this.shown.has(c) && this.n.name[c] !== "w:sdt";
+    const struck = (c: number): boolean => !this.showsIn(c);
     const from = all.slice(0, Math.max(0, at)).findLastIndex((c) => !struck(c)) + 1;
     const after = at < 0 ? [] : all.slice(at + 1);
     return [...all.slice(from, Math.max(from, at)), ...(after.every(struck) ? after : [])];

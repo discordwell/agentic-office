@@ -2,18 +2,15 @@
 // rows that a list repeats. Nothing is tracked, as what comes of it is a new file.
 import type { OpenDocument } from "@agentic-office/contracts";
 import type { PartName } from "@agentic-office/types";
-import { tickedField } from "../constructs/write-check.ts";
-import { BLANK } from "../constructs/write-older.ts";
 import { usualDate } from "../constructs/usual-date.ts";
 import { PartPlan } from "../deck-write/parts.ts";
 import { fileProperties, mainDocumentPart, partXml, propertyPart, propertySplice, relationshipsOf, relationshipsPartOf, replaceParts, type PartEdit } from "../opc/index.ts";
+import { maxPackageId } from "../revisions/write/ids.ts";
 import { wAt } from "../revisions/write/xml.ts";
-import { documentLanguages, readStyles, type StyleSheet } from "../styles/index.ts";
-import { child, nameElements, namedPart, related, wVal, type ControlProps, type Named } from "../wml/index.ts";
-import { attribute, attributesOf, childElements, decodeAttribute, elementRange, escapeAttribute, spliceXml, textContent, tokenizeXml, type XmlSplice } from "../xml/index.ts";
+import { documentLanguages, type StyleSheet } from "../styles/index.ts";
+import { child, nameElements, namedPart, readDocument, related, wVal, type Named } from "../wml/index.ts";
+import { attribute, attributesOf, childElements, decodeAttribute, elementRange, escapeAttribute, spliceXml, textContent, TOKEN, tokenizeXml, type XmlSplice } from "../xml/index.ts";
 import { valueProps } from "../constructs/write-fill.ts";
-import { bindingKey, bindingOf, boundSplice, type Binding } from "./bound.ts";
-import { controlSplices } from "./control.ts";
 import { folded, isOpen, marksIn } from "./marks.ts";
 import { placesToFill, type Place } from "./places.ts";
 import { contentOf, Words } from "./put.ts";
@@ -41,7 +38,9 @@ export interface NamedPlace {
 export type FillOutcome =
   | {
       readonly ok: true;
+      /** With its rows and its marks filled; its fields are still to take what `fields` has for them. */
       readonly doc: OpenDocument;
+      readonly fields: readonly FieldGiven[];
       readonly filled: readonly (NamedPlace & { readonly shows: string })[];
       readonly open: readonly NamedPlace[];
       readonly unused: readonly string[];
@@ -62,6 +61,7 @@ export type FillOutcome =
 const KIND = { control: "field", older: "field", merge: "merge", worked: "merge", typed: "typed" } as const;
 type Merge = Extract<Place, { k: "merge" }>;
 type WorkedPlace = Extract<Place, { k: "worked" }>;
+type FieldPlace = Extract<Place, { k: "control" | "older" }>;
 const isList = (v: PlaceValue | readonly ListRow[]): v is readonly ListRow[] => Array.isArray(v);
 
 /** Whether a place nobody gave a value for is still to be filled in. */
@@ -93,6 +93,22 @@ class ByName<T> {
   }
 }
 
+/**
+ * A field of a form that takes a value: the engine of the fields writes it (core/fields), once the rows are there and the
+ * marks are filled. `raw`: its own name in the file, the w:id it has now or an older field's name.
+ */
+export interface FieldGiven {
+  readonly raw: string;
+  readonly older: boolean;
+  /** Its value's place among those given, from 0. */
+  readonly value: number;
+  readonly name: string;
+  /** Words, a number for a field of numbers, a day as "2027-04-03", or a box's state. */
+  readonly gives: string | number | boolean;
+  /** Its maker locked its content: for persons, and not for who fills the template. */
+  readonly lock: string | null;
+}
+
 interface Given {
   readonly key: number;
   readonly value: PlaceValue | readonly ListRow[];
@@ -105,25 +121,30 @@ class Filler {
   readonly open = new Map<string, { name: string; place: NamedPlace["place"]; mark: string; count: number }>();
   readonly used = new Set<string>();
   readonly refused: { value: number; code: string; said: string }[] = [];
-  /** The data that controls show, each with the value it has now. */
-  readonly bound = new Map<string, { readonly binding: Binding; readonly given: Given; text: string }>();
+  readonly fields: FieldGiven[] = [];
   readonly went = new Set<string>();
   readonly unmet = new Set<string>();
-  readonly #doc: OpenDocument;
+  readonly #sheet: StyleSheet;
+  readonly #from: number;
+  #id: number;
+  /** Whether it gave a field this id. */
+  readonly gave = (id: number): boolean => id > this.#from && id <= this.#id;
   readonly #use: Usage;
   readonly #signs: Signs;
-  readonly #sheet: StyleSheet;
 
   constructor(doc: OpenDocument, use: Usage, signs: Signs) {
-    this.#doc = doc;
+    this.#sheet = readDocument(doc).sheet;
+    this.#from = Math.max(1_000_000, maxPackageId(doc));
+    this.#id = this.#from;
     this.#use = use;
     this.#signs = signs;
-    this.#sheet = readStyles(namedPart(doc, related(relationshipsOf(doc, mainDocumentPart(doc)), "styles")));
   }
 
-  /** The splices that fill these places of a part, each with what `given` has for it; `copy`: in a row that a list repeats. */
-  write(n: Named, places: readonly Place[], given: (p: Place) => Given | undefined, copy = false): XmlSplice[] {
+  /** The splices that fill these places of a part, each with what `given` has for it. */
+  write(n: Named, places: readonly Place[], given: (p: Place) => Given | undefined): XmlSplice[] {
     const words = new Words(n);
+    /** The ids that the fields here have now, by those they had: a text box and its copy for old programs keep one. */
+    const ids = new Map<string, number>();
     const out: XmlSplice[] = [];
     let covered = -1;
     for (const p of places) {
@@ -134,20 +155,19 @@ class Filler {
       }
       const g = given(p);
       const shown = g === undefined ? undefined : this.#shown(p, g);
-      const splices = g === undefined || shown === undefined ? null : this.#put(n, p, shown, words);
-      if (g === undefined || shown === undefined || splices === null) {
-        if (g !== undefined && shown !== undefined) this.#refuse(g, "no_words", `"${p.names[0]}" holds a table or rows of one, and no words can stand in their place.`);
+      if (g === undefined || shown === undefined) {
         if (g === undefined && !p.twin && isBare(n, p)) this.#count(this.open, p);
         // What a mark that stays open is told by stays too, where it shares its run with one that is filled.
         for (const c of cutsOf(p)) words.keep(c.run);
         continue;
       }
-      out.push(...splices);
-      if (p.k === "control") covered = past(n, p.at);
+      if (p.k === "control" || p.k === "older") {
+        out.push(...this.#hand(n, p, g, shown, ids));
+        covered = p.k === "control" ? past(n, p.at) : covered;
+      } else out.push(...this.#put(n, p, shown, words));
       this.used.add(g.said);
       if (!p.twin) this.#count(this.filled, p, isTick(p) ? (shown.text === "1" ? "☒" : "☐") : shown.text);
       if (shown.unmet !== undefined) this.unmet.add(shown.unmet);
-      if (!copy) out.push(...this.#dataOf(n, p, g, shown));
     }
     return [...out, ...words.splices()];
   }
@@ -183,7 +203,7 @@ class Filler {
 
   #shown(p: Place, g: Given): Shown | undefined {
     if (isList(g.value)) {
-      this.#refuse(g, "wrong_kind", `"${p.names[0]}" takes one value, and a list was given for it.`);
+      this.#refuse(g, "value_unread", `"${p.names[0]}" takes one value, and a list was given for it.`);
       return undefined;
     }
     const read = shownIn(p, g.value, this.#use);
@@ -199,17 +219,34 @@ class Filler {
     else into.set(folded(name), { name, place: KIND[p.k], mark: p.mark, count: 1, ...(shows === undefined ? {} : { shows }) } as unknown as T);
   }
 
-  /** The value in the data that a control shows; where the file has no such data, the control lets go of it, or Word would show nothing there. */
-  #dataOf(n: Named, p: Place, given: Given, shown: Shown): XmlSplice[] {
-    const binding = p.k === "control" ? bindingOf(n, p.props) : null;
-    if (binding === null || p.k !== "control" || this.bound.has(bindingKey(binding))) return [];
-    const as = p.props.date === null ? -1 : child(n, p.props.date.at, "w:storeMappedDataAs");
-    const stored = as < 0 ? "dateTime" : (wVal(n, as) ?? "dateTime");
-    const day = shown.full === null || stored === "text" ? null : stored === "date" ? shown.full.slice(0, 10) : shown.full.slice(0, 19);
-    const text = isTick(p) ? (shown.text === "1" ? "true" : "false") : (day ?? shown.text);
-    if (boundSplice(this.#doc, binding, text) === null) return [{ ...elementRange(n.t, child(n, p.props.pr, "w:dataBinding")), text: "" }];
-    this.bound.set(bindingKey(binding), { binding, given, text });
-    return [];
+  /** A field's value kept for the engine of the fields, and the field given an id that nothing else has, and no lock. */
+  #hand(n: Named, p: FieldPlace, g: Given, shown: Shown, ids: Map<string, number>): XmlSplice[] {
+    const { value } = g;
+    const isDay = (p.k === "control" && p.props.date !== null) || (p.k === "older" && p.form?.k === "text" && p.form.type === "date");
+    const isNumber = p.k === "older" && p.form?.k === "text" && p.form.type === "number";
+    const day = typeof value === "object" && value !== null && "date" in value ? value.date.slice(0, 10) : null;
+    const gives = isTick(p) ? shown.text === "1" : isDay && day !== null ? day : isNumber && typeof value === "number" ? value : shown.text;
+    const held = { value: g.key, name: p.names[0] ?? p.mark, gives };
+    if (p.k === "older") {
+      if (!p.twin) this.fields.push({ ...held, raw: p.names[0] ?? "", older: true, lock: null });
+      return [];
+    }
+    const { pr } = p.props;
+    const [id, lock] = [child(n, pr, "w:id"), child(n, pr, "w:lock")];
+    const was = id < 0 ? `at ${p.at}` : (wVal(n, id) ?? "");
+    const had = ids.get(was);
+    const now = had ?? ++this.#id;
+    ids.set(was, now);
+    const w = wAt(n.t, p.at);
+    const own = `<${w.el("id")} ${w.el("val")}="${now}"/>`;
+    const shut = p.props.lock === "content" || p.props.lock === "both";
+    if (had === undefined) this.fields.push({ ...held, raw: String(now), older: false, lock: shut ? (wVal(n, lock) ?? null) : null });
+    if (pr < 0) {
+      const at = n.t.start[p.at + 1] ?? 0;
+      return [{ from: at, to: at, text: `<${w.el("sdtPr")}>${own}</${w.el("sdtPr")}>` }];
+    }
+    const placed = id >= 0 ? { ...elementRange(n.t, id), text: own } : n.t.kind[pr] === TOKEN.empty ? { ...elementRange(n.t, pr), text: `<${w.el("sdtPr")}>${own}</${w.el("sdtPr")}>` } : { from: afterNames(n, pr), to: afterNames(n, pr), text: own };
+    return [placed, ...(shut ? [{ ...elementRange(n.t, lock), text: "" }] : [])];
   }
 
   #bare(n: Named, run: number, words: Words): void {
@@ -219,9 +256,7 @@ class Filler {
     }
   }
 
-  #put(n: Named, p: Exclude<Place, WorkedPlace>, shown: Shown, words: Words): XmlSplice[] | null {
-    if (p.k === "control") return controlSplices(this.#sheet, n, p, shown);
-    if (p.k === "older") return olderSplices(this.#sheet, n, p, shown.text, words);
+  #put(n: Named, p: Exclude<Place, WorkedPlace | FieldPlace>, shown: Shown, words: Words): XmlSplice[] {
     const texts = p.atoms.filter((a) => a.kind === "text");
     if (p.k === "typed" || p.simple < 0) for (const c of cutsOf(p)) this.#bare(n, c.run, words);
     if (p.k === "typed") {
@@ -247,36 +282,11 @@ class Filler {
   }
 }
 
-/** An older form field's words, choice or tick, which its markers and its data stay round. */
-function olderSplices(sheet: StyleSheet, n: Named, p: Extract<Place, { k: "older" }>, text: string, words: Words): XmlSplice[] {
-  if (p.box >= 0) return tickedField(n, p.box, text === "1");
-  if (p.form?.k === "list") {
-    const w = wAt(n.t, p.form.at);
-    const result = `<${w.el("result")} ${w.el("val")}="${p.form.entries.indexOf(text)}"/>`;
-    const had = child(n, p.form.at, "w:result");
-    const at = n.t.start[p.form.at + 1] ?? 0;
-    return [had >= 0 ? { ...elementRange(n.t, had), text: result } : { from: at, to: at, text: result }];
-  }
-  const shows = text === "" ? BLANK : text;
-  const separate = p.atoms.find((a) => a.kind === "separate");
-  const [first, ...rest] = p.atoms.slice(separate === undefined ? p.atoms.length : p.atoms.indexOf(separate)).filter((a) => a.kind === "text");
-  if (first !== undefined) {
-    words.set(first, shows);
-    for (const a of rest) words.set(a, "");
-    return [];
-  }
-  const end = p.atoms.at(-1);
-  if (end === undefined) return [];
-  const w = wAt(n.t, end.run);
-  const at = n.t.start[end.run] ?? 0;
-  const mark = separate === undefined ? `<${w.el("r")}><${w.el("fldChar")} ${w.el("fldCharType")}="separate"/></${w.el("r")}>` : "";
-  return [{ from: at, to: at, text: `${mark}<${w.el("r")}>${valueProps(sheet, n, p.atoms[0]?.run)}${contentOf(w, shows)}</${w.el("r")}>` }];
+/** Where an id goes among a control's properties: after its look and its names (CT_SdtPr, ECMA-376 Part 1 17.5.2.38). */
+function afterNames(n: Named, pr: number): number {
+  const last = Math.max(...["w:rPr", "w:alias", "w:tag"].map((name) => child(n, pr, name)));
+  return last < 0 ? (n.t.start[pr + 1] ?? 0) : elementRange(n.t, last).to;
 }
-
-const dataOf = (n: Named, props: ControlProps): string => {
-  const b = bindingOf(n, props);
-  return b === null ? "" : bindingKey(b);
-};
 
 /** The language a template's days and numbers are written in, by what it says of itself and by its words. */
 function usageOf(doc: OpenDocument, parts: readonly StoryPart[]): Usage {
@@ -300,18 +310,7 @@ export function fillTemplate(doc: OpenDocument, values: Values): FillOutcome {
   const filler = new Filler(doc, use, signs);
   const edits = new Map<PartName, string>();
   let formulas = 0;
-  // A control that shows the same data as one that is named shows its value too, as Word would have it on opening.
-  const data = new Map<Place, string>();
-  const inData = new Map<string, Given>();
-  for (const { n, places } of parts)
-    for (const p of places) {
-      if (p.k !== "control" || !p.props.bound) continue;
-      const key = dataOf(n, p.props);
-      const given = names.get(p.names);
-      data.set(p, key);
-      if (given !== undefined && !isList(given.value) && !inData.has(key)) inData.set(key, given);
-    }
-  const byName = (p: Place): Given | undefined => names.get(p.names) ?? inData.get(data.get(p) ?? "");
+  const byName = (p: Place): Given | undefined => names.get(p.names);
   for (const { part, n, places } of parts) {
     const units = repeatsIn(n, places, lists);
     const outside = places.filter((p) => !units.some((u) => isIn(n, p, u) || isRound(n, p, u)));
@@ -327,7 +326,6 @@ export function fillTemplate(doc: OpenDocument, values: Values): FillOutcome {
   }
   if (filler.refused.length > 0) return { ok: false, refused: filler.refused.toSorted((a, b) => a.value - b.value) };
   let made = replaced(doc, [...edits].map(([part, text]) => ({ part, text })));
-  made = withData(made, filler);
   made = withLinks(withTitle(made, filler), filler);
   const settings = withoutMerge(made);
   const unused = all.flatMap(([name, g]) => {
@@ -335,7 +333,7 @@ export function fillTemplate(doc: OpenDocument, values: Values): FillOutcome {
     if (!filler.used.has(`${name}[]`)) return [name];
     return [...new Set(g.value.flatMap((r) => Object.keys(r)))].map((c) => `${name}.${c}`).filter((c) => !filler.used.has(c));
   });
-  return { ok: true, doc: settings.doc, filled: [...filler.filled.values()], open: [...filler.open.values()], unused, formulas, unmet: [...filler.unmet], emptyLists: lists.filter((l) => l.rows.length === 0 && !filler.used.has(`${l.name}[]`)).map((l) => l.name), merged: settings.merged, signs: [...filler.went] };
+  return { ok: true, doc: settings.doc, fields: filler.fields, filled: [...filler.filled.values()], open: [...filler.open.values()], unused, formulas, unmet: [...filler.unmet], emptyLists: lists.filter((l) => l.rows.length === 0 && !filler.used.has(`${l.name}[]`)).map((l) => l.name), merged: settings.merged, signs: [...filler.went] };
 }
 
 const isIn = (n: Named, p: Place, u: Unit): boolean => (n.t.start[p.at] ?? 0) >= u.from && (n.t.start[p.at] ?? 0) < u.to;
@@ -381,21 +379,10 @@ function repeated(filler: Filler, n: Named, u: Unit, rows: readonly ListRow[], b
       // A row that lacks a column of its list leaves the place empty: it is filled, with nothing.
       return { key: u.list.key, ...(own.get(column) ?? { value: null, said: "" }) };
     };
-    const splices = filler.write(n, u.places, given, true).map((s) => ({ from: s.from - u.from, to: s.to - u.from, text: s.text }));
-    return asCopy(spliceXml(source, splices), k === 0, k === rows.length - 1);
+    const splices = filler.write(n, u.places, given).map((s) => ({ from: s.from - u.from, to: s.to - u.from, text: s.text }));
+    return asCopy(spliceXml(source, splices), k === 0, k === rows.length - 1, filler.gave);
   });
   return { from: u.from, to: u.to, text: text.join("") };
-}
-
-/** The values in the data that the filled controls show, and in every other control of the same data. */
-function withData(doc: OpenDocument, filler: Filler): OpenDocument {
-  let out = doc;
-  for (const { binding, text } of filler.bound.values()) {
-    const s = boundSplice(out, binding, text);
-    const read = s === null ? undefined : partXml(out, s.part);
-    if (s !== null && read?.ok === true) out = replaced(out, [{ part: s.part, text: spliceXml(read.xml.text, [s.splice]) }]);
-  }
-  return out;
 }
 
 /** The title in the file's properties, whose typed marks show what those of the text do now. */

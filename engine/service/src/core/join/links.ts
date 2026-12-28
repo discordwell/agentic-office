@@ -14,7 +14,7 @@ export function relationSplices(n: Named, to: ((id: string) => string) | null, r
   for (let i = 0; i < n.t.count; i++) {
     const name = n.name[i] ?? "";
     // A diagram's data names its drawing by the id the part that shows the diagram has for it (MS-ODRAWXML 2.2.1).
-    const diagram = name.endsWith("}dataModelExt");
+    const diagram = name.endsWith("}:dataModelExt");
     if (name === "" || (to === null && !diagram)) continue;
     for (const a of attributesOf(n.t, i)) {
       const colon = a.name.indexOf(":");

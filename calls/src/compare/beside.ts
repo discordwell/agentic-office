@@ -32,6 +32,7 @@ const ofNoLine = (kind: "pages" | "style", part: SaidChange["part"], name: strin
     at: null,
     oldLine: null,
     oldPara: null,
+    oldPartName: null,
     oldAt: null,
     was: `${lead}${sideSaid(turns, "was")}`,
     now: `${lead}${sideSaid(turns, "now")}`,
