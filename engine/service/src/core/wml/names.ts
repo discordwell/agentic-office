@@ -255,14 +255,25 @@ export function attr(n: Named, i: number, ns: string, local: string): string | u
   const scope = n.scope[i];
   for (const a of attributesOf(n.t, i)) {
     const colon = a.name.indexOf(":");
-    if (a.name.slice(colon + 1) !== local) continue;
-    const prefix = colon === -1 ? null : a.name.slice(0, colon);
-    const canon = prefix === null ? "" : (scope?.get(prefix) ?? "?");
-    if (canon !== ns) continue;
-    const value = decodeAttribute(a.raw);
-    return ns !== "" && BREAKS.test(value) ? value.split(BREAKS).join(" ").trim() : apart(value);
+    if (a.name.slice(colon + 1) === local && canonOf(scope, a.name, colon) === ns) return shownValue(a.raw, ns);
   }
   return undefined;
+}
+const canonOf = (scope: Named["scope"][number] | undefined, name: string, colon: number): string => (colon === -1 ? "" : (scope?.get(name.slice(0, colon)) ?? "?"));
+function shownValue(raw: string, ns: string): string {
+  const value = decodeAttribute(raw);
+  return ns !== "" && BREAKS.test(value) ? value.split(BREAKS).join(" ").trim() : apart(value);
+}
+
+/** The attributes of an element in the namespace whose canonical prefix is `ns`, by their local names, each as attr gives it. */
+export function attrsIn(n: Named, i: number, ns: string): ReadonlyMap<string, string> {
+  const out = new Map<string, string>();
+  for (const a of attributesOf(n.t, i)) {
+    const colon = a.name.indexOf(":");
+    const local = a.name.slice(colon + 1);
+    if (!out.has(local) && canonOf(n.scope[i], a.name, colon) === ns) out.set(local, shownValue(a.raw, ns));
+  }
+  return out;
 }
 
 /** w:val, the attribute most WordprocessingML properties carry. */

@@ -1,6 +1,6 @@
 // Run properties: the six marks the projection shows, hidden text, and the other properties a reader would notice
 // losing. Read from one w:rPr, and merged along the style chain (ECMA-376 17.7.2; resolve.ts combines the toggles).
-import { attr, children, toggleOn, wVal, type Named } from "../wml/names.ts";
+import { attr, attrsIn, children, toggleOn, wVal, type Named } from "../wml/names.ts";
 import { HIGHLIGHTS } from "@agentic-office/types";
 import { hexOf } from "./hex.ts";
 import { latinCopies, type LanguageSlot } from "./slots.ts";
@@ -116,17 +116,18 @@ function readOne(n: Named, c: number, out: Mutable<RunProps>): void {
 }
 
 function readFonts(n: Named, c: number, out: Mutable<RunProps>): void {
-  const f = attr(n, c, "w", "ascii") ?? attr(n, c, "w", "hAnsi") ?? attr(n, c, "w", "cs");
+  const own = attrsIn(n, c, "w");
+  const f = own.get("ascii") ?? own.get("hAnsi") ?? own.get("cs");
   if (f !== undefined) out.font = f;
   const fonts: Partial<Record<FontSlot, FontRef>> = {};
   for (const slot of FONT_SLOTS) {
-    const theme = attr(n, c, "w", THEME_ATTRS[slot]);
-    const face = attr(n, c, "w", slot);
+    const theme = own.get(THEME_ATTRS[slot]);
+    const face = own.get(slot);
     if (theme !== undefined) fonts[slot] = { theme };
     else if (face !== undefined) fonts[slot] = { face };
   }
   if (Object.keys(fonts).length > 0) out.fonts = fonts;
-  if (attr(n, c, "w", "hint") === "eastAsia") out.hint = "eastAsia";
+  if (own.get("hint") === "eastAsia") out.hint = "eastAsia";
 }
 
 /** Whether properties state a look of their own: what tells which slot draws a letter is none. */

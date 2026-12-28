@@ -234,6 +234,8 @@ describe("the XML tokenizer", () => {
     ["a cut tag", "<a><"],
     ["a markup declaration", "<!ELEMENT a ANY><a/>"],
     ["the xmlns prefix declared", "<a xmlns:xmlns='u'/>"],
+    ["a tag again where its prefix is bound no longer", "<a><b xmlns:p='u'><p:c/><p:c/></b><p:c/></a>"],
+    ["a tag again where two prefixes are one namespace", "<a xmlns:p='u' xmlns:q='v'><c p:x='1' q:x='1'/><b xmlns:q='u'><c p:x='1' q:x='1'/></b></a>"],
   ];
   test.each(malformed)("%s is refused as not well-formed", (_, xml) => {
     const r = tokenizeXml(xml);
