@@ -28,11 +28,8 @@ const wordsIn = (text: string): string[] => wordsOf(text.replaceAll("↵", " "))
 /** What a field shows is made anew, and an equation has no words. */
 const textOf = (p: ParagraphModel): string => p.runs.map((r) => (r.kind === "text" ? r.text : " ")).join("");
 
-const MADE = new WeakMap<DeckSide, Lines>();
-function linesOf(side: DeckSide): Lines {
-  const had = MADE.get(side);
-  if (had !== undefined) return had;
-  const { doc, asRead: deck } = side;
+/** The lines of a deck, but for the slides `same`. */
+function linesOf({ doc, asRead: deck }: DeckSide, same: ReadonlySet<SlideModel>): Lines {
   const all: Line[] = [];
   const add = (text: string, slide: number, unit: Line["unit"], path: readonly number[], at = 0, cell: Line["cell"] = null): void => {
     const words = wordsIn(text);
@@ -40,6 +37,7 @@ function linesOf(side: DeckSide): Lines {
   };
   const slideOf = new Map(deck.slides.map((s: SlideModel, k) => [s.key, k] as const));
   for (const [k, s] of deck.slides.entries()) {
+    if (same.has(s)) continue;
     for (const { piece, path } of piecesIn(s.pieces)) {
       for (const [at, p] of (piece.text?.paragraphs ?? []).entries()) add(textOf(p), k, "paragraph", path, at);
       for (const [r, row] of (piece.table?.rows ?? []).entries()) for (const [c, cell] of row.cells.entries()) for (const [at, p] of cell.text.paragraphs.entries()) add(textOf(p), k, "paragraph", path, at, [r, c]);
@@ -49,9 +47,13 @@ function linesOf(side: DeckSide): Lines {
     for (const [at, p] of (s.notes?.body?.paragraphs ?? []).entries()) add(textOf(p), k, "paragraph", [-1], at);
   }
   for (const c of deckThreads(doc, deck)) for (const r of [c, ...c.answers]) add(r.text.replaceAll("\n", " "), slideOf.get(c.slide) ?? -1, "comment", []);
-  const out = Map.groupBy(all, (l) => l.key);
-  MADE.set(side, out);
-  return out;
+  return Map.groupBy(all, (l) => l.key);
+}
+
+/** The slides that are one and the same in all these decks, read once for all: they count alike. A diagram's words are parts of their own. */
+function sameIn([first, ...others]: readonly DeckSide[]): ReadonlySet<SlideModel> {
+  const there = others.map((d) => new Set(d.asRead.slides));
+  return new Set((first?.asRead.slides ?? []).filter((s) => there.every((some) => some.has(s)) && !piecesIn(s.pieces).some((p) => p.piece.kind === "smartart")));
 }
 
 /** Whether a line is in what stands at a place. */
@@ -99,7 +101,8 @@ export interface Unaccounted {
 }
 
 export function unaccounted({ base, theirs, now, file, acts, isAnew, whole, clashes }: Joined): Unaccounted {
-  const [B, T, N, F] = [base, theirs, now, file].map(linesOf) as [Lines, Lines, Lines, Lines];
+  const same = sameIn([base, theirs, now, file]);
+  const [B, T, N, F] = [base, theirs, now, file].map((d) => linesOf(d, same)) as [Lines, Lines, Lines, Lines];
   const keys = (d: DeckSide): Set<number> => new Set(d.asRead.slides.map((x) => x.key));
   const [ofB, ofT, ofN] = [keys(base), keys(theirs), keys(now)];
   const says = acts.filter(({ act }) => act.kind === "text" || act.kind === "added" || act.kind === "removed" || act.kind === "comment");
