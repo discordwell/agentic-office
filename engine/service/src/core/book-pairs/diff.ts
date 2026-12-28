@@ -7,7 +7,7 @@ import { filledAlike, FormulaReader, isDataTable, readsOwnRow, type BookMaps, ty
 import type { Reordered } from "./line-map.ts";
 import { sortsOf } from "./order.ts";
 import { reasoned } from "./reasons.ts";
-import { mapSheets, type AxisMap, type SheetMap, mapKnown, type KnownMoves, type Strip } from "./sheet-map.ts";
+import { blankBy, isWithin, mapSheets, type AxisMap, type SheetMap, mapKnown, type KnownMoves, type Strip } from "./sheet-map.ts";
 import { pairSheets } from "./sheets.ts";
 import { FORMULA, signOf, textSign } from "./signs.ts";
 
@@ -43,6 +43,8 @@ export interface SheetDiff {
   readonly sorts: { readonly rows: readonly Reordered[]; readonly cols: readonly Reordered[] };
   /** Row by row of the newer sheet. */
   readonly cells: readonly CellDiff[];
+  /** Of what diffWithin finds: the part of the sheet it is, and which columns of the newer sheet are of it. */
+  readonly part?: { readonly name: string; readonly isIn: (col: number) => boolean };
 }
 export interface BookDiff extends BookMaps {
   /**
@@ -185,22 +187,24 @@ class SheetReader {
   }
 
   /** The cells of a row of one of the two sheets, `row` of it, with those of a block that went by itself from where that has them. */
-  #across(s: SheetModel["cells"], row: number | null, own: (rows: AxisMap) => number | null): readonly CellModel[] {
+  #across(of: "old" | "now", row: number | null, own: (rows: AxisMap) => number | null): readonly CellModel[] {
     const strips = this.#strips;
+    const s = (of === "old" ? this.#a : this.#b).cells;
     const all = row === null ? [] : s.row(row);
     if (strips.length === 0) return all;
-    const isIn = (c: CellModel, x: Strip): boolean => c.at.col >= x.left && c.at.col <= x.right;
+    const isIn = (c: CellModel, x: Strip): boolean => isWithin(x[of], c.at.col);
     return [...all.filter((c) => !strips.some((x) => isIn(c, x))), ...strips.flatMap((x) => { const at = own(x.rows); return at === null ? [] : s.row(at).filter((c) => isIn(c, x)); })].sort((x, y) => x.at.col - y.at.col);
   }
 
   /** The cells of rows that are gone from a block while others stand beside them. */
-  #goneIn(x: Strip, isTold: (row: number) => boolean): CellDiff[] {
+  #goneIn(x: Strip, isTold: (row: number, col: number) => boolean): CellDiff[] {
     return this.#a.cells.rowNumbers().flatMap((row) =>
-      x.rows.to(row) !== null || isTold(row) ? [] : this.#a.cells.row(row).flatMap((c) => (c.at.col < x.left || c.at.col > x.right ? [] : (this.cell(c, undefined, { row, col: c.at.col }, { row, col: c.at.col }) ?? []))),
+      x.rows.to(row) !== null ? [] : this.#a.cells.row(row).flatMap((c) => (!isWithin(x.old, c.at.col) || isTold(row, c.at.col) ? [] : (this.cell(c, undefined, { row, col: c.at.col }, { row, col: this.#map.cols.to(c.at.col) ?? c.at.col }) ?? []))),
     );
   }
 
-  diff(): SheetDiff {
+  /** `known`: the columns that are new and gone, where they are known. */
+  diff(known?: Pick<SheetDiff, "colsAdded" | "colsRemoved">): SheetDiff {
     const { rows, cols } = this.#map;
     const [a, b] = [this.#a.cells, this.#b.cells];
     const strips = this.#strips;
@@ -208,19 +212,22 @@ class SheetReader {
     const fills = (c: CellModel): boolean => !isShownFrom(c) && holds(c);
     const shows = (s: SheetModel["cells"], r: number): boolean => s.row(r).some((c) => isShownFrom(c) && holds(c));
     const holdsOwn = (s: SheetModel["cells"], r: number | null): boolean => r !== null && s.row(r).some(holds);
-    const colsAdded = this.#newCols(this.#a, this.#b, (c) => cols.from(c), (r) => holdsOwn(a, rows.from(r)));
-    const colsRemoved = this.#newCols(this.#b, this.#a, (c) => cols.to(c), (r) => holdsOwn(b, rows.to(r)));
+    const colsAdded = known === undefined ? this.#newCols(this.#a, this.#b, (c) => cols.from(c), (r) => holdsOwn(a, rows.from(r))) : [...known.colsAdded];
+    const colsRemoved = known === undefined ? this.#newCols(this.#b, this.#a, (c) => cols.to(c), (r) => holdsOwn(b, rows.to(r))) : [...known.colsRemoved];
     const [skipNow, skipOld] = [new Set(colsAdded), new Set(colsRemoved)];
     const [rowsAdded, rowsRemoved]: [number[], number[]] = [[], []];
     const cells: CellDiff[] = [];
-    // Where nothing moved in the whole book, a row read as the same one in both says the same.
-    const isStill = this.#still && rows.same && cols.same;
-    const isSame = (r: number): boolean => { const own = isStill && strips.every((x) => x.rows.from(r) === r) ? a.same(r) : undefined; return own !== undefined && own === b.same(r); };
+    // A row read as the same one in both says the same, where nothing moved that its formulas read.
+    const isStill = rows.same && cols.same;
+    const isSame = (r: number): boolean => {
+      const own = isStill && strips.every((x) => x.rows.from(r) === r) ? a.same(r) : undefined;
+      return own !== undefined && own === b.same(r) && (this.#still || b.row(r).every((c) => c.formula === null || readsOwnRow(c)));
+    };
     for (const r of b.rowNumbers()) {
       if (isSame(r)) continue;
       const was = rows.from(r);
       const list = b.row(r);
-      const old = this.#across(a, was, (x) => x.from(r));
+      const old = this.#across("old", was, (x) => x.from(r));
       const inPivot = shows(b, r) || (was !== null && shows(a, was));
       if (!inPivot && !list.some(fills)) continue;
       // One that is new in a block that went by itself is no new row where the cells of another stood in its place.
@@ -229,15 +236,15 @@ class SheetReader {
         continue;
       }
       if (was === null) continue;
+      // One that is new in a block that went by itself stood nowhere: row 0.
+      const wasRow = (col: number): number => { const own = strips.find((x) => isWithin(x.now, col)); return own === undefined ? was : (own.rows.from(r) ?? 0); };
       if (cols.same && skipNow.size === 0 && skipOld.size === 0) {
         let [i, j] = [0, 0];
         while (i < old.length || j < list.length) {
           const [x, y] = [old[i], list[j]];
           const col = Math.min(x?.at.col ?? Infinity, y?.at.col ?? Infinity);
           const [p, q] = [x?.at.col === col ? old[i++] : undefined, y?.at.col === col ? list[j++] : undefined];
-          // One that is new in a block that went by itself stood nowhere: row 0.
-          const own = strips.find((x) => col >= x.left && col <= x.right);
-          const d = this.cell(p, q, { row: own === undefined ? was : (own.rows.from(r) ?? 0), col }, { row: r, col });
+          const d = this.cell(p, q, { row: wasRow(col), col }, { row: r, col });
           if (d !== null) cells.push(d);
         }
         continue;
@@ -246,13 +253,14 @@ class SheetReader {
       for (const y of list) {
         const col = cols.from(y.at.col);
         if (col === null || skipNow.has(y.at.col)) continue;
-        const d = this.cell(a.get(was, col), y, { row: was, col }, { row: r, col: y.at.col });
+        const row = wasRow(y.at.col);
+        const d = this.cell(a.get(row, col), y, { row, col }, { row: r, col: y.at.col });
         if (d !== null) found.push(d);
       }
       for (const x of old) {
         const col = cols.to(x.at.col);
         if (col === null || skipOld.has(x.at.col) || b.get(r, col) !== undefined) continue;
-        const d = this.cell(x, undefined, { row: was, col: x.at.col }, { row: r, col });
+        const d = this.cell(x, undefined, { row: x.at.row, col: x.at.col }, { row: r, col });
         if (d !== null) found.push(d);
       }
       cells.push(...found.sort((x, y) => x.is.col - y.is.col));
@@ -260,17 +268,17 @@ class SheetReader {
     for (const r of a.rowNumbers()) {
       if (isSame(r)) continue;
       const is = rows.to(r);
-      if (!shows(a, r) && a.row(r).some(fills) && (is === null || (!shows(b, is) && !this.#across(b, is, (x) => x.to(r)).some(fills) && !b.row(is).some(fills)))) rowsRemoved.push(r);
+      if (!shows(a, r) && a.row(r).some(fills) && (is === null || (!shows(b, is) && !this.#across("now", is, (x) => x.to(r)).some(fills) && !b.row(is).some(fills)))) rowsRemoved.push(r);
     }
     const told = new Set(rowsRemoved);
-    for (const x of strips) cells.push(...this.#goneIn(x, (r) => told.has(r)));
+    for (const x of strips) cells.push(...this.#goneIn(x, (r, c) => told.has(r) || skipOld.has(c)));
     const last = (s: SheetModel): number => s.used?.bottom ?? 0;
     if (!rows.same) {
       const [news, gone] = [new Set(rowsAdded), new Set(rowsRemoved)];
       for (let r = 1; r < last(this.#b); r++) if (rows.from(r) === null && !news.has(r) && b.row(r).every((c) => !holds(c))) rowsAdded.push(r);
       for (let r = 1; r < last(this.#a); r++) if (rows.to(r) === null && !gone.has(r) && a.row(r).every((c) => !holds(c))) rowsRemoved.push(r);
     }
-    if (!cols.same) {
+    if (!cols.same && known === undefined) {
       // Blank columns between others are told as rows are, and those whose every cell stands in a row that is new too.
       const more = (s: SheetModel, told: readonly number[], other: (c: number) => number | null): number[] => {
         const news = new Set(told);
@@ -300,6 +308,32 @@ class SheetReader {
   }
 }
 
+/** The sheet with only the cells of some columns. */
+function columnsOf(s: SheetModel, isIn: (col: number) => boolean): SheetModel {
+  const rows = new Map<number, readonly CellModel[]>();
+  let [left, right, count] = [Infinity, 0, 0];
+  for (const r of s.cells.rowNumbers()) {
+    const own = s.cells.row(r).filter((c) => isIn(c.at.col));
+    const [first, last] = [own[0], own.at(-1)];
+    if (first === undefined || last === undefined) continue;
+    rows.set(r, own);
+    count += own.length;
+    [left, right] = [Math.min(left, first.at.col), Math.max(right, last.at.col)];
+  }
+  const all = [...rows.keys()];
+  const cells: SheetModel["cells"] = { get: (r, c) => (isIn(c) ? s.cells.get(r, c) : undefined), row: (r) => rows.get(r) ?? [], rowNumbers: () => all, same: (r) => s.cells.same(r), count, srcOf: (c) => s.cells.srcOf(c) };
+  return { ...s, cells, used: all.length === 0 ? null : { sheet: s.key, top: all[0] ?? 1, left, bottom: all.at(-1) ?? 1, right } };
+}
+
+/** What a sheet of `d` differs in within the columns that `part` and `isInOld` say, their rows being led by `rows`. */
+export function diffWithin(d: BookDiff, s: SheetDiff, part: NonNullable<SheetDiff["part"]>, isInOld: (col: number) => boolean, rows: AxisMap): SheetDiff {
+  const [old, now] = [columnsOf(s.old, isInOld), columnsOf(s.now, part.isIn)];
+  const isBlank = (of: SheetModel) => (n: number): boolean => !of.cells.row(n).some((c) => signOf(c) !== "");
+  const reader = new SheetReader(new FormulaReader(d), old, now, { rows: blankBy(rows, isBlank(old), isBlank(now)), cols: s.map.cols }, false, d.without !== null, isDayIn(d.old));
+  return { ...reader.diff({ colsAdded: s.colsAdded.filter(part.isIn), colsRemoved: s.colsRemoved.filter(isInOld) }), part };
+}
+const isDayIn = (m: WorkbookModel) => (c: CellModel): boolean => /^(?:date|time)$/u.test(formatKind(m.styles.xf(c.xf)?.code ?? "General"));
+
 /** `known`: where the lines of a sheet went, by whoever moved them and worked its formulas out; null for one to be told by what stands in it. */
 export function diffBooks(old: WorkbookModel, now: WorkbookModel, known?: (old: SheetModel, now: SheetModel) => KnownMoves | null): BookDiff {
   if (known !== undefined) return diffOf(old, now, known, null);
@@ -321,8 +355,8 @@ function diffOf(old: WorkbookModel, now: WorkbookModel, known: (old: SheetModel,
   const maps: BookMaps = { old, now, sheets };
   const reader = new FormulaReader(maps);
   const isStill = (m: AxisMap): boolean => m.same;
-  const still = [...kept].every(([b, { a, map }]) => a.name === b.name && isStill(map.rows) && isStill(map.cols));
-  const isDay = (c: CellModel): boolean => /^(?:date|time)$/u.test(formatKind(old.styles.xf(c.xf)?.code ?? "General"));
+  const still = [...kept].every(([b, { a, map }]) => a.name === b.name && isStill(map.rows) && isStill(map.cols) && map.strips === undefined);
+  const isDay = isDayIn(old);
   // A sheet that is no worksheet, as one of an old macro, no person puts in or takes out by itself: a program lost it.
   const sheetsAdded = now.sheets.filter((s) => !kept.has(s) && s.part !== null);
   const sheetsRemoved = old.sheets.filter((s) => !paired.has(s) && s.part !== null);

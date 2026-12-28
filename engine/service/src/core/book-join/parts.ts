@@ -1,0 +1,128 @@
+// A sheet with lists side by side, taken apart: where the rows of some columns went by themselves on a side, those columns
+// are joined as a sheet of their own, and the others as another. What each part differs in has names of its own here; the
+// caller knows them by those of the whole sheet.
+import { diffWithin, isWithin, itemOf, rowsOf, rowsOfNow, type AxisMap, type BookDiff, type CellDiff, type SheetDiff, type Span } from "../book-pairs/index.ts";
+import type { SheetModel } from "../sml/index.ts";
+import { holds } from "./typed.ts";
+
+/** Columns that are joined by themselves, in each version; `left` past `right` where a side has none of them. */
+export type Block = Readonly<Record<"base" | "theirs" | "now", Span>>;
+
+/** One part of a sheet: what each side did in its columns, `block`, or in all the others where that is null. */
+export interface PartDiff {
+  readonly block: Block | null;
+  readonly t: SheetDiff;
+  readonly n: SheetDiff;
+}
+
+const NONE: Span = { left: 1, right: 0 };
+
+export function filledCols(s: SheetModel): ReadonlySet<number> {
+  const out = new Set<number>();
+  for (const r of s.cells.rowNumbers()) for (const c of s.cells.row(r)) if (!out.has(c.at.col) && holds(c)) out.add(c.at.col);
+  return out;
+}
+
+/**
+ * The blocks that went by themselves on a side, each with what either side wrote in the blank columns right beside it.
+ * Null where the two sides' blocks do not cover one another, or the columns themselves stand in another order.
+ */
+function blocksIn(t: SheetDiff, n: SheetDiff): readonly Block[] | null {
+  const spans = [...t.strips.map((x) => ({ side: t, ...x.old })), ...n.strips.map((x) => ({ side: n, ...x.old }))].sort((a, b) => a.left - b.left);
+  if (spans.length === 0) return [];
+  if (t.map.cols.reordered.length + n.map.cols.reordered.length > 0) return null;
+  const all: { left: number; right: number; sides: SheetDiff[] }[] = [];
+  for (const { side, left, right } of spans) {
+    const last = all.at(-1);
+    if (last === undefined || left > last.right) all.push({ left, right, sides: [side] });
+    else {
+      if (last.sides.includes(side)) return null;
+      last.sides.push(side);
+      last.right = Math.max(last.right, right);
+    }
+  }
+  const base = filledCols(t.old);
+  const own = [t, n].map((d) => ({ d, filled: filledCols(d.now) }));
+  /** Whether a column that the base left blank has something in a side. */
+  const isWritten = (col: number): boolean => !base.has(col) && own.some(({ d, filled }) => filled.has(d.map.cols.to(col) ?? 0));
+  for (const [k, x] of all.entries()) {
+    while (isWritten(x.right + 1) && x.right + 1 !== all[k + 1]?.left) x.right++;
+    let left = x.left;
+    while (isWritten(left - 1) && left - 1 !== all[k - 1]?.right) left--;
+    // What stands between two lists is of the one before it.
+    if (!base.has(left - 1) && left - 1 !== all[k - 1]?.right) x.left = left;
+  }
+  const inSide = ({ d, filled }: (typeof own)[number], x: Span): Span | null => {
+    const at = Array.from({ length: x.right - x.left + 1 }, (_, k) => d.map.cols.to(x.left + k)).filter((c) => c !== null);
+    if (at.length === 0) return NONE;
+    let [left, right] = [Math.min(...at), Math.max(...at)];
+    const isNew = (c: number): boolean => c > 0 && d.map.cols.from(c) === null;
+    while (isNew(right + 1)) right++;
+    let first = left;
+    while (isNew(first - 1)) first--;
+    if (first < left && !filled.has(first - 1)) left = first;
+    return Array.from({ length: right - left + 1 }, (_, k) => d.map.cols.from(left + k)).every((c) => c === null || isWithin(x, c)) ? { left, right } : null;
+  };
+  const out: Block[] = [];
+  for (const { left, right } of all) {
+    const [theirs, now] = own.map((o) => inSide(o, { left, right }));
+    if (theirs == null || now == null) return null;
+    out.push({ base: { left, right }, theirs, now });
+  }
+  return out;
+}
+
+/** The names that the lines of a part have in the whole sheet: those of its cells where only these are told there. */
+function namesIn(part: SheetDiff, whole: SheetDiff, told: Map<string, readonly string[]>): void {
+  const by = (at: (c: CellDiff) => { readonly row: number; readonly col: number }, isIt: (c: CellDiff) => boolean): ReadonlyMap<string, CellDiff> => new Map(whole.cells.filter(isIt).map((c) => [`${at(c).row},${at(c).col}`, c]));
+  const [put, gone] = [by((c) => c.is, (c) => c.now !== undefined), by((c) => c.was, (c) => c.old !== undefined)];
+  for (const [kind, lines, all, s, cells, cols] of [["added", part.rowsAdded, whole.rowsAdded, part.now, put, whole.colsAdded], ["removed", part.rowsRemoved, whole.rowsRemoved, part.old, gone, whole.colsRemoved]] as const) {
+    const [rows, news] = [new Set(all), new Set(cols)];
+    for (const r of lines) {
+      const [own, line] = [itemOf[kind](part, "rows", r), itemOf[kind](whole, "rows", r)];
+      const each = s.cells.row(r).flatMap((c): (readonly [number, string])[] => {
+        if (rows.has(r)) return [[c.at.col, itemOf.within(line, c.at.col)]];
+        const cell = cells.get(`${r},${c.at.col}`);
+        return cell !== undefined ? [[c.at.col, itemOf.cell(whole, cell)]] : news.has(c.at.col) ? [[c.at.col, itemOf[kind](whole, "cols", c.at.col)]] : [];
+      });
+      for (const [col, item] of each) told.set(itemOf.within(own, col), [item]);
+      if (rows.has(r)) told.set(own, [line]);
+      else if (each.length > 0) told.set(own, each.map(([, item]) => item));
+    }
+  }
+  const strip = whole.strips.find((x) => part.part?.isIn(x.now.left) === true);
+  for (const run of [...part.sorts.rows, ...part.map.rows.reordered]) {
+    const sort = whole.sorts.rows.find((x) => x.first <= run.last && x.last >= run.first);
+    const item = strip !== undefined ? itemOf.strip(whole, strip) : sort === undefined ? null : itemOf.order(whole, "rows", sort);
+    if (item !== null) told.set(itemOf.order(part, "rows", run), [item]);
+  }
+}
+
+/**
+ * The parts of a sheet that are joined one by one, first the one whose rows are the sheet's; the whole sheet where none of
+ * its columns went by themselves. `told` gets the names that the lines of each have in the whole. Null as in blocksIn.
+ */
+export function partsOf(did: BookDiff, meanwhile: BookDiff, t: SheetDiff, n: SheetDiff, told: Map<string, readonly string[]>): readonly PartDiff[] | null {
+  const blocks = blocksIn(t, n);
+  if (blocks === null) return null;
+  if (blocks.length === 0) return [{ block: null, t, n }];
+  const within = (d: BookDiff, s: SheetDiff, side: "theirs" | "now", block: Block | null): SheetDiff => {
+    const isIn = (of: keyof Block) => (col: number): boolean => (block === null ? !blocks.some((x) => isWithin(x[of], col)) : isWithin(block[of], col));
+    const rows: AxisMap = block === null ? s.map.rows : (s.strips.find((x) => isWithin(block.base, x.old.left))?.rows ?? s.map.rows);
+    const part = diffWithin(d, s, { name: `|${block?.base.left ?? ""}`, isIn: isIn(side) }, isIn("base"), rows);
+    namesIn(part, s, told);
+    return part;
+  };
+  return [null, ...blocks].map((block) => ({ block, t: within(did, t, "theirs", block), n: within(meanwhile, n, "now", block) }));
+}
+
+/** Where a cell of the base stands on a side. */
+export const nowOf = (s: SheetDiff, at: { readonly row: number; readonly col: number }): { readonly row: number; readonly col: number } | null => {
+  const [row, col] = [rowsOf(s.map, at.col).to(at.row), s.map.cols.to(at.col)];
+  return row === null || col === null ? null : { row, col };
+};
+/** Where a cell of a side stood in the base. */
+export const baseOf = (map: SheetDiff["map"], at: { readonly row: number; readonly col: number }): { readonly row: number; readonly col: number } | null => {
+  const [row, col] = [rowsOfNow(map, at.col).from(at.row), map.cols.from(at.col)];
+  return row === null || col === null ? null : { row, col };
+};

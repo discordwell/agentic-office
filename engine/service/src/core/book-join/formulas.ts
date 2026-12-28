@@ -2,6 +2,7 @@
 // cells it reads stand there. An area that one side made longer, as a sum over a list that got a row, is longer in the
 // formula of the other side too.
 import { quoteSheet, type SheetKey } from "@agentic-office/types";
+import { isWithin, type Span } from "../book-pairs/index.ts";
 import { printWith, refText, tokenizeFormula, type SheetNames, type Target, type Token, type Tokens } from "../formula/index.ts";
 
 /** Where the lines of one axis of a version stand in the file made: null for one that is not in it. */
@@ -15,7 +16,11 @@ export interface Route {
   readonly to: { readonly key: SheetKey; readonly name: string } | null;
   readonly rows: Lines;
   readonly cols: Lines;
+  /** Columns of the version whose rows went by themselves. */
+  readonly blocks?: readonly (Span & { readonly rows: Lines })[];
 }
+/** Where the rows of some columns of a version stand. */
+export const rowsOn = (r: Route, left: number, right: number = left): Lines => r.blocks?.find((x) => isWithin(x, Math.min(left, right), Math.max(left, right)))?.rows ?? r.rows;
 
 /** `end`: the last line of the version that `at` tells one by one; those past it go together. */
 export function linesBy(at: (n: number) => number | null, end: number): Lines {
@@ -105,7 +110,7 @@ function led(t: Target, r: Route): { readonly target: Target; readonly rect: Omi
     case "cell":
     case "area": {
       const [a, b] = t.kind === "cell" ? [t.a, t.a] : [t.a, t.b];
-      const [rows, cols] = [spanOf(r.rows, a.row.n, b.row.n, WHOLE_ROWS), spanOf(r.cols, a.col.n, b.col.n, WHOLE_COLS)];
+      const [rows, cols] = [spanOf(rowsOn(r, a.col.n, b.col.n), a.row.n, b.row.n, WHOLE_ROWS), spanOf(r.cols, a.col.n, b.col.n, WHOLE_COLS)];
       if (rows === null || cols === null) return null;
       const rect = { top: rows[0], bottom: rows[1], left: cols[0], right: cols[1] };
       return { rect, target: within(t, rect) };
@@ -192,8 +197,9 @@ export function filledFormula(stored: string, on: SheetKey, from: number, to: nu
     const [a, b] = t.target.kind === "cell" ? [t.target.a, t.target.a] : [t.target.a, t.target.b];
     const cols = spanOf(route.cols, a.col.n, b.col.n, WHOLE_COLS);
     const [lo, hi] = [Math.min(a.row.n, b.row.n), Math.max(a.row.n, b.row.n)];
-    const fixed = a.row.abs || b.row.abs ? route.rows.span(lo, hi) : null;
-    const row = (c: { readonly n: number; readonly abs: boolean }, end: 0 | 1): number | undefined => (c.abs ? (lo === hi ? (route.rows.at(c.n) ?? undefined) : fixed?.[end]) : last(to + c.n - from));
+    const rows = rowsOn(route, a.col.n, b.col.n);
+    const fixed = a.row.abs || b.row.abs ? rows.span(lo, hi) : null;
+    const row = (c: { readonly n: number; readonly abs: boolean }, end: 0 | 1): number | undefined => (c.abs ? (lo === hi ? (rows.at(c.n) ?? undefined) : fixed?.[end]) : last(to + c.n - from));
     const [top, bottom] = [row(a.row, 0), row(b.row, 1)];
     if (cols === null || top === undefined || bottom === undefined) return "#REF!";
     return refText(t.prefix, within(t.target, { left: cols[0], right: cols[1], top, bottom }));

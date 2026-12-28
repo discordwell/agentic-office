@@ -7,7 +7,7 @@ import type { CellModel, SheetModel, WorkbookModel } from "../sml/index.ts";
 import { MAX_COLS, MAX_ROWS } from "@agentic-office/types";
 import { numberSign } from "./signs.ts";
 import type { AxisMap, SheetMap } from "./sheet-map.ts";
-import { UNMOVED_SHEET } from "./sheet-map.ts";
+import { inverseMap, rowsOf, UNMOVED_SHEET } from "./sheet-map.ts";
 
 /** What of two workbooks the reading of a formula hangs on. */
 export interface BookMaps {
@@ -153,7 +153,7 @@ function filledEnds(map: AxisMap, first: number, last: number): readonly [number
 function sameTarget(map: SheetMap, way: Way, a: Target, b: Target): boolean {
   const [x, y] = [wholeOf(a), wholeOf(b)];
   if (x.kind === "area" && y.kind === "area")
-    return sameLines(map.rows, way, MAX_ROWS, [x.a.row, x.b.row], [y.a.row, y.b.row]) && sameLines(map.cols, way, MAX_COLS, [x.a.col, x.b.col], [y.a.col, y.b.col]);
+    return sameLines(rowsOf(map, Math.min(x.a.col.n, x.b.col.n), Math.max(x.a.col.n, x.b.col.n)), way, MAX_ROWS, [x.a.row, x.b.row], [y.a.row, y.b.row]) && sameLines(map.cols, way, MAX_COLS, [x.a.col, x.b.col], [y.a.col, y.b.col]);
   if (x.kind === "rows" && y.kind === "rows") return sameLines(map.rows, way, MAX_ROWS, [x.a, x.b], [y.a, y.b]);
   if (x.kind === "cols" && y.kind === "cols") return sameLines(map.cols, way, MAX_COLS, [x.a, x.b], [y.a, y.b]);
   if (x.kind === "name" && y.kind === "name") return x.name.toLowerCase() === y.name.toLowerCase();
@@ -185,7 +185,7 @@ function inverseOf({ old, now, sheets }: BookMaps): BookMaps {
   const back = new Map<SheetKey, { now: SheetModel; map: SheetMap }>();
   for (const [key, s] of sheets) {
     const was = byKey.get(key);
-    if (was !== undefined) back.set(s.now.key, { now: was, map: { rows: s.map.rows.inverse(), cols: s.map.cols.inverse() } });
+    if (was !== undefined) back.set(s.now.key, { now: was, map: inverseMap(s.map) });
   }
   return { old: now, now: old, sheets: back };
 }

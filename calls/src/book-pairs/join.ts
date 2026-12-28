@@ -13,7 +13,7 @@ import { bookReady, written } from "../book/open.ts";
 import { calculator } from "../book/calculator.ts";
 import { isReader, nowIn, readerOf } from "../book/reader.ts";
 import { emptyNotes, LIMIT_MS, whyEmpty, withReason } from "../book/empty.ts";
-import { addressOf, cellLine, colsText, orderLine, rowLine, rowsText } from "./lines.ts";
+import { addressOf, blockOrder, cellLine, colsText, orderLine, rowLine, rowsText } from "./lines.ts";
 import type { BookChange, BookClash, BookJoined } from "../book/types.ts";
 import { cellKey } from "@agentic-office/service/ao/xlsx";
 import { formatA1, quoteSheet } from "@agentic-office/types";
@@ -25,7 +25,9 @@ const LONGEST_MS = 2 ** 31 - 1;
 function addressAt(m: WorkbookModel, at: Spot): { readonly line: string; readonly sheet: string; readonly cells: string | null } | null {
   const s = m.sheets.find((x) => x.key === at.sheet);
   if (s === undefined) return null;
-  const cells = at.row > 0 && at.col > 0 ? cellKey(at.row, at.col) : at.row > 0 ? rowsText(at.row, at.row) : at.col > 0 ? colsText(at.col, at.col) : null;
+  const { row, col, to = col } = at;
+  const end = at.last ?? (row > 0 ? row : col);
+  const cells = row > 0 && col > 0 ? (to === col && end === row ? cellKey(row, col) : `${cellKey(row, col)}:${cellKey(end, to)}`) : row > 0 ? rowsText(row, end) : col > 0 ? colsText(col, end) : null;
   return { line: cells === null ? s.name : addressOf(s, cells), sheet: s.name, cells };
 }
 
@@ -33,8 +35,9 @@ function textAt(m: WorkbookModel, at: Spot | null, of: JoinClash["of"]): string 
   const s = m.sheets.find((x) => x.key === at?.sheet);
   if (s === undefined || at === null) return null;
   if (of === "sheet") return s.name;
-  if (of === "order") return orderLine(s, at.row, s.used?.bottom ?? at.row);
-  if (of === "row") return rowLine(m, s, at.row);
+  const { row, col, to } = at;
+  if (of === "order") return col > 0 && to !== undefined ? blockOrder(s, { top: row, bottom: at.last ?? row, left: col, right: to }) : row > 0 ? orderLine(s, row, at.last ?? row) : `columns ${colsText(col, at.last ?? col)}`;
+  if (of === "row") return to === undefined ? rowLine(m, s, row) : s.cells.row(row).filter((c) => c.at.col >= col && c.at.col <= to && (c.input.kind !== "empty" || c.cached !== null)).map((c) => cellLine(m, c)).join(" · ");
   if (of === "column") return `columns ${colsText(at.col, at.col)}`;
   const c = s.cells.get(at.row, at.col);
   return c === undefined ? null : cellLine(m, c);

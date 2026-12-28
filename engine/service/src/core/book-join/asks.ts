@@ -4,7 +4,7 @@ import type { Area, SheetKey } from "@agentic-office/types";
 import type { Both, SheetDiff, SheetMap, ThingsDiff } from "../book-pairs/index.ts";
 import { itemOf } from "../book-pairs/index.ts";
 import type { SheetModel } from "../sml/index.ts";
-import type { Route, Routes } from "./formulas.ts";
+import { rowsOn, type Route, type Routes } from "./formulas.ts";
 
 /** One sheet of `theirs` going onto one of the file made. */
 export interface Onto {
@@ -43,7 +43,7 @@ export interface Ask<T> {
 
 const spanned = (r: Route, a: Area): Area | null => {
   const whole = (first: number, last: number, most: number): boolean => first === 1 && last === most;
-  const rows = whole(a.top, a.bottom, 1_048_576) ? ([1, a.bottom] as const) : r.rows.span(a.top, a.bottom);
+  const rows = whole(a.top, a.bottom, 1_048_576) ? ([1, a.bottom] as const) : rowsOn(r, a.left, a.right).span(a.top, a.bottom);
   const cols = whole(a.left, a.right, 16_384) ? ([1, a.right] as const) : r.cols.span(a.left, a.right);
   return rows === null || cols === null ? null : { top: rows[0], bottom: rows[1], left: cols[0], right: cols[1] };
 };

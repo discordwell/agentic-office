@@ -1,6 +1,6 @@
 // What two workbooks differ in, as the changes a caller gets: each cell, row, column, sorted list and sheet once, in the
 // order of the newer file, and where the rows, columns and sheets of the older one went.
-import { itemOf, orderBoth, thingsOf, type BookDiff, type BookThings, type CellDiff, type LineMap, type Run, type SheetDiff, type Strip } from "@agentic-office/service/core/book-pairs";
+import { itemOf, orderBoth, thingsOf, type BookDiff, type BookThings, type CellDiff, type LineMap, type Run, type SheetDiff, type Span, type Strip } from "@agentic-office/service/core/book-pairs";
 import type { CellModel, Habits, SheetModel } from "@agentic-office/service/core/sml";
 import { cellKey, linePlaces } from "@agentic-office/service/ao/xlsx";
 import { formatA1, MAX_COLS, MAX_ROWS } from "@agentic-office/types";
@@ -173,19 +173,20 @@ class SheetChanges {
   }
 
   /** A block of columns that was sorted, or whose cells were pushed down or up, beside others that stood still. */
-  #movedBlock({ left, right, rows }: Strip): Placed[] {
+  #movedBlock(x: Strip): Placed[] {
+    const { rows } = x;
     const { old, now } = this.#s;
     const went = Array.from({ length: old.used?.bottom ?? 0 }, (_, k) => k + 1).filter((n) => rows.to(n) !== null && rows.to(n) !== n);
     const isSorted = rows.reordered.length > 0;
     const [first, last] = isSorted ? [Math.min(...rows.reordered.map((r) => r.first)), Math.max(...rows.reordered.map((r) => r.last))] : [went[0] ?? 0, went.at(-1) ?? -1];
     const to = Array.from({ length: Math.max(0, last - first + 1) }, (_, k) => rows.to(first + k)).filter((n) => n !== null);
     if (to.length === 0) return [];
-    const [was, is] = [{ top: first, bottom: last, left, right }, { top: Math.min(...to), bottom: Math.max(...to), left, right }];
+    const [was, is] = [{ top: first, bottom: last, ...filledIn(old, x.old) }, { top: Math.min(...to), bottom: Math.max(...to), ...filledIn(now, x.now) }];
     const [oldCells, cells] = [formatA1(was, null), formatA1(is, null)];
     return [
       {
         at: is.top,
-        item: itemOf.strip(this.#s, { left, right, rows }),
+        item: itemOf.strip(this.#s, x),
         change: { kind: "moved", part: "cells", line: addressOf(now, cells), oldLine: addressOf(old, oldCells), sheet: now.name, cells, oldCells, was: isSorted ? blockOrder(old, was) : `cells ${oldCells}`, now: isSorted ? blockOrder(now, is) : `cells ${cells}`, held: [], holds: [] },
       },
     ];
@@ -216,6 +217,12 @@ class SheetChanges {
     ];
     return placed.sort((a, b) => a.at - b.at);
   }
+}
+
+/** The columns without the blank ones at their ends. */
+function filledIn(s: SheetModel, { left, right }: Span): Span {
+  const cols = s.cells.rowNumbers().flatMap((r) => s.cells.row(r).flatMap((c) => (c.at.col >= left && c.at.col <= right && (c.input.kind !== "empty" || c.cached !== null) ? [c.at.col] : [])));
+  return { left: cols.reduce((a, b) => Math.min(a, b), right), right: cols.reduce((a, b) => Math.max(a, b), left) };
 }
 
 /** A sheet put in or taken out, with all that stands on it. */

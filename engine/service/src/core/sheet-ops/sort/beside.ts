@@ -89,6 +89,16 @@ export const sheetSplices = (t: XmlTokens, op: SortRows, box: Box, to: To): XmlS
   ...orderSplices(t, op, box),
 ];
 
+/** The comments and links of the cells in a box, each on the row that its own goes to: the parts that change by it. */
+export function carriedBeside(book: SheetDraft, box: Box, to: To): PartEdit[] {
+  const { sheet, top, bottom, left, right } = box;
+  if (sheet.part === null) return [];
+  const op: SortRows = { op: "sort_rows", sheet: sheet.key, rows: [top, bottom], cols: [left, right], by: [] };
+  const t = tokensOf(book.doc, sheet.part);
+  const own = sheetSplices(t, op, box, to);
+  return [...(own.length === 0 ? [] : [{ part: sheet.part, text: spliceXml(t.source, own) }]), ...besideEdits(book, op, box, to)];
+}
+
 /** The parts beside the sheet's that follow: its notes, their boxes and threads, and its tables' order. */
 export function besideEdits(book: SheetDraft, op: SortRows, box: Box, to: To): PartEdit[] {
   const out: PartEdit[] = [];

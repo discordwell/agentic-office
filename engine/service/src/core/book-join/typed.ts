@@ -21,19 +21,20 @@ export interface Typed {
 export function typedIn(d: SheetDiff, things: ThingsDiff | undefined, wants: (item: string) => boolean): Typed[] {
   const { rows, cols } = d.map;
   const out: Typed[] = [];
+  const isIn = (at: { readonly col: number }): boolean => d.part?.isIn(at.col) !== false;
   for (const c of d.cells) if (!c.followed && holds(c.now) && wants(itemOf.cell(d, c))) out.push({ item: itemOf.cell(d, c), of: "cell", row: c.was.row, col: c.was.col, at: c.is });
   for (const [k, { now }] of (things?.notes ?? []).entries()) {
     const [at, item] = [now[0]?.at, itemOf.thing(d, "notes", k)];
-    if (at !== undefined && wants(item)) out.push({ item, of: "thing", row: rows.from(at.row), col: cols.from(at.col), at });
+    if (at !== undefined && isIn(at) && wants(item)) out.push({ item, of: "thing", row: rows.from(at.row), col: cols.from(at.col), at });
   }
   for (const [k, { now, grew }] of (things?.links ?? []).entries()) {
     const [at, item] = [now === null ? null : { row: now.at.top, col: now.at.left }, itemOf.thing(d, "links", k)];
-    if (at !== null && grew !== true && wants(item)) out.push({ item, of: "thing", row: rows.from(at.row), col: cols.from(at.col), at });
+    if (at !== null && isIn(at) && grew !== true && wants(item)) out.push({ item, of: "thing", row: rows.from(at.row), col: cols.from(at.col), at });
   }
   // One in a new line is told with the line.
   for (const { at } of d.now.notes) {
     const [row, col] = [rows.from(at.row), cols.from(at.col)];
-    if (row !== null && col !== null) continue;
+    if (!isIn(at) || (row !== null && col !== null)) continue;
     const item = row === null ? itemOf.added(d, "rows", at.row) : itemOf.added(d, "cols", at.col);
     if (wants(item)) out.push({ item, of: row === null ? "row" : "column", row, col, at });
   }

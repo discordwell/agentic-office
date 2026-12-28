@@ -17,14 +17,35 @@ export interface SheetMap {
   readonly cols: AxisMap;
   /** Blocks of columns whose rows went elsewhere by themselves; those of the other columns stand where they stood. */
   readonly strips?: readonly Strip[];
+  /** Every block of columns that a blank one parts from the others, where there are two and more: a row may be blank in one alone. */
+  readonly blocks?: () => readonly Strip[];
 }
-/** One of two lists side by side that was sorted, or got a row, while the other stood still. */
-export interface Strip {
+export interface Span {
   readonly left: number;
   readonly right: number;
+}
+/** One of two lists side by side, as one that was sorted, or got a row, while the other stood still. */
+export interface Strip {
+  /** Its columns in each of the two sheets. */
+  readonly old: Span;
+  readonly now: Span;
   /** Where the rows went within these columns. */
   readonly rows: AxisMap;
 }
+
+export const isWithin = (x: Span, left: number, right: number = left): boolean => left >= x.left && right <= x.right;
+/** Where the rows of some columns of the older sheet went. */
+export const rowsOf = (map: SheetMap, left: number, right: number = left): AxisMap => map.blocks?.().find((x) => isWithin(x.old, left, right))?.rows ?? map.rows;
+/** The same, of columns of the newer sheet. */
+export const rowsOfNow = (map: SheetMap, left: number, right: number = left): AxisMap => map.blocks?.().find((x) => isWithin(x.now, left, right))?.rows ?? map.rows;
+/** The map read from the newer sheet to the older. */
+export const inverseMap = ({ rows, cols, strips, blocks }: SheetMap): SheetMap => {
+  const back = (all: readonly Strip[]): readonly Strip[] => all.map((s) => ({ old: s.now, now: s.old, rows: s.rows.inverse() }));
+  return { rows: rows.inverse(), cols: cols.inverse(), ...(strips === undefined ? {} : { strips: back(strips) }), ...(blocks === undefined ? {} : { blocks: once(() => back(blocks())) }) };
+};
+const once = <T>(make: () => T): (() => T) => { let made: { readonly is: T } | null = null; return () => (made ??= { is: make() }).is; };
+/** The map of rows, with who says which of them are blank in each of the two sheets. */
+export const blankBy = (rows: AxisMap, isBlank: (n: number) => boolean, isBlankNow: (n: number) => boolean): AxisMap => ({ ...rows, isBlank, inverse: () => blankBy(rows.inverse(), isBlankNow, isBlank) });
 
 const unmoved = (isBlank: (n: number) => boolean, isBlankNow: (n: number) => boolean): AxisMap => ({ ...SAME, isBlank, reordered: [], inverse: () => unmoved(isBlankNow, isBlank) });
 const UNMOVED: AxisMap = unmoved(() => false, () => false);
@@ -336,54 +357,92 @@ export function mapKnown(old: SheetModel, now: SheetModel, by: KnownMoves): Shee
 
 /** `now` null: the sheets hold the same cells. The map is the same read from either of the two. */
 export function mapLines(old: readonly Line[], now: readonly Line[] | null): SheetMap {
-  if (now === null || isEdited(old, now)) return stillOf(old, now ?? old);
+  if (now === null) return stillOf(old, old);
+  if (isEdited(old, now)) { const still = stillOf(old, now); return { ...still, blocks: once(() => blocksBy(still, old, now)) }; }
   if (!isLater(old, now)) return mapOneWay(old, now);
-  const { rows, cols, strips } = mapOneWay(now, old);
-  return { rows: rows.inverse(), cols: cols.inverse(), ...(strips === undefined ? {} : { strips: strips.map((s) => ({ ...s, rows: s.rows.inverse() })) }) };
+  return inverseMap(mapOneWay(now, old));
 }
 
-/** The blocks of columns that a blank one parts, where every column holds something in both sheets or in none. */
-function blocksOf(old: ReadonlySet<number>, now: ReadonlySet<number>): (readonly [left: number, right: number])[] {
-  if (old.size !== now.size || [...old].some((c) => !now.has(c))) return [];
-  const out: [number, number][] = [];
-  for (const c of [...old].sort((a, b) => a - b)) {
+/** Columns that follow one another, as runs. */
+function runsIn(cols: Iterable<number>): { left: number; right: number }[] {
+  const out: { left: number; right: number }[] = [];
+  for (const c of [...cols].sort((a, b) => a - b)) {
     const last = out.at(-1);
-    if (last !== undefined && last[1] === c - 1) last[1] = c;
-    else out.push([c, c]);
+    if (last !== undefined && last.right === c - 1) last.right = c;
+    else out.push({ left: c, right: c });
   }
   return out;
+}
+/**
+ * The ways to part a sheet's columns into blocks, by those that hold something in each of the two versions: where a column
+ * is blank in both, and where it is so in one of them, as when somebody wrote between two lists. What stands there then is
+ * of the list before it.
+ */
+function blocksOf(old: ReadonlySet<number>, now: ReadonlySet<number>): (readonly Span[])[] {
+  const wide = runsIn(new Set([...old, ...now]));
+  const narrow = wide.flatMap((run) => {
+    const own = runsIn([...old].filter((c) => now.has(c) && isWithin(run, c)));
+    return own.length < 2 ? [run] : own.map((x, k) => ({ left: k === 0 ? run.left : x.left, right: (own[k + 1]?.left ?? run.right + 1) - 1 }));
+  });
+  return [wide, ...(narrow.length > wide.length ? [narrow] : [])].filter((blocks) => blocks.length > 1);
+}
+
+/** The lines with their cells in some columns alone. */
+const linesIn = (lines: readonly Line[], span: Span): Line[] =>
+  lines.flatMap((l) => {
+    const keep = l.at.flatMap((at, k) => (isWithin(span, at) ? [k] : []));
+    return keep.length === 0 ? [] : [{ n: l.n, at: keep.map((k) => l.at[k] ?? 0), signs: keep.map((k) => l.signs[k] ?? "") }];
+  });
+const filledCols = (lines: readonly Line[]): Set<number> => { const out = new Set<number>(); for (const l of lines) for (const at of l.at) out.add(at); return out; };
+/** The columns that hold something in the older sheet, at the places `cols` gives them, and those that the newer one has besides. */
+const filledBoth = (old: readonly Line[], now: ReadonlySet<number>, cols: LineMap): Set<number> => new Set([...filledCols(old)].flatMap((c) => cols.to(c) ?? []).concat([...now].filter((c) => cols.from(c) === null)));
+/** Where some columns of the newer sheet stood in the older. */
+const spanBefore = (now: Span, cols: LineMap): Span => {
+  const was = Array.from({ length: now.right - now.left + 1 }, (_, k) => cols.from(now.left + k)).filter((c) => c !== null);
+  return { left: was.reduce((a, b) => Math.min(a, b), MAX_COLS), right: was.reduce((a, b) => Math.max(a, b), 0) };
+};
+/** The blocks of a sheet all of whose rows went as `map` has them. */
+function blocksBy({ rows, cols }: SheetMap, old: readonly Line[], now: readonly Line[]): readonly Strip[] {
+  const filled = filledCols(now);
+  const [blocks] = cols.reordered.length > 0 ? [] : blocksOf(filledBoth(old, filled, cols), filled);
+  return (blocks ?? []).map((span) => {
+    const was = spanBefore(span, cols);
+    const [had, has] = [once(() => byNumber(linesIn(old, was))), once(() => byNumber(linesIn(now, span)))];
+    return { old: was, now: span, rows: blankBy(rows, (n) => !had().has(n), (n) => !has().has(n)) };
+  });
 }
 
 /** What a map saves in telling before it is taken for one that leaves a block of columns where it stood. */
 const SAVED = 1;
-/** The map by which some blocks of columns stood still and others went by themselves, where it leaves less to tell than `cost`; else null. */
-function byBlocks(old: readonly Line[], now: readonly Line[], blocks: readonly (readonly [number, number])[], still: SheetMap, cost: number): SheetMap | null {
-  if (blocks.length < 2) return null;
-  const strips: Strip[] = [];
-  let all = 0;
-  for (const [left, right] of blocks) {
-    const own = (lines: readonly Line[]): Line[] =>
-      lines.flatMap((l) => {
-        const keep = l.at.flatMap((at, k) => (at >= left && at <= right ? [k] : []));
-        return keep.length === 0 ? [] : [{ n: l.n, at: keep.map((k) => l.at[k] ?? 0), signs: keep.map((k) => l.signs[k] ?? "") }];
-      });
-    const [a, b] = [own(old), own(now)];
+/** The map by which some blocks of columns stood still and others went by themselves, and what it leaves to tell; null for none. */
+function byBlocks(old: readonly Line[], now: readonly Line[], blocks: readonly Span[], rowsStill: AxisMap, cols: AxisMap): { readonly cost: number; readonly map: SheetMap } | null {
+  const [strips, stands]: [Strip[], Strip[]] = [[], []];
+  let all = tellingOf(cols, null, null);
+  for (const span of blocks) {
+    const [a, b] = [linesIn(old, span), linesIn(now, span)];
     const [had, has] = [byNumber(a), byNumber(b)];
+    const still: Strip = { old: spanBefore(span, cols), now: span, rows: blankBy(rowsStill, (n) => !had.has(n), (n) => !has.has(n)) };
+    // Somebody wrote in blank columns, or emptied some: no row went anywhere for that.
+    if (a.length === 0 || b.length === 0) {
+      all += [...a, ...b].reduce((n, l) => n + l.at.length, 0);
+      stands.push(still);
+      continue;
+    }
     const counts = countingIn(a, b);
     const stood = costOf(a, had, has, UNMOVED, UNMOVED, counts);
     if (stood > SAVED) {
       const { rows } = apart({ rows: filledIn(new Map(pairLines(a, b)), had, has, MAX_ROWS), cols: UNMOVED }, had, has);
       const went = costOf(a, had, has, rows, UNMOVED, counts);
-      if (!rows.same && went + SAVED < stood) {
-        strips.push({ left, right, rows });
+      if (!rows.same && went + SAVED <= stood) {
+        strips.push({ ...still, rows });
         all += went;
         continue;
       }
     }
     all += stood;
+    stands.push(still);
   }
-  // Where every block went the same way the rows did, which is less to tell.
-  return strips.length === 0 || all + SAVED > cost ? null : { rows: still.rows, cols: still.cols, strips };
+  return strips.length === 0 ? null : { cost: all, map: { rows: rowsStill, cols, strips, blocks: () => [...strips, ...stands] } };
 }
 
 /** So many rows differ at most in a long sheet that somebody typed in, and it has so many at least. */
@@ -419,11 +478,7 @@ function stillOf(old: readonly Line[], now: readonly Line[]): SheetMap {
 function mapOneWay(old: readonly Line[], now: readonly Line[]): SheetMap {
   const had = byNumber(old);
   const has = byNumber(now);
-  const [cols, colsNow] = [old, now].map((lines) => {
-    const out = new Set<number>();
-    for (const l of lines) for (const at of l.at) out.add(at);
-    return out;
-  }) as [Set<number>, Set<number>];
+  const [cols, colsNow] = [filledCols(old), filledCols(now)];
   const still: SheetMap = { rows: unmoved((n) => !had.has(n), (n) => !has.has(n)), cols: unmoved((n) => !cols.has(n), (n) => !colsNow.has(n)) };
   const cells = old.reduce((n, l) => n + l.at.length, 0);
   const counts = countingIn(old, now);
@@ -434,7 +489,9 @@ function mapOneWay(old: readonly Line[], now: readonly Line[]): SheetMap {
     if (cost < best.cost) best = { cost, map };
   };
   offer(still);
-  if (best.cost === 0) return still;
+  /** `map` with its blocks. */
+  const parted = (map: SheetMap): SheetMap => (map.blocks === undefined ? { ...map, blocks: once(() => blocksBy(map, old, now)) } : map);
+  if (best.cost === 0) return parted(still);
   const byRows = (cols: AxisMap): AxisMap => {
     const pairs = pairLines(through(old, cols), ofOld(now, cols));
     const rows = filledIn(new Map(pairs), had, has, MAX_ROWS);
@@ -447,13 +504,25 @@ function mapOneWay(old: readonly Line[], now: readonly Line[]): SheetMap {
     return rows;
   };
   const rows = byRows(still.cols);
+  const tried = [still.cols];
   // Of a small sheet every reading is tried; in a large one a column that went elsewhere leaves half of its rows apart.
   if (best.cost > (cells < SMALL ? 1 : Math.min(cells * (1 - FOUND), Math.min(had.size, has.size) / 2)))
     for (const by of [rows, null]) {
       const cols = pairCols(old, now, by);
-      if (!cols.same) byRows(cols);
+      if (cols.same) continue;
+      byRows(cols);
+      if (cols.reordered.length === 0) tried.push(cols);
     }
-  return byBlocks(old, now, blocksOf(cols, colsNow), still, best.cost) ?? best.map;
+  for (const by of tried) {
+    const [a, b] = [through(old, by), ofOld(now, by)];
+    // A column that is new in one of them is of the block that it was put into.
+    for (const blocks of blocksOf(filledBoth(old, colsNow, by), colsNow)) {
+      const is = byBlocks(a, b, blocks, still.rows, by);
+      // Where every block went the same way the rows did, that is less to tell.
+      if (is !== null && is.cost + SAVED <= best.cost) best = is;
+    }
+  }
+  return parted(best.map);
 }
 
 /**

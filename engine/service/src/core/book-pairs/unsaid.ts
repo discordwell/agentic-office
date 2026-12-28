@@ -11,6 +11,7 @@ import { attributesOf, childElements, decodeAttribute, localName, tagName, textC
 import type { BookDiff, SheetDiff } from "./diff.ts";
 import { tokenAt } from "../xml/access.ts";
 import { isSame } from "./settings.ts";
+import { rowsOfNow } from "./sheet-map.ts";
 import { signOf } from "./signs.ts";
 import { thingsOf } from "./things.ts";
 
@@ -108,10 +109,9 @@ function runsOf({ doc, model }: File, s: SheetModel, c: CellModel): string {
 const isWordedElsewise = (old: File, now: File, s: SheetDiff): boolean =>
   s.now.cells.rowNumbers().some((r) => {
     if (s.now.cells.same(r) === s.old.cells.same(r)) return false;
-    const was = s.map.rows.from(r);
-    return was !== null && s.now.cells.row(r).some((c) => {
-      const col = s.map.cols.from(c.at.col);
-      const had = col === null ? undefined : s.old.cells.get(was, col);
+    return s.now.cells.row(r).some((c) => {
+      const [was, col] = [rowsOfNow(s.map, c.at.col).from(r), s.map.cols.from(c.at.col)];
+      const had = was === null || col === null ? undefined : s.old.cells.get(was, col);
       return had !== undefined && (c.rich || had.rich) && signOf(c) === signOf(had) && runsOf(old, s.old, had) !== runsOf(now, s.now, c);
     });
   });
@@ -147,7 +147,7 @@ export function unsaidIn(old: File, now: File, d: BookDiff): Unsaid[] {
     const [a, b] = [tokensOf(old.doc, s.old.part), tokensOf(now.doc, s.now.part)];
     const tell = (kind: UnsaidKind, was: unknown, is: unknown): void => { if (!isSame(was, is)) out.push({ kind, sheet: s.now.name }); };
     // Where lines moved, a picture went with them as the program that moved them has it.
-    const isStill = s.map.rows.same && s.map.cols.same;
+    const isStill = s.map.rows.same && s.map.cols.same && s.strips.length === 0;
     const [had, has] = [shapesOf(old.doc, s.old, isStill), shapesOf(now.doc, s.now, isStill)];
     // One that another program packs anew has other bytes.
     if (!isAnew) tell("pictures", had, has);
