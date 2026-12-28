@@ -101,6 +101,34 @@ test("rows go into the empty cells under a list that has another beside it, whic
   ]);
 });
 
+test("a row put between rows that add a figure of another block leaves each the cells it named", async () => {
+  const both = (k: number, v: number) => [{ f: `B${k - 5}+B${k}`, v }, { f: `C${k - 5}+C${k}`, v: v * 10 }];
+  const rows = [
+    ["Owed", "Dues", "Hire"], ["Tern", 100, 1000], ["Heron", 200, 2000], ["Teal", 300, 3000], [],
+    ["Since", "Dues", "Hire", "Dues in all", "Hire in all"], ["Tern", 1, 10, ...both(7, 101)], ["Heron", 2, 20, ...both(8, 202)], ["Teal", 3, 30, ...both(9, 303)],
+  ];
+  const berths = book([{ name: "Berths", rows }]);
+  const r = await changed(berths, [{ after: "Berths!7:7", rows: [["Wren", 50, 500]] }]);
+  const now = await read(r.file);
+  expect(now.ok && now.format === "workbook" ? now.cells.flatMap((c) => (c.formula == null ? [] : [[c.cell, c.formula, c.value]])) : now).toEqual([
+    ["D7", "=B2+B7", 101], ["E7", "=C2+C7", 1010], ["D8", "=B2+B8", 150], ["E8", "=C2+C8", 1500],
+    ["D9", "=B3+B9", 202], ["E9", "=C3+C9", 2020], ["D10", "=B4+B10", 303], ["E10", "=C4+C10", 3030],
+  ]);
+  expect([r.notes, r.changes.map((c) => c.cells)]).toEqual([[], ["8:8"]]);
+});
+
+test("a running total under a row put in keeps its formula, and a note gives the one that goes on from there", async () => {
+  const rows = [["Load", "Hods", "So far"], ["a", 30, { f: "B2", v: 30 }], ["b", 12, { f: "C2+B3", v: 42 }], ["c", 45, { f: "C3+B4", v: 87 }], ["d", 8, { f: "C4+B5", v: 95 }]];
+  const loads = book([{ name: "Osiers", rows }]);
+  const r = await changed(loads, [{ after: "Osiers!3:3", rows: [["late", 5]] }]);
+  expect(r.notes).toEqual([
+    { code: "reads_past", line: "Osiers!5:5", said: "Osiers!C5 keeps its formula, =C3+B5, which reads past what was put in above it: =C4+B5 goes on from there." },
+  ]);
+  const on = await changed(r.file, [{ cell: "Osiers!C5", formula: "=C4+B5" }]);
+  const sums = await valuesOf(on.file);
+  expect([2, 3, 4, 5, 6].map((row) => sums[`Osiers!C${row}`])).toEqual([30, 42, 47, 92, 100]);
+});
+
 test("rows, columns and cells go, and sheets are renamed, added and copied, with every formula that reads them", async () => {
   const r = await changed(hires, [
     { remove: "Hires!3:3" },

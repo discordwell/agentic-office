@@ -8,7 +8,7 @@ import type { ChangeOptions, Edit, Note, Refusal, Refused, Reason } from "../typ
 import { macroNotes, signatureNotes } from "../kept.ts";
 import { faultSaid } from "../said.ts";
 import { addressOf } from "./address.ts";
-import { changesOf } from "./changes.ts";
+import { Cells, changesOf } from "./changes.ts";
 import { bookIn } from "./open.ts";
 import { planned, type Numbered, type Planned } from "./plan.ts";
 import { isReader, readerOf } from "./reader.ts";
@@ -106,11 +106,24 @@ async function tried(given: Given, edits: Numbered): Promise<Outcome> {
     habits: writing.reader.habits,
     empty: emptyIn(saved, writing.limitMs),
   });
-  const notes = [...[...saved.notes, ...saved.sent.said].map((words): Note => ({ code: "said", line: null, said: sentence(words) })), ...looksLost(now, changes)];
+  const notes = [...[...saved.notes, ...saved.sent.said].map((words): Note => ({ code: "said", line: null, said: sentence(words) })), ...looksLost(now, changes), ...readsPast(saved, writing)];
   // What was written on a sheet the call adds is told with the sheet.
   const fresh = new Set(changes.flatMap((c) => (c.part === "sheets" && c.kind === "added" ? [c.sheet] : [])));
   const told = [...changes.map((c) => c.edit), ...written.flatMap((e) => (e.kind !== "tab" && fresh.has(e.sheet) ? [plan.editOf(e.from)] : []))];
   return { ok: true, made: { file: new Uint8Array(saved.end.file.bytes), changes, moved, notes: [...notes, ...idle(edits, new Set(told))] } };
+}
+
+/** The cells of a running total right under new rows: each keeps its formula, which does not count them. */
+function readsPast({ end, sent }: Saved<InMemory>, { reader }: Writing): Note[] {
+  const past = sent.applied.flatMap((a) => a.result.structure.flatMap((s) => s.past ?? []));
+  if (past.length === 0) return [];
+  const cells = new Cells(end, reader.habits);
+  return past.flatMap(({ at, keeps, on }) => {
+    const p = parseA1(at);
+    const sheet = p.ok ? end.book.model.sheets.find((s) => s.name === p.sheet) : undefined;
+    if (!p.ok || sheet === undefined) return [];
+    return [{ code: "reads_past", line: cells.lineAt(sheet, p.range.top, p.range.left), said: `${at} keeps its formula, ${keeps}, which reads past what was put in above it: ${on} goes on from there.` }];
+  });
 }
 
 /** The cells whose words had several looks and have one now. */

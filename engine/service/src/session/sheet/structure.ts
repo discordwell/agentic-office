@@ -254,18 +254,21 @@ function betweenFacts(after: WorkbookModel, cols: readonly Between[]): string[] 
   return [...text.slice(0, BETWEEN), `and ${text.length - BETWEEN} more columns between formulas`];
 }
 
-/**
- * Each cell under an insert's rows whose column carries a value from row to row, and which reads past them: "Sheet1!E6
- * keeps =E4+C6, which reads past what was put in above it; E6: =E5+C6 goes on from there".
- */
-function pastFacts(after: WorkbookModel, cells: readonly Again[]): string[] {
-  const text = cells.flatMap((a) => {
+type Past = NonNullable<StructureFact["past"]>;
+
+/** Each cell under an insert's rows whose column carries a value from row to row, and which reads past them. */
+const pastOf = (after: WorkbookModel, cells: readonly Again[]): Past =>
+  cells.flatMap((a) => {
     const s = after.sheets.find((x) => x.key === a.at.sheet);
     const held = s?.cells.get(a.at.row, a.at.col)?.formula;
     if (s === undefined || held == null) return [];
-    const area = { top: a.at.row, left: a.at.col, bottom: a.at.row, right: a.at.col };
-    return `${formatA1(area, s.name)} keeps =${shownFormula(held.stored)}, which reads past what was put in above it; ${formatA1(area, null)}: =${shownFormula(a.stored)} goes on from there`;
+    const at = formatA1({ top: a.at.row, left: a.at.col, bottom: a.at.row, right: a.at.col }, s.name);
+    return [{ at, keeps: `=${shownFormula(held.stored)}`, on: `=${shownFormula(a.stored)}` }];
   });
+
+/** "Sheet1!E6 keeps =E4+C6, which reads past what was put in above it; E6: =E5+C6 goes on from there". */
+function pastFacts(past: Past): string[] {
+  const text = past.map((p) => `${p.at} keeps ${p.keeps}, which reads past what was put in above it; ${p.at.slice(p.at.lastIndexOf("!") + 1)}: ${p.on} goes on from there`);
   return text.length <= BETWEEN
     ? text
     : [...text.slice(0, BETWEEN), `and ${text.length - BETWEEN} more cells read past what was put in above them`];
@@ -381,6 +384,7 @@ export function structureOf(
   const classes = from === null || c.axis !== "row" ? [] : [`classes from row ${from}`];
   const edge = facts.edges.filter((e) => e.op === s.op).map(edgeText);
   const between = betweenFacts(after, facts.between.filter((b) => b.op === s.op));
+  const past = pastOf(after, facts.past.filter((a) => a.op === s.op));
   const lone = noTotalFact(after, c, facts.changes.length === 1);
   return {
     ...s,
@@ -389,6 +393,7 @@ export function structureOf(
     rewrites: rewritesOf(before, after, facts.rewrites.get(s.op) ?? s.rewrites, c),
     widened: grownNow(after, s.widened, facts.changes.slice(facts.changes.indexOf(c) + 1)),
     removed: withNoteText(before, s.removed),
-    facts: [...classes, ...edge, ...between, ...pastFacts(after, facts.past.filter((a) => a.op === s.op)), ...(lone === null ? [] : [lone])],
+    facts: [...classes, ...edge, ...between, ...pastFacts(past), ...(lone === null ? [] : [lone])],
+    ...(past.length === 0 ? {} : { past }),
   };
 }
