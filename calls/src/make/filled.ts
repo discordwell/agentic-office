@@ -9,6 +9,7 @@ import {
   fillTemplate,
   folded,
   formFields,
+  placesOf,
   plainPackage,
   replaceParts,
   savePackage,
@@ -28,11 +29,12 @@ type Filled = Extract<FillOutcome, { ok: true }>;
 
 const SIGNS: Readonly<Record<string, string>> = { "w:highlight": "highlight", "w:shd": "shading", "w:color": "colour" };
 
-function notesOf({ merged, signs, formulas, unmet, emptyLists }: Filled): Note[] {
+function notesOf({ merged, signs, formulas, sumsShort, unmet, emptyLists }: Filled): Note[] {
   const looks = signs.map((s) => SIGNS[s] ?? s);
   return [
     ...(merged ? [{ code: "merge_ended", line: null, said: "The template was the main document of a mail merge: the link to its list is not in the new file." }] : []),
     ...(formulas > 0 ? [{ code: "formula_left", line: null, said: `${formulas === 1 ? "A formula" : `${formulas} formulas`} of a table that a list made longer ${formulas === 1 ? "shows" : "show"} what ${formulas === 1 ? "it" : "they"} came to in the template: Word works ${formulas === 1 ? "it" : "them"} out again when its fields are updated.` }] : []),
+    ...(sumsShort > 0 ? [{ code: "sum_short", line: null, said: `${sumsShort === 1 ? "A sum stops" : `${sumsShort} sums stop`} at an empty cell, as Word's do, with more amounts behind it: give 0 in place of nothing, and all are counted.` }] : []),
     ...unmet.map((form) => ({ code: "form_left", line: null, said: `A merge field asks for \\* ${form}, which ao does not write in this document's language: its figures stand there as they are.` })),
     ...emptyLists.map((name) => ({ code: "empty_list", line: null, said: `"${name}" has no rows, and nothing in the template says which row is its own: name a place there "${name}.…", or put a control titled "${name}" round it, and it goes.` })),
     ...(looks.length > 0 ? [{ code: "mark_look_left", line: null, said: `The ${looks.join(" and the ")} that only the places to fill in had went with their marks.` }] : []),
@@ -71,7 +73,7 @@ async function fieldsFilled(whole: OpenDocument, given: readonly FieldGiven[], a
     const value = after.find((f) => f.key === key)?.value ?? "";
     return [g, value === true ? "☒" : value === false ? "☐" : value] as const;
   }));
-  return { ok: true, file: savePackage(relocked(back(opened.file.doc), given)), shows, notes: made.notes.filter((n) => n.code !== "nothing_to_change" && n.code !== "tied_followed").map((n) => ({ ...n, said: n.said.replace(ID, "") })) };
+  return { ok: true, file: savePackage(relocked(withoutPrompts(back(opened.file.doc), given), given)), shows, notes: made.notes.filter((n) => n.code !== "nothing_to_change" && n.code !== "tied_followed").map((n) => ({ ...n, said: n.said.replace(ID, "") })) };
 }
 
 /** What holds whole blocks, rows or cells, and so may hold a control round some of them. */
@@ -127,6 +129,33 @@ function replaced(doc: OpenDocument, edits: Parameters<typeof replaceParts>[1]):
   const r = replaceParts(doc, edits);
   if (!r.ok) throw new Error(`the filled parts do not read: ${r.refusal.detail}`);
   return r.doc;
+}
+
+/**
+ * The controls that were given nothing taken off what they hold, which is left without words: Word shows and prints in an
+ * empty one what it asks for, "Click or tap here to enter text."
+ */
+function withoutPrompts(doc: OpenDocument, given: readonly FieldGiven[]): OpenDocument {
+  const empty = new Set(given.flatMap((g) => (!g.older && g.gives === "" ? [g.raw] : [])));
+  if (empty.size === 0) return doc;
+  return replaced(
+    doc,
+    storyParts(doc).flatMap(({ part, n }) => {
+      const splices = placesOf(n, "w:sdt").flatMap((sdt) => {
+        const id = child(n, child(n, sdt, "w:sdtPr"), "w:id");
+        if (id < 0 || !empty.has(wVal(n, id) ?? "")) return [];
+        const whole = elementRange(n.t, sdt);
+        const content = child(n, sdt, "w:sdtContent");
+        const inner = children(n, content);
+        const [first, last] = [inner[0], inner.at(-1)];
+        if (first === undefined || last === undefined) return [{ ...whole, text: "" }];
+        const [from, to] = [elementRange(n.t, first).from, elementRange(n.t, last).to];
+        const runs = placesOf(n, "w:r").map((r) => elementRange(n.t, r)).filter((r) => r.from >= from && r.to <= to);
+        return [{ from: whole.from, to: from, text: "" }, ...runs.filter((r) => !runs.some((o) => o !== r && o.from <= r.from && o.to >= r.to)).map((r) => ({ ...r, text: "" })), { from: to, to: whole.to, text: "" }];
+      });
+      return splices.length === 0 ? [] : [{ part, text: spliceXml(n.t.source, splices) }];
+    }),
+  );
 }
 
 /** The locks of fields put back, once they are filled. */

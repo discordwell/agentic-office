@@ -6,12 +6,14 @@ import { usualDate } from "../constructs/usual-date.ts";
 import { PartPlan } from "../deck-write/parts.ts";
 import { fileProperties, mainDocumentPart, partXml, propertyPart, propertySplice, relationshipsOf, relationshipsPartOf, replaceParts, type PartEdit } from "../opc/index.ts";
 import { maxPackageId } from "../revisions/write/ids.ts";
+import { withoutLostRemarks } from "../revisions/write/notes.ts";
 import { wAt } from "../revisions/write/xml.ts";
 import { documentLanguages, type StyleSheet } from "../styles/index.ts";
 import { child, nameElements, namedPart, readDocument, related, wVal, type Named } from "../wml/index.ts";
 import { attribute, attributesOf, childElements, decodeAttribute, elementRange, escapeAttribute, spliceXml, textContent, TOKEN, tokenizeXml, type XmlSplice } from "../xml/index.ts";
 import { valueProps } from "../constructs/write-fill.ts";
-import { linesGone } from "./lines-gone.ts";
+import { linesGone, type LinesGone } from "./lines-gone.ts";
+import { Links } from "./links.ts";
 import { folded, isOpen, marksIn } from "./marks.ts";
 import { placesToFill, type Place } from "./places.ts";
 import { contentOf, Words } from "./put.ts";
@@ -55,6 +57,8 @@ export type FillOutcome =
       readonly formulas: number;
       /** Forms that merge fields ask for and that ao does not know, as words for a number: "CardText". */
       readonly unmet: readonly string[];
+      /** Sums that stop at an empty cell with amounts behind it, as Word's do. */
+      readonly sumsShort: number;
       /** Lists of no rows that no place says by its name or its control where they stand. */
       readonly emptyLists: readonly string[];
       /** It was the main document of a mail merge, whose link to its list went. */
@@ -70,7 +74,10 @@ type Merge = Extract<Place, { k: "merge" }>;
 type WorkedPlace = Extract<Place, { k: "worked" }>;
 type FieldPlace = Extract<Place, { k: "control" | "older" }>;
 const isList = (v: Held): v is readonly ListRow[] => Array.isArray(v);
-const isListOf = (v: GivenValue): v is ListOf => typeof v === "object" && v !== null && "rows" in v && Array.isArray(v.rows);
+const isRecord = (v: unknown): v is Readonly<Record<string, unknown>> => typeof v === "object" && v !== null && !Array.isArray(v);
+const isListOf = (v: unknown): v is ListOf => isRecord(v) && "rows" in v;
+/** A program may be in no typed language. */
+const isWellFormed = (v: ListOf): boolean => Array.isArray(v.rows) && v.rows.every(isRecord) && (v.columns === undefined || (Array.isArray(v.columns) && v.columns.every((c) => typeof c === "string")));
 /** One value for each place of a name, in the order in which they stand. */
 class Each {
   readonly values: readonly PlaceValue[];
@@ -156,20 +163,39 @@ class Filler {
     this.#signs = signs;
   }
 
-  /** The splices that fill these places of a part, each with what `given` has for it. */
-  write(n: Named, places: readonly Place[], given: (p: Place) => Given | undefined, isLeaving: (el: number) => boolean = () => false): XmlSplice[] {
+  /** What of these places goes with its line (lines-gone.ts). `isLeaving`: whether an element may go with a list of no rows. */
+  lines = (n: Named, places: readonly Place[], given: (p: Place) => Given | undefined, isLeaving: (el: number) => boolean = () => false): LinesGone =>
+    linesGone(n, places, (p) => given(p)?.value === null, isLeaving);
+
+  /** What a mark in the address of a link comes to: the value of its place among the link's words, else that of its name. */
+  #address(n: Named, places: readonly Place[], given: (p: Place) => Given | undefined, name: string, el: number): string | undefined {
+    const inner = places.find((p) => p.at > el && p.at < past(n, el) && p.names.some((x) => folded(x) === folded(name)));
+    const p: Place = inner ?? { k: "typed", names: [name], mark: name, at: el, row: -1, para: -1, twin: false, atoms: [], from: 0, to: 0, nameAt: 0 };
+    const g = given(p);
+    const shown = g === undefined ? undefined : this.#shown(p, g);
+    if (g !== undefined && shown !== undefined && inner === undefined) {
+      this.used.add(g.said);
+      this.#count(this.filled, p, shown.text);
+    }
+    return shown?.text;
+  }
+
+  /** The splices that fill these places of a part, each with what `given` has for it, and give the links that are `here` their addresses. */
+  write(n: Named, places: readonly Place[], given: (p: Place) => Given | undefined, lines: LinesGone, links: Links, isHere: (el: number) => boolean): XmlSplice[] {
     const words = new Words(n);
     /** The ids that the fields here have now, by those they had: a text box and its copy for old programs keep one. */
     const ids = new Map<string, number>();
-    const lines = linesGone(n, places, (p) => given(p)?.value === null, isLeaving);
-    const out: XmlSplice[] = [...lines.splices];
+    const isGone = (el: number): boolean => lines.splices.some((s) => (n.t.start[el] ?? 0) >= s.from && (n.t.start[el] ?? 0) < s.to);
+    const out: XmlSplice[] = [...lines.splices, ...links.write((el) => isHere(el) && !isGone(el), (name, el) => this.#address(n, places, given, name, el))];
     for (const a of lines.breaks) words.set(a, "");
     let covered = -1;
     for (const p of places) {
       if (p.at < covered) continue;
       if (lines.places.has(p)) {
-        this.used.add(given(p)?.said ?? "");
-        if (!p.twin) this.#count(this.filled, p, "");
+        const g = given(p);
+        if (g !== undefined) this.used.add(g.said);
+        // What stood in a clause that goes is neither filled nor open.
+        if (g?.value === null && !p.twin) this.#count(this.filled, p, "");
         continue;
       }
       if (p.k === "worked") {
@@ -323,7 +349,6 @@ function usageOf(doc: OpenDocument, parts: readonly StoryPart[]): Usage {
 function heldOf(value: GivenValue, isPlace: boolean): Held {
   if (isListOf(value)) return value.rows;
   if (!Array.isArray(value) || value.length === 0) return value as Held;
-  const isRecord = (v: unknown): v is object => typeof v === "object" && v !== null;
   const areDays = isPlace && value.every((v) => isRecord(v) && Object.keys(v).join() === "date");
   return value.every(isRecord) && !areDays ? (value as readonly ListRow[]) : new Each(value as readonly PlaceValue[]);
 }
@@ -365,7 +390,9 @@ function eachIn(n: Named, places: readonly Place[], given: (p: Place) => Given |
 export function fillTemplate(doc: OpenDocument, values: Values): FillOutcome {
   const parts = storyParts(doc).map((s) => ({ ...s, places: placesToFill(s.n) }));
   const own = new Set(parts.flatMap((s) => s.places.flatMap((p) => p.names.map(folded))));
-  const all = Object.entries(values).flatMap(([name, value], key): (readonly [string, Given])[] => (value === undefined ? [] : [[name, { key, value: heldOf(value, own.has(folded(name))), said: name }]]));
+  const all = Object.entries(values).flatMap(([name, value], key): (readonly [string, Given])[] => (value === undefined || (isListOf(value) && !isWellFormed(value)) ? [] : [[name, { key, value: heldOf(value, own.has(folded(name))), said: name }]]));
+  const unread = Object.entries(values).flatMap(([name, value], key) => (isListOf(value) && !isWellFormed(value) ? [{ value: key, code: "value_unread", said: `"${name}" is given as a list: \`rows\` holds an object for each row, { Fee: 40 }, and \`columns\` the names of its columns, ["Fee"].` }] : []));
+  if (unread.length > 0) return { ok: false, refused: unread };
   const names = new ByName(all);
   const scalars = new Set(all.flatMap(([name, g]) => (isList(g.value) ? [] : [folded(name)])));
   const lists = all.flatMap(([name, { key, value }]): (ListAsked & { readonly rows: readonly ListRow[] })[] => {
@@ -379,29 +406,46 @@ export function fillTemplate(doc: OpenDocument, values: Values): FillOutcome {
   const use = usageOf(doc, parts);
   const filler = new Filler(doc, use, signs);
   const edits = new Map<PartName, string>();
-  let formulas = 0;
+  let [formulas, sumsShort] = [0, 0];
+  const linked: { readonly links: Links; readonly text: string }[] = [];
   const taken = new Map<Each, number>();
   for (const { part, n, places } of parts) {
-    const each = eachIn(n, places, (p) => names.get(p.names), taken);
+    const all = repeatsIn(n, places, lists);
+    // A place in a row takes its row's value, and none of those that its name has for the others.
+    const each = eachIn(n, places.filter((p) => !all.some((u) => isIn(n, p, u) && columnOf(p, u.list) !== null)), (p) => names.get(p.names), taken);
     const byName = (p: Place): Given | undefined => {
       const g = names.get(p.names);
       return g?.value instanceof Each ? each.get(keyOf(p, g)) : g;
     };
-    const units = repeatsIn(n, places, lists);
-    const outside = places.filter((p) => !units.some((u) => isIn(n, p, u) || isRound(n, p, u)));
+    const apart = places.filter((p) => !all.some((u) => isIn(n, p, u) || isRound(n, p, u)));
+    const lines = filler.lines(n, apart, byName, (el) => all.some((u) => isAt(n, el, u)));
+    // A list in a clause that goes, or that is given other words, goes with it.
+    const covered = [...lines.splices, ...apart.flatMap((p) => (p.k === "control" && byName(p) !== undefined ? [elementRange(n.t, p.at)] : []))];
+    const units = all.filter((u) => !covered.some((c) => c.from <= u.from && c.to >= u.to));
+    for (const { list, places: held } of all.filter((u) => !units.includes(u))) {
+      filler.used.add(`${list.name}[]`);
+      const gone = new Set(held.map((p) => columnOf(p, list)));
+      for (const c of (lists.find((l) => l.key === list.key)?.rows ?? []).flatMap((r) => Object.keys(r))) if (gone.has(folded(c))) filler.used.add(`${list.name}.${c}`);
+    }
+    const outside = apart.length === places.length ? places : apart;
+    const links = new Links(doc, part, n);
     // A section tied to a list of data would be cut to what that holds.
     const tied = places.flatMap((p) => (p.k === "control" && p.section && units.some((u) => isRound(n, p, u)) ? [child(n, p.props.pr, "w15:dataBinding")] : [])).filter((el) => el >= 0);
-    const splices = [...tied.map((el) => ({ ...elementRange(n.t, el), text: "" })), ...units.map((u) => repeated(filler, n, u, lists.find((l) => l.key === u.list.key)?.rows ?? [], byName)), ...filler.write(n, outside, byName, (el) => units.some((u) => isAt(n, el, u)))];
+    const splices = [...tied.map((el) => ({ ...elementRange(n.t, el), text: "" })), ...units.flatMap((u) => repeated(filler, n, u, lists.find((l) => l.key === u.list.key)?.rows ?? [], byName, links, (el) => all.some((o) => isAt(n, el, o)))), ...filler.write(n, outside, byName, lines, links, (el) => !all.some((u) => isAt(n, el, u)))];
     if (splices.length === 0) continue;
     const text = spliceXml(n.t.source, splices);
     const touched = [...units.map((u) => u.first), ...outside.flatMap((p) => (byName(p) === undefined ? [] : [p.at]))];
     const summed = withSums(n, new Set(touched.map((el) => around(n, el, TABLE))), text, use.lid);
     formulas += summed.left;
+    sumsShort += summed.short;
     edits.set(part, summed.text);
+    linked.push({ links, text: summed.text });
   }
   if (filler.refused.length > 0) return { ok: false, refused: filler.refused.toSorted((a, b) => a.value - b.value) };
-  let made = replaced(doc, [...edits].map(([part, text]) => ({ part, text })));
-  made = withLinks(withTitle(made, filler), filler);
+  const shows = (name: string): string | undefined => filler.filled.get(folded(name))?.shows;
+  const written = replaced(doc, [...[...edits].map(([part, text]) => ({ part, text })), ...linked.flatMap(({ links, text }) => links.edit(text, shows))]);
+  // The notes and comments of what went go with it.
+  const made = withTitle(withoutLostRemarks(doc, written), filler);
   const settings = withoutMerge(made);
   const unused = all.flatMap(([name, g]) => {
     if (g.value instanceof Each) return g.value.values.flatMap((_, k) => (filler.used.has(`${name}.${k + 1}`) ? [] : [`${name}.${k + 1}`]));
@@ -409,7 +453,7 @@ export function fillTemplate(doc: OpenDocument, values: Values): FillOutcome {
     if (!filler.used.has(`${name}[]`)) return [name];
     return [...new Set(g.value.flatMap((r) => Object.keys(r)))].map((c) => `${name}.${c}`).filter((c) => !filler.used.has(c));
   });
-  return { ok: true, doc: settings.doc, fields: filler.fields, filled: [...filler.filled.values()], open: [...filler.open.values()], unused, formulas, unmet: [...filler.unmet], emptyLists: lists.filter((l) => l.rows.length === 0 && !filler.used.has(`${l.name}[]`)).map((l) => l.name), merged: settings.merged, signs: [...filler.went] };
+  return { ok: true, doc: settings.doc, fields: filler.fields, filled: [...filler.filled.values()], open: [...filler.open.values()], unused, formulas, sumsShort, unmet: [...filler.unmet], emptyLists: lists.filter((l) => l.rows.length === 0 && !filler.used.has(`${l.name}[]`)).map((l) => l.name), merged: settings.merged, signs: [...filler.went] };
 }
 
 const isAt = (n: Named, el: number, u: Unit): boolean => (n.t.start[el] ?? 0) >= u.from && (n.t.start[el] ?? 0) < u.to;
@@ -423,16 +467,16 @@ const isRound = (n: Named, p: Place, u: Unit): boolean => {
 
 const FORMULA = /<(?:[\w.-]+:)?instrText\b[^>]*>\s*=/u;
 /** A part's text with the sums of these of its tables worked out again. */
-function withSums(was: Named, touched: ReadonlySet<number>, text: string, lid: string): { readonly text: string; readonly left: number } {
+function withSums(was: Named, touched: ReadonlySet<number>, text: string, lid: string): { readonly text: string; readonly left: number; readonly short: number } {
   const read = FORMULA.test(text) ? tokenizeXml(text) : null;
-  if (read === null) return { text, left: 0 };
+  if (read === null) return { text, left: 0, short: 0 };
   if (!read.ok) throw new Error(`the filled part does not read: ${read.fault.detail}`);
   const n = nameElements(read.tokens);
   const tablesOf = (x: Named): number[] => Array.from({ length: x.t.count }, (_, i) => i).filter((i) => x.name[i] === "w:tbl");
   const [before, now] = [tablesOf(was), tablesOf(n)];
   // Tables keep their number among the part's, but where a row that holds one is repeated or goes: then all are summed.
-  const { splices, left } = sumsIn(n, now.filter((_, k) => before.length !== now.length || touched.has(before[k] ?? -1)), lid);
-  return { text: splices.length === 0 ? text : spliceXml(text, splices), left };
+  const { splices, left, short } = sumsIn(n, now.filter((_, k) => before.length !== now.length || touched.has(before[k] ?? -1)), lid);
+  return { text: splices.length === 0 ? text : spliceXml(text, splices), left, short };
 }
 
 const replaced = (doc: OpenDocument, edits: readonly PartEdit[]): OpenDocument => {
@@ -443,9 +487,9 @@ const replaced = (doc: OpenDocument, edits: readonly PartEdit[]): OpenDocument =
 };
 
 /** The rows of a list in the place of the unit that repeats for them. */
-function repeated(filler: Filler, n: Named, u: Unit, rows: readonly ListRow[], byName: (p: Place) => Given | undefined): XmlSplice {
+function repeated(filler: Filler, n: Named, u: Unit, rows: readonly ListRow[], byName: (p: Place) => Given | undefined, links: Links, isListed: (el: number) => boolean): XmlSplice[] {
   filler.used.add(`${u.list.name}[]`);
-  if (rows.length === 0) return emptied(n, u);
+  if (rows.length === 0) return emptied(n, u, isListed);
   const { to } = elementRange(n.t, u.last);
   const source = n.t.source.slice(u.from, to);
   const text = rows.map((row, k) => {
@@ -456,10 +500,11 @@ function repeated(filler: Filler, n: Named, u: Unit, rows: readonly ListRow[], b
       // A row that lacks a column of its list leaves the place empty: it is filled, with nothing.
       return { key: u.list.key, ...(own.get(column) ?? { value: "", said: "" }) };
     };
-    const splices = filler.write(n, u.places, given).map((s) => ({ from: s.from - u.from, to: s.to - u.from, text: s.text }));
+    const isHere = (el: number): boolean => (n.t.start[el] ?? 0) >= u.from && (n.t.start[el] ?? 0) < to;
+    const splices = filler.write(n, u.places, given, filler.lines(n, u.places, given), links, isHere).map((s) => ({ from: s.from - u.from, to: s.to - u.from, text: s.text }));
     return asCopy(spliceXml(source, splices), k === 0, k === rows.length - 1, filler.gave);
   });
-  return { from: u.from, to: u.to, text: text.join("") };
+  return [{ from: u.from, to: u.to, text: text.join("") }];
 }
 
 /** The title in the file's properties, whose typed marks show what those of the text do now. */
@@ -474,35 +519,6 @@ function withTitle(doc: OpenDocument, filler: Filler): OpenDocument {
   if (read?.ok !== true) return doc;
   return replaced(doc, [{ part, text: spliceXml(read.xml.text, [propertySplice(read.xml.tokens, "title", spliceXml(title, cuts))]) }]);
 }
-
-/** The addresses of links that hold typed marks, "mailto:[Mail]", with what those of the text show now. */
-function withLinks(doc: OpenDocument, filler: Filler): OpenDocument {
-  const edits = storyParts(doc).flatMap(({ part }): PartEdit[] => {
-    const rels = relationshipsPartOf(part);
-    const read = partXml(doc, rels);
-    if (read?.ok !== true) return [];
-    const t = read.xml.tokens;
-    const splices = childElements(t, t.root).flatMap((el): XmlSplice[] => {
-      const a = attributesOf(t, el).find((x) => x.name === "Target");
-      if (a === undefined || attribute(t, el, "TargetMode") !== "External") return [];
-      const address = decoded(decodeAttribute(a.raw));
-      const cuts = marksIn(address).flatMap((m): XmlSplice[] => {
-        const shows = filler.filled.get(folded(m.name))?.shows;
-        return shows === undefined ? [] : [{ from: m.from, to: m.to, text: shows }];
-      });
-      return cuts.length === 0 ? [] : [{ from: a.valueStart, to: a.valueEnd, text: escapeAttribute(encodeURI(spliceXml(address, cuts))) }];
-    });
-    return splices.length === 0 ? [] : [{ part: rels, text: spliceXml(t.source, splices) }];
-  });
-  return replaced(doc, edits);
-}
-const decoded = (address: string): string => {
-  try {
-    return decodeURI(address);
-  } catch {
-    return address;
-  }
-};
 
 /** A filled file is no main document of a mail merge: Word would ask for the list on opening it. */
 function withoutMerge(doc: OpenDocument): { readonly doc: OpenDocument; readonly merged: boolean } {

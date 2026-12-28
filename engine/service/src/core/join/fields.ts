@@ -68,11 +68,9 @@ function caption(code: string, shown: string, by: FieldNames): string {
   const id = named.toLowerCase();
   if (id === "" || by.counts.has(id)) return code;
   by.counts.add(id);
-  if (!by.counted.has(id) || /\\[rch]\b/iu.test(code)) return code;
-  if (by.runsOn) {
-    by.goOn.set(id, named);
-    return code;
-  }
+  if (!by.counted.has(id)) return code;
+  if (by.runsOn) by.goOn.set(id, named);
+  if (by.runsOn || /\\[rch]\b/iu.test(code)) return code;
   return `${code.trimEnd()} \\r ${/^\d+$/u.test(shown.trim()) ? shown.trim() : "1"} `;
 }
 

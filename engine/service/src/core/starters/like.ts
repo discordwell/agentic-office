@@ -80,6 +80,13 @@ function begins(n: Named, sects: readonly number[]): number {
   return sects[first < COVER && first * 5 < (words[most] ?? 0) ? most : 0] ?? -1;
 }
 
+/** The tokens of the body between which that section stands. */
+function letterIn(n: Named): { readonly from: number; readonly to: number } {
+  const sects = sectionProps(n);
+  const k = sects.indexOf(begins(n, sects));
+  return { from: k > 0 ? (sects[k - 1] ?? 0) : 0, to: sects[k] ?? n.t.count };
+}
+
 /**
  * The properties of that section as the new file's only ones, "" when the document has none: each header and footer it
  * shows is named in it, also one it takes from a section before (Same as Previous), and a tracked change of its set-up
@@ -214,6 +221,7 @@ export function docxLike(bytes: Uint8Array, bare = false): MadeLike | string {
   const made = look.ok ? asDocument(look.doc) : look;
   if (!made.ok) return made.refusal.detail;
   const wdoc = readDocument(doc);
-  const words = bare ? null : wordsUsed(wdoc);
+  const body = namedPart(doc, main);
+  const words = bare || body === null ? null : wordsUsed(wdoc, letterIn(body));
   return { bytes: savePackage(words === null ? made.doc : inWords(made.doc, words)), lists: listsUsed(wdoc), table: tableUsed(wdoc) };
 }

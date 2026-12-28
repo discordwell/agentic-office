@@ -38,14 +38,15 @@ const placeAt = (n: Named, places: readonly Place[], a: Atom, at: number): Place
     return el >= 0 ? a.el > el && a.el < past(n, el) : p.k !== "control" && p.atoms.some((x) => x.el === a.el);
   });
 
-function linesOf(n: Named, para: number, places: readonly Place[]): Line[] {
+/** `nothing`: those of the places that are given nothing. */
+function linesOf(n: Named, para: number, places: readonly Place[], nothing: ReadonlySet<Place>): Line[] {
   const lines: Line[] = [];
   let line: Line = { bare: true, places: new Set(), end: null };
   for (const a of atomsIn(n, para)) {
     for (let k = 0; k < (a.kind === "text" ? a.text.length : 1); k++) {
       const p = placeAt(n, places, a, k);
       if (p !== undefined) line.places.add(p);
-      else if (a.kind === "text" ? /\S/u.test(a.text[k] ?? "") : !isBreak(n, a) && n.name[a.el] !== "w:tab") line.bare = false;
+      if (p !== undefined ? !nothing.has(p) : a.kind === "text" ? /\S/u.test(a.text[k] ?? "") : !isBreak(n, a) && n.name[a.el] !== "w:tab") line.bare = false;
     }
     if (!isBreak(n, a)) continue;
     line.end = a;
@@ -64,6 +65,7 @@ export function linesGone(n: Named, places: readonly Place[], isNothing: (p: Pla
   /** The element goes, but for the ends of what begins or ends elsewhere. */
   const take = (el: number): void => {
     const { from, to } = elementRange(n.t, el);
+    for (const p of places) if (p.at >= el && p.at < past(n, el)) went.add(p);
     let kept = "";
     for (let i = el + 1; i < past(n, el); i++) if (ENDS.has(n.name[i] ?? "")) kept += ((r) => n.t.source.slice(r.from, r.to))(elementRange(n.t, i));
     splices.push({ from, to, text: kept });
@@ -77,27 +79,29 @@ export function linesGone(n: Named, places: readonly Place[], isNothing: (p: Pla
       for (const p of own) {
         if (p.k !== "control" || !children(n, p.props.content).every((c) => n.name[c] === "w:p" && child(n, child(n, c, "w:pPr"), "w:sectPr") < 0) || !may(p.at)) continue;
         take(p.at);
-        went.add(p);
       }
       continue;
     }
-    const lines = linesOf(n, para, own);
-    // An empty control shows no letter that says on which line it stands.
+    const here = places.filter((p) => p.para === para);
+    const lines = linesOf(n, para, here, new Set(own));
+    // An empty field shows no letter that says on which line it stands.
     const seen = new Set(lines.flatMap((l) => [...l.places]));
-    if (places.some((p) => p.para === para && !seen.has(p) && (p.k === "control" || p.k === "older"))) continue;
+    if (here.some((p) => !seen.has(p) && (p.k === "control" || p.k === "older"))) continue;
     if (lines.every((l) => l.bare) && may(para)) {
       take(para);
-      for (const p of own) went.add(p);
       continue;
     }
-    // Fields are filled one by one: a line that holds one stays.
-    const goes = lines.map((l) => l.bare && l.places.size > 0 && [...l.places].every((p) => p.k === "typed" || p.k === "merge"));
+    // An older field is filled where it stands, and one that runs over several lines too: their lines stay.
+    const isWhole = (p: Place): boolean => p.k === "typed" || p.k === "merge" || (p.k === "control" && lines.filter((l) => l.places.has(p)).length === 1 && !lines.some((l) => l.end !== null && placeAt(n, [p], l.end, 0) !== undefined));
+    const goes = lines.map((l) => l.bare && l.places.size > 0 && [...l.places].every(isWhole));
     const first = goes.every(Boolean) ? 0 : -1;
     lines.forEach((l, k) => {
       if (goes[k] !== true || k === first) return;
       // It goes with the break at its end, and the last with that of the line which is then the last.
       const end = l.end ?? lines.slice(0, k).findLast((_, i) => goes[i] !== true || i === first)?.end ?? null;
-      if (end !== null) breaks.push(end);
+      if (end === null) return;
+      breaks.push(end);
+      for (const p of l.places) if (p.k === "control") take(p.at);
     });
   }
   return { splices, places: went, breaks };

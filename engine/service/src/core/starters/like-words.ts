@@ -8,7 +8,12 @@ import { effectiveProps, type RunProps } from "../styles/index.ts";
 import { attr, child, namedPart, placesOf, readDocument, related, type Named, type Piece, type WBlock, type WDoc, type WPara } from "../wml/index.ts";
 import { elementRange, escapeAttribute, spliceXml, type XmlSplice } from "../xml/index.ts";
 
-type Look = Pick<RunProps, "font" | "sz">;
+interface Look extends Pick<RunProps, "font" | "sz"> {
+  /** The font of its Chinese, Japanese and Korean letters. */
+  readonly east?: string;
+}
+const eastOf = ({ fonts }: RunProps): { readonly east?: string } => ((f) => (f !== undefined && "face" in f ? { east: f.face } : {}))(fonts?.eastAsia);
+const EAST = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/gu;
 export interface UsualWords {
   /** What the usual style gives by itself, and what most words have. */
   readonly was: Look;
@@ -19,16 +24,20 @@ const paragraphs = (blocks: readonly WBlock[]): WPara[] => blocks.flatMap((b) =>
 type Text = Extract<Piece, { k: "text" }>;
 const textsOf = (pieces: readonly Piece[]): Text[] => pieces.flatMap((p) => (p.k === "text" ? [p] : p.k === "field" ? textsOf(p.result) : p.k === "link" || p.k === "control" ? textsOf(p.children) : []));
 
-/** Null where the usual style has it already, or where no look has more than half of the words. */
-export function wordsUsed({ stories, sheet }: WDoc): UsualWords | null {
+/** Null where the usual style has it already, or where no look has more than half of the words. `letter`: the tokens of the body between which the letter itself stands, without a schedule or terms behind it. */
+export function wordsUsed({ stories, sheet }: WDoc, letter: { readonly from: number; readonly to: number }): UsualWords | null {
   const usual = sheet.defaultParagraph;
-  const was: Look = effectiveProps(sheet, usual, null, {});
+  const plain = effectiveProps(sheet, usual, null, {});
+  const was: Look = { ...(plain.font === undefined ? {} : { font: plain.font }), ...(plain.sz === undefined ? {} : { sz: plain.sz }), ...eastOf(plain) };
+  const eastern = new Map<string, number>();
   const count = new Map<string, { readonly look: Look; n: number }>();
   let all = 0;
   for (const p of paragraphs(stories.find((s) => s.scope === "body")?.blocks ?? [])) {
-    if ((p.styleId ?? usual) !== usual) continue;
+    if ((p.styleId ?? usual) !== usual || p.at < letter.from || p.at >= letter.to) continue;
     for (const { props, text } of textsOf(p.pieces)) {
       const n = text.replace(/\s/gu, "").length;
+      const { east } = eastOf(props);
+      if (east !== undefined) eastern.set(east, (eastern.get(east) ?? 0) + (text.match(EAST)?.length ?? 0));
       const key = `${props.font ?? ""} ${props.sz ?? ""}`;
       const own = count.get(key) ?? { look: { ...(props.font === undefined ? {} : { font: props.font }), ...(props.sz === undefined ? {} : { sz: props.sz }) }, n: 0 };
       own.n += n;
@@ -37,13 +46,19 @@ export function wordsUsed({ stories, sheet }: WDoc): UsualWords | null {
     }
   }
   const most = [...count.values()].find((c) => c.n * 2 > all);
-  return most === undefined || (most.look.font === was.font && most.look.sz === was.sz) ? null : { was, now: most.look };
+  if (most === undefined) return null;
+  const east = [...eastern].find(([, n]) => n * 2 > all)?.[0];
+  const now: Look = { ...most.look, ...(east === undefined ? {} : { east }) };
+  return now.font === was.font && now.sz === was.sz && (east === undefined || east === was.east) ? null : { was, now };
 }
 
 /** The properties of a run or a style with this font and size among them. */
-function withLook(rPr: string, { font, sz }: Look): string {
-  const face = font === undefined ? null : escapeAttribute(font);
-  const fonted = face === null ? rPr : withProp("rPr", rPr, { name: "w:rFonts", xml: `<w:rFonts w:ascii="${face}" w:hAnsi="${face}" w:cs="${face}"/>` });
+function withLook(rPr: string, { font, sz, east }: Look): string {
+  // The fonts of the letters that this says nothing of stay as they are.
+  const had = [.../<w:rFonts\b([^>]*)>/u.exec(rPr)?.[1]?.matchAll(/ w:(\w+)="([^"]*)"/gu) ?? []].map((m) => [m[1] ?? "", m[2] ?? ""] as const);
+  const kept = had.filter(([slot]) => (slot === "hint" ? true : /^eastAsia/u.test(slot) ? east === undefined : font === undefined));
+  const fonts = [...kept, ...(font === undefined ? [] : ["ascii", "hAnsi", "cs"].map((slot) => [slot, escapeAttribute(font)] as const)), ...(east === undefined ? [] : [["eastAsia", escapeAttribute(east)] as const])];
+  const fonted = font === undefined && east === undefined ? rPr : withProp("rPr", rPr, { name: "w:rFonts", xml: `<w:rFonts${fonts.map(([slot, face]) => ` w:${slot}="${face}"`).join("")}/>` });
   return sz === undefined ? fonted : withProp("rPr", withProp("rPr", fonted, { name: "w:sz", xml: `<w:sz w:val="${escapeAttribute(sz)}"/>` }), { name: "w:szCs", xml: `<w:szCs w:val="${escapeAttribute(sz)}"/>` });
 }
 
@@ -72,9 +87,10 @@ export function inWords(doc: OpenDocument, { was, now }: UsualWords): OpenDocume
       if (n.name[run] !== "w:r") continue;
       const own: Look = {
         ...(direct.font === undefined && props.font !== undefined && props.font === was.font ? { font: props.font } : {}),
+        ...(direct.fonts?.eastAsia === undefined && now.east !== undefined && was.east !== undefined && eastOf(props).east === was.east ? { east: was.east } : {}),
         ...(direct.sz === undefined && props.sz !== undefined && props.sz === was.sz ? { sz: props.sz } : {}),
       };
-      if (own.font !== undefined || own.sz !== undefined) splices.set(run, given(n, run, own, n.t.start[run + 1] ?? 0));
+      if (own.font !== undefined || own.sz !== undefined || own.east !== undefined) splices.set(run, given(n, run, own, n.t.start[run + 1] ?? 0));
     }
     if (splices.size > 0) edits.push({ part: story.part, text: spliceXml(n.t.source, [...splices.values()].toSorted((a, b) => a.from - b.from)) });
   }

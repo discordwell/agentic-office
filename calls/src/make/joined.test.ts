@@ -122,6 +122,9 @@ test("captions count on through the parts of a report with the references to the
   const numbers = async (more: Partial<WordOfParts>): Promise<string[]> => (await texts((await joined(parts, more)).file)).filter((t) => /Table/u.test(t));
   expect(await numbers({ pageNumbers: "through" })).toEqual(['As ⟦field REF: "Table 1"⟧ shows.', 'Table ⟦field SEQ: "1"⟧: Meals', 'As ⟦field REF: "Table 2"⟧ shows.', 'Table ⟦field SEQ: "2"⟧: Boats']);
   expect(await numbers({})).toEqual(['As ⟦field REF: "Table 1"⟧ shows.', 'Table ⟦field SEQ: "1"⟧: Meals', 'As ⟦field REF: "Table 1"⟧ shows.', 'Table ⟦field SEQ: "1"⟧: Boats']);
+  // A list of them shows what it did, which is said.
+  const listed = parts.map(({ file, name }) => ({ name, file: word(partOf(file).replace(/^[\s\S]*<w:body>|<w:sectPr[\s\S]*$/gu, "") + para(field(String.raw`TOC \\h \\z \\c "Table"`, "Table 1"))) }));
+  expect((await joined(listed, { pageNumbers: "through" })).notes.map((n) => n.code)).toEqual(["caption_list_left"]);
   // Captions in text boxes are not counted here: Word does that, and the answer says so.
   const boxed = { file: word(para(`<w:r><w:pict><w:txbxContent>${caption(8, "Oars")}</w:txbxContent></w:pict></w:r>`)), name: "Oars" };
   expect((await joined([...parts, boxed], { pageNumbers: "through" })).notes).toMatchObject([{ code: "captions_left", said: expect.stringContaining(": Table.") }]);

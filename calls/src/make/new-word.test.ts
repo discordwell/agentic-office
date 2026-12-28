@@ -16,6 +16,11 @@ const texts = async (file: Uint8Array): Promise<string[]> => {
 };
 const width = (file: Uint8Array): string | undefined => /w:pgSz w:w="(\d+)"/u.exec(partOf(file))?.[1];
 
+/** The words of each paragraph after its style, "{Caption} Table 1". */
+const shown = (file: Uint8Array): string[] =>
+  partOf(file).replace(/^[\s\S]*<w:body>/u, "").replace(/<w:instrText[^>]*>[^<]*<\/w:instrText>/gu, "").split("</w:p>").slice(0, -1)
+    .map((p) => `${((style) => (style === undefined ? "" : `{${style}} `))(/<w:pStyle w:val="([^"]*)"/u.exec(p)?.[1])}${p.replace(/<[^>]*>/gu, "")}`);
+
 test("a file like another one has its styles, heads and paper, none of its words, and the words given", async () => {
   const like = word(para(run("Rules"), { props: HEADING }) + para(run("Oars are dried"), { props: ITEM }) + table([["Boat"], ["Gig 4"]]), { header: para(run("Heron Yard")) });
   const file = (await made({ like, text: "# Fees\nA gig costs 27.\n1. Pay\n2. Row", author: "Tove Berg" })).file;
@@ -68,6 +73,7 @@ test("a note without words, words without a mark and a reference to no caption a
   expect(await code("Cold.[^1]")).toEqual(["note_without_words"]);
   expect(await code("Cold.\n[^1]: By count.")).toEqual(["note_without_mark"]);
   expect(await code('As ⟦field REF: "Table 1"⟧ shows.')).toEqual(["no_such_caption"]);
+  expect(await code("Cold.[^1]\n[^1]: By count.\n[^1]: By eye.")).toEqual(["note_twice"]);
 });
 
 test("a place to fill in stands at the start of a line and of a cell, and a look there is a look", async () => {
@@ -77,4 +83,39 @@ test("a place to fill in stands at the start of a line and of a cell, and a look
   expect(all).toContain("| \\[Boat] | \\[Fee] |");
   const filled = await make({ as: "word", fill: file, values: { Name: "Ann Lark", Date: "3 March", Boat: "Heron", Fee: "27" } });
   expect(filled.ok && filled.open.map((o) => o.name)).toEqual([]);
+});
+
+test("the font and size are those of the letter's own words, of Chinese ones too, and not of small print behind it", async () => {
+  const words = (text: string, font: string, size: number): string => para(`<w:r><w:rPr><w:rFonts w:ascii="${font}" w:hAnsi="${font}" w:eastAsia="KaiTi"/><w:sz w:val="${size}"/></w:rPr><w:t>${text}</w:t></w:r>`);
+  const usual = async (like: Uint8Array): Promise<string> => /<w:style [^>]*w:default="1"[\s\S]*?<\/w:style>/u.exec(partOf((await made({ like, text: "Hello" })).file, "/word/styles.xml"))?.[0] ?? "";
+  const ends = '<w:p><w:pPr><w:sectPr><w:pgSz w:w="11906" w:h="16838"/></w:sectPr></w:pPr></w:p>';
+  const letter = "The boats are hired by the day and brought back to the slip before dusk. ".repeat(6);
+  const terms = await usual(word(words(letter, "Georgia", 24) + ends + words(letter.repeat(5), "Arial", 14)));
+  expect(terms).toMatch(/w:ascii="Georgia".*<w:sz w:val="24"/su);
+  expect(await usual(word(words("我们的船每天出租。".repeat(9), "Georgia", 24)))).toMatch(/w:ascii="Georgia".*w:eastAsia="KaiTi"/su);
+});
+
+test("places one after another, a box to tick, and places that a note or a caption begins with stay as words", async () => {
+  const { file } = await made({ language: "en-GB", text: '[Title] [Surname]\n- [ ] Sign the form\n- [x] Pay[^1]\nTable ⟦field SEQ: "1"⟧: [Client] fees\n| a |\n[^1]: [Client] pays.' });
+  expect(shown(file).slice(0, 4)).toEqual(["[Title] [Surname]", expect.stringMatching(/\[ \] Sign the form$/u), expect.stringMatching(/\[x\] Pay$/u), "{Caption} Table 1: [Client] fees"]);
+  expect(partOf(file, "/word/footnotes.xml")).toContain("[Client] pays.");
+});
+
+test("a caption reads as it is written, and a reference that cannot follow one is said", async () => {
+  const seq = (n: number): string => `⟦field SEQ: "${n}"⟧`;
+  const { file, notes } = await made({ language: "en-GB", text: `Figure ${seq(1)}\nx\nExhibit 4-${seq(1)}: Plan\n表${seq(1)} 价格\n见⟦field REF: "表1"⟧。\nSee ⟦field REF: "Figure 1"⟧.` });
+  expect(shown(file).slice(0, 5)).toEqual(["{Caption} Figure 1", "x", "{Caption} Exhibit 4-1: Plan", "{Caption} 表1 价格", "见表1。"]);
+  expect(partOf(file).match(/ REF _Ref/gu)).toHaveLength(1);
+  expect(notes).toMatchObject([{ code: "part_left", said: expect.stringContaining('"表1" stands there as words') }]);
+});
+
+test("a heading over a list of contents is its title where it says so, and an entry of it where it does not", async () => {
+  const headings = async (text: string): Promise<string[]> => shown((await made({ language: "en-GB", text })).file).filter((p) => /^\{(?:TOC)?Heading/u.test(p));
+  expect(await headings("# Offer\n⟦field TOC⟧\n# Fees\nx")).toEqual(["{Heading1} Offer", "{Heading1} Fees"]);
+  expect(await headings("## Contents\n\n⟦field TOC⟧\n\n# Fees\nx")).toEqual(["{TOCHeading} Contents", "{Heading1} Fees"]);
+});
+
+test("a note has any name, stands right after a link too, and a sign of the text's own stays", async () => {
+  const { file } = await made({ language: "en-GB", text: "See [our terms](https://x.example)[^my-note] and [^example] \uE000.\n[^my-note]: Of May.\n[^example]: As one." });
+  expect(await texts(file)).toEqual([expect.stringMatching(/^See .*\(https:\/\/x\.example\).*\[\^1\] and \[\^2\] \uE000\.$/u), "[^1]: Of May.", "[^2]: As one."]);
 });

@@ -62,6 +62,7 @@ export async function wordJoined({ parts, like, heads = "own", pageNumbers = "ow
     ...parts.flatMap(({ name, title }, k) => (title === false && made.titles[k] === null ? [{ code: "no_title", line: own[k]?.[0]?.line ?? null, said: `${name} begins with no title line, so all of it is in the new file.` }] : [])),
     ...(look === null || made.styles.length === 0 ? [] : [{ code: "own_styles", line: null, said: `The file in \`like\` has none of these styles, which look as in their own files: ${[...new Set(made.styles)].join(", ")}.` }]),
     ...(made.uncounted.length === 0 ? [] : [{ code: "captions_left", line: null, said: `These captions show the numbers of their own part still, as they stand in text boxes or had other numbers than Word counts: ${made.uncounted.join(", ")}. Word counts them through when its fields are updated.` }]),
+    ...(made.captionsListed ? [{ code: "caption_list_left", line: null, said: "A list of captions, as of tables, shows the numbers that they had in their own part, until its fields are updated: F9 in the list does so." }] : []),
   ];
   return {
     ok: true,
