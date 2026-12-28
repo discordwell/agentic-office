@@ -311,6 +311,32 @@ test("a line that somebody changed is told by its place from another that reads 
   }
 });
 
+test("lines of which nothing is left as it was stay each in its own place, and a bookmark that begins or ends in one keeps both its halves", async () => {
+  const [start, end] = ['<w:bookmarkStart w:id="7" w:name="M"/>', '<w:bookmarkEnd w:id="7"/>'];
+  const page = '<w:r><w:br w:type="page"/></w:r>';
+  for (const [from, to] of [[0, 2], [1, 2], [1, 4], [3, 5]] as const)
+    for (const second of [page, "", run("Roses grow by the wall.")]) {
+      const lines = [run("The beds."), "", run("Tulips by the gate."), run("The fence is low."), second, run("See you on Sunday.")];
+      const file = word(lines.map((x, k) => para(`${k === from ? start : ""}${x}${k === to ? end : ""}`)).join(""));
+      const base = await cut(file, [{ at: 1 }, { at: 4 }]);
+      if (!base.ok) throw new Error("no cut");
+      const typed = ["Dear Rose,", "Please bring gloves."];
+      let nth = -1;
+      const theirs = replaced(base.file, DOC, (x) =>
+        x.replace(/<w:p>(.*?)<\/w:p>|<w:p\/>/gsu, (_, inside: string | undefined) => {
+          nth++;
+          const k = base.places.blocks.findIndex((b) => b.cutAt === nth);
+          const marks = (inside ?? "").match(/<w:bookmark[^>]*>/gu)?.join("") ?? "";
+          return k < 0 ? _ : para(marks.includes("Start") ? marks + run(typed[k] ?? "") : run(typed[k] ?? "") + marks);
+        }),
+      );
+      const r = await joined({ base, theirs, now: file });
+      const all = (partOf(r.file).match(/<w:p>.*?<\/w:p>/gsu) ?? []).map((p) => p.replace(/<[^>]*>/gu, ""));
+      expect(all).toEqual(["The beds.", "Dear Rose,", "Tulips by the gate.", "The fence is low.", "Please bring gloves.", "See you on Sunday."]);
+      expect(partOf(r.file).match(/<w:bookmark(?:Start|End)/gu)).toEqual(["<w:bookmarkStart", "<w:bookmarkEnd"]);
+    }
+});
+
 test("what was taken out of a cut comes back where it stood, though its neighbours there are not the cut's", async () => {
   const file = word(
     ["One.", "Two.", "Three.", "Four.", "Five.", "Six."].map((t) => para(run(t))).join("") + table([["Berth", "Length"], ["Tern", "9 m"], ["Heron", "7 m"]]) + para(run("End.")),

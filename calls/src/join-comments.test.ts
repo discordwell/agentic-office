@@ -230,3 +230,24 @@ test("a tracked join can be rejected and accepted wherever a comment stands: on 
   const struck = await changed(rows, [{ remove: await lineOf(rows, "Tar") }], { tracked: true });
   expect(await remarks(await decided(struck.file, "accept"))).toEqual(["Which shed?"]);
 });
+
+test("a row with a comment on it that theirs took out is struck in a tracked join, and the comment waits with it", async () => {
+  const rows = word(para(run(BOATS)) + table([["What", "Where"], ["Keys", "Shed"], ["Tar", "Loft"]]).replace(run("Shed"), commented(1, run("Shed"))) + para(run(TAR)), ASKED);
+  const without = await taken(rows, "Keys");
+  for (const now of [rows, await said(rows, { find: "Loft", text: "Yard" }), await said(rows, { settle: "cmt:1" })]) {
+    const r = await joined({ base: rows, theirs: without, now }, { tracked: true });
+    expect(r.clashes).toEqual([]);
+    expect(await remarks(await decided(r.file, "reject"))).toEqual(["Which shed?"]);
+    expect(await remarks(await decided(r.file, "accept"))).toEqual([]);
+  }
+});
+
+test("a line that comes back because the other side changed its words brings the comment that ends in it", async () => {
+  const from = word(para(run("Boats") + start(1) + run(" and oars")) + para(run(TAR) + end(1)) + para(run("That is all.")), ASKED);
+  // Another program took the line out, and the comment with it.
+  const bare = edited(from, "word/document.xml", (xml) => xml.replace(para(run(TAR) + end(1)), "").replace(start(1), ""));
+  const cutOff = edited(bare, "word/comments.xml", (xml) => xml.replace(/<w:comment\b.*<\/w:comment>/su, ""));
+  const r = await joined({ base: from, theirs: await said(from, { find: "Leith", text: "Ayr" }), now: cutOff });
+  expect([await texts(r.file), await remarks(r.file)]).toEqual([["Boats and oars", "Tar is bought in Ayr.", "That is all."], ["Which shed?"]]);
+  expect(r.clashes).toMatchObject([{ base: TAR, now: null, stands: "theirs" }]);
+});
