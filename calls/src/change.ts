@@ -184,6 +184,7 @@ async function saved(file: Uint8Array, { s, before }: Opened, asked: Written, wr
     said: report.lines,
     written: asked,
     tracked: writing.tracked,
+    author: writing.author,
   });
   const notes = [
     ...notesOf({ report, base, wrote, before, written: asked, lineNow }),

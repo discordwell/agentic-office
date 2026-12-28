@@ -23,6 +23,7 @@ export interface Saved {
   readonly written: Written;
   /** The edits are tracked. */
   readonly tracked: boolean;
+  readonly author: string;
 }
 
 /** Where the folder as written has each block a save wrote. */
@@ -35,7 +36,7 @@ function placesOf(said: readonly ChangeLine[]): Map<AnchorId, LineAt> {
   return out;
 }
 
-export function changesOf({ before, after, entries, lineNow, receipts, contents, said, written, tracked }: Saved): Change[] {
+export function changesOf({ before, after, entries, lineNow, receipts, contents, said, written, tracked, author }: Saved): Change[] {
   // A line of the file given stands in the new one where its block does, unless that is now part of another's line.
   const was = new Map<Laid, Laid>();
   const nowOf = new Map<Laid, Laid>();
@@ -65,7 +66,7 @@ export function changesOf({ before, after, entries, lineNow, receipts, contents,
   const gone = before.lines.filter((l) => !nowOf.has(l));
   for (const l of gone) touch(l, true, undefined);
   for (const l of after.lines) if (!was.has(l)) touch(l, true, undefined);
-  const revisions = newRevisions(before, after, was, gone, tracked);
+  const revisions = newRevisions(before, after, was, gone, tracked, author);
   for (const l of [...after.lines, ...gone]) if (revisions.has(l)) touch(l, false, undefined);
   const order = orderOf(before, after, nowOf);
   let n = 0;
