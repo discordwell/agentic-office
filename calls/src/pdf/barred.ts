@@ -10,7 +10,7 @@ import { aboutOf } from "./about.ts";
 import type { State } from "./between.ts";
 import { partsOf, type Pair } from "./compare.ts";
 import { saidInMark } from "./counted.ts";
-import { markName } from "./lines.ts";
+import { markName, saidBy } from "./lines.ts";
 import type { PagesPaired } from "./same-pages.ts";
 import type { PdfChange, PdfHeld, PdfLine, PdfWords } from "./types.ts";
 
@@ -29,6 +29,8 @@ function signsOf(text: string): string[] {
 
 export class Barred {
   private readonly words: Telling;
+  /** Those of them that `never` names. */
+  private readonly never: Telling;
   /** Those of them that are looked for in the bytes too, where one short word is too often something else. */
   private readonly sure: readonly string[];
   /** Where the pages of `base` are black in `now`; and those of `theirs`, where `base` has no words there, as it was black before. */
@@ -40,6 +42,7 @@ export class Barred {
   private readonly theirs: State;
   private readonly pages = new Map<number, Promise<boolean>>();
   private constructor(never: readonly string[], signs: readonly string[], black: Barred["black"], went: ReadonlySet<number | string>, pictures: ReadonlySet<string>, theirs: State) {
+    this.never = new Telling(never);
     [this.words, this.sure, this.black, this.went, this.pictures, this.theirs] = [new Telling([...never, ...signs]), [...never, ...signs.filter((s) => wordsOf(s).length > 1)], black, went, pictures, theirs];
   }
 
@@ -88,6 +91,11 @@ export class Barred {
   /** Whether a text has any of the words. */
   says(text: string): boolean {
     return this.words.all(text);
+  }
+
+  /** In how many places a text has words that `never` names, with other accents. */
+  otherwise(text: string): number {
+    return this.never.otherwise(text);
   }
 
   /** Whether a text has any of the words that another has not. */
@@ -184,13 +192,6 @@ const isListed = (went: ReadonlySet<number | string>, l: PdfLine): boolean => (l
 
 const OPEN_MS = 20_000;
 const rectOf = ([x, y, w, h]: Box): { x0: number; top: number; x1: number; bottom: number } => ({ x0: x, top: y, x1: x + w, bottom: y + h });
-
-/** What somebody said in a line: a field's value and not its choices, a mark's words and its author. */
-export function saidBy(l: PdfLine): string {
-  if (l.part === "fields") return [l.value ?? "", l.shown].flat().map(String).join("\n");
-  if (l.part === "marks") return `${l.words}\n${l.author ?? ""}`;
-  return l.part === "pages" ? "" : l.text;
-}
 
 const countOf = (text: string): number => text.match(/\S+/gu)?.length ?? 0;
 

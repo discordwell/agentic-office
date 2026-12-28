@@ -7,7 +7,7 @@ import { bytesOf, dictOf, nameOf, sameValue, type ObjectDoc, type PdfValue } fro
 import { resolve } from "../read/index.ts";
 import { textString } from "../read/values.ts";
 import { MADE_UP, saidIn } from "./copies.ts";
-import { isRunOn, Telling, wordsOf } from "./telling.ts";
+import { BEHIND, isRunOn, Telling, wordsOf } from "./telling.ts";
 
 /** Dictionaries whose keys the file's own maker named: the states of a button, the resources of a page. */
 const FREE_KEYS: ReadonlySet<string> = new Set(["N", "D", "R", "XObject", "Font", "ExtGState", "ColorSpace", "Pattern", "Shading", "Properties", "Colorants", "Dests"]);
@@ -27,7 +27,7 @@ class InBytes {
   constructor(all: readonly string[]) {
     const ways = all.map((w) => w.match(/[\p{L}\p{M}]+|\p{N}+/gu) ?? []).filter((w) => w.join("").length >= LEAST || isRunOn(w[0]));
     const [before, after] = ["(?<![\\p{L}\\p{N}])", "(?![\\p{L}\\p{N}])"];
-    this.text = ways.length === 0 ? null : new RegExp(ways.map((w) => `${isRunOn(w[0]) ? "" : before}${w.join("[^\\p{L}\\p{N}]*")}${isRunOn(w.at(-1)) ? "" : after}`).join("|"), "iu");
+    this.text = ways.length === 0 ? null : new RegExp(ways.map((w) => `${isRunOn(w[0]) ? "" : before}${w.join("[^\\p{L}\\p{N}]*")}${isRunOn(w.at(-1)) ? `(?![${BEHIND}])` : after}`).join("|"), "iu");
     const encoded = ways.flatMap((w) => [w, w.map((x) => latin1(new TextEncoder().encode(x)))]);
     this.bytes = ways.length === 0 ? null : new RegExp(`(?<![A-Za-z0-9])(?:${encoded.map((w) => w.map((x) => x.replace(/[\\^$.*+?()[\]{}|/]/gu, "\\$&")).join("[^A-Za-z0-9]{0,3}")).join("|")})(?![A-Za-z0-9])`, "iu");
   }

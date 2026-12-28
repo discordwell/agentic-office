@@ -4,20 +4,20 @@ import type { EngineDoc } from "@agentic-office/contracts";
 import type { Rect } from "@agentic-office/types";
 import type { PageModel } from "../read/index.ts";
 import { lineChars } from "../words/printed.ts";
-import { flat, isRunOn } from "./telling.ts";
+import { flat, isOne, isRunOn } from "./telling.ts";
 
 type Char = Awaited<ReturnType<EngineDoc["chars"]>>[number];
 
-/** Words on a page: a box for each line that they stand on. */
+/** Words on a page: a box for each line that they stand on, and how the page spells them. */
 export interface Spot {
   readonly boxes: readonly Rect[];
+  readonly said: string;
 }
 
-
-/** One letter of a text that is searched: what it says, the character it is, and whether it goes on with the one before. */
+/** One letter of a text that is searched: what it says, the characters it is, an accent that is drawn by itself among them, and whether it goes on with the one before. */
 interface Letter {
   readonly ch: string;
-  readonly i: number;
+  readonly is: number[];
   readonly joins: boolean;
 }
 
@@ -28,6 +28,11 @@ function lettersOf(chars: readonly Char[], order: readonly (number | null)[]): L
   order.forEach((i, k) => {
     const c = i === null ? undefined : chars[i];
     const said = c === undefined ? "" : flat(c.ch);
+    const before = joins && said === "" && /^\p{M}+$/u.test(c?.ch ?? "") ? out.at(-1) : undefined;
+    if (i !== null && before !== undefined) {
+      before.is.push(i);
+      return;
+    }
     if (i === null || said === "") {
       const hyphen = c !== undefined && /[-\u00ad\u0002\u2010]/u.test(c.ch) && (order[k + 1] === null || (chars[order[k + 1] ?? -1]?.ch.trim() ?? "") === "");
       const after = k > 0 ? chars[order[k - 1] ?? -1]?.ch : undefined;
@@ -35,21 +40,23 @@ function lettersOf(chars: readonly Char[], order: readonly (number | null)[]): L
       return;
     }
     for (const ch of said) {
-      out.push({ ch, i, joins });
+      out.push({ ch, is: [i], joins });
       joins = true;
     }
   });
   return out;
 }
 
-/** Where the letters say it. `longer`: a part of a longer word, which is left. */
+/** Where the letters say it. `longer`: a part of a longer word, which is left. What begins or ends within a letter is another word. */
 function hitsIn(letters: readonly Letter[], want: readonly string[]): { readonly at: readonly number[]; readonly longer: boolean }[] {
   return letters.flatMap((first, at) => {
     const end = at + want.length;
     if (first.ch !== want[0] || !want.every((ch, k) => letters[at + k]?.ch === ch)) return [];
     // A figure after a name, as a footnote's, is no part of it, nor is a letter after a number.
     const goesOn = (k: number): boolean => letters[k]?.joins === true && !isRunOn(letters[k - 1]?.ch) && !isRunOn(letters[k]?.ch) && /\p{N}/u.test(letters[k - 1]?.ch ?? "") === /\p{N}/u.test(letters[k]?.ch ?? "");
-    return [{ at: letters.slice(at, end).map((l) => l.i), longer: goesOn(at) || goesOn(end) }];
+    const longer = goesOn(at) || goesOn(end);
+    if (!longer && [at, end].some((k) => letters[k]?.joins === true && isOne(letters[k - 1]?.ch, letters[k]?.ch))) return [];
+    return [{ at: letters.slice(at, end).flatMap((l) => l.is), longer }];
   });
 }
 
@@ -101,6 +108,6 @@ export function wordsAt(page: PageModel, chars: readonly Char[], words: string, 
     const key = [...hit].sort((a, b) => a - b).join();
     if (seen.has(key)) return [];
     seen.add(key);
-    return [{ boxes: boxesOf(chars, hit) }];
+    return [{ boxes: boxesOf(chars, hit), said: [...new Set(hit)].map((i) => chars[i]?.ch ?? "").join("") }];
   });
 }

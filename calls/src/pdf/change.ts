@@ -11,13 +11,13 @@ import { aboutChanges } from "./about.ts";
 import { blackedOut, type BlackMade } from "./black.ts";
 import { changesOf, type Pair } from "./compare.ts";
 import { askedOf, type Asked } from "./edits.ts";
-import { linesOf, markName, unwritten } from "./lines.ts";
+import { linesOf, markName, pageName, saidBy, unwritten } from "./lines.ts";
 import { opened, type Opened, type PagesOf, type Read } from "./open.ts";
 import { countsOf, pageNotes, pagesOp, readAfter, type PageList } from "./pages.ts";
 import { openFile } from "../open.ts";
 import { asTheyWere, facesOf, pairPages, withBlack } from "./same-pages.ts";
 import { pagesTouched, type Beside } from "./touched.ts";
-import { namesOf, refusalOf, refuse } from "./said.ts";
+import { namesOf, placesOf, refusalOf, refuse } from "./said.ts";
 import { openTurn, type By } from "./session.ts";
 import { wordsWritten } from "./words.ts";
 import type { PdfChange, PdfChanged, PdfHeld, PdfLine } from "./types.ts";
@@ -131,12 +131,12 @@ interface Made {
   readonly pages: PagesFacts | null;
   /** What somebody should know of the printed words and of what is blacked out. */
   readonly notes: readonly Note[];
-  readonly blacked: Pick<BlackMade, "black" | "words" | "besides">;
+  readonly blacked: Pick<BlackMade, "black" | "words" | "otherwise" | "besides">;
 }
 
 /** The edits made: first what stands on the pages, then what they print, then the pages themselves. */
 async function written(file: Uint8Array, read: Read, asked: Asked, by: By): Promise<Made> {
-  const marked = await onPages({ file, read, refused: [], applied: null, laid: new Map(), pages: null, notes: [], blacked: { black: [], words: [], besides: false } }, asked, by);
+  const marked = await onPages({ file, read, refused: [], applied: null, laid: new Map(), pages: null, notes: [], blacked: { black: [], words: [], otherwise: new Map(), besides: false } }, asked, by);
   if (marked.refused.length > 0) return marked;
   const on = asked.words.any ? { ...marked, ...(await wordsWritten(asGiven(marked.read), asked.words, by)) } : marked;
   if (on.refused.length > 0) return on;
@@ -208,10 +208,16 @@ function answer(file: Uint8Array, given: Read, before: readonly PdfLine[], made:
     return was === null ? undefined : of.get(was.line);
   };
   const dark = new Telling(made.blacked.words.map((w) => w.words));
+  const otherwise = new Map<number | null, number>(made.blacked.otherwise);
   const changes = changesOf(before, after, paired, made.file === file ? [] : aboutChanges(given, made.read)).map(({ change, pair }): PdfChange => {
     const edit = editOf(pair) ?? blackBy(change, pair, made.blacked, paired.was);
     const told = { ...change, ...(edit === undefined ? { followed: true as const } : { edit }) };
-    return edit !== undefined && black.asked.some((a) => a.k === edit) ? hidden(told, dark) : told;
+    if (edit === undefined || !black.asked.some((a) => a.k === edit)) return told;
+    // What the pages print is counted where it is found.
+    const [was, now] = pair.map((l) => (l === null || l.part === "words" ? "" : saidBy(l)));
+    const others = dark.otherwise(change.part === "file" ? (change.was ?? "") : (was ?? "")) - dark.otherwise(now ?? "");
+    if (others > 0) otherwise.set(change.page, (otherwise.get(change.page) ?? 0) + others);
+    return hidden(told, dark);
   });
   // New lines that stand together may be read as one, and are then one change. Words may have gone from the properties alone.
   const did = new Set([...words.fresh, ...made.blacked.words].map((f) => f.k));
@@ -224,7 +230,7 @@ function answer(file: Uint8Array, given: Read, before: readonly PdfLine[], made:
     format: "pdf",
     file: same ? file : made.file,
     changes,
-    notes: [...idle, ...pastEdge(changes, after), ...(made.applied === null ? [] : fillNotes(made.applied, after, given.model)), ...made.notes, ...(made.pages === null ? [] : pageNotes(made.pages))],
+    notes: [...idle, ...pastEdge(changes, after), ...(made.applied === null ? [] : fillNotes(made.applied, after, given.model)), ...made.notes, ...spellings(otherwise), ...(made.pages === null ? [] : pageNotes(made.pages))],
     refused,
     written: same ? "as_given" : starts(made.file, file) ? "added" : "whole",
   };
@@ -251,6 +257,14 @@ function hidden(change: PdfChange, words: Telling): PdfChange {
   const none = (v: PdfHeld["value"]): PdfHeld["value"] => (typeof v === "string" ? "\u2026" : Array.isArray(v) ? v.map(() => "\u2026") : v);
   return { ...change, was: words.without(now === null && end >= 0 ? `${was.slice(0, end)}: \u2026` : was), held: held === null ? null : { value: none(held.value), shown: held.shown === "" ? "" : "\u2026" } };
 }
+
+/** A note for each page on which words went that were spelt otherwise than they were asked for, and for what the file says beside its pages. */
+const spellings = (otherwise: ReadonlyMap<number | null, number>): Note[] =>
+  [...otherwise].map(([page, n]) => ({
+    code: "other_spelling",
+    line: page === null ? null : pageName(page),
+    said: `Of what went ${page === null ? "from the title, the bookmarks and the like" : `on page ${page}`}, ${placesOf(n)} had the words with other accents than they were asked for with, as one name is often written in both ways.`,
+  }));
 
 /** Marks that go on past the page they stand on, where nobody sees them. */
 function pastEdge(changes: readonly PdfChange[], after: readonly PdfLine[]): Note[] {

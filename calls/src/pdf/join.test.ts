@@ -229,11 +229,21 @@ test("words are kept out however they are spelt or parted, and a harmless value 
   const theirs = (await changed(base, [{ field: "payer", value: "Ida Quill" }, ...ways.map((words, k) => ({ mark: "note" as const, page: 1, at: [400, 100 + 40 * k] as const, words })), { after: await lineOf(base, "Mooring"), text: "It is paid by Karl" }, { page: 1, at: [72, 600], text: "Seen" }])).file;
   const r = await joined({ base, theirs, now: base }, NEVER);
   expect([await values(r.file), part(await reading(r.file), "marks").map((m) => m.words)]).toEqual([["Ida Quill"], ["Seen"]]);
-  expect(r.notes.map((n) => n.code)).toEqual(ways.map(() => "kept_out"));
+  expect(r.notes.map((n) => n.code)).toEqual([...ways.map(() => "kept_out"), "other_spelling"]);
   // Two lines may say them only together.
   const two = (await changed(base, [{ after: await lineOf(base, "Mooring"), text: "It is paid by Karl\nWren the elder, in May." }])).file;
   const both = await joined({ base, theirs: two, now: base }, NEVER);
   expect(await everywhere(both)).not.toMatch(/Karl\b[^|]*Wren the/u);
+});
+
+test("a name in another spelling is kept out and told, and one that only begins like it comes over", async () => {
+  const notes = ["K\u00e1rl Wren", "karl wren", "Ask K\u00e1rl Wr\u00e9n or K\u00e1rl Wren", "\ubc15\uc9c0\uc21c", "\ubc15\uc9c0\uc218"];
+  const theirs = (await changed(BASE, notes.map((words, k) => ({ mark: "note" as const, page: 1, at: [400, 100 + 40 * k] as const, words })))).file;
+  const r = await joined({ base: BASE, theirs, now: BASE }, { never: { words: ["Karl Wren", "\ubc15\uc9c0\uc218"] } });
+  expect(part(await reading(r.file), "marks").map((m) => m.words)).toEqual(["\ubc15\uc9c0\uc21c"]);
+  expect(r.notes.map((n) => n.code)).toEqual([...Array(4).fill("kept_out"), "other_spelling"]);
+  expect(r.notes.at(-1)?.said).toMatch(/3 places.* page 1 of `theirs`/u);
+  expect(allSaid(r)).not.toMatch(/k[a\u00e1]rl|\ubc15\uc9c0\uc218/iu);
 });
 
 test("a scan that is black in part does not come again as a page of its own, and a word put in before the black does not hide what was under it", async () => {

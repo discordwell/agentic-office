@@ -6,9 +6,10 @@ import { Barred } from "./barred.ts";
 import { between, comparePdf, isAnother, statesOf, type Difference, type State } from "./between.ts";
 import { changePdf } from "./change.ts";
 import { lostSaid, lostWords, straySaid, strayWords, takes } from "./counted.ts";
+import { saidBy } from "./lines.ts";
 import { Onto, type Did } from "./onto.ts";
 import { objectsOf } from "./open.ts";
-import { refuse } from "./said.ts";
+import { placesOf, refuse } from "./said.ts";
 import type { PdfChange, PdfChanged, PdfEdit, PdfJoined } from "./types.ts";
 
 const refused = (code: string, said: string): Refused => ({ ok: false, refused: [refuse(null, code, said)] });
@@ -79,6 +80,7 @@ export async function joinPdf(files: Versions, options: JoinOptions): Promise<Pd
       ...(other === null ? [] : [{ code: "another_paper", line: null, said: `\`${other}\` is another paper than \`base\`, so that nothing of \`theirs\` came over.` }]),
       ...unknownIds(unknown),
       ...keptNotes(kept.all, onto.cut),
+      ...spellings(kept.all, theirs, barred),
       ...[
         ...left.map((n): Note => ({ code: "not_joined", line: null, said: `${n.did === null ? "A change" : `"${(bare(n.did.now ?? n.did.was) ?? "").slice(0, 80)}" (${n.did.kind})`} of \`theirs\` did not come over. ${n.said}` })),
         ...made.notes.filter((n) => n.code !== "nothing_to_change"),
@@ -97,6 +99,19 @@ function keptNotes(kept: readonly PdfChange[], cut: ReadonlySet<PdfChange>): Not
     const what = c.part === "pages" ? `Page ${c.page}` : `${cut.has(c) ? "A stretch of a printed line" : KEPT[c.part]} on page ${c.page}`;
     return [{ code: "kept_out", line: null, said: `${what} of \`theirs\` did not come over: it says words that \`never\` names or that are blacked out in \`now\`.` }];
   });
+}
+
+/** A note for each page of `theirs` with something that stayed out for words that `never` spells otherwise. */
+function spellings(kept: readonly PdfChange[], theirs: State, barred: Barred): Note[] {
+  const pages = new Set(kept.flatMap((c) => (c.part === "pages" ? [c.page] : [])));
+  const had = new Map(kept.flatMap((c) => (c.now === null || c.line === null ? [] : [[c.line, c.was ?? ""] as const])));
+  const by = new Map<number, number>();
+  for (const l of theirs.lines) {
+    if (l.part === "pages" || !(pages.has(l.page) || had.has(l.line))) continue;
+    const n = barred.otherwise(saidBy(l)) - barred.otherwise(pages.has(l.page) ? "" : (had.get(l.line) ?? ""));
+    if (n > 0) by.set(l.page, (by.get(l.page) ?? 0) + n);
+  }
+  return [...by].map(([page, n]) => ({ code: "other_spelling", line: null, said: `Of what did not come over, ${placesOf(n)} on page ${page} of \`theirs\` had the words with other accents than \`never\` names them with, as one name is often written in both ways.` }));
 }
 
 /** What `theirs` did, parted: what comes over, what is to stay out, and lines that only seem others as black parts the rest of their page. */
