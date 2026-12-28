@@ -2,7 +2,8 @@
 // under it, a line gone with what is under it, and a tracked change's word turned to the decision. The edit each line
 // of the files comes from is kept, since a save answers by line.
 import type { FolderFile, LineAt } from "@agentic-office/contracts/folder";
-import { UNDER, within, type Laid, type Layout } from "./layout.ts";
+import { UNDER } from "./file-lines.ts";
+import { within, type Laid, type Layout } from "./layout.ts";
 import type { FindEdit, Part, Refusal } from "./types.ts";
 import { overlap, replacedBy, textWith, type Replaced } from "./words.ts";
 
