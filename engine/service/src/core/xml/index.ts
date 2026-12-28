@@ -1,5 +1,6 @@
 export {
   attribute,
+  attributeValues,
   attributesOf,
   childElements,
   elementRange,
