@@ -1,0 +1,145 @@
+// What was taken out of the whole file through a cut and comes back: in one step or several, in any order, also where
+// somebody else changed the file meanwhile. At the end the markup is what it was.
+import { expect, test } from "vitest";
+import { cut, type CutFile } from "../index.ts";
+import { linesOf, texts } from "../testing/calls.ts";
+import { cutOf, joined } from "../testing/cuts.ts";
+import { commented, field, HEADING, ITEM, para, partOf, replaced, run, table, word } from "../testing/word.ts";
+
+const DOC = "/word/document.xml";
+const asKept = ({ file, places }: CutFile): CutFile => ({ file, places: JSON.parse(JSON.stringify(places)) as CutFile["places"] });
+const swap = (file: Uint8Array, was: string | RegExp, now: string, part = DOC): Uint8Array => replaced(file, part, (x) => x.replace(was, () => now));
+const bodyOf = (file: Uint8Array): string => (/<w:body>(.*)<\/w:body>/su.exec(partOf(file))?.[1] ?? "").replace(/<w:p><\/w:p>/gu, "<w:p/>");
+const parasOf = (file: Uint8Array): string[] => bodyOf(file).match(/<w:p(?: [^>]*)?>.*?<\/w:p>|<w:p\/>/gsu) ?? [];
+/** A small file with these paragraphs, as an editor writes it: a blank one where it has none. */
+const holding = (small: Uint8Array, paras: readonly string[]): Uint8Array =>
+  replaced(small, DOC, (x) => x.replace(/(<w:body>).*?(<w:sectPr(?:(?!<w:sectPr).)*<\/w:body>)/su, (_, open: string, end: string) => `${open}${paras.length === 0 ? "<w:p/>" : paras.join("")}${end}`));
+const orders = (all: readonly string[]): string[][] => (all.length < 2 ? [[...all]] : all.flatMap((one) => orders(all.filter((x) => x !== one)).map((rest) => [one, ...rest])));
+
+test("lines taken out one by one come back one by one, in every order, each where it stood and as it was", async () => {
+  const names = ["Alpha.", "Beta.", "Gamma.", "Delta.", "Epsilon."];
+  const props = ["", ITEM, HEADING, ITEM, '<w:jc w:val="center"/>'];
+  for (const ids of [true, false]) {
+    // A blank line on both sides of some.
+    const file = word(names.map((t, k) => para(run(t), { ...(ids ? { id: `1111000${k + 1}` } : {}), props: props[k] ?? "" }) + (k % 2 === 0 ? para("") : "")).join(""));
+    for (const out of [["Beta.", "Gamma."], ["Beta.", "Gamma.", "Delta."], ["Gamma.", "Epsilon."]])
+      for (const elsewhere of [false, true])
+        for (const back of orders(out)) {
+          const first = await cutOf(file, ...out);
+          const paras = parasOf(first.file);
+          const gone = new Set<string>();
+          let [base, now]: [CutFile, Uint8Array] = [first, file];
+          const step = async (): Promise<void> => {
+            const r = await joined({ base, theirs: holding(base.file, paras.filter((p) => ![...gone].some((t) => p.includes(t)))), now });
+            [base, now] = [asKept(r.cut), r.file];
+            expect((await texts(now)).map((t) => t.replace(/^.*[ ⟩]/u, "")).filter((t) => names.includes(t))).toEqual(names.filter((t) => !gone.has(t)));
+          };
+          for (const t of out) {
+            gone.add(t);
+            await step();
+          }
+          if (elsewhere) now = swap(now, "<w:body>", `<w:body>${para(run("New."))}`);
+          for (const t of back) {
+            gone.delete(t);
+            await step();
+          }
+          expect(bodyOf(now).replace(para(run("New.")), "")).toBe(bodyOf(file));
+        }
+  }
+});
+
+test("a line typed after one of the cut and another taken out in the next step: both undone at once, each has its own place", async () => {
+  const file = word(["One.", "Two.", "Three.", "Four.", "Five."].map((t) => para(run(t))).join(""));
+  const base = await cutOf(file, "Two.", "Four.");
+  const typed = await joined({ base, theirs: swap(base.file, para(run("Two.")), para(run("Two.")) + para(run("Typed."))), now: file });
+  const out = await joined({ base: asKept(typed.cut), theirs: swap(typed.cut.file, para(run("Four.")), ""), now: typed.file });
+  expect(await texts(out.file)).toEqual(["One.", "Two.", "Typed.", "Three.", "Five."]);
+  const back = await joined({ base: asKept(out.cut), theirs: base.file, now: out.file });
+  expect(await texts(back.file)).toEqual(await texts(file));
+});
+
+test("where every line of a cut goes as a tracked change, its paragraphs do, and a row goes with its words", async () => {
+  const file = word(para(run("One.")) + para(run("Two.")) + para(run("Three.")) + table([["Berth", "Length"], ["Tern", "9 m"]]) + para(run("End.")));
+  const two = await cutOf(file, "Two.");
+  const out = await joined({ base: two, theirs: holding(two.file, []), now: file }, { tracked: true });
+  expect(parasOf(out.file)[1]).toMatch(/<w:pPr><w:rPr><w:del [^>]*\/><\/w:rPr><\/w:pPr><w:del .*Two\./su);
+  expect(parasOf(out.file)).toHaveLength(parasOf(file).length);
+  const rows = await cutOf(file, "Tern |");
+  const struck = await joined({ base: rows, theirs: swap(rows.file, /<w:tr>(?:(?!<w:tr>).)*Tern.*?<\/w:tr>/su, ""), now: file }, { tracked: true });
+  expect(partOf(struck.file)).toMatch(/<w:trPr><w:del [^>]*\/><\/w:trPr><w:tc>.*Tern/su);
+  // A property that a row had none of is in the whole file too.
+  const head = await joined({ base: rows, theirs: swap(rows.file, "<w:tr>", "<w:tr><w:trPr><w:tblHeader/></w:trPr>"), now: file });
+  expect(partOf(head.file)).toContain("<w:tr><w:trPr><w:tblHeader/></w:trPr>");
+});
+
+test("of two tables that read alike the one that was cut is changed, also when the same join comes twice", async () => {
+  const form = table([["Name", "Berth"], ["Owner", "none yet"], ["Phone", "not given"]]);
+  const file = word(para(run("First.")) + form + para(run("Between.")) + form + para(run("Last.")));
+  for (const [at, wanted] of [[1, "First.,Berth 12"], [8, "Between.,Berth 12"]] as const) {
+    const base = await cut(file, [{ at }]);
+    if (!base.ok) throw new Error("no cut");
+    const theirs = swap(base.file, "none yet", "Berth 12");
+    const once = await joined({ base, theirs, now: file });
+    const twice = await joined({ base, theirs, now: once.file });
+    expect(await texts(twice.file)).toEqual(await texts(once.file));
+    const all = [...partOf(twice.file).matchAll(/<w:t[^>]*>([^<]*)</gu)].map((m) => m[1] ?? "");
+    expect(`${all.slice(0, all.indexOf("Berth 12")).findLast((t) => /^(?:First|Between)\./u.test(t))},${all.find((t) => t === "Berth 12")}`).toBe(wanted);
+  }
+});
+
+test("a line that still reads as it did is the cut's, and not one like it that somebody put right above", async () => {
+  const names = ["The gate is shut at five.", "The keys hang by the door.", "The loft is swept weekly.", "The boats lie on the slip.", "The lamps are lit at dusk."];
+  const file = word(names.map((t) => para(run(t))).join(""));
+  const base = await cutOf(file, "gate", "boats");
+  const now = swap(file, para(run(names[3] ?? "")), para(run("The boats lie on the quay.")) + para(run(names[3] ?? "")));
+  const r = await joined({ base, theirs: swap(base.file, "on the slip", "on the new slip"), now });
+  expect((await texts(r.file)).slice(3, 5)).toEqual(["The boats lie on the quay.", "The boats lie on the new slip."]);
+  expect(r.clashes).toEqual([]);
+});
+
+test("a line of a header goes without a blank one in its place, and comes back though the file has changed", async () => {
+  const file = word(para(run("One.")) + para(run("Two.")), { header: para(run("Club of boats")) + para(run("Rules")) });
+  const base = await cutOf(file, "Rules");
+  const [part = ""] = base.places.blocks.map((b) => b.partName);
+  const out = await joined({ base, theirs: swap(base.file, run("Rules"), "", part), now: file });
+  expect((await texts(out.file)).filter((t) => t.includes("header"))).toHaveLength(1);
+  const back = await joined({ base: asKept(out.cut), theirs: base.file, now: swap(out.file, "Two.", "Two!") });
+  expect(await texts(back.file)).toEqual((await texts(file)).map((t) => t.replace("Two.", "Two!")));
+});
+
+test("text typed below a table of contents is not in its field, which goes when the contents are made anew", async () => {
+  const [begin = "", rest = ""] = field(' TOC \\o "1-3" ', "First part").split(/(?=<w:r><w:fldChar w:fldCharType="end")/u);
+  const file = word(para(begin) + para(run("Second part")) + para(rest) + para(run("First part"), { props: HEADING }) + para(run("Words.")));
+  const base = await cut(file, [{ at: 1 }, { at: 3 }]);
+  if (!base.ok) throw new Error("no cut");
+  const heading = parasOf(base.file).find((p) => p.includes("Heading1")) ?? "";
+  const r = await joined({ base, theirs: swap(base.file, heading, para(run("Typed.")) + heading), now: file });
+  const body = bodyOf(r.file);
+  expect(body.indexOf("Typed.")).toBeGreaterThan(body.indexOf('fldCharType="end"'));
+  expect(body.indexOf("Typed.")).toBeLessThan(body.indexOf("Heading1"));
+});
+
+test("a blank line that a join put in is there once when the same join comes again", async () => {
+  const file = word(["One.", "Two.", "", "Three."].map((t) => para(t === "" ? "" : run(t))).join(""));
+  const base = await cutOf(file, "One.", "Two.");
+  const theirs = swap(base.file, para(run("One.")), para(run("One.")) + para(""));
+  const once = await joined({ base, theirs, now: file });
+  expect(await texts(once.file)).toEqual(["One.", "", "Two.", "", "Three."]);
+  expect(await texts((await joined({ base, theirs, now: once.file })).file)).toEqual(await texts(once.file));
+});
+
+test("a comment over several lines stays with those that stay, and covers the line again that comes back", async () => {
+  const [first = "", last = ""] = commented(1, "|").split("|");
+  const file = word(para(first + run("One.")) + para(run("Two.")) + para(run("Three.") + last) + para(run("End.")), { comments: { 1: "Is this right?" } });
+  for (const line of ["One.", "Two."]) {
+    const base = await cutOf(file, line, "End.");
+    const mine = parasOf(base.file).find((p) => p.includes(line)) ?? "";
+    const out = await joined({ base, theirs: swap(base.file, mine, ""), now: file });
+    expect(out.changes.map((c) => c.kind)).toEqual(["removed"]);
+    const back = await joined({ base: asKept(out.cut), theirs: base.file, now: out.file });
+    const marks = (xml: string): string[] => xml.match(/One\.|Two\.|Three\.|<w:comment(?:RangeStart|RangeEnd|Reference)/gu) ?? [];
+    expect(marks(bodyOf(back.file))).toEqual(marks(bodyOf(file)));
+    expect(partOf(back.file, "/word/comments.xml").match(/<w:comment /gu)).toHaveLength(1);
+    expect(await linesOf(back.file)).toHaveLength((await linesOf(file)).length);
+  }
+});
