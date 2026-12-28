@@ -4,7 +4,7 @@
 import { cellText, lookOf, type SheetEdit } from "@agentic-office/service/ao/xlsx";
 import { renameSheet } from "@agentic-office/service/core/formula";
 import { orderOf } from "@agentic-office/service/core/refs";
-import type { CellModel, Habits, SheetModel, WorkbookModel } from "@agentic-office/service/core/sml";
+import { rowsApart, type CellModel, type Habits, type SheetModel, type WorkbookModel } from "@agentic-office/service/core/sml";
 import { placedAt } from "@agentic-office/service/folder/xlsx";
 import { columnLetters, parseA1, type Area, type SheetKey, type ValueInput } from "@agentic-office/types";
 import { withIds } from "../change-id.ts";
@@ -194,10 +194,9 @@ function cellsChanged(x: Compared, { was: s, now: t, moves }: Pair, pairs: reado
     });
   };
   const [newRows, newCols] = [new Set<number>(), new Set<number>()];
-  // A row that no write reached is the same object in both books, and reads the same where nothing moved.
-  const still = changes.length + renamed.length === 0;
-  for (const row of t.cells.rowNumbers()) {
-    if (still && t.cells.row(row) === s.cells.row(row)) continue;
+  // Where nothing moved, a row in a piece of rows that both books share reads the same.
+  const apart = changes.length + renamed.length === 0 ? rowsApart(s.cells, t.cells) : { was: s.cells.rowNumbers(), now: t.cells.rowNumbers() };
+  for (const row of apart.now) {
     const from = moves.wasRow(row);
     if (from === null) {
       newRows.add(row);
@@ -210,8 +209,7 @@ function cellsChanged(x: Compared, { was: s, now: t, moves }: Pair, pairs: reado
     }
   }
   const [goneRows, goneCols] = [new Set<number>(), new Set<number>()];
-  for (const row of s.cells.rowNumbers()) {
-    if (still && t.cells.row(row) === s.cells.row(row)) continue;
+  for (const row of apart.was) {
     const to = moves.row(row);
     if (to === null) {
       goneRows.add(row);
@@ -288,9 +286,9 @@ function looksChanged({ before, after }: Compared, { was: s, now: t, moves }: Pa
   const plain = lookOf(a, 0 as never);
   const words = (l: ReturnType<typeof lookOf>): string => (l === undefined || l.words.length === 0 ? "plain" : l.words.join(" · "));
   const same = new Map<string, boolean>();
-  for (const row of t.cells.rowNumbers()) {
+  for (const row of moves.changes.length === 0 ? rowsApart(s.cells, t.cells).now : t.cells.rowNumbers()) {
     const from = moves.wasRow(row);
-    if (from === null || t.cells.row(row) === s.cells.row(from)) continue;
+    if (from === null) continue;
     let run: (typeof open)[number] | null = null;
     for (const c of t.cells.row(row)) {
       const col = moves.wasCol(c.at.col);

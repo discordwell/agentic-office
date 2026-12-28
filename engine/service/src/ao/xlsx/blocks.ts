@@ -7,7 +7,7 @@
 // a line.
 import { foundBefore, regionsOf } from "../../core/regions/index.ts";
 import { startXf } from "../../core/sheet-ops/index.ts";
-import { madeOnce, once, type CellModel, type SheetModel, type WorkbookModel } from "../../core/sml/index.ts";
+import { colsHeld, formulasDown, madeOnce, once, type CellModel, type SheetModel, type WorkbookModel } from "../../core/sml/index.ts";
 import { endOf } from "./carried-on.ts";
 import { sideLists, type SideList } from "./side-lists.ts";
 
@@ -105,9 +105,9 @@ function columnRuns(sheet: SheetModel, col: number, span: Span): ColumnRun[] {
     if (run !== null && run.last > run.first) out.push({ col, first: run.first, last: run.last });
     run = null;
   };
-  for (let row = span.data.first; row <= span.data.last; row++) {
-    const relative = ownForm(sheet.cells.get(row, col));
-    if (run !== null && run.relative === relative) run.last = row;
+  for (const c of formulasDown(sheet.cells, col, span.data.first, span.data.last)) {
+    const [relative, { row }] = [ownForm(c), c.at];
+    if (run !== null && run.relative === relative && run.last === row - 1) run.last = row;
     else {
       close();
       if (relative !== null) run = { first: row, last: row, relative };
@@ -118,9 +118,9 @@ function columnRuns(sheet: SheetModel, col: number, span: Span): ColumnRun[] {
 }
 
 /** The relative form of a cell's own formula, one a fill writes; null for none, and for an array's or a data table's. */
-function ownForm(c: CellModel | undefined): string | null {
-  const f = c?.formula;
-  if (c === undefined || f == null || c.role !== "own") return null;
+function ownForm(c: CellModel): string | null {
+  const f = c.formula;
+  if (f === null || c.role !== "own") return null;
   return f.storage === "array" || f.storage === "dynamic_array" || f.storage === "data_table" ? null : f.relative;
 }
 
@@ -176,17 +176,19 @@ export const blockOf = (blocks: readonly Block[], row: number): Block | undefine
 /** The sheet's blocks, top to bottom; their rows hold no line of another form. */
 export const blocksOf = (sheet: SheetModel, model: WorkbookModel): readonly Block[] => {
   const beside = [model.styles, model.date1904];
-  return once(sheet, "blocks", beside, () => foundBefore(sheet, model, (was) => madeOnce<readonly Block[]>(was, "blocks", beside)) ?? blocksIn(sheet, model));
+  return once(sheet, "blocks", beside, () => {
+    // Found first, so that the next state can go on from this one.
+    regionsOf(sheet, model);
+    return foundBefore(sheet, model, (was) => madeOnce<readonly Block[]>(was, "blocks", beside)) ?? blocksIn(sheet, model);
+  });
 };
 
 function blocksIn(sheet: SheetModel, model: WorkbookModel): Block[] {
   if (sheet.kind !== "worksheet") return [];
   return spansOf(sheet, model).flatMap((span) => {
-    let [left, right] = [Number.MAX_SAFE_INTEGER, 0];
-    for (let row = span.top; row <= span.bottom; row++)
-      for (const c of sheet.cells.row(row))
-        if (filled(c)) [left, right] = [Math.min(left, c.at.col), Math.max(right, c.at.col)];
-    if (right === 0) return [];
+    const held = colsHeld(sheet.cells, span.top, span.bottom);
+    if (held === null) return [];
+    const [left, right] = held;
     const formulas: ColumnRun[] = [];
     for (let col = left; col <= right; col++) formulas.push(...columnRuns(sheet, col, span));
     return [

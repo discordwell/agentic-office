@@ -36,8 +36,8 @@ const AGGREGATES = new Set([
   "AGGREGATE",
 ]);
 
-const within = (cells: readonly CellModel[], c: Cols): CellModel[] =>
-  cells.filter((x) => x.at.col >= c.left && x.at.col <= c.right);
+const within = (cells: readonly CellModel[], c: Cols): readonly CellModel[] =>
+  (cells[0]?.at.col ?? 0) >= c.left && (cells.at(-1)?.at.col ?? 0) <= c.right ? cells : cells.filter((x) => x.at.col >= c.left && x.at.col <= c.right);
 
 function isTotalLabel(cells: readonly CellModel[]): boolean {
   const label = cells.map(textOf).find((t) => t !== null);
@@ -234,17 +234,14 @@ function regionAt(s: Scope, row: number): RegionShape | null {
 
 /** A scope of the sheet's filled cells outside the given shapes. */
 export function scopeOf(g: Grid, taken: readonly RegionShape[]): Scope {
-  const inside = (c: CellModel): boolean =>
-    taken.some((t) => {
-      const top = t.header?.first ?? t.data.first;
-      const bottom = t.totals?.last ?? t.data.last;
-      return c.at.row >= top && c.at.row <= bottom && c.at.col >= t.left && c.at.col <= t.right;
-    });
+  if (taken.length === 0) return { grid: g, rows: g.rows, cells: (row) => g.filled(row) };
   const cache = new Map<number, readonly CellModel[]>();
   const cells = (row: number): readonly CellModel[] => {
     let v = cache.get(row);
     if (v === undefined) {
-      v = g.filled(row).filter((c) => !inside(c));
+      const over = taken.filter((t) => row >= (t.header?.first ?? t.data.first) && row <= (t.totals?.last ?? t.data.last));
+      const all = g.filled(row);
+      v = over.length === 0 ? all : all.filter((c) => !over.some((t) => c.at.col >= t.left && c.at.col <= t.right));
       cache.set(row, v);
     }
     return v;

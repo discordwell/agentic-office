@@ -34,7 +34,7 @@ function cellsOf(ctx: ProfileContext, col: number): { cells: CellModel[]; empty:
   for (let r = ctx.shape.data.first; r <= ctx.shape.data.last; r++) {
     const c = ctx.sheet.cells.get(r, col);
     if (isFilled(c)) cells.push(c);
-    else if (!ctx.sections.has(r) && ctx.sheet.cells.row(r).some(isFilled)) empty.push(r);
+    else if (!ctx.sections.has(r) && (ctx.entries.has(r) || ctx.sheet.cells.row(r).some(isFilled))) empty.push(r);
   }
   return { cells, empty };
 }

@@ -11,9 +11,16 @@ const MISSING = /^(?:x|X|–|—|-|\.\.|\.\.\.|…|n\/a|N\/A|n\.a\.|NA|na|NIL|ni
 export function typingKind(c: CellModel, styles: StyleTable): TypingKind {
   const text = textOf(c);
   if (text === null) return kindOf(c, styles);
-  if (MISSING.test(text)) return "missing";
-  return numericText(text) ? "number" : "text";
+  const had = OF_TEXTS.get(text);
+  if (had !== undefined) return had;
+  const kind = MISSING.test(text) ? "missing" : numericText(text) ? "number" : "text";
+  if (OF_TEXTS.size >= MOST_TEXTS) OF_TEXTS.clear();
+  OF_TEXTS.set(text, kind);
+  return kind;
 }
+/** The kinds of the texts asked for last: a column says a few over and over, and is asked for them several times. */
+const OF_TEXTS = new Map<string, TypingKind>();
+const MOST_TEXTS = 10_000;
 
 export interface Grid {
   readonly sheet: SheetModel;
@@ -64,13 +71,13 @@ class SheetGrid implements Grid {
   }
 }
 
-const grids = new WeakMap<SheetModel, Grid>();
+/** The grids made last, held no longer than somebody uses one: each has all cells of its sheet. */
+const grids = new WeakMap<SheetModel, WeakRef<Grid>>();
 export function gridOf(sheet: SheetModel, styles: StyleTable): Grid {
-  let g = grids.get(sheet);
-  if (g === undefined) {
-    g = new SheetGrid(sheet, styles);
-    grids.set(sheet, g);
-  }
+  const had = grids.get(sheet)?.deref();
+  if (had !== undefined && had.styles === styles) return had;
+  const g = new SheetGrid(sheet, styles);
+  grids.set(sheet, new WeakRef(g));
   return g;
 }
 

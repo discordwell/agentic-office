@@ -3,17 +3,31 @@
 // table whose frame or input cell is affected.
 import type { CellAt, RangeAt, SheetKey } from "@agentic-office/types";
 import type { DependencyGraph } from "../formula/index.ts";
-import { eachPart, type CellRows, type FormulaInfo, type WorkbookModel } from "../sml/index.ts";
+import { earlierSheets, eachPart, type CellRows, type FormulaInfo, type SheetModel, type WorkbookModel } from "../sml/index.ts";
+import { formulasAlike } from "./formulas-alike.ts";
 import { modelGraph } from "./model-graph.ts";
 import { inside } from "./ref-cells.ts";
 
-const graphs = new WeakMap<WorkbookModel, DependencyGraph>();
+interface Made {
+  readonly model: WorkbookModel;
+  readonly graph: DependencyGraph;
+}
+const GRAPHS = new WeakMap<WorkbookModel, DependencyGraph>();
+/** The graph made last of a workbook that has the sheet. */
+const OF_SHEET = new WeakMap<SheetModel, Made>();
 
-/** What reads what in a workbook. A model never changes, so its graph is kept: a check asks for it once a formula. */
+/**
+ * What reads what in a workbook. A model never changes, so its graph is kept: a check asks for it once a formula. A state
+ * that holds the formulas of an earlier one, where other values stand, has that one's very graph.
+ */
 export function graphOf(model: WorkbookModel): DependencyGraph {
-  const made = graphs.get(model) ?? modelGraph(model);
-  graphs.set(model, made);
-  return made;
+  const had = GRAPHS.get(model);
+  if (had !== undefined) return had;
+  const earlier = new Set(model.sheets.flatMap((s) => [s, ...earlierSheets(s)]).flatMap((s) => OF_SHEET.get(s) ?? []));
+  const graph = [...earlier].slice(0, 2).find((e) => formulasAlike(e.model, model))?.graph ?? modelGraph(model);
+  GRAPHS.set(model, graph);
+  for (const s of model.sheets) OF_SHEET.set(s, { model, graph });
+  return graph;
 }
 
 interface DataTable {

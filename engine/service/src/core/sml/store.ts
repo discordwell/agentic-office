@@ -43,8 +43,11 @@ const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.str
 const KEPT_CELLS = 300_000;
 const kept = new Set<PieceCells>();
 let keptCells = 0;
+let newest: PieceCells | null = null;
 
 function keep(piece: PieceCells): void {
+  if (newest === piece) return;
+  newest = piece;
   if (kept.delete(piece)) {
     kept.add(piece);
     return;
@@ -92,10 +95,10 @@ class PieceCells implements CellRows {
   }
 
   get(row: number, col: number): CellModel | undefined {
-    const n = this.columns.cellAt(row, col);
-    if (n < 0) return undefined;
     const k = this.columns.rowAt(row);
-    return this.#made(k, row)[n - (this.columns.first[k] ?? 0)];
+    const n = k < 0 ? -1 : this.columns.cellIn(k, col);
+    // The cell alone, where its row was not asked for: who goes down a column asks for no other of each row.
+    return n < 0 ? undefined : (this.#rows[k]?.[n - (this.columns.first[k] ?? 0)] ?? this.#cell(n, row));
   }
 
   #made(k: number, row: number): readonly CellModel[] {
@@ -284,6 +287,40 @@ class SheetCells implements CellStore {
     const n = columns?.cellAt(row, col) ?? -1;
     return columns === undefined || n < 0 ? undefined : { piece, from: columns.starts[n] ?? 0, to: columns.ends[n] ?? 0 };
   }
+}
+
+/** The places of a piece's formulas, by their column. */
+const formulaPlaces = (p: CellRows, c: Columns): ReadonlyMap<number, readonly number[]> =>
+  once(p, "formula places", [], () => Map.groupBy([...c.formulas.keys()].sort((a, b) => a - b), (n) => c.cols[n] ?? 0));
+
+/** The formula cells of a column from one row to another, from the top. */
+export function formulasDown(cells: CellStore, col: number, first: number, last: number): CellModel[] {
+  return cells.parts.flatMap((p) => {
+    const c = p.columns;
+    if (c === undefined || p.cell === undefined)
+      return p.rowNumbers().flatMap((r) => (r < first || r > last ? [] : p.row(r).filter((x) => x.at.col === col && x.formula !== null)));
+    if (c.bottom < first || c.top > last) return [];
+    const own = (formulaPlaces(p, c).get(col) ?? []).map((n) => p.cell?.(n) as CellModel);
+    return c.top >= first && c.bottom <= last ? own : own.filter((x) => x.at.row >= first && x.at.row <= last);
+  });
+}
+
+/** The first and the last column that hold an input or a value from one row to another; null for none. */
+export function colsHeld(cells: CellStore, first: number, last: number): readonly [number, number] | null {
+  let [left, right] = [Infinity, 0];
+  const take = (a: number, b: number): void => void ([left, right] = [Math.min(left, a), Math.max(right, b)]);
+  for (const p of cells.parts) {
+    const c = p.columns;
+    if (c !== undefined && (c.bottom < first || c.top > last)) continue;
+    if (p instanceof PieceCells && c !== undefined && c.top >= first && c.bottom <= last) {
+      const used = usedIn(c, p.around.strings.unique);
+      if (used !== null) take(used.left, used.right);
+      continue;
+    }
+    for (const r of p.rowNumbers())
+      if (r >= first && r <= last) for (const x of p.row(r)) if (x.input.kind !== "empty" || x.cached !== null) take(x.at.col, x.at.col);
+  }
+  return right === 0 ? null : [left, right];
 }
 
 /** What `make` makes of each piece of the cells, named `what`: kept with the piece while each of `beside` is the same. */

@@ -1,17 +1,21 @@
 // A long part packed in pieces, each by itself, one deflate stream together: a write that changed a line of it packs the
 // piece the line is in and takes the others as they were packed the last time, where packing a body of 700 pages whole
-// takes a tenth of a second at every write. Where a piece ends hangs on the words there and on nothing else, so the same
-// bytes are always packed to the same bytes, whatever was written before.
+// takes a tenth of a second at every write. Where a piece ends hangs on the words there and on nothing else, or in a
+// sheet on the numbers of the rows there, so the same bytes are always packed to the same bytes, whatever was written
+// before.
 import { Buffer } from "node:buffer";
 import { constants, deflateRawSync } from "node:zlib";
 
 /** From this many bytes on a part is packed in pieces. */
 export const LONG: number = 1 << 20;
-/** What a piece can end with, a paragraph or a sheet's row, and about how many of them it has. */
-const ENDS: readonly Buffer[] = ["</w:p>", "</row>"].map((x) => Buffer.from(x));
+/** What a piece ends with, and about how many of them it has. */
+const PARAGRAPH = Buffer.from("</w:p>");
 const EVERY = 256;
-/** So many bytes before an end say whether a piece ends there. */
-export const SAYING = 24;
+/** So many bytes before a paragraph's end say whether a piece ends there. */
+const SAYING = 24;
+/** What a sheet's row begins with: a piece begins with the first row of each so many. */
+export const ROW = "<row ";
+const ROWS = 128;
 
 interface Piece {
   readonly from: number;
@@ -23,19 +27,44 @@ const PACKED = new WeakMap<Uint8Array, readonly Piece[]>();
 
 const viewOf = (bytes: Uint8Array): Buffer => Buffer.from(bytes.buffer, bytes.byteOffset, bytes.length);
 
-/** Whether a piece ends with the end tag at `i` of the part's bytes, or of as many of them as say so. */
-export function endsPiece(bytes: Uint8Array, i: number): boolean {
-  let hash = 0x811c9dc5;
-  for (let k = Math.max(0, i - SAYING); k < i; k++) hash = Math.imul(hash ^ (bytes[k] ?? 0), 0x01000193);
-  return ((hash >>> 8) & 0xffff) % EVERY === 0;
+const [SPACE, NUMBER, CLOSE] = [0x20, [0x72, 0x3d, 0x22], 0x3e];
+/** The number that the row's start tag at `i` says, `code` giving each byte or character of the part; 0 for none. */
+export function rowNumber(code: (i: number) => number, i: number): number {
+  for (let k = i + ROW.length - 1; ; k++) {
+    const c = code(k);
+    if (Number.isNaN(c) || c === CLOSE) return 0;
+    if (c !== SPACE || NUMBER.some((x, n) => code(k + 1 + n) !== x)) continue;
+    let n = 0;
+    for (k += 1 + NUMBER.length; code(k) >= 0x30 && code(k) <= 0x39; k++) n = n * 10 + code(k) - 0x30;
+    return n;
+  }
+}
+/** Whether a piece begins with row `n`, `last` being the one before it. */
+export const beginsPiece = (last: number, n: number): boolean => Math.floor(n / ROWS) > Math.floor(last / ROWS);
+
+function rowsIn(bytes: Buffer): number[] {
+  const out: number[] = [];
+  let last = 0;
+  for (let i = bytes.indexOf(ROW); i >= 0; i = bytes.indexOf(ROW, i + ROW.length)) {
+    const n = rowNumber((k) => bytes[k] ?? NaN, i);
+    if (beginsPiece(last, n)) out.push(i);
+    last = n;
+  }
+  return out;
+}
+
+function paragraphsIn(bytes: Buffer): number[] {
+  const out: number[] = [];
+  for (let i = bytes.indexOf(PARAGRAPH); i >= 0; i = bytes.indexOf(PARAGRAPH, i + PARAGRAPH.length)) {
+    let hash = 0x811c9dc5;
+    for (let k = Math.max(0, i - SAYING); k < i; k++) hash = Math.imul(hash ^ (bytes[k] ?? 0), 0x01000193);
+    if (((hash >>> 8) & 0xffff) % EVERY === 0) out.push(i + PARAGRAPH.length);
+  }
+  return out;
 }
 
 function endsIn(bytes: Buffer): number[] {
-  const end = ENDS.find((x) => bytes.includes(x));
-  const out: number[] = [];
-  for (let i = end === undefined ? -1 : bytes.indexOf(end); i >= 0 && end !== undefined; i = bytes.indexOf(end, i + end.length)) {
-    if (endsPiece(bytes, i)) out.push(i + end.length);
-  }
+  const out = bytes.includes(ROW) ? rowsIn(bytes) : paragraphsIn(bytes);
   return out.at(-1) === bytes.length ? out : [...out, bytes.length];
 }
 

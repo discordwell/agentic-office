@@ -4,8 +4,9 @@
 // the cell metadata.
 import type { OpenDocument, SheetStatement } from "@agentic-office/contracts";
 import { columnNumber, formatA1, type PartName } from "@agentic-office/types";
+import { graphOf } from "../calc/index.ts";
 import { LazyXml, packagePart, partXml } from "../opc/index.ts";
-import { elementOf, HOLDS, HOLDS_BITS, once, rowsApart, type Columns, type SheetModel, type WorkbookModel } from "../sml/index.ts";
+import { elementOf, FORMULA, HOLDS, HOLDS_BITS, once, rowsApart, type Columns, type SheetModel, type WorkbookModel } from "../sml/index.ts";
 
 const ROW = /<row\b[^>]*?\br="(\d+)"/gu;
 const CELL = /<c\b([^>]*?)(\/>|>([\s\S]*?)<\/c>)/gu;
@@ -216,7 +217,13 @@ function chainStatements(doc: OpenDocument, model: WorkbookModel): SheetStatemen
   const part = "/xl/calcChain.xml";
   if (packagePart(doc, part) === undefined) return [];
   const text = textOf(doc, part);
-  if (text === null) return [];
+  const xml = packagePart(doc, part)?.xml;
+  if (text === null || xml == null) return [];
+  // The same chain over the same formulas says the same.
+  return once(xml, "stale entries", [graphOf(model)], () => staleEntries(text, model));
+}
+
+function staleEntries(text: string, model: WorkbookModel): SheetStatement[] {
   const out: SheetStatement[] = [];
   let index = 0;
   for (const m of text.matchAll(/<c\b([^>]*?)\/?>/gu)) {
@@ -227,7 +234,10 @@ function chainStatements(doc: OpenDocument, model: WorkbookModel): SheetStatemen
     const sheet = model.sheets.find((s) => s.key === index) ?? model.sheets[index - 1];
     const at = r === null ? null : /^([A-Z]+)(\d+)$/u.exec(r);
     if (sheet === undefined || at === null) continue;
-    const c = sheet.cells.get(Number(at[2]), columnNumber(at[1] ?? ""));
+    const [row, col] = [Number(at[2]), columnNumber(at[1] ?? "")];
+    const held = sheet.cells.parts[sheet.cells.pieceOf(row)]?.columns;
+    if (((held?.kinds[held.cellAt(row, col)] ?? 0) & FORMULA) !== 0) continue;
+    const c = sheet.cells.get(row, col);
     // The cells an array formula lays its answer over are in the chain beside the one that holds it.
     const laid = c?.role === "array_member" || c?.role === "spill_member" || c?.role === "data_table_member";
     if (c === undefined || (c.formula === null && !laid))

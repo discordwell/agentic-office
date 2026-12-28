@@ -98,7 +98,11 @@ export class Columns {
   /** The place of a cell among all; -1 for one the piece does not hold. */
   cellAt(row: number, col: number): number {
     const k = this.rowAt(row);
-    if (k < 0) return -1;
+    return k < 0 ? -1 : this.cellIn(k, col);
+  }
+
+  /** The place of a cell of the row at place `k` among those that hold one; -1 for one it does not hold. */
+  cellIn(k: number, col: number): number {
     let [low, high] = [this.first[k] ?? 0, (this.first[k + 1] ?? 0) - 1];
     while (low <= high) {
       const mid = (low + high) >> 1;

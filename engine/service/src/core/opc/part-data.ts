@@ -6,7 +6,7 @@ import { later } from "../later.ts";
 import { encodeUtf8, encodeXmlText, type XmlEncoding } from "../xml/codec.ts";
 import { joined, TextPiece, type Pieced } from "../xml/pieces.ts";
 import { crc32, crcOfBoth } from "./crc32.ts";
-import { deflated, endsPiece, LAST_BLOCK, LONG, packedPiece, SAYING } from "./pieces.ts";
+import { beginsPiece, deflated, LAST_BLOCK, LONG, packedPiece, ROW, rowNumber } from "./pieces.ts";
 
 export interface Packed {
   /** The DEFLATE stream, in stretches. */
@@ -38,34 +38,30 @@ export function wholeData(bytes: Uint8Array, before: PartData | null = null): Pa
   };
 }
 
-/** What a text says of the packing: its bytes' number, and after which of its rows a piece ends. */
+/** What a text says of the packing: its bytes' number, the first and the last row it has, and at which others a piece begins. */
 interface Said {
-  /** What stood before it, or null where its first row is long enough to say by itself whether a piece ends with it. */
-  readonly after: string | null;
   readonly size: number;
-  readonly ends: readonly number[];
+  /** Null for a text without rows. */
+  readonly rows: { readonly at: number; readonly first: number; readonly last: number } | null;
+  readonly cuts: readonly number[];
 }
 const SAID = new WeakMap<TextPiece, Said>();
-const ROW_END = "</row>";
 
-function said(p: TextPiece, after: string): Said {
+function said(p: TextPiece): Said {
   const had = SAID.get(p);
-  if (had !== undefined && (had.after === null || had.after === after)) return had;
+  if (had !== undefined) return had;
   const text = p.text;
-  const ends: number[] = [];
-  const window = new Uint8Array(SAYING);
-  for (let i = text.indexOf(ROW_END); i >= 0; i = text.indexOf(ROW_END, i + ROW_END.length)) {
-    let isPlain = i >= SAYING;
-    for (let k = 0; k < SAYING && isPlain; k++) {
-      const c = text.charCodeAt(i - SAYING + k);
-      isPlain = c < 0x80;
-      window[k] = c;
-    }
-    const bytes = isPlain ? window : encodeUtf8((after + text.slice(Math.max(0, i - SAYING - 1), i)).slice(-SAYING - 1)).slice(-SAYING);
-    if (endsPiece(bytes, bytes.length)) ends.push(i + ROW_END.length);
+  const cuts: number[] = [];
+  const at = text.indexOf(ROW);
+  const code = (k: number): number => text.charCodeAt(k);
+  const first = at < 0 ? 0 : rowNumber(code, at);
+  let last = first;
+  for (let i = at < 0 ? -1 : text.indexOf(ROW, at + ROW.length); i >= 0; i = text.indexOf(ROW, i + ROW.length)) {
+    const n = rowNumber(code, i);
+    if (beginsPiece(last, n)) cuts.push(i);
+    last = n;
   }
-  const first = text.indexOf(ROW_END);
-  const out = { after: first >= 0 && first < SAYING ? after : null, size: Buffer.byteLength(text), ends };
+  const out = { size: Buffer.byteLength(text), rows: at < 0 ? null : { at, first, last }, cuts };
   SAID.set(p, out);
   return out;
 }
@@ -102,17 +98,21 @@ function packedAnew(bits: readonly Bit[]): Stretch {
   return { bits, size: bytes.length, crc: crc32(bytes), packed: out };
 }
 
-function stretchesOf(texts: readonly TextPiece[], ends: readonly Said[]): Stretch[] {
+function stretchesOf(texts: readonly TextPiece[]): Stretch[] {
   const now = new Map<TextPiece, Stretch[]>();
   const out: Stretch[] = [];
   let bits: Bit[] = [];
-  texts.forEach((of, k) => {
+  let last = 0;
+  texts.forEach((of) => {
     let from = 0;
-    for (const to of ends[k]?.ends ?? []) {
-      out.push(packed([...bits, { of, from, to }], now));
+    const { rows, cuts } = said(of);
+    for (const to of rows !== null && beginsPiece(last, rows.first) ? [rows.at, ...cuts] : cuts) {
+      if (to > from) bits.push({ of, from, to });
+      if (bits.length > 0) out.push(packed(bits, now));
       bits = [];
       from = to;
     }
+    last = rows?.last ?? last;
     if (from < of.length) bits.push({ of, from, to: of.length });
   });
   if (bits.length > 0) out.push(packed(bits, now));
@@ -134,16 +134,10 @@ export function piecedData(p: Pieced, encoding: XmlEncoding): PartData {
   const bytes = later(() => encodeXmlText(joined(p), encoding));
   if (encoding.form !== "utf-8" || encoding.bom || first === undefined || last === undefined) return wholeData(bytes());
   const texts = [roundPiece(p.head, first), ...p.pieces, roundPiece(p.tail, last)];
-  let after = "";
-  const each = texts.map((t) => {
-    const s = said(t, after);
-    after = (t.length < SAYING ? after : "") + t.source.slice(Math.max(t.from, t.to - SAYING - 1), t.to);
-    return s;
-  });
-  const length = each.reduce((n, s) => n + s.size, 0);
+  const length = texts.reduce((n, t) => n + said(t).size, 0);
   if (length < LONG) return wholeData(bytes());
   const all = later((): Packed => {
-    const stretches = stretchesOf(texts, each);
+    const stretches = stretchesOf(texts);
     return {
       stretches: [...stretches.map((s) => s.packed), LAST_BLOCK],
       compressedSize: stretches.reduce((n, s) => n + s.packed.length, LAST_BLOCK.length),

@@ -5,10 +5,16 @@ import { rowsApart } from "./store.ts";
 
 /** So many states back: a save goes through some five before its file is there. */
 const STATES = 8;
-const BEFORE = new WeakMap<SheetModel, readonly WeakRef<SheetModel>[]>();
+type States = readonly WeakRef<SheetModel>[];
+const BEFORE = new WeakMap<SheetModel, States>();
+/** The states made last, by what a write of cells leaves of a sheet as it is. */
+const LAST = new WeakMap<object, States>();
 
-export function comesAfter(now: SheetModel, was: SheetModel): void {
-  BEFORE.set(now, [new WeakRef(was), ...(BEFORE.get(was) ?? [])].slice(0, STATES));
+/** `now` is made, the next state of the sheet that `of` stays the same of. */
+export function comesNext(of: object, now: SheetModel): void {
+  const before = LAST.get(of) ?? [];
+  BEFORE.set(now, before);
+  LAST.set(of, [new WeakRef(now), ...before].slice(0, STATES));
 }
 
 export const earlierSheets = (s: SheetModel): SheetModel[] => (BEFORE.get(s) ?? []).flatMap((r) => r.deref() ?? []);

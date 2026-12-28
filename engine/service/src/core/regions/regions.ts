@@ -5,6 +5,7 @@ import type { CellAt, RangeAt } from "@agentic-office/types";
 import { formatA1 } from "@agentic-office/types";
 import type { ColumnProfile, Region, RegionId, SheetModel, WorkbookModel } from "../sml/model.ts";
 import { once } from "../sml/once.ts";
+import { eachPart } from "../sml/store.ts";
 import { later } from "../later.ts";
 import { foundBefore, type Found } from "./alike.ts";
 import { DETECTION, type RegionShape, type Scope } from "./detect.ts";
@@ -58,12 +59,19 @@ function rowKinds(
 ): { sections: Set<number>; entries: Set<number> } {
   const sections = new Set<number>();
   const entries = new Set<number>();
-  for (let r = s.data.first; r <= s.data.last; r++) {
-    const cells = sheet.cells
-      .row(r)
-      .filter((c) => isFilled(c) && c.at.col >= s.left && c.at.col <= s.right);
-    if (cells.length === 1 && textOf(cells[0]) !== null) sections.add(r);
-    else if (cells.length > 0) entries.add(r);
+  const kinds = eachPart(sheet.cells, `rows ${s.left}:${s.right}`, [], (p) => {
+    const own = { sections: [] as number[], entries: [] as number[] };
+    for (const r of p.rowNumbers()) {
+      const cells = p.row(r).filter((c) => c.at.col >= s.left && c.at.col <= s.right && isFilled(c));
+      if (cells.length === 1 && textOf(cells[0]) !== null) own.sections.push(r);
+      else if (cells.length > 0) own.entries.push(r);
+    }
+    return own;
+  });
+  const within = (r: number): boolean => r >= s.data.first && r <= s.data.last;
+  for (const k of kinds) {
+    for (const r of k.sections) if (within(r)) sections.add(r);
+    for (const r of k.entries) if (within(r)) entries.add(r);
   }
   return { sections, entries };
 }

@@ -19,7 +19,7 @@ import type { XmlTokens } from "../xml/tokenize.ts";
 import { readBookParts, relOfType, tokensOf, type BookParts } from "./book-parts.ts";
 import { readCharts } from "./charts.ts";
 import { styleTable } from "./classes.ts";
-import { comesAfter } from "./earlier.ts";
+import { comesNext } from "./earlier.ts";
 import { hiddenFacts } from "./hidden.ts";
 import { Forms } from "../formula/index.ts";
 import { lastSegment } from "./kept-kinds.ts";
@@ -207,8 +207,6 @@ function extIn({ ext }: SheetDraft, { head, pieces }: SheetRows): SheetDraft["ex
   return by === 0 ? ext : ext.map((e) => (e.src.start < head.length ? e : { ...e, src: { start: e.src.start + by, end: e.src.end + by } }));
 }
 
-/** The sheet made last with the same text round its rows: the state before the next one's. */
-const LAST = new WeakMap<SheetBody, WeakRef<SheetModel>>();
 const READ = new WeakMap<OpenDocument, WorkbookRead>();
 
 /**
@@ -315,9 +313,8 @@ function readAnew(doc: OpenDocument, meter: WorkMeter, keys: SheetKeys | null): 
       paper: paperOf(body.page.page),
     });
     return once(body, "model", [built.store, entry.key, entry.name, entry.state, JSON.stringify(titles)], () => {
-      const [now, was] = [make(), LAST.get(body)?.deref()];
-      if (was !== undefined) comesAfter(now, was);
-      LAST.set(body, new WeakRef(now));
+      const now = make();
+      comesNext(body, now);
       return now;
     });
   });

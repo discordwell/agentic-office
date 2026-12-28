@@ -2,6 +2,7 @@
 // place. What a form reads, calls and is relative to its cell is worked out once, for the first cell that has it.
 import { MAX_COLS, MAX_ROWS } from "@agentic-office/types";
 import { readTokens, UNPARSED } from "./read.ts";
+import { scanStructured } from "./lex.ts";
 import { relativeTokens } from "./relative.ts";
 import type { Corner, Tokens } from "./syntax.ts";
 import { tokenizeFormula } from "./tokens.ts";
@@ -30,8 +31,6 @@ const columnOf = (letters: string): number => [...letters.toUpperCase()].reduce(
  * column, as far from its own cell as it stands. Some formulas of one form have texts apart; they are read twice.
  */
 export function formKey(stored: string, { row, col }: CellPos): string {
-  // Brackets hold names of columns and books, which may look like cells: such a formula is one of a form only as it is.
-  if (stored.includes("[")) return /\d|:/u.test(stored) ? `${stored}\u0001${row},${col}` : stored;
   let out = "";
   let from = 0;
   for (let i = 0; i < stored.length; ) {
@@ -41,6 +40,13 @@ export function formKey(stored: string, { row, col }: CellPos): string {
       i = end < 0 ? stored.length : end + 1;
       continue;
     }
+    // Names of columns and books, which may look like cells. Where their end is not plain, the formula has a form of its own.
+    if (c === 0x5b) {
+      const end = scanStructured(stored, i);
+      if (end === null || stored.slice(i, end).includes("'")) return `${stored}\u0001${row},${col}`;
+      i = end;
+      continue;
+    }
     if (!isWord(c)) {
       i++;
       continue;
@@ -48,8 +54,8 @@ export function formKey(stored: string, { row, col }: CellPos): string {
     let end = i + 1;
     while (end < stored.length && isWord(stored.charCodeAt(end))) end++;
     const next = stored.charCodeAt(end);
-    // A function's name, or a sheet's.
-    if (next === 0x28 || next === 0x21) {
+    // A function's name, a sheet's or a table's.
+    if (next === 0x28 || next === 0x21 || next === 0x5b) {
       i = end;
       continue;
     }
@@ -104,6 +110,8 @@ export const movesTo = ({ reach }: FormulaForm, { row, col }: CellPos): boolean 
 export class Forms {
   readonly #names: SheetNames;
   readonly #known = new Map<string, FormulaForm>();
+  /** Those of the formulas that do not read, each a form of its own, by their texts. */
+  readonly #unread = new Map<string, FormulaForm>();
 
   constructor(names: SheetNames) {
     this.#names = names;
@@ -111,7 +119,7 @@ export class Forms {
 
   of(stored: string, at: CellPos): FormulaForm {
     const key = formKey(stored, at);
-    const known = this.#known.get(key);
+    const known = this.#known.get(key) ?? this.#unread.get(stored);
     if (known !== undefined) return known;
     const t = tokenizeFormula(stored);
     const { parsed, functions, volatile } = t.ok ? readTokens(t.tokens, this.#names) : UNPARSED;
@@ -124,7 +132,8 @@ export class Forms {
       at: { row: at.row, col: at.col },
       reach: t.ok ? reachOf(t.tokens, at) : null,
     };
-    this.#known.set(key, form);
+    if (t.ok) this.#known.set(key, form);
+    else this.#unread.set(stored, form);
     return form;
   }
 }

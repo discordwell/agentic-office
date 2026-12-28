@@ -78,6 +78,9 @@ function savedByOf(doc: OpenDocument, meter: WorkMeter): BookParts["savedBy"] {
 
 const NOBODY: ReadonlyMap<string, string> = new Map();
 
+/** Stands for the styles and the theme of a workbook that has neither, so that they are the same at each read. */
+const NO_LOOKS = {};
+
 function looksOf(styles: XmlTokens | null, theme: XmlTokens | null): Pick<BookParts, "styles" | "dxfs"> {
   const palette = paletteOf(styles, theme === null ? [] : themeColors(theme));
   return { styles: readStyles(styles, palette), dxfs: dxfFacts(styles, palette) };
@@ -106,7 +109,7 @@ export function readBookParts(
   return {
     ok: true,
     value: {
-      ...(sheet === null ? looksOf(sheet, theme) : once(sheet, "looks", [theme], () => looksOf(sheet, theme))),
+      ...once(sheet ?? theme ?? NO_LOOKS, "looks", [theme], () => looksOf(sheet, theme)),
       strings: sst,
       dynamic: metadata === null ? CM_IS_DYNAMIC : once(metadata, "dynamic", [], () => dynamicTest(metadata)),
       persons: persons === null ? NOBODY : once(persons, "persons", [], () => readPersons(persons)),
