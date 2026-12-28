@@ -1,6 +1,6 @@
 // A workbook's bytes opened, or why they are not.
 import type { OpenDocument, PackageRefusal } from "@agentic-office/contracts";
-import { DEFAULT_LIMITS, openPackage } from "@agentic-office/service/core";
+import { DEFAULT_LIMITS, openBeside, openPackage } from "@agentic-office/service/core";
 import { readWorkbook, type WorkbookModel } from "@agentic-office/service/core/sml";
 import { openFile, type OpenFile } from "../open.ts";
 import type { Refusal } from "../types.ts";
@@ -23,20 +23,39 @@ const WHY: Partial<Record<PackageRefusal["reason"], readonly [code: string, said
   ],
 };
 
-/** A file's workbook, read once for as long as the file is held. */
-export function bookIn(bytes: Uint8Array): Opened & { readonly file: OpenFile } {
-  const file = openFile(bytes);
+/** The most a file weighs of which nearly every row is another's. */
+const KIN_SHARE = 0.5;
+
+/** A file's workbook, read once for as long as the file is held; `near`: one it was made from, or that, read before it. */
+export function bookIn(bytes: Uint8Array, near?: Opened & { readonly file: OpenFile }): Opened & { readonly file: OpenFile } {
+  const file = openFile(bytes, near?.file);
   const opened = file.held("workbook", () => {
-    const read = openedNow(file.bytes);
+    const beside = near?.ok === true ? near.book : undefined;
+    const read = openedNow(file.bytes, beside);
+    if (read.ok && beside !== undefined && near !== undefined && near.file !== file && sharedIn(read.book.model, beside.model) <= KIN_SHARE) file.family = {};
     if (read.ok) file.weight += read.book.model.sheets.reduce((n, s) => n + s.cells.count, 0) * CELL_BYTES;
     return read;
   });
   return { ...opened, file };
 }
 
-function openedNow(bytes: Uint8Array): Opened {
+/** The share of a workbook's rows that are another's. */
+function sharedIn(m: WorkbookModel, near: WorkbookModel): number {
+  let [all, same] = [0, 0];
+  for (const s of m.sheets) {
+    const other = near.sheets.find((x) => x.key === s.key)?.cells;
+    for (const r of s.cells.rowNumbers()) {
+      all++;
+      const own = s.cells.same(r);
+      if (own !== undefined && own === other?.same(r)) same++;
+    }
+  }
+  return all === 0 ? 0 : same / all;
+}
+
+function openedNow(bytes: Uint8Array, near: Book | undefined): Opened {
   const refused = (code: string, said: string): Opened => ({ ok: false, refused: { edit: null, code, said } });
-  const opened = openPackage(bytes, DEFAULT_LIMITS, ["spreadsheet"]);
+  const opened = near === undefined ? openPackage(bytes, DEFAULT_LIMITS, ["spreadsheet"]) : openBeside(bytes, DEFAULT_LIMITS, ["spreadsheet"], near.doc);
   const read = opened.ok ? readWorkbook(opened.doc) : opened;
   if (opened.ok && read.ok) return { ok: true, book: { doc: opened.doc, model: read.model } };
   const { reason, detail } = read.ok ? { reason: "unsupported_main_part", detail: "" } as const : read.refusal;

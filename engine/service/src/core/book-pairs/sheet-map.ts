@@ -94,6 +94,7 @@ function isLater(old: readonly Line[], now: readonly Line[]): boolean {
   for (const [k, a] of old.entries()) {
     const b = now[k];
     if (b === undefined) break;
+    if (a === b) continue;
     const [x, y] = [`${a.n} ${a.at.join()} ${a.signs.join("\u0001")}`, `${b.n} ${b.at.join()} ${b.signs.join("\u0001")}`];
     if (x !== y) return x > y;
   }
@@ -326,9 +327,40 @@ export function mapKnown(old: SheetModel, now: SheetModel, by: KnownMoves): Shee
 
 /** `now` null: the sheets hold the same cells. The map is the same read from either of the two. */
 export function mapLines(old: readonly Line[], now: readonly Line[] | null): SheetMap {
-  if (now === null || !isLater(old, now)) return mapOneWay(old, now ?? old);
+  if (now === null || isEdited(old, now)) return stillOf(old, now ?? old);
+  if (!isLater(old, now)) return mapOneWay(old, now);
   const { rows, cols } = mapOneWay(now, old);
   return { rows: rows.inverse(), cols: cols.inverse() };
+}
+
+/** So many rows differ at most in a long sheet that somebody typed in, and it has so many at least. */
+const TYPED = 8;
+const MANY = 200;
+/** Whether a few rows of a long sheet hold other things where they stand, and most of what they held: nothing moved. */
+function isEdited(old: readonly Line[], now: readonly Line[]): boolean {
+  if (old.length !== now.length || old.length < MANY) return false;
+  let apart = 0;
+  for (const [k, a] of old.entries()) {
+    const b = now[k];
+    if (a === b) continue;
+    if (b === undefined || a.n !== b.n) return false;
+    const same = a.at.filter((at, i) => { const j = b.at.indexOf(at); return j >= 0 && a.signs[i] === b.signs[j]; }).length;
+    if (same === a.at.length && same === b.at.length) continue;
+    if (++apart > TYPED || same * 2 <= Math.max(a.at.length, b.at.length)) return false;
+  }
+  return true;
+}
+/** The map of two versions of a sheet in which every line stands where it stood. */
+function stillOf(old: readonly Line[], now: readonly Line[]): SheetMap {
+  const filled = (lines: readonly Line[], of: (l: Line) => readonly number[]): (() => ReadonlySet<number>) => {
+    let made: Set<number> | null = null;
+    return () => (made ??= new Set(lines.flatMap(of)));
+  };
+  const axis = (of: (l: Line) => readonly number[]): AxisMap => {
+    const [had, has] = [filled(old, of), filled(now, of)];
+    return unmoved((n) => !had().has(n), (n) => !has().has(n));
+  };
+  return { rows: axis((l) => [l.n]), cols: axis((l) => l.at) };
 }
 
 function mapOneWay(old: readonly Line[], now: readonly Line[]): SheetMap {
@@ -340,7 +372,6 @@ function mapOneWay(old: readonly Line[], now: readonly Line[]): SheetMap {
     return out;
   }) as [Set<number>, Set<number>];
   const still: SheetMap = { rows: unmoved((n) => !had.has(n), (n) => !has.has(n)), cols: unmoved((n) => !cols.has(n), (n) => !colsNow.has(n)) };
-  if (old === now) return still;
   const cells = old.reduce((n, l) => n + l.at.length, 0);
   const counts = countingIn(old, now);
   let best: { cost: number; map: SheetMap } = { cost: Infinity, map: still };

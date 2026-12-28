@@ -131,6 +131,12 @@ test("a blank column that both sides put in is one", async () => {
   expect(r.file).toBe(wider);
 });
 
+test("a column whose one cell stands in a row of its own comes back with it", async () => {
+  const before = book([{ name: "Notes", rows: [["", "Boat", "Fee"], ["Tides"], ["", "Gig 1", 24], ["", "Gig 2", 27]].map((r) => r.map((c) => (c === "" ? null : c))) }]);
+  const after = await saved([{ remove: "Notes!A:A" }], before);
+  expect(await between(before, (await joined(after, before, after)).file)).toEqual([]);
+});
+
 test("a row taken back from the end of a table leaves the table, its rule and its chart as they were", async () => {
   const before = await saved([
     { into: "Berths", part: "rules", text: "conditional B2:B3: red when value > 8" },

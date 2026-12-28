@@ -201,6 +201,8 @@ export function placeCells(t: XmlTokens, placements: readonly Placement[]): XmlS
     if (p.src !== null) out.push({ from: p.src.start, to: p.src.end, text: p.text });
     else fresh.set(p.at.row, [...(fresh.get(p.at.row) ?? []), p]);
   }
+  // Cells that stand are written where they are; only a new one asks where the rows are.
+  if (fresh.size === 0) return out;
   const rows = rowsOf(t, sheetData, prefix);
   const missing = new Map<number, Placement[]>();
   for (const [row, adds] of fresh) {

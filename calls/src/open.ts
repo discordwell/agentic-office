@@ -14,6 +14,8 @@ export class OpenFile {
   readonly hash: ContentHash;
   /** What it takes to hold it, in bytes: its own, or what its format says once it is unpacked. */
   weight: number;
+  /** The same object for files read beside one another, which share most of what they hold: one takes little beside the other. */
+  family: object = {};
   readonly #held = new Map<string, unknown>();
 
   constructor(bytes: Uint8Array, hash: ContentHash) {
@@ -38,19 +40,28 @@ export class OpenFile {
 /** The one used last at the end. */
 const open = new Map<ContentHash, OpenFile>();
 
-/** The file with these bytes, as it is held or opened now. */
-export function openFile(bytes: Uint8Array): OpenFile {
+/** The file with these bytes, as it is held or opened now; `beside`: one that it is most likely made from, or that from it. */
+export function openFile(bytes: Uint8Array, beside?: OpenFile): OpenFile {
   const hash = digest("sha256", bytes).slice("sha256:".length) as ContentHash;
-  const file = open.get(hash) ?? new OpenFile(bytes, hash);
+  const had = open.get(hash);
+  const file = had ?? new OpenFile(bytes, hash);
+  if (had === undefined && beside !== undefined) file.family = beside.family;
   open.delete(hash);
   open.set(hash, file);
-  let weight = 0;
-  for (const [k, f] of [...open].reverse().entries()) {
-    weight += f[1].weight;
-    if (k > 0 && (k >= FILES || weight > WEIGHT)) open.delete(f[0]);
+  let [weight, kin] = [0, 0];
+  for (const [k, [key, f]] of [...open].reverse().entries()) {
+    // What is one with the file asked for is held with it.
+    if (k > 0 && k < FILES && kin < KIN && f.family === file.family) kin++;
+    else {
+      weight += f.weight;
+      if (k > 0 && (k >= FILES || weight > WEIGHT)) open.delete(key);
+    }
   }
   return file;
 }
+
+/** So many files that share their insides with the one opened last are held with it, whatever they weigh. */
+const KIN = 2;
 
 /** Lets go of every file that is held open. A call after it answers the same, and takes the time of a first one. */
 export function forget(): void {

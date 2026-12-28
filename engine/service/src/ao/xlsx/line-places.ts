@@ -1,8 +1,9 @@
 // Which line of a sheet's file shows a cell, and the words of a row's own line, for who asks for a few of them: laying out
 // the whole sheet writes every line of it.
-import { formatA1, type Area } from "@agentic-office/types";
-import type { SheetModel, WorkbookModel } from "../../core/sml/index.ts";
+import { formatA1, parseA1, type Area } from "@agentic-office/types";
+import { withSheets, type SheetModel, type WorkbookModel } from "../../core/sml/index.ts";
 import { blocksOf, type Block } from "./blocks.ts";
+import { cutRound, LONG, type Cut } from "./long-sheet.ts";
 import { blockRow, cellKey, linedIn, runsOf } from "./sheet.ts";
 
 export class LinePlaces {
@@ -52,10 +53,51 @@ export class LinePlaces {
   }
 }
 
-const known = new WeakMap<SheetModel, LinePlaces>();
+/** What tells which line shows a cell, and the words of a row's line. */
+export type Places = Pick<LinePlaces, "showing" | "row">;
+
+/** The places of a long sheet, each found in what is round its row (long-sheet.ts). */
+export class LongPlaces implements Places {
+  readonly #model: WorkbookModel;
+  readonly #sheet: SheetModel;
+  readonly #sizes: { readonly head: number; readonly round: number } | undefined;
+  readonly #known = new Map<number, { readonly cut: Cut; readonly places: LinePlaces }>();
+
+  constructor(model: WorkbookModel, sheet: SheetModel, sizes?: { readonly head: number; readonly round: number }) {
+    [this.#model, this.#sheet, this.#sizes] = [model, sheet, sizes];
+  }
+
+  #round(row: number): { readonly cut: Cut; readonly places: LinePlaces; readonly at: number } {
+    for (const k of this.#known.values()) { const at = k.cut.at(row); if (at !== null && k.cut.at(row - 1) === at - 1 && k.cut.at(row + 1) === at + 1) return { ...k, at }; }
+    const cut = cutRound(this.#sheet, row, this.#sizes);
+    // What looks a sheet up in its book finds the short one there.
+    const model = withSheets(this.#model, this.#model.sheets.map((s) => (s === this.#sheet ? cut.sheet : s)));
+    const made = { cut, places: new LinePlaces(model, cut.sheet) };
+    this.#known.set(row, made);
+    return { ...made, at: cut.at(row) ?? row };
+  }
+
+  showing(row: number, col: number): string {
+    const { cut, places, at } = this.#round(row);
+    const said = parseA1(places.showing(at, col));
+    if (!said.ok) return cellKey(row, col);
+    const { range } = said;
+    return formatA1({ ...range, top: cut.from(range.top), bottom: cut.from(range.bottom) }, null);
+  }
+
+  row(row: number): ReturnType<LinePlaces["row"]> {
+    const { cut, places, at } = this.#round(row);
+    const line = places.row(at);
+    const cells = line === null ? null : parseA1(line.cells);
+    if (line === null || cells?.ok !== true) return null;
+    return { text: line.text.replace(/^\d+/u, String(row)), cells: formatA1({ ...cells.range, top: cut.from(cells.range.top), bottom: cut.from(cells.range.bottom) }, null) };
+  }
+}
+
+const known = new WeakMap<SheetModel, Places>();
 /** The lines of a sheet, found once for as long as it is held. */
-export function linePlaces(model: WorkbookModel, sheet: SheetModel): LinePlaces {
-  const made = known.get(sheet) ?? new LinePlaces(model, sheet);
+export function linePlaces(model: WorkbookModel, sheet: SheetModel): Places {
+  const made = known.get(sheet) ?? (sheet.cells.rowNumbers().length > LONG ? new LongPlaces(model, sheet) : new LinePlaces(model, sheet));
   known.set(sheet, made);
   return made;
 }

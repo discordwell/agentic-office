@@ -64,7 +64,8 @@ function leftOut(theirs: WorkbookModel, l: LeftOut, change: BookChange | undefin
 }
 
 export async function joinWorkbooks({ base, theirs, now }: Versions, { prefer = "now", only, date = new Date() }: JoinOptions): Promise<BookJoined | Refused> {
-  const files = [bookIn(base), bookIn(theirs), bookIn(now)];
+  const first = bookIn(base);
+  const files = [first, bookIn(theirs, first), bookIn(now, first)];
   const [b, t, n] = files.flatMap((f) => (f.ok ? [f.book] : []));
   if (b === undefined || t === undefined || n === undefined) return { ok: false, refused: files.flatMap((f) => (f.ok ? [] : [f.refused])).slice(0, 1) };
   const told = toldOf(diffBooks(b.model, t.model));
@@ -83,7 +84,7 @@ export async function joinWorkbooks({ base, theirs, now }: Versions, { prefer = 
   });
   const file = made.book.doc === n.doc ? now : savePackage(made.book.doc);
   if (file !== now) {
-    const unread = unreadPart(now, file);
+    const unread = unreadPart(now, file, made.book.doc);
     if (unread !== null) throw new Error(`the join would leave ${unread.part} so that no program opens it whole (${unread.detail})`);
   }
   const { model } = made.book;

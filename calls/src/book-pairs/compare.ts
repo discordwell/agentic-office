@@ -46,7 +46,8 @@ export function notesOf(d: BookDiff, things: BookThings): Note[] {
 }
 
 export async function compareBooks(old: Uint8Array, now: Uint8Array): Promise<BookCompared | Refused> {
-  const [a, b] = [bookIn(old), bookIn(now)];
+  const a = bookIn(old);
+  const b = bookIn(now, a);
   if (!a.ok) return { ok: false, refused: [a.refused] };
   if (!b.ok) return { ok: false, refused: [b.refused] };
   const d = diffBooks(a.book.model, b.book.model);

@@ -105,7 +105,7 @@ export async function joinBooks(ask: JoinAsk): Promise<JoinMade> {
     try {
       const j = new Joiner({ ...ask, wants: (item) => ask.wants(item) && !skipped.has(item) }, did, meanwhile);
       const made = j.made();
-      const book = made === ask.now ? made : await valued(made, ask.now, ask.theirs, ask.reckoning);
+      const book = made === ask.now ? made : await valued(made, ask.now, ask.theirs, ask.base, ask.reckoning);
       return { book, clashes: j.clashes, left: [...left, ...j.left], did, meanwhile };
     } catch (error) {
       if (!(error instanceof Stop) || skipped.has(error.left.item)) throw error;
@@ -242,8 +242,12 @@ class Joiner {
     const [added, removed] = isRow ? [t.rowsAdded, t.rowsRemoved] : [t.colsAdded, t.colsRemoved];
     const [isAdded, isRemoved] = [new Set(added), new Set(removed)];
     const most = isRow ? MAX_ROWS : MAX_COLS;
-    const [end, filled] = [(s: SheetModel) => Math.min(most, (isRow ? s.used?.bottom : s.used?.right) ?? 0), (s: SheetModel) => filledIn(s, isRow)];
-    const [fillsTheirs, fillsNow] = [filled(t.now), filled(n.now)];
+    const end = (s: SheetModel): number => Math.min(most, (isRow ? s.used?.bottom : s.used?.right) ?? 0);
+    /** Whether a line holds something; the columns that do are looked for once, where one is asked for. */
+    const fills = (s: SheetModel): ((k: number) => boolean) => {
+      let cols: ReadonlySet<number> | null = null;
+      return (k) => (isRow ? cellsOf(s, k).some(holds) : (cols ??= filledCols(s)).has(k));
+    };
     /** One past the last filled line, where nothing stands any more: a line whose cells were emptied still has their looks. */
     const isLastGone = (d: SheetDiff, k: number): boolean => {
       const at = d.map[axis].to(k) ?? 0;
@@ -258,8 +262,8 @@ class Joiner {
       now: n.map[axis],
       theirsEnd: end(t.now),
       nowEnd: end(n.now),
-      fillsTheirs: (k) => fillsTheirs.has(k),
-      fillsNow: (k) => fillsNow.has(k),
+      fillsTheirs: fills(t.now),
+      fillsNow: fills(n.now),
       wantsNew: (k) => isAdded.has(k) && wantsIn(itemOf.added(t, axis, k), t.now, k),
       wantsGone: (k) => !isRemoved.has(k) || wantsIn(itemOf.removed(t, axis, k), t.old, k),
       goneLast: removed.filter((k) => isLastGone(t, k)),
@@ -399,7 +403,7 @@ class Joiner {
       else if (content.kind !== "empty" || c.xf !== 0) add({ at, xf: looks.of(c.xf), content }, item, from);
     };
     for (const trio of this.#trios) {
-      const { t, rows, cols } = trio;
+      const { t, n, rows, cols } = trio;
       const key = trio.n.now.key;
       const place = (row: number, col: number): CellAt | null => {
         const route = theirs.sheets.get(t.now.key);
@@ -412,6 +416,18 @@ class Joiner {
           // A line of base that `now` took out and that stands again is brought whole.
           if (!t.rowsAdded.includes(r) || this.#ask.wants(item) || this.#ask.wants(own)) whole(c, place(r, c.at.col), item);
         }
+      // One written on a blank line has the looks that `theirs` gave it: those the blank cells had there are gone.
+      for (const r of rows.fresh) {
+        const base = t.map.rows.from(r);
+        const own = base === null ? null : n.map.rows.to(base);
+        if (base === null || own === null || !this.#ask.wants(itemOf.added(t, "rows", r))) continue;
+        for (const c of cellsOf(n.now, own)) {
+          const [was, is] = [n.map.cols.from(c.at.col), n.map.cols.from(c.at.col) === null ? null : t.map.cols.to(n.map.cols.from(c.at.col) ?? 0)];
+          const at = was === null || is === null ? null : place(r, is);
+          if (holds(c) || at === null || was === null || is === null || t.now.cells.get(r, is) !== undefined || t.old.cells.get(base, was) === undefined || lookPairs(this.#meanwhile).changed(xfAt(t.old, { row: base, col: was }), c.xf).length > 0) continue;
+          add({ at, xf: looks.of(xfAt(t.now, { row: r, col: is })), content: { kind: "empty" } }, itemOf.added(t, "rows", r), spot(t.now.key, r, is));
+        }
+      }
       const news = cols.fresh.size === 0 ? [] : t.now.cells.rowNumbers().filter((r) => !rows.fresh.has(r));
       for (const r of news) for (const c of cellsOf(t.now, r)) if (cols.fresh.has(c.at.col)) whole(c, place(r, c.at.col), itemOf.added(t, "cols", c.at.col));
       const changes = [...t.cells.filter(isDone), ...emptiedIn(t)];
@@ -704,14 +720,9 @@ function wordOf(d: SheetDiff, n: number, isRow: boolean, other: SheetDiff): stri
   return signs.filter((x) => !x.endsWith(" =")).length > 1 ? signs.join("\n") : "";
 }
 
-function filledIn(s: SheetModel, isRow: boolean): ReadonlySet<number> {
+function filledCols(s: SheetModel): ReadonlySet<number> {
   const out = new Set<number>();
-  for (const r of s.cells.rowNumbers())
-    for (const c of cellsOf(s, r))
-      if (holds(c)) {
-        out.add(isRow ? r : c.at.col);
-        if (isRow) break;
-      }
+  for (const r of s.cells.rowNumbers()) for (const c of cellsOf(s, r)) if (!out.has(c.at.col) && holds(c)) out.add(c.at.col);
   return out;
 }
 

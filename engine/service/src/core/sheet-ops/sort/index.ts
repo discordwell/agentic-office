@@ -41,11 +41,10 @@ function unshared(laid: Laid, box: Box): RefusalReason | null {
   const members = groupMembers(box.sheet, keys);
   if (members.length === 0) return null;
   const { source } = tokensOf(laid.doc, part);
-  const splices = members.map((m) => ({
-    from: m.src.start,
-    to: m.src.end,
-    text: expandedCell(source.slice(m.src.start, m.src.end), m.formula?.stored ?? ""),
-  }));
+  const splices = members.map((m) => {
+    const { start, end } = box.sheet.cells.srcOf(m);
+    return { from: start, to: end, text: expandedCell(source.slice(start, end), m.formula?.stored ?? "") };
+  });
   return laid.lay([{ part, text: spliceXml(source, splices) }], "sort_formulas");
 }
 

@@ -1,7 +1,7 @@
 // readWorkbook: the model of an opened spreadsheet package. It reads the workbook part, every sheet, the styles,
 // strings, tables, names and notes, scans every kept part, settles each cell's role and the style classes, and lists
 // the hidden facts. A part the model needs that is not well formed refuses the read.
-import type { OpenDocument, PackageRefusal } from "@agentic-office/contracts";
+import type { HiddenFact, OpenDocument, PackageRefusal } from "@agentic-office/contracts";
 import type { Area, PartName, SheetKey, XfIndex } from "@agentic-office/types";
 import {
   mainDocumentPart,
@@ -16,7 +16,7 @@ import { workMeter, type WorkMeter } from "../xml/meter.ts";
 import type { XmlTokens } from "../xml/tokenize.ts";
 import { readBookParts, relOfType, tokensOf, type BookParts } from "./book-parts.ts";
 import { readCharts } from "./charts.ts";
-import { styleTable } from "./classes.ts";
+import { styleTable, type XfCount } from "./classes.ts";
 import { hiddenFacts } from "./hidden.ts";
 import { lastSegment } from "./kept-kinds.ts";
 import { keptParts, reachAll } from "./kept.ts";
@@ -36,7 +36,7 @@ import { mergeNotes, readComments, readThreaded } from "./notes.ts";
 import { areaOf } from "./page-settings.ts";
 import { NO_PRINT, pageOf, paperOf, titleColsOf, titleRowsOf } from "./print.ts";
 import { EMPTY_DRAFT, readSheet, type SheetDraft } from "./sheet.ts";
-import { buildCells } from "./store.ts";
+import { buildCells, xfCounts } from "./store.ts";
 import { readTable } from "./tables.ts";
 import { readWorkbookPart, type SheetEntry, type SheetKeys } from "./workbook.ts";
 import { attr } from "./xml.ts";
@@ -185,10 +185,13 @@ function anchorsByPart(doc: OpenDocument, sheets: readonly SheetRead[]): Map<str
   return out;
 }
 
-function* xfsInTabOrder(sheets: readonly SheetModel[]): Iterable<XfIndex> {
-  for (const s of sheets)
-    for (const r of s.cells.rowNumbers()) for (const c of s.cells.row(r)) yield c.xf;
+function* xfsInTabOrder(sheets: readonly SheetModel[]): Iterable<XfCount> {
+  for (const s of sheets) yield* xfCounts(s.cells);
 }
+
+/** The workbook with other sheets in their place; what it works out only for who asks stays so. */
+export const withSheets = (m: WorkbookModel, sheets: readonly SheetModel[]): WorkbookModel =>
+  Object.defineProperties({}, { ...Object.getOwnPropertyDescriptors(m), sheets: { value: sheets, enumerable: true } }) as WorkbookModel;
 
 /** `keys`: numbers for its sheets by their names, in place of the file's own. */
 export function readWorkbook(doc: OpenDocument, meter: WorkMeter = workMeter(), keys: SheetKeys | null = null): WorkbookRead {
@@ -239,7 +242,7 @@ export function readWorkbook(doc: OpenDocument, meter: WorkMeter = workMeter(), 
       .filter((k) => k.kind === "pivot_table")
       .flatMap((k) => k.occupies.filter((o) => o.sheet === s.entry.key).map((o) => o.range));
     const built = once(s.draft, "cells", [parts.value.dynamic, named, JSON.stringify(pivots)], () =>
-      buildCells(s.entry.key, s.draft.raw, names, parts.value.dynamic, pivots),
+      buildCells(s.entry.key, s.draft.data, names, { named, dynamic: parts.value.dynamic }, pivots),
     );
     const d = s.draft;
     return {
@@ -278,13 +281,7 @@ export function readWorkbook(doc: OpenDocument, meter: WorkMeter = workMeter(), 
     };
   });
   const styles = styleTable(parts.value.styles, xfsInTabOrder(models));
-  const hidden = hiddenFacts({
-    sheets: models,
-    styles,
-    names: defined,
-    kept,
-    linkTarget: (k) => relationshipsOf(doc, k.part).find((r) => r.external)?.target ?? null,
-  });
+  let hidden: HiddenFact[] | null = null;
   return {
     ok: true,
     model: {
@@ -297,7 +294,10 @@ export function readWorkbook(doc: OpenDocument, meter: WorkMeter = workMeter(), 
       savedBy: parts.value.savedBy,
       strict: packageConformance(doc) === "strict" || book.strictRoot,
       kept,
-      hidden,
+      // Every cell is looked at for these: worked out for who asks.
+      get hidden() {
+        return (hidden ??= hiddenFacts({ sheets: models, styles, names: defined, kept, linkTarget: (k) => relationshipsOf(doc, k.part).find((r) => r.external)?.target ?? null }));
+      },
       opens: book.opens,
       part: main,
     },

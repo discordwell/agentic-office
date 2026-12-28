@@ -4,6 +4,7 @@
 import { MAX_COLS, MAX_ROWS, type Area, type PartName, type XfIndex } from "@agentic-office/types";
 import type { CellModel, ChartModel, ConditionalFormat, DefinedName, Hyperlink, Note, SheetArea, SheetModel, StyleTable, TableModel, Validation, WorkbookModel } from "../sml/index.ts";
 import { isUnder, mergesIn, type BookDiff, type SheetDiff } from "./diff.ts";
+import { isOneTable } from "../sml/classes.ts";
 import { FormulaReader, linesNow } from "./formulas.ts";
 import { rising } from "./line-map.ts";
 import { lookPairs, partsOf } from "./look-pairs.ts";
@@ -92,6 +93,7 @@ class Things {
   /** Another program wrote the newer file. */
   readonly #isAnew: boolean;
   readonly #stands = new Map<unknown, unknown>();
+  #sized: readonly number[] | null = null;
   #ends: Readonly<Record<"rows" | "cols", readonly [ReadonlySet<number>, ReadonlySet<number>]>> | null = null;
 
   constructor(d: BookDiff, s: SheetDiff, reader: FormulaReader, isAnew: boolean) {
@@ -178,8 +180,11 @@ class Things {
       if (byLine.some((l) => row >= l.now.top && row <= l.now.bottom && col >= l.now.left && col <= l.now.right && isPart(parts, is, l.is))) return;
       found.push({ row, col, oldRow, oldCol, was, is });
     };
-    for (const row of new Set([...now.cells.rowNumbers(), ...old.cells.rowNumbers().flatMap((r) => map.rows.to(r) ?? [])])) {
+    const isStill = map.rows.same && map.cols.same && isOneTable(a, b) && !byLine.length;
+    const gone = old.cells.rowNumbers().flatMap((r) => { const to = map.rows.to(r); return to === null || now.cells.row(to).length > 0 ? [] : [to]; });
+    for (const row of [...now.cells.rowNumbers(), ...gone]) {
       const oldRow = map.rows.from(row);
+      if (isStill && oldRow !== null) { const own = now.cells.same(row); if (own !== undefined && own === old.cells.same(oldRow)) continue; }
       if (oldRow === null || newRows.has(row) || pastRows.has(oldRow)) continue;
       const cols = new Set([...now.cells.row(row).map((c) => c.at.col), ...old.cells.row(oldRow).flatMap((c) => map.cols.to(c.at.col) ?? [])]);
       for (const col of [...cols].sort((x, y) => x - y)) {
@@ -199,7 +204,8 @@ class Things {
     const of = (axis: "cols" | "rows"): LookDiff[] => {
       const [x, y, m] = [old[axis], now[axis], map[axis]];
       const out: { old: number; now: number; count: number; was: XfIndex; is: XfIndex }[] = [];
-      for (const n of [...new Set([...y.keys(), ...[...x.keys()].flatMap((k) => m.to(k) ?? [])])].sort((p, q) => p - q)) {
+      const lines = axis === "rows" && isOneTable(a, b) ? this.#rowsWith() : [...new Set([...y.keys(), ...[...x.keys()].flatMap((k) => m.to(k) ?? [])])].sort((p, q) => p - q);
+      for (const n of lines) {
         const was = m.from(n);
         if (was === null || this.#isPast(axis, was, n)) continue;
         const [p, q] = [x.get(was)?.xf ?? NONE, y.get(n)?.xf ?? NONE];
@@ -226,6 +232,16 @@ class Things {
     return (axis === "rows" ? rowsRemoved : colsRemoved).filter((n) => { const to = map[axis].to(n); return to !== null && isBare(now, axis, to); });
   }
 
+  /** The rows of the newer sheet that say something of themselves in one of the two, but for those that are the same. */
+  #rowsWith(): readonly number[] {
+    if (this.#sized !== null) return this.#sized;
+    const { old, now, map } = this.#s;
+    const isSame = (n: number): boolean => { const own = map.rows.same ? now.cells.same(n) : undefined; return own !== undefined && own === old.cells.same(n); };
+    const gone = [...old.rows.keys()].flatMap((r) => { const to = map.rows.to(r); return to === null || now.rows.has(to) ? [] : [to]; });
+    this.#sized = [...now.rows.keys(), ...gone].filter((n) => !isSame(n)).sort((a, b) => a - b);
+    return this.#sized;
+  }
+
   #sizes(): Pick<ThingsDiff, "widths" | "heights" | "hidden"> {
     const { old, now, map } = this.#s;
     const widths: LineDiff<number>[] = [];
@@ -246,7 +262,7 @@ class Things {
     }
     const heights: LineDiff<number | null>[] = [];
     const rows: LineDiff<boolean>[] = [];
-    for (const n of new Set([...now.rows.keys(), ...[...old.rows.keys()].flatMap((r) => map.rows.to(r) ?? [])])) {
+    for (const n of this.#rowsWith()) {
       const was = map.rows.from(n);
       if (was === null || this.#isPast("rows", was, n)) continue;
       const [a, b] = [old.rows.get(was), now.rows.get(n)];
@@ -579,7 +595,14 @@ function pivotsOf(d: BookDiff): Both<PivotFacts>[] {
   return [...out, ...[...free].filter((x) => d.sheetsKept.some((s) => s.now.key === x.at.sheet)).map((now) => ({ old: null, now }))];
 }
 
+const THINGS = new WeakMap<BookDiff, BookThings>();
 export function thingsOf(d: BookDiff): BookThings {
+  const made = THINGS.get(d) ?? thingsIn(d);
+  THINGS.set(d, made);
+  return made;
+}
+
+function thingsIn(d: BookDiff): BookThings {
   const reader = new FormulaReader(d);
   const names = (m: WorkbookModel): DefinedName[] => m.names.filter((n) => !NAMES_OF_ITS_OWN.has(n.builtin) && !n.hidden && !n.name.startsWith("_xl"));
   const free = new Set(names(d.now));

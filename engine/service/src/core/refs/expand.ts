@@ -83,11 +83,10 @@ export function expansionEdits(book: HolderBook, c: Change): PartEdit[] {
     if (members.length === 0) continue;
     const part: PartName = sheet.part;
     const text = tokensOf(book.doc, part).source;
-    const splices = members.map((m) => ({
-      from: m.src.start,
-      to: m.src.end,
-      text: expandedCell(text.slice(m.src.start, m.src.end), m.formula?.stored ?? ""),
-    }));
+    const splices = members.map((m) => {
+      const { start, end } = sheet.cells.srcOf(m);
+      return { from: start, to: end, text: expandedCell(text.slice(start, end), m.formula?.stored ?? "") };
+    });
     edits.push({ part, text: spliceXml(text, splices) });
   }
   return edits;

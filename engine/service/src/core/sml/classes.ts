@@ -75,8 +75,20 @@ class Table implements StyleTable {
   }
 }
 
-/** The style table, with classes numbered by the xf of each cell in tab order (`used`). */
-export function styleTable(read: StylesRead, used: Iterable<XfIndex>): StyleTable {
+/** Whether the two tables were read from the same styles, so that an entry of one is that of the other. */
+export const isOneTable = (a: StyleTable, b: StyleTable): boolean => a === b || (SOURCE.has(a) && SOURCE.get(a) === SOURCE.get(b));
+const SOURCE = new WeakMap<StyleTable, StylesRead>();
+/** An entry of the styles, and how many cells have it. */
+export type XfCount = readonly [xf: XfIndex, cells: number];
+
+/** The style table, with classes numbered by the xf of each cell in tab order: `used`, each with how many have it. */
+export function styleTable(read: StylesRead, used: Iterable<XfCount>): StyleTable {
+  const table = tableOf(read, used);
+  SOURCE.set(table, read);
+  return table;
+}
+
+function tableOf(read: StylesRead, used: Iterable<XfCount>): StyleTable {
   const facts = read.xfs.length === 0 ? [DEFAULT_XF] : read.xfs;
   const keyOf = facts.map((x) => visibleKey(x, read.styleNames.get(x.xfId) ?? null));
   const order: string[] = [];
@@ -88,10 +100,10 @@ export function styleTable(read: StylesRead, used: Iterable<XfIndex>): StyleTabl
       order.push(key);
     }
   };
-  for (const xf of used) {
+  for (const [xf, n] of used) {
     const key = keyOf[xf] ?? keyOf[0] ?? "";
     note(key);
-    counts.set(key, (counts.get(key) ?? 0) + 1);
+    counts.set(key, (counts.get(key) ?? 0) + n);
   }
   keyOf.forEach(note);
   const idOf = new Map(order.map((key, k) => [key, `S${k + 1}` as StyleClassId]));

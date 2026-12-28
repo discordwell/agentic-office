@@ -138,6 +138,10 @@ export interface CellStore {
   row(row: number): readonly CellModel[];
   /** Row numbers that hold a cell, ascending. */
   rowNumbers(): readonly number[];
+  /** What a row was read as: one object in two versions of a sheet where its cells are the same; undefined where nobody knows. */
+  same(row: number): object | undefined;
+  /** Where a cell's element stands in its sheet's part. */
+  srcOf(cell: CellModel): Src;
   readonly count: number;
 }
 export interface ExtBlock {
@@ -178,7 +182,8 @@ export interface CellModel {
   // members hold only cached results, with no formula and no marker (xlookup.xlsx in POI), so all are read-only.
   readonly role: CellRole;
   /** The <c> element in the part text. */
-  readonly src: Src;
+  /** Its element, counted from where its row's starts: CellStore.srcOf tells where that is in the part. */
+  readonly inRow: Src;
 }
 export type FormulaStorage =
   | "plain"

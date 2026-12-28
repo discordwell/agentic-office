@@ -5,10 +5,11 @@ import { ERROR_VALUES, type ErrorValue } from "@agentic-office/contracts";
 import { columnNumber, type CellAt, type SheetKey, type XfIndex } from "@agentic-office/types";
 import { attributesOf, childElements, elementRange, tagName, textContent } from "../xml/access.ts";
 import { decodeAttribute } from "../xml/escape.ts";
+import { earlier, type Copied } from "../xml/again.ts";
 import type { XmlTokens } from "../xml/tokenize.ts";
 import type { CellInput, CellValue, LineProps, SharedStrings, Src } from "./model.ts";
 import type { RawFormula } from "./formulas.ts";
-import { decodeXstring, stringItem } from "./strings.ts";
+import { decodeXstring, goesOn, stringItem } from "./strings.ts";
 import { bool, int, num } from "./xml.ts";
 
 /** A cell as read, before its formula and role are settled. */
@@ -21,14 +22,33 @@ export interface RawCell {
   readonly cm: number | null;
   readonly vm: number | null;
   readonly rich: boolean;
-  readonly src: Src;
+  /** Its element, counted from the start of its row's. */
+  readonly inRow: Src;
+}
+/** One row as read: the same object for as long as its element says the same, wherever in the part it stands. */
+export interface RowBody {
+  readonly n: number;
+  readonly cells: readonly RawCell[];
+  readonly props: LineProps | null;
+  /** Someone set its height by hand. */
+  readonly byHand: boolean;
+  /** It says its own number, and its cells are its own, from left to right. */
+  readonly isPlain: boolean;
+  /** The cells that others share the formula of. */
+  readonly masters: readonly RawCell[];
+  /** One of them holds an array or a data table, which other cells belong to. */
+  readonly spans: boolean;
 }
 export interface SheetDataRead {
-  readonly cells: readonly RawCell[];
+  readonly bodies: readonly RowBody[];
+  /** Where the element of each starts in the part. */
+  readonly starts: readonly number[];
   readonly rows: ReadonlyMap<number, LineProps>;
   /** The rows whose height someone set by hand (customHeight). */
   readonly byHand: ReadonlySet<number>;
 }
+
+export const NO_ROWS: SheetDataRead = { bodies: [], starts: [], rows: new Map(), byHand: new Set() };
 
 const ERRORS: ReadonlySet<string> = new Set(ERROR_VALUES);
 const REF = /^([A-Za-z]{1,3})(\d{1,7})$/u;
@@ -114,7 +134,7 @@ function formulaOf(t: XmlTokens, i: number): RawFormula {
   };
 }
 
-function cellOf(t: XmlTokens, i: number, row: number, col: number, ctx: Context): RawCell {
+function cellOf(t: XmlTokens, i: number, row: number, col: number, ctx: Context, start: number): RawCell {
   const a = attrs(t, i);
   const type = a.get("t") ?? "n";
   let f: RawFormula | null = null;
@@ -144,7 +164,7 @@ function cellOf(t: XmlTokens, i: number, row: number, col: number, ctx: Context)
     cm: int(a.get("cm")),
     vm: int(a.get("vm")),
     rich: inline?.rich === true || (index >= 0 && ctx.strings.isRich(index)),
-    src: { start: range.from, end: range.to },
+    inRow: { start: range.from - start, end: range.to - start },
   };
 }
 
@@ -157,6 +177,71 @@ function rowProps(a: ReadonlyMap<string, string>): LineProps {
   };
 }
 
+/** One <row> read; `next`: its number where it says none. */
+function rowOf(t: XmlTokens, el: number, next: number, ctx: Context): RowBody {
+  const a = attrs(t, el);
+  const own = int(a.get("r"));
+  const n = own ?? next;
+  const props = rowProps(a);
+  const start = t.start[el] ?? 0;
+  const cells: RawCell[] = [];
+  let col = 0;
+  let isPlain = own !== null;
+  for (const c of childElements(t, el)) {
+    if (tagName(t, c) !== ctx.tag("c")) continue;
+    const ref = REF.exec(attributesOf(t, c).find((x) => x.name === "r")?.raw ?? "");
+    const at = ref === null ? col + 1 : columnNumber(ref[1] ?? "");
+    const row = ref === null ? n : Number(ref[2]);
+    if (row !== n || at <= col) isPlain = false;
+    col = at;
+    cells.push(cellOf(t, c, row, col, ctx, start));
+  }
+  return {
+    n,
+    cells,
+    props: props.hidden || props.outline !== 0 || props.xf !== null || props.size !== null ? props : null,
+    byHand: props.size !== null && bool(a.get("customHeight"), false),
+    isPlain,
+    masters: cells.filter((c) => c.f?.t === "shared" && c.f.si !== null && c.f.text !== ""),
+    spans: cells.some((c) => c.f !== null && (c.f.t === "array" || c.f.t === "dataTable")),
+  };
+}
+
+/** The rows of a part as they were read, by the tokens of their elements: -1 for one that says no number. */
+interface RowsRead {
+  readonly ctx: Pick<Context, "sheet" | "strings" | "date1904"> & { readonly prefix: string };
+  readonly els: readonly number[];
+  readonly bodies: readonly RowBody[];
+}
+const READ = new WeakMap<XmlTokens, RowsRead>();
+
+/** The rows of an earlier version of the part, asked for in the order of the new one's elements. */
+class Before {
+  readonly #was: RowsRead;
+  readonly #copied: readonly Copied[];
+  readonly #pair: Int32Array;
+  #run = 0;
+  #row = 0;
+
+  constructor(t: XmlTokens, was: RowsRead, copied: readonly Copied[]) {
+    [this.#was, this.#copied, this.#pair] = [was, copied, t.pair];
+  }
+
+  /** The row whose element, whole, is the one at token `el` now. */
+  body(el: number): RowBody | undefined {
+    const end = Math.max(el, this.#pair[el] ?? el);
+    let run = this.#copied[this.#run];
+    while (run !== undefined && run.at + run.to - run.from <= el) run = this.#copied[++this.#run];
+    if (run === undefined || el < run.at || end >= run.at + run.to - run.from) return undefined;
+    const token = el - run.at + run.from;
+    const { els, bodies } = this.#was;
+    // Rows go up in both parts but where some were put in another order.
+    if ((els[this.#row] ?? 0) > token) this.#row = 0;
+    while (this.#row < els.length && (els[this.#row] ?? 0) < token) this.#row++;
+    return els[this.#row] === token ? bodies[this.#row] : undefined;
+  }
+}
+
 export function readSheetData(
   t: XmlTokens,
   sheetData: number,
@@ -167,25 +252,26 @@ export function readSheetData(
   const name = tagName(t, sheetData);
   const prefix = name.slice(0, name.length - "sheetData".length);
   const ctx: Context = { sheet, strings, date1904, tag: (local) => prefix + local };
-  const cells: RawCell[] = [];
+  const had = earlier(t, (was) => {
+    const k = READ.get(was);
+    return k !== undefined && k.ctx.sheet === sheet && k.ctx.date1904 === date1904 && k.ctx.prefix === prefix && goesOn(k.ctx.strings, strings) ? k : undefined;
+  });
+  const before = had === null ? null : new Before(t, had.was, had.copied);
+  const [bodies, starts, els]: [RowBody[], number[], number[]] = [[], [], []];
   const rows = new Map<number, LineProps>();
   const byHand = new Set<number>();
+  const tag = ctx.tag("row");
   let r = 0;
-  for (const rowEl of childElements(t, sheetData)) {
-    if (tagName(t, rowEl) !== ctx.tag("row")) continue;
-    const a = attrs(t, rowEl);
-    r = int(a.get("r")) ?? r + 1;
-    const props = rowProps(a);
-    if (props.hidden || props.outline !== 0 || props.xf !== null || props.size !== null)
-      rows.set(r, props);
-    if (props.size !== null && bool(a.get("customHeight"), false)) byHand.add(r);
-    let col = 0;
-    for (const c of childElements(t, rowEl)) {
-      if (tagName(t, c) !== ctx.tag("c")) continue;
-      const ref = REF.exec(attributesOf(t, c).find((x) => x.name === "r")?.raw ?? "");
-      col = ref === null ? col + 1 : columnNumber(ref[1] ?? "");
-      cells.push(cellOf(t, c, ref === null ? r : Number(ref[2]), col, ctx));
-    }
+  for (const el of childElements(t, sheetData)) {
+    if (tagName(t, el) !== tag) continue;
+    const body = before?.body(el) ?? rowOf(t, el, r + 1, ctx);
+    r = body.n;
+    if (body.props !== null) rows.set(r, body.props);
+    if (body.byHand) byHand.add(r);
+    bodies.push(body);
+    starts.push(t.start[el] ?? 0);
+    els.push(body.isPlain ? el : -1);
   }
-  return { cells, rows, byHand };
+  READ.set(t, { ctx: { sheet, strings, date1904, prefix }, els, bodies });
+  return { bodies, starts, rows, byHand };
 }

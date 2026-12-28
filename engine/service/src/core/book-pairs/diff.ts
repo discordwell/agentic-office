@@ -190,7 +190,11 @@ class SheetReader {
     const [skipNow, skipOld] = [new Set(colsAdded), new Set(colsRemoved)];
     const [rowsAdded, rowsRemoved]: [number[], number[]] = [[], []];
     const cells: CellDiff[] = [];
+    // Where nothing moved in the whole book, a row read as the same one in both says the same.
+    const isStill = this.#still && rows.same && cols.same;
+    const isSame = (r: number): boolean => { const own = isStill ? a.same(r) : undefined; return own !== undefined && own === b.same(r); };
     for (const r of b.rowNumbers()) {
+      if (isSame(r)) continue;
       const was = rows.from(r);
       const list = b.row(r);
       const old = was === null ? [] : a.row(was);
@@ -228,6 +232,7 @@ class SheetReader {
       cells.push(...found.sort((x, y) => x.is.col - y.is.col));
     }
     for (const r of a.rowNumbers()) {
+      if (isSame(r)) continue;
       const is = rows.to(r);
       if (!shows(a, r) && a.row(r).some(fills) && (is === null || (!shows(b, is) && !b.row(is).some(fills)))) rowsRemoved.push(r);
     }
@@ -238,15 +243,13 @@ class SheetReader {
       for (let r = 1; r < last(this.#a); r++) if (rows.to(r) === null && !gone.has(r) && a.row(r).every((c) => !holds(c))) rowsRemoved.push(r);
     }
     if (!cols.same) {
-      // Blank columns between others are told as rows are.
-      const blank = (s: SheetModel, told: readonly number[], other: (c: number) => number | null): number[] => {
-        const filled = new Set(s.cells.rowNumbers().flatMap((r) => s.cells.row(r).filter(holds).map((c) => c.at.col)));
-        const [news, out] = [new Set(told), [] as number[]];
-        for (let c = 1; c < (s.used?.right ?? 0); c++) if (other(c) === null && !news.has(c) && !filled.has(c)) out.push(c);
-        return out;
+      // Blank columns between others are told as rows are, and those whose every cell stands in a row that is new too.
+      const more = (s: SheetModel, told: readonly number[], other: (c: number) => number | null): number[] => {
+        const news = new Set(told);
+        return Array.from({ length: s.used?.right ?? 0 }, (_, k) => k + 1).filter((c) => other(c) === null && !news.has(c));
       };
-      colsAdded.push(...blank(this.#b, colsAdded, (c) => cols.from(c)));
-      colsRemoved.push(...blank(this.#a, colsRemoved, (c) => cols.to(c)));
+      colsAdded.push(...more(this.#b, colsAdded, (c) => cols.from(c)));
+      colsRemoved.push(...more(this.#a, colsRemoved, (c) => cols.to(c)));
     }
     return { old: this.#a, now: this.#b, map: this.#map, rowsAdded, colsAdded, rowsRemoved, colsRemoved, sorts: { rows: sortsOf(this.#a, this.#b, rows), cols: cols.reordered }, cells };
   }
@@ -270,7 +273,19 @@ class SheetReader {
 }
 
 /** `known`: where the lines of a sheet went, by whoever moved them; null for one to be told by what stands in it. */
-export function diffBooks(old: WorkbookModel, now: WorkbookModel, known: (old: SheetModel, now: SheetModel) => KnownMoves | null = () => null): BookDiff {
+export function diffBooks(old: WorkbookModel, now: WorkbookModel, known?: (old: SheetModel, now: SheetModel) => KnownMoves | null): BookDiff {
+  if (known !== undefined) return diffOf(old, now, known);
+  // A join asks for what each side did, and its caller for the words of it.
+  const had = DIFFS.get(old)?.get(now);
+  if (had !== undefined) return had;
+  const made = diffOf(old, now, () => null);
+  const by = DIFFS.get(old) ?? new WeakMap<WorkbookModel, BookDiff>();
+  DIFFS.set(old, by.set(now, made));
+  return made;
+}
+const DIFFS = new WeakMap<WorkbookModel, WeakMap<WorkbookModel, BookDiff>>();
+
+function diffOf(old: WorkbookModel, now: WorkbookModel, known: (old: SheetModel, now: SheetModel) => KnownMoves | null): BookDiff {
   const paired = pairSheets(old, now);
   const kept = new Map([...paired].map(([a, b]): [SheetModel, { a: SheetModel; map: SheetMap }] => { const by = known(a, b); return [b, { a, map: by === null ? mapSheets(a, b) : mapKnown(a, b, by) }]; }));
   const sheets = new Map<SheetKey, { now: SheetModel; map: SheetMap }>([...kept].map(([b, { a, map }]) => [a.key, { now: b, map }]));

@@ -27,6 +27,8 @@ function withCells(s: SheetModel, others: ReadonlyMap<string, CellModel>): Sheet
     count: cells.count,
     rowNumbers: () => cells.rowNumbers(),
     row: (r) => cells.row(r).map(as),
+    same: () => undefined,
+    srcOf: (c) => cells.srcOf(c),
     get: (r, c) => {
       const cell = cells.get(r, c);
       return cell === undefined ? undefined : as(cell);

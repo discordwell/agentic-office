@@ -25,6 +25,7 @@ export {
   isXmlPart,
   kindOfBytes,
   mainDocumentPart,
+  openBeside,
   openPackage,
   packageConformance,
   packageKind,

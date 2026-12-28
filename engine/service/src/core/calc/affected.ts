@@ -69,6 +69,9 @@ export function tableCells(model: WorkbookModel, ref: StructuredRef, at: CellAt)
 
 const graphs = new WeakMap<WorkbookModel, DependencyGraph>();
 
+/** Whether graphOf has a workbook's graph at hand. */
+export const hasGraph = (model: WorkbookModel): boolean => graphs.has(model);
+
 /** What reads what in a workbook. A model never changes, so its graph is kept: a check asks for it once a formula. */
 export function graphOf(model: WorkbookModel): DependencyGraph {
   const made = graphs.get(model) ?? graphFor(model);
@@ -100,7 +103,14 @@ interface DataTable {
 }
 
 /** Each data table with its frame: the row above and the column to the left, which hold its formulas and inputs. */
-function dataTables(model: WorkbookModel): DataTable[] {
+function dataTables(model: WorkbookModel): readonly DataTable[] {
+  const made = tables.get(model) ?? dataTablesIn(model);
+  tables.set(model, made);
+  return made;
+}
+const tables = new WeakMap<WorkbookModel, readonly DataTable[]>();
+
+function dataTablesIn(model: WorkbookModel): DataTable[] {
   const out: DataTable[] = [];
   for (const c of allCells(model)) {
     const d = c.formula?.dataTable;
