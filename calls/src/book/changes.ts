@@ -43,7 +43,7 @@ const said = (c: CellModel, model: WorkbookModel): string => `${at(c)}: ${lineTe
 const holds = (c: CellModel): boolean => c.input.kind !== "empty" || c.cached !== null;
 
 /** A side's cells as data and as words. */
-class Cells {
+export class Cells {
   readonly #model: WorkbookModel;
   readonly #side: InMemory;
   readonly #habits: Habits;

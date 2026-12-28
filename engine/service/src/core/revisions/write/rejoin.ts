@@ -1,6 +1,7 @@
 // The halves of a revision split in two (read/halves.ts) that a decision left side by side, such as another author's
 // insertion once the turn's insertion between them is rejected, are one element again under the first half's id: the
 // change reads as it was before the split.
+import { firstHalf } from "../read/halves.ts";
 import type { RawEntry } from "../registry/index.ts";
 import { attr, type Named } from "../../wml/index.ts";
 import { TOKEN, tokenText, type XmlSplice } from "../../xml/index.ts";
@@ -28,14 +29,17 @@ function joined(n: Named, a: number, b: number): XmlSplice | null {
   return { from: t.start[end] ?? 0, to: t.start[b + 1] ?? 0, text: "" };
 }
 
-/** The splices that join each pair of an entry's halves with nothing but white space between them. */
-export function rejoinSplices(n: Named, entries: readonly RawEntry[]): XmlSplice[] {
+/**
+ * The splices that join each pair of an entry's halves with nothing but white space between them. `before`: the part the
+ * entries were read in, where an entry's elements may be apart for more than that, as those of a field's marks are.
+ */
+export function rejoinSplices(n: Named, entries: readonly RawEntry[], before: Named | undefined): XmlSplice[] {
   const byId = startsById(n);
   const out: XmlSplice[] = [];
-  for (const e of entries) {
-    const name = e.elements[0]?.name ?? "";
-    if (e.elements.length < 2 || !HALVES.has(name)) continue;
-    const els = [...new Set(e.elements.map((f) => f.id))]
+  for (const halves of entries.flatMap((e) => [...Map.groupBy(e.elements, (f) => (before === undefined ? 0 : firstHalf(before, f.el))).values()])) {
+    const name = halves[0]?.name ?? "";
+    if (halves.length < 2 || !HALVES.has(name)) continue;
+    const els = [...new Set(halves.map((f) => f.id))]
       .flatMap((id) => byId.get(id) ?? [])
       .filter((i) => n.name[i] === name)
       .sort((a, b) => a - b);

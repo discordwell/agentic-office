@@ -1,10 +1,15 @@
 // Element names by namespace, not by prefix: a part may bind WordprocessingML to any prefix, or use the Strict
 // namespace, and the reader must see "w:p" either way. One pass per part names every element.
+import { apart } from "@agentic-office/contracts/marks";
+import { keptWith } from "../kept.ts";
 import {
   attributesOf,
   childElements,
   decodeAttribute,
   earlier,
+  others,
+  stirred,
+  type Copied,
   OFFICE_PREFIXES,
   tagName,
   textContent,
@@ -62,24 +67,29 @@ export function nameElements(t: XmlTokens): Named {
   const had = NAMED.get(t);
   if (had !== undefined) return had;
   const from = earlier(t, (was) => NAMED.get(was));
-  const name: string[] = [];
-  const scope: (ReadonlyMap<string, string> | undefined)[] = [];
+  const [name, scope] = from === null ? [[], []] : [spread(from.was.name, from.copied, t.count), spread(from.was.scope, from.copied, t.count)];
   const named = { t, name, scope };
   const seen: Seen = new Map();
-  let at = 0;
-  for (const c of from?.copied ?? []) {
-    nameNew(named, at, c.at, seen);
-    append(name, from?.was.name ?? [], c.from, c.to);
-    append(scope, from?.was.scope ?? [], c.from, c.to);
-    at = c.at + c.to - c.from;
-  }
-  nameNew(named, at, t.count, seen);
+  for (const [a, b] of others(from?.copied ?? [], t.count, (c) => c.at)) nameNew(named, a, b, seen);
   NAMED.set(t, named);
+  PART.set(named, (from === null ? undefined : PART.get(from.was)) ?? {});
   return named;
 }
 
-function append<T>(into: T[], from: readonly T[], a: number, b: number): void {
-  for (let i = a; i < b; i++) into.push(from[i] as T);
+/** The old values where they stand now, and any in the places between them. */
+function spread<T>(was: readonly T[], copied: readonly Copied[], count: number): T[] {
+  if (was.length === count) {
+    const out = was.slice();
+    for (const c of copied) if (c.at !== c.from) for (let i = c.from; i < c.to; i++) out[c.at + i - c.from] = was[i] as T;
+    return out;
+  }
+  const parts: T[][] = [];
+  let at = 0;
+  for (const c of copied) {
+    parts.push(new Array<T>(c.at - at).fill(was[0] as T), was.slice(c.from, c.to));
+    at = c.at + c.to - c.from;
+  }
+  return ([] as T[]).concat(...parts);
 }
 
 /** By scope, each tag's qualified name's canonical name, so a part's thousand w:r tags make one string. */
@@ -91,8 +101,8 @@ function nameNew(n: { readonly t: XmlTokens; readonly name: string[]; readonly s
   for (let i = from; i < to; i++) {
     const kind = t.kind[i];
     if (kind !== TOKEN.start && kind !== TOKEN.empty) {
-      n.name.push("");
-      n.scope.push(undefined);
+      n.name[i] = "";
+      n.scope[i] = undefined;
       continue;
     }
     const scope = declaredScope(t, i, n.scope[t.parent[i] ?? -1] ?? XML_SCOPE);
@@ -106,8 +116,8 @@ function nameNew(n: { readonly t: XmlTokens; readonly name: string[]; readonly s
       shown = `${scope.get(prefix) ?? "?"}:${q.slice(colon + 1)}`;
       names.set(q, shown);
     }
-    n.name.push(shown);
-    n.scope.push(scope);
+    n.name[i] = shown;
+    n.scope[i] = scope;
   }
 }
 
@@ -116,20 +126,75 @@ const NOWHERE: readonly number[] = [];
 
 /** Where the elements with a name stand in a part, in its order. */
 export function placesOf(n: Named, name: string): readonly number[] {
-  let places = PLACES.get(n);
-  if (places === undefined) {
-    const all = new Map<string, number[]>();
-    for (let i = 0; i < n.name.length; i++) {
+  const places = PLACES.get(n) ?? placesIn(n);
+  PLACES.set(n, places);
+  return places.get(name) ?? NOWHERE;
+}
+
+function placesIn(n: Named): ReadonlyMap<string, readonly number[]> {
+  const from = earlier(n.t, (was) => {
+    const places = PLACES.get(NAMED.get(was) ?? n);
+    return places === undefined ? undefined : { places, count: was.count };
+  });
+  const copied = from?.copied ?? [];
+  const fresh = new Map<string, number[]>();
+  for (const [a, b] of others(copied, n.name.length, (c) => c.at))
+    for (let i = a; i < b; i++) {
       const own = n.name[i] ?? "";
       if (own === "") continue;
-      const at = all.get(own);
-      if (at === undefined) all.set(own, [i]);
+      const at = fresh.get(own);
+      if (at === undefined) fresh.set(own, [i]);
       else at.push(i);
     }
-    places = all;
-    PLACES.set(n, places);
+  if (from === null) return fresh;
+  const all = new Map<string, readonly number[]>(fresh);
+  const { from: a, to: b } = stirred(copied, from.was.count);
+  // An element round the edit is touched by it too: its name's places are a new list, though they are where they were.
+  const round = new Set<string>();
+  for (let e = n.t.parent[a] ?? -1; e >= 0; e = n.t.parent[e] ?? -1) round.add(n.name[e] ?? "");
+  for (const [name, was] of from.was.places) {
+    const own = fresh.get(name) ?? [];
+    const [i, j] = [countBelow(was, a), countBelow(was, b)];
+    if (i === j && own.length === 0) all.set(name, round.has(name) ? was.slice() : was);
+    else {
+      const now = [...was.slice(0, i), ...[...movedOf(was, i, j, copied), ...own].sort((x, y) => x - y), ...was.slice(j)];
+      if (now.length > 0) all.set(name, now);
+    }
   }
-  return places.get(name) ?? NOWHERE;
+  return all;
+}
+
+/** How many of the places, in order, are before token `at`. */
+function countBelow(places: readonly number[], at: number): number {
+  let [low, high] = [0, places.length];
+  while (low < high) {
+    const mid = (low + high) >> 1;
+    if ((places[mid] ?? 0) < at) low = mid + 1;
+    else high = mid;
+  }
+  return low;
+}
+
+/** The places from the i-th to the j-th that are copied, where they are now. */
+function movedOf(was: readonly number[], i: number, j: number, copied: readonly Copied[]): number[] {
+  const now: number[] = [];
+  for (const c of copied) {
+    while (i < j && (was[i] ?? 0) < c.from) i++;
+    for (; i < j && (was[i] ?? 0) < c.to; i++) now.push((was[i] ?? 0) - c.from + c.at);
+  }
+  return now;
+}
+
+/** What every draft of a part shares. */
+const PART = new WeakMap<Named, object>();
+
+/**
+ * What `make` makes of a part's elements of these names, of what they hold and of the names of what they stand in, given
+ * again in each draft no edit has touched one of them in since. As in keptWith, `by` names everything else it reads.
+ */
+export function keptByNames<T>(names: readonly string[]): (n: Named, by: readonly unknown[], make: () => T) => T {
+  const kept = keptWith<T>();
+  return (n, by, make) => kept(PART.get(n) ?? n, [...names.map((x) => placesOf(n, x)), ...by], make);
 }
 
 /** Where the elements with any of these names stand, in the part's order. */
@@ -137,9 +202,6 @@ export const placesAmong = (n: Named, names: readonly string[]): number[] =>
   names.flatMap((name) => placesOf(n, name)).sort((a, b) => a - b);
 
 const BREAKS = /[\n\r]+/u;
-
-/** A text on its own, not as a part of the source it was cut from, which it would hold in memory after its draft is gone. */
-const apart = (text: string): string => (text.length < 13 ? text : ` ${text}`.slice(1));
 
 /**
  * The value of attribute `local` in the namespace whose canonical prefix is `ns` ("" for no namespace). One of a
@@ -189,7 +251,7 @@ export function otherForm(n: Named, i: number): boolean {
 
 /** An element's words as Word shows them: a line end in its markup, as an indented file has, is a space. */
 export function text(n: Named, i: number): string {
-  return apart(textContent(n.t, i).replace(/\r\n?|\n/gu, " "));
+  return textContent(n.t, i).replace(/\r\n?|\n/gu, " ");
 }
 
 /** A toggle property such as <w:b/>: on unless w:val says false, 0 or off (ECMA-376 17.17.4). */

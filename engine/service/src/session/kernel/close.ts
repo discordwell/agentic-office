@@ -222,6 +222,7 @@ export async function closeTurn<X extends Parts>(
       unconfirmed.push({ doc: doc.name, text: `${statementText(st)}${HELD}` });
     await s.deps.sidecar.carry(s.session, doc.file, carried(doc, r.committed, changed));
     const ledger = ledgerOf(s, doc);
+    if (s.deps.policy.unstated === true) continue;
     const entry: FormatStatements[DocFormat] = doc.core.statement(doc, ledger);
     const head = { doc: doc.name, committed: r.committed, applied: r.applied };
     if (s.made.has(doc.file))

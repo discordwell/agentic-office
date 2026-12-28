@@ -149,7 +149,7 @@ export function resolveRef(
   const { name, mark } = lead.value;
   const code = coded(words, name, how);
   const at = { at: para.value.at, moved: new Set(movedTo(c.state).values()).has(para.value.at) };
-  const word = sideNow(old?.[2] ?? "above", { numbers: [], words: null, at: place.para, moved: false }, at);
+  const word = sideNow(old?.[2] ?? "above", { at: place.para, moved: false }, at);
   const text = sided ? `${typed} ${word ?? side}`.trim() : typed;
   const same = code === coded(words, own, NUMBER.find(has) ?? null);
   if (field.construct === "field.simple" && !same) {

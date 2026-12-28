@@ -4,8 +4,8 @@ import { partXml, relationshipsOf } from "@agentic-office/service/core";
 import { freeCells } from "@agentic-office/service/core/sheet-ops";
 import type { SheetModel } from "@agentic-office/service/core/sml";
 import { attributesOf, childElements, localName, tagName, type XmlTokens } from "@agentic-office/service/core/xml";
-import type { PartName } from "@agentic-office/types";
-import { isSigned } from "../file.ts";
+import type { Area, PartName } from "@agentic-office/types";
+import { holdsMacros, isSigned } from "../kept.ts";
 import { addressOf, cellSaid, cellsSaid } from "./address.ts";
 import type { Book } from "./open.ts";
 import type { BookFacts, BookSheet } from "./types.ts";
@@ -76,7 +76,7 @@ export function factsOf(book: Book): BookFacts {
   const { doc, model } = book;
   const hidden = (kind: string): boolean => model.hidden.some((h) => h.kind === kind);
   return {
-    macros: hidden("macros"),
+    macros: holdsMacros(doc),
     signed: isSigned(doc),
     locked: isLocked(book),
     links: model.hidden.flatMap((h) => (h.kind === "external_link" ? [h.target] : [])),

@@ -2,7 +2,7 @@
 // page or the text, each with its lines, and which part and line of the one is which of the other.
 import type { FieldModel } from "@agentic-office/contracts";
 import { columnLetters, formatA1 } from "@agentic-office/types";
-import { words as plainWords } from "../../core/contents/parted.ts";
+import { plainWords } from "../../core/contents/parted.ts";
 import { sectionProps, setupOf, type ViewBlock } from "../../core/index.ts";
 import { drawColor, effectiveRun, layoutOf, masterOf, type ColorContext, type DeckModel, type PieceModel, type SlideModel, type TextAt, type TextBody } from "../../core/pml/index.ts";
 import { shownText } from "../../core/regions/index.ts";

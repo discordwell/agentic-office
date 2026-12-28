@@ -108,3 +108,47 @@ export function rewritten(s: Show, change: ShowChange): string {
   out.push(line.written());
   return out.filter((x) => x !== "").join(" ");
 }
+
+/**
+ * The operator without some of its glyphs, all it holds besides as it stands: one gap as wide as they were in the place
+ * of each run of them. A number for each letter would tell by its width which it was.
+ */
+export function thinned(s: Show, gone: ReadonlySet<number>): string {
+  const { font, size, scale } = s.state;
+  if (font === null) throw new Error("a show operator with no font is not written again");
+  const per = size * scale;
+  const items: string[] = [];
+  let run: number[] = [];
+  let gap: number | null = null;
+  const flush = (): void => {
+    if (run.length > 0) items.push(`<${run.map((c) => hex(c, font.twoByte ? 4 : 2)).join("")}>`);
+    run = [];
+  };
+  const shut = (to: number): void => {
+    if (gap === null || per === 0) return;
+    items.push(exact(((gap - to) * 1000) / per));
+    gap = null;
+  };
+  // Letters and the numbers between them in the order they stand: a number between two that go is a part of the gap.
+  const all = s.parts.flatMap((part, p): ({ readonly k: number } | { readonly n: number })[] => (part.t === "num" ? [{ n: part.v }] : s.glyphs.flatMap((g, k) => (g.part === p ? [{ k }] : []))));
+  for (const x of all) {
+    if ("n" in x) {
+      if (gap !== null) continue;
+      flush();
+      items.push(exact(x.n));
+      continue;
+    }
+    const g = s.glyphs[x.k];
+    if (g === undefined) continue;
+    if (gone.has(x.k)) {
+      flush();
+      gap ??= g.x;
+      continue;
+    }
+    shut(g.x);
+    run.push(g.code);
+  }
+  shut(s.width);
+  flush();
+  return [...before(s), `[${items.join(" ")}] TJ`].join(" ");
+}

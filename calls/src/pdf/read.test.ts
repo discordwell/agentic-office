@@ -125,9 +125,17 @@ test("the pages and the file say what they are and hold", async () => {
   });
 });
 
-test("one page read by itself has the lines and the names that the whole file has for it", async () => {
+test("the words of a page that is read alone are those the whole file has for it, and its fields and marks are there without any", async () => {
   const whole = await reading(LICENCE);
-  for (const page of [1, 2]) expect((await reading(LICENCE, { page })).lines).toEqual(whole.lines.filter((l) => l.page === page));
+  for (const page of [1, 2]) {
+    const { lines } = await reading(LICENCE, { pages: [page] });
+    expect(lines.filter((l) => l.page === page)).toEqual(whole.lines.filter((l) => l.page === page));
+    expect(lines.some((l) => l.part === "words" && l.page !== page)).toBe(false);
+  }
+  const none = await reading(LICENCE, { pages: [] });
+  const held = (r: typeof none): unknown[] => [part(r, "words").length === 0, ...part(r, "fields").map((f) => [f.field, f.value, f.box]), ...part(r, "marks").map((m) => [m.words, m.box])];
+  expect(held(none).slice(1)).toEqual(held(whole).slice(1));
+  expect([part(none, "words"), part(none, "pages").map((p) => p.holds)]).toEqual([[], [null, null]]);
   expect((await reading(LICENCE, { find: "SLIP", part: "words" })).lines.map((l) => l.page)).toEqual([2]);
 });
 

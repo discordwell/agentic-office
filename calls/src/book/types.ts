@@ -86,6 +86,7 @@ export interface BookList {
 }
 
 export interface BookFacts {
+  /** It holds macros, which stay as they are: a note says of a change what they may name otherwise now. */
   readonly macros: boolean;
   /** The file carries a digital signature, which any change breaks. */
   readonly signed: boolean;

@@ -325,7 +325,7 @@ export async function recalculate(input: BatchInput): Promise<BatchRecalc> {
     input.calculator,
     input.doc,
     part.model,
-    Math.max(1, Math.round(input.deadlineMs - (performance.now() - started))),
+    Math.max(0, Math.round(input.deadlineMs - (performance.now() - started))),
     input.whose,
   );
   const engine = `${input.calculator.engine.name} ${input.calculator.engine.version}`;

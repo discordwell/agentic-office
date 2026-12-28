@@ -12,7 +12,7 @@ import { quoteSheet, type Area, type PartName } from "@agentic-office/types";
 import type { SheetModel } from "../sml/index.ts";
 import { childElements, type XmlSplice, type XmlTokens } from "../xml/index.ts";
 import { shownFormula, type CellPos } from "../formula/index.ts";
-import { atNewStart, shiftRuleFormula, siteOf, type FormulaShift } from "./formulas.ts";
+import { shiftRuleFormula, siteOf, type FormulaShift } from "./formulas.ts";
 import { changedName, namesSheet, readsUnnamed, tableSheets, tabFormula } from "./parts/sheet-change.ts";
 import { formulaUnparsed, threeD } from "./refusals.ts";
 import {
@@ -116,27 +116,31 @@ function shiftedRule(
   p: RulePass,
   f: RuleFormula,
   anchor: CellPos,
-  areas: readonly [Area, ...Area[]],
+  areas: readonly Area[],
+  lands: CellPos | undefined,
 ): FormulaShift {
   const site = siteOf(p.book.model, p.sheet.key);
   return "kind" in p.c
     ? tabFormula(f.text, site, p.c, tableSheets(p.book.model))
-    : (atNewStart(f.text, anchor, areas[0], site, p.c) ?? shiftRuleFormula(f.text, anchor, areas, site, p.c));
+    : shiftRuleFormula(f.text, anchor, areas, site, p.c, lands);
 }
 
-/** One rule's formulas, each through the anchored rule, or the refusal of one it cannot move. */
+/** One rule's formulas, each through the anchored rule, or the refusal of one it cannot move; `next`: its sqref after the change. */
 function formulas(
   p: RulePass,
   fs: readonly RuleFormula[],
   areas: readonly Area[],
   sqref: string,
+  next: string,
 ): RefusalReason | null {
-  const [first, ...more] = areas;
+  const first = areas[0];
   if (first === undefined) return null;
   const anchor = { row: first.top, col: first.left };
+  const start = sqrefAreas(next)?.[0];
+  const lands = start === undefined ? undefined : { row: start.top, col: start.left };
   const at = `${quoteSheet(p.sheet.name)}!${sqref}`;
   for (const f of fs) {
-    const r = shiftedRule(p, f, anchor, [first, ...more]);
+    const r = shiftedRule(p, f, anchor, areas, lands);
     if (!r.ok) {
       const refused = unshifted(p, r.why, f.text, at);
       if (refused !== null) return refused;
@@ -196,7 +200,7 @@ export function ruleOf(
         to: next,
       });
   }
-  return { kept: true, refused: formulas(p, fs, areas, sqref.value) };
+  return { kept: true, refused: formulas(p, fs, areas, sqref.value, next) };
 }
 
 function conditional(p: RulePass): RefusalReason | null {

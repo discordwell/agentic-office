@@ -8,10 +8,10 @@ import type { WorkbookModel } from "@agentic-office/service/core/sml";
 import { callUnread } from "../asked.ts";
 import { parseA1, type SheetKey } from "@agentic-office/types";
 import type { ChangeOptions, Edit, Note, Refusal, Refused, Reason } from "../types.ts";
-import { isSigned } from "../file.ts";
+import { macroNotes, signatureNotes } from "../kept.ts";
 import { faultSaid } from "../said.ts";
 import { addressOf, cellSaid } from "./address.ts";
-import { changesOf } from "./changes.ts";
+import { Cells, changesOf } from "./changes.ts";
 import { bookIn, type Book } from "./open.ts";
 import { planned, type Numbered, type Planned } from "./plan.ts";
 import { isReader, readerOf } from "./reader.ts";
@@ -50,7 +50,7 @@ export async function changeBook(file: Uint8Array, edits: readonly Edit[], optio
     const outcome = await tried(given, left);
     if (outcome.ok) {
       const { file: bytes, changes, moved, notes } = outcome.made;
-      const more = [...(tracked === true ? [NOT_TRACKED] : []), ...(bytes === null ? [] : signature(opened.book))];
+      const more = [...(tracked === true ? [NOT_TRACKED] : []), ...(bytes !== null ? [...macroNotes(opened.book.doc, changes, moved), ...signatureNotes(opened.book.doc)] : [])];
       return { ok: true, format: "workbook", file: bytes ?? file, changes, moved, notes: [...notes, ...more], refused: inOrder(refused) };
     }
     const why = outcome.refused.length > 0 ? outcome.refused : [await failing(given, left)];
@@ -74,7 +74,7 @@ async function anew(file: Uint8Array, book: Book, { at: before, writing }: Given
   const valueless = new Set(formulaCells(model).flatMap((c) => (c.cached === null ? [placeOf(model, c.at)] : [])));
   const [first, ...more] = [...older.keys()].filter((at) => !valueless.has(at));
   const kept: Note[] = first === undefined ? [] : [{ code: "values_kept", line: null, said: `${more.length === 0 ? `The formula in ${first} keeps` : `${more.length + 1} formulas keep`} the value the file has${more.length === 0 ? "" : `, the first in ${first}`}: ${why(first).said}` }];
-  const notes = [...kept, ...valuesMissing(model, changes), ...(after === before ? [] : signature(book))];
+  const notes = [...kept, ...valuesMissing(model, changes), ...(after === before ? [] : [...macroNotes(book.doc, changes, []), ...signatureNotes(book.doc)])];
   return { ok: true, format: "workbook", file: after === before ? file : new Uint8Array(after.file.bytes), changes, moved: [], notes, refused: [] };
 }
 
@@ -84,13 +84,6 @@ const placeOf = (model: WorkbookModel, at: { readonly sheet: SheetKey; readonly 
 const inOrder = (refused: readonly Refusal[]): Refusal[] => [...refused].sort((a, b) => (a.edit ?? -1) - (b.edit ?? -1));
 
 const NOT_TRACKED: Note = { code: "not_tracked", line: null, said: "A workbook tracks no changes: these are written directly." };
-const signature = (book: Book): Note[] => (isSigned(book.doc) ? [SIGNATURE_BROKEN] : []);
-const SIGNATURE_BROKEN: Note = {
-  code: "signature_broken",
-  line: null,
-  said: "The file was signed, and its signature does not hold for the file with these changes.",
-};
-
 interface Given {
   readonly at: InMemory;
   readonly writing: Writing;
@@ -136,11 +129,24 @@ async function tried(given: Given, edits: Numbered): Promise<Outcome> {
     habits: writing.reader.habits,
     empty: emptyIn(saved, writing.limitMs),
   });
-  const notes = [...[...saved.notes, ...saved.sent.said].map((words): Note => ({ code: "said", line: null, said: sentence(words) })), ...pivotsOlder(saved), ...valuesStood(saved), ...looksLost(now, changes), ...valuesMissing(saved.end.book.model, changes)];
+  const notes = [...[...saved.notes, ...saved.sent.said].map((words): Note => ({ code: "said", line: null, said: sentence(words) })), ...pivotsOlder(saved), ...valuesStood(saved), ...looksLost(now, changes), ...readsPast(saved, writing), ...valuesMissing(saved.end.book.model, changes)];
   // What was written on a sheet the call adds is told with the sheet.
   const fresh = new Set(changes.flatMap((c) => (c.part === "sheets" && c.kind === "added" ? [c.sheet] : [])));
   const told = [...changes.map((c) => c.edit), ...written.flatMap((e) => (e.kind !== "tab" && fresh.has(e.sheet) ? [plan.editOf(e.from)] : []))];
-  return { ok: true, made: { file: new Uint8Array(saved.end.file.bytes), changes, moved, notes: [...notes, ...idle(edits, new Set(told))] } };
+  return { ok: true, made: { file: saved.end.file.bytes, changes, moved, notes: [...notes, ...idle(edits, new Set(told))] } };
+}
+
+/** The cells of a running total right under new rows: each keeps its formula, which does not count them. */
+function readsPast({ end, sent }: Saved<InMemory>, { reader }: Writing): Note[] {
+  const past = sent.applied.flatMap((a) => a.result.structure.flatMap((s) => s.past ?? []));
+  if (past.length === 0) return [];
+  const cells = new Cells(end, reader.habits);
+  return past.flatMap(({ at, keeps, on }) => {
+    const p = parseA1(at);
+    const sheet = p.ok ? end.book.model.sheets.find((s) => s.name === p.sheet) : undefined;
+    if (!p.ok || sheet === undefined) return [];
+    return [{ code: "reads_past", line: cells.lineAt(sheet, p.range.top, p.range.left), said: `${at} keeps its formula, ${keeps}, which reads past what was put in above it: ${on} goes on from there.` }];
+  });
 }
 
 /** The formulas of the file given back that no value stands for and no change tells of. */

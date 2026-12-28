@@ -180,13 +180,13 @@ describe("where the file and the folder could part", () => {
       const file = written("Deck.pptx", generatedDeck("briefing.6"));
       await ao("open", file);
       edit(file, 4, /^ {2}\| \{[a-z0-9]+\} Transit /u, (l) =>
-        l.replace(" Transit |", " Transit fund |").replace(/(\$[\d.]+M) \|/u, "$1<x> |"),
+        l.replace(" Transit |", " Transit fund |").replace(/(\$[\d.]+M) \|/u, "$1<p> |"),
       );
       const save = await ao("save", file);
       const lines = notWritten(save.text);
       expect({
         fund: lines.some((l) => l.includes("Transit fund")),
-        tag: lines.some((l) => l.includes("<x>")),
+        tag: lines.some((l) => l.includes("<p>")),
         held: (await reread(file, 4)).includes(" Transit fund |"),
       }).toEqual({ fund: false, tag: true, held: true });
     });

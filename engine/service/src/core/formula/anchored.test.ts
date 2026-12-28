@@ -34,8 +34,22 @@ describe("a rule's formula keeps its meaning when its anchor moves or is deleted
     ["AND(B2>0,B2<$H$1)", area(2, 2, 40, 5), cols(1, 1), "AND(C2>0,C2<$I$1)"],
     ["COUNTIF($A$2:$A$40,A2)>1", area(2, 1, 40, 1), rows(2, -1), "COUNTIF($A$2:$A$39,A2)>1"],
     ["Data!B5>F5", area(5, 6, 9, 6), rows(5, -1, DATA), "Data!#REF!>F5"],
+    ["$A3<>$A2", area(2, 1, 9, 2), rows(3, 1), "$A3<>$A2"],
+    ["$A2<>$A1", area(2, 1, 9, 2), rows(5, 2), "$A2<>$A1"],
+    ["$A2<>$A1", area(2, 1, 9, 2), rows(2, 1), "$A3<>$A2"],
+    ["$B2>300", area(12, 1, 14, 2), rows(5, 1), "$B2>300"],
+    ["B$2<>A$2", area(3, 2, 9, 12), cols(2, 1), "C$2<>B$2"],
   ] as const)("%s on %o after %o is %s", ([formula, range, change, expected]) => {
     const out = shiftAnchored(formula, anchorOf(range), [range], site, change);
+    expect(out.ok ? out.text : out.why).toBe(expected);
+  });
+  it.for([
+    ["$B2>300", "$B2>300"],
+    ["$A2<>$A1", "$A2<>$A1"],
+    ["$B2>$H$1", "$B2>$H$1"],
+    ["$B2>$H$9", "$B2>$H$10"],
+  ] as const)("%s on rows that grew to take a new first one in is %s", ([formula, expected]) => {
+    const out = shiftAnchored(formula, { row: 2, col: 1 }, [area(2, 1, 9, 2)], site, rows(2, 1), { row: 2, col: 1 });
     expect(out.ok ? out.text : out.why).toBe(expected);
   });
   it("a rule whose every cell is deleted is gone", () => {

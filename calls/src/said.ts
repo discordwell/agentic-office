@@ -8,7 +8,11 @@ import type { Laid } from "./layout.ts";
 import { chartKeptSaid } from "./objects/chart-asked.ts";
 import type { Refusal } from "./types.ts";
 
+const NEW_NOTE = "A new note is an edit of its own: { footnote: line, text, on } or { endnote: line, text, on }, with the words its mark stands after";
 const IN_A_CALL: readonly (readonly [RegExp, string])[] = [
+  [/\bA new note is \[\^[^\]]*\] right after its words in the body, and a line \[\^[^\]]*\]: its words in notes\.md/gu, NEW_NOTE],
+  [/\bA new note is a line \[\^N\]: its words, N a number no note has, with \[\^N\] right after its words in the body/gu, NEW_NOTE],
+  [/\bA (?:footnote|endnote)(?: \d+)? is not text, and a save cannot add one\b/gu, NEW_NOTE],
   [/\bA picture is not text, and a save cannot add one\b/gu, "A new picture goes in with { after, picture }, and one of the file is moved by taking its line out and putting the same text in after another"],
   [/ To keep its point, add it again on kept words, or say it in your reply\.?/gu, ""],
   [/,? and say in your reply that ((?:they|it) (?:are|is)|their link is) (\w+(?: off)? in Word)/gu, "; $1 $2"],

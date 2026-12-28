@@ -3,9 +3,9 @@
 import type { PartName } from "@agentic-office/types";
 import { appendToRoot } from "../opc/edits.ts";
 import type { StyleSheet } from "../styles/index.ts";
-import { attributesOf, spliceXml, tagName, type XmlSplice } from "../xml/index.ts";
+import { attributesOf, elementRange, spliceXml, tagName, TOKEN, type XmlSplice } from "../xml/index.ts";
 import type { WDoc } from "./model.ts";
-import { attr, children, type Named } from "./names.ts";
+import { attr, child, children, type Named } from "./names.ts";
 
 export interface NotePartKind {
   readonly kind: "fn" | "en";
@@ -166,6 +166,17 @@ const AFTER_NOTES = [
   "listSeparator",
 ];
 
+/** `text` as the last children of element `at`. */
+function within(n: Named, at: number, text: string): XmlSplice[] {
+  if (n.t.kind[at] !== TOKEN.empty) {
+    const end = n.t.start[n.t.pair[at] ?? at] ?? 0;
+    return [{ from: end, to: end, text }];
+  }
+  const { from, to } = elementRange(n.t, at);
+  const open = n.t.source.slice(from, to).replace(/\s*\/>$/u, ">");
+  return [{ from, to, text: `${open}${text}</${tagName(n.t, at)}>` }];
+}
+
 /**
  * The settings part's text with a w:footnotePr or w:endnotePr naming the separators -1 and 0 for each kind given that it
  * lacks, as Word writes them once a document has notes; null when it lacks none.
@@ -175,22 +186,26 @@ export function settingsWithNotes(n: Named, kinds: readonly NotePartKind[]): str
   const prefix = /^([^:]+):/u.exec(tagName(n.t, root))?.[1] ?? "w";
   const el = (local: string): string => `${prefix}:${local}`;
   const kids = children(n, root);
+  const sep = (note: string, id: number): string => `<${el(note)} ${el("id")}="${id}"/>`;
+  const splices: XmlSplice[] = [];
   // By the child each goes before (-1: the end), footnotePr before endnotePr where both go at one place.
   const before = new Map<number, string>();
   for (const k of [NOTE_PARTS.fn, NOTE_PARTS.en].filter((x) => kinds.includes(x))) {
     const pr = `${k.note}Pr`;
-    if (kids.some((c) => n.name[c] === `w:${pr}`)) continue;
+    const own = kids.find((c) => n.name[c] === `w:${pr}`);
+    if (own !== undefined) {
+      if (child(n, own, `w:${k.note}`) < 0) splices.push(...within(n, own, `${sep(k.note, -1)}${sep(k.note, 0)}`));
+      continue;
+    }
     const later = AFTER_NOTES.slice(k.kind === "fn" ? 0 : 1).map((l) => `w:${l}`);
     const next = kids.find((c) => later.includes(n.name[c] ?? "")) ?? -1;
-    const sep = (id: number): string => `<${el(k.note)} ${el("id")}="${id}"/>`;
-    before.set(next, `${before.get(next) ?? ""}<${el(pr)}>${sep(-1)}${sep(0)}</${el(pr)}>`);
+    before.set(next, `${before.get(next) ?? ""}<${el(pr)}>${sep(k.note, -1)}${sep(k.note, 0)}</${el(pr)}>`);
   }
-  if (before.size === 0) return null;
-  const splices: XmlSplice[] = [...before].map(([next, text]) => {
-    if (next < 0) return appendToRoot(n.t, text);
+  for (const [next, text] of before) {
     const at = n.t.start[next] ?? 0;
-    return { from: at, to: at, text };
-  });
+    splices.push(next < 0 ? appendToRoot(n.t, text) : { from: at, to: at, text });
+  }
+  if (splices.length === 0) return null;
   return spliceXml(
     n.t.source,
     splices.sort((a, b) => a.from - b.from),

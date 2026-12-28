@@ -194,7 +194,10 @@ memory, so a call on the bytes of one before, or on those it gave back, takes a 
 it, and `forget()` lets go of them.
 
 The format is found from the bytes, and `format` in the answer says it: `"word"`, `"workbook"`, `"deck"` or `"pdf"`.
-`Line`, `Edit`, `Change` and `Facts` differ by it over a common part.
+`Line`, `Edit`, `Change` and `Facts` differ by it over a common part. Files with macros, templates and slide shows
+(`.docm`, `.dotx`, `.xlsm`, `.ppsx` and the like) are read and changed as the others, keep their kind and their macros,
+and `facts.macros` says that they hold some. A note, `macros_stay`, names what the macros of a workbook may name otherwise
+now, as a sheet that has another name.
 
 ##### Word files
 
@@ -306,6 +309,11 @@ which writes them so that they read as those words: `{ after: line, text: plain(
 paragraph and no item 12, and `` `- ${plain("5 * 3")}` `` an item with two figures and a star. It takes the words of one
 line. A straight quote is written as the document has its own.
 
+`words` is the way back: `words(line.text)` is a line of a Word file as a person sees it, without marker, number, looks and
+backslashes, and `words(plain(typed))` is what was typed. Two cells of a row stand a tab apart, two paragraphs of a cell
+a line's end. A field, a link and a control are the words they show, and a picture has none. The lines of a deck have
+their `words` beside their text.
+
 A line has its pictures too: an id, the alt text, the size in points, and whether the picture floats beside the text. An
 edit puts in a new one or changes one the file has:
 
@@ -343,8 +351,11 @@ await change(file, [
 `title`, `categories` and `series` each take the place of what the chart had, on the page and in the workbook that "Edit
 Data" opens in Word, and what is left out stays. `series` is every series the chart then draws. One keeps its look by its
 name, or under a new name by its place, and one more takes the look of the one before it, in the next colour. `title: null` takes the title off.
-The points of a scatter have an `x` each and no categories. Where a chart's workbook is not in the file, the page alone
-changes and a note, `chart_no_workbook`, says so. `readOnly` says why a chart takes no other figures, as a waterfall.
+What is drawn at one category alone, as a column in a colour of its own or a label, goes with the category by its name; a
+note says what stays: words that somebody typed (`chart_labels_left`), or error bars and trend lines, which go by place
+(`chart_by_place`). The points of a scatter have an `x` each and no categories. Where a chart's workbook is not in the
+file, the page alone changes and a note, `chart_no_workbook`, says so. `readOnly` says why a chart takes no other figures,
+as a waterfall.
 
 `facts.sections` says of each section its paper, margins, columns and page numbers, and which headers and footers its
 pages show. An edit names a section by its place, from 1:
@@ -388,12 +399,41 @@ await change(file, [
 ], { author: "Ann Teal" });
 ```
 
-Both look as the file's own do, else as Word's. The captions after a new one get their next numbers, and so do the
-references to them. A list is written after the other edits of its call and takes in what they made. An entry has its
-heading's number, its words and a link, and no page number, which only a program that draws the pages knows: Word asks
-on opening whether to update the fields and then fills them in, as F9 in the list does. The note `pages_unknown` says
-so. A list that the file has is not made twice. One that no longer shows what it lists is named by a note,
-`contents_left`; `onlyAsked: false` brings it up to date with the edits of a call.
+Both look as the file's own do, else as Word's. A caption with no `label` is a "Table" beside a table and a "Figure"
+beside a picture, or what the file calls such things. The captions after a new one get their next numbers, and so do the
+references to them; the note `captions_typed` names those whose number is typed, which nothing counts. A list is written
+after the other edits of its call and takes in what they made. An entry has its heading's number, its words and a link,
+and no page number, which only a program that draws the pages knows: Word asks on opening whether to update the fields
+and then fills them in, as F9 in the list does. The note `pages_unknown` says so, and `entry_short` names a heading that
+holds more than an entry does, as an equation. A list that the file has is not made twice. One that no longer shows what
+it lists is named by a note, `contents_left`; `onlyAsked: false` brings it up to date with the edits of a call. The
+pending changes that hold the begin and the end of a tracked list are one, by one id, on each of its lines.
+
+A program that has drawn the file gives the lists their page numbers. `pages` has the place of the page, from 1, that a
+line is drawn on, by its `line` or its `para`, and the list shows the number that this page has there:
+
+```js
+const pages = { [quays]: 3, [sheds]: 3, [cranes]: 7 }; // every line, or the headings and the first line of each section
+await change(file, [{ refresh: "contents", pages }], { author: "Ann Teal" });
+```
+
+The lists take in what changed in the file too. A number that `pages` does not prove is not written, and the note
+`pages_unknown` names its heading. A list whose numbers are all given asks Word for no update on opening.
+
+A footnote or an endnote, the first of a file too, is an edit of its own. Its mark goes after the words `on` of the line,
+as the other edits leave them, or after all its words, and Word's numbers count on from it. It looks as most notes of
+the file do:
+
+```js
+await change(file, [
+  { footnote: line, on: "a day", text: "In *winter*, two." },
+  { endnote: line, text: "Agreed in May." }, // a line of text a paragraph
+], { author: "Ann Teal" });
+```
+
+The words of a note have a line among the file's, "[^1]: In *winter*, two.", and are changed there as any others. A note
+goes when its mark is left out of the line it stands on, or its first line is taken out. A paragraph is not added to a
+note that is there: a new note takes its place.
 
 An edit that cannot be made refuses the whole call, and the answer says which edit, with a code and a sentence. With
 `allOrNothing: false` the others are written. With `onlyAsked: false` a call also does what `ao save` does for an agent
@@ -409,6 +449,17 @@ if (!some.ok) throw new Error(some.refused[0].said);
 await writeFile("changed.docx", some.file); // about 30 KB of a contract of 700 pages
 some.places.blocks[0]; // { partName: "/word/document.xml", at: 412, cutAt: 0, count: 1 }
 ```
+
+A program that shows the file itself, and has not read it here, names a line by where it stands: by Word's id of its
+paragraph or row, or by the paragraph's number among the `w:p` elements of its part, from 0. Without `partName` that is
+the body:
+
+```js
+await cut(file, [{ partName: "/word/document.xml", para: "1A2B3C4D" }, { at: 412 }, { partName: "/word/header1.xml", at: 0 }]);
+```
+
+The file need not be open for that: of a contract of 700 pages that was not read before, a cut by place takes a fifth of
+a second, and one of a file held open a twentieth.
 
 The lines look and read there as in the long file: with their styles, fonts, pictures, notes, comments and tracked changes,
 a list going on at its number, each on the paper of its section. A row comes in its table, a table whole, a note with the
@@ -495,8 +546,6 @@ typed.changes.map((c) => c.holds[0]?.shown); // ["04.04.2027", "27,5", "82,5", â
 
 ##### Decks
 
-Comments are not served yet: `read` gives none, and `change` refuses an edit of one.
-
 ```js
 const file = await readFile("club.pptx");
 const deck = await read(file);
@@ -536,16 +585,37 @@ as `ao open` writes them; `box` gives them in points, `[x, y, width, height]` fr
 
 Lines are edited as in a Word file. Where a program has data and no line, it gives that: `{ line, words }`,
 `{ cell, value }`, a chart's figures, a picture's bytes, a slide like another one with `edits` that name the lines of the
-one it is like. `{ move: line, after: line }` moves a slide, a box, a row or a paragraph.
+one it is like. `{ move: line, after: line }` moves a slide, a box, a row or a paragraph. `{ slide, hidden: true }` hides
+a slide, `{ slide, layout }` gives it another layout, and `{ move: slide, section }` puts it last in a section.
+
+`words` are plain. The words that stay keep their bold, their links and their fields, and new ones take the look of those
+they stand for. A chart whose figures cannot be written says why in `chart.readOnly`. One whose figures come from a workbook
+elsewhere names it in `chart.source`, and `{ chart, workbook }` takes them anew from that workbook's bytes. A cell joined
+to another one names that one in `joinedTo`. The words in a SmartArt diagram stand under its box, a line for each of its shapes, and
+`{ line, words }` changes them in the diagram and in the picture of it that viewers show.
+
+What stands on many slides by their master or a layout, as a club's name or a stamp, is in `facts.masters`, with the
+slides that show it. An edit names it as a line: `{ line, words }`, `{ line, box }` and `{ remove }`.
+
+A comment stands in `comments` on the line of its box or its slide, with its answers:
+
+```js
+const { lines } = await read(file);
+const asked = lines.find((l) => l.comments !== undefined);
+const [first] = asked.comments; // { id: "{62918E78-â€¦}", author: "Karl Wren", date: "2027-05-04T09:00:00.000", text: "Is this agreed?", settled: false, answers: [] }
+await change(file, [{ answer: first.id, text: "Since May" }, { settle: first.id }, { comment: title.line, text: "Too long?" }], { author: "Ann Teal" });
+```
+
+`{ reopen }` opens one again and `{ uncomment }` takes it out with its answers. New comments are of the kind the deck has,
+else of the kind that PowerPoint writes since 2021. The older kind stands on its slide and is answered, but not settled.
+
+Two edits that contradict one another, as a cell's value and the end of its row, are refused in either order.
 
 With `onlyAsked`, as it is unless a call says otherwise, no box, column, row or text size changes that no edit names.
 
 ##### PDFs
 
-`read` serves PDFs, and `change` serves the fields of their forms, what lies on their pages (marks, and words, ticks and
-pictures put at a place), the pages themselves, lines that run over many of them and the words they print. The edits that
-black something out are the shape of what it will take: until a version serves them, they are refused with the code
-`not_served`.
+A PDF has pages and places, so its lines and its edits say where on a page they are.
 
 ```js
 const file = await readFile("mooring.pdf");
@@ -562,8 +632,9 @@ pdf.facts.may; // { fill: true, mark: true, words: false, pages: false }
 ```
 
 Every line has a `page`, from 1, and a `box`, `[x, y, width, height]` in points from the top left corner of the page as a
-viewer shows it, so a click on a drawn page needs only its scale. `read(file, { page: 3 })` reads one page and no other,
-which takes a small part of the time that a long file does. `facts` has the links, the headings, the attached files and
+viewer shows it, so a click on a drawn page needs only its scale. `read(file, { pages: [3] })` reads the words of that page
+and of no other, which takes a small part of the time that a long file does: the fields and marks of the whole file are
+there with it, and `pages: []` gives them alone, the fields without their labels, to show a long form at once. `facts` has the links, the headings, the attached files and
 who signed it. A file that asks for a password is refused as `encrypted`.
 
 A field is filled by its name. A choice takes its value or the word it shows, a checkbox `true` or `false`, and `null`
@@ -633,12 +704,17 @@ No word of a PDF moves to another line, so a text that has no room where the old
 how many characters fit. What stands under a new line goes down for it where the page has room. A page that is a scan
 stays as it is: `{ page, at, text }` puts words over it.
 
-Words are blacked out for good: what is under the black is taken out of the file, and so are its copies in the
-properties, the attached files and the text a search finds. Where that cannot be shown, the call is refused:
+Words are blacked out for good, wherever the pages have them or on one page alone, and so is what stands under a box:
 
 ```js
 await change(file, [{ blackOut: "Karl Wren" }, { blackOut: [[72, 300, 180, 14]], page: 2 }], { author });
 ```
+
+The letters, the drawings and the pixels of pictures under the black are taken out of the file, seen or not, with the
+marks and fields there and what those held. Copies of the words go from the properties, the bookmarks and what is read
+aloud; attached files go as a whole, as any of them may hold one, and `notes` says so. Then the file is read again, and is
+given back only if nothing of it is left. Otherwise the call is refused as `not_provable`, with where it is and, for a
+drawing that goes on past the box, the box that takes it. A scan has no words to look for: black out a box on it.
 
 A signed file takes what its signatures allow, written after the signed bytes, which stay as they were. An edit that would
 break a signature is refused, unless the call has `breakSignature: true`. `written` in the answer says how the file was
@@ -649,7 +725,7 @@ written: `"whole"`, with nothing left in it of what was replaced, or `"added"`, 
 `compare` and `join` take two or three files of one format: Word files, workbooks, decks or PDFs.
 
 ```js
-import { compare, join } from "agentic-office/calls";
+import { compare, cut, join } from "agentic-office/calls";
 
 // `base` was opened in an editor and saved there as `theirs`; meanwhile a script made `now` of it.
 const seen = await compare(base, theirs);
@@ -672,15 +748,46 @@ const back = await join({ base: theirs, theirs: base, now: one.file }, { author:
 `compare` gives the changes between two files in the shape of `change`'s: for a file that `change` gave back, the same
 list. Beside the lines it tells comments, the paper and margins, and styles whose look is another one. A change's `id`
 comes from what the change says, so it is the same from `change`, from `compare` with the two files in either order, and
-days later; `pending` is what `accept` and `reject` take of a tracked one. What a program that writes the whole file anew did to nearly
-every line is no change: a note, `written_anew`, names it.
+days later; `pending` is what `accept` and `reject` take of a tracked one. A line can have another name in the newer file:
+`renamed`, `[{ from, to }]`, in the answers of all three for Word files, says which, so that whoever has read the older one
+goes on with the names in it. What a program that writes the whole file anew did to nearly every line is no change: a note,
+`written_anew`, names it.
 
 `join` puts what `theirs` did to `base` onto `now`, and leaves every other part of `now` as it is, byte for byte. Where
 both changed one line at different words, both stand; at the same words `now` stands, or `theirs` with
 `prefer: "theirs"`; and words that one side wrote in a line that the other took out stand in any case. `clashes` has the
-texts of all three. Tracked changes in `theirs` come over under their own
-authors. What it did directly is tracked where `now` tracks changes, or as `tracked` says. `differs` says what a program
-that shows `theirs` has to change to show the file given back.
+texts of all three.
+
+Tracked changes in `theirs` come over under their own authors. What it did directly is tracked where `now` tracks
+changes, or as `tracked` says. Word keeps no tracked change of some things, as a link, a comment, a style or the paper,
+and a note, `not_tracked`, names those that came over. `differs` says what a program that shows `theirs` has to change to
+show the file given back.
+
+`only` takes single changes by their ids, and `join({ base: after, theirs: before, now })` takes back what was done
+between the two. A footnote goes with its mark. A change that cannot be alone, as a row of a table that came whole, does
+nothing, and a note, `not_alone`, says which to name with it; an id that names no change has a note, `change_unknown`.
+
+A cut can be `base`: `theirs` is then what somebody made of the small file, and `now` the whole one, as it was cut or
+changed since. Here an editor shows two paragraphs of a contract and writes the small file at each pause in typing:
+
+```js
+let whole = await readFile("contract.docx");
+let base = await cut(whole, [{ para: first }, { para: second }]); // two paragraphs, by their w14:paraId
+
+async function paused(theirs) {
+  const r = await join({ base, theirs, now: whole }, { author: "Ann Teal" });
+  if (!r.ok) throw new Error(r.refused[0].said);
+  whole = r.file; // the whole contract, with what was typed
+  base = r.cut; // the same lines in it, for the next pause
+  return r.differs; // what the editor has to change to show them: nothing, where nobody else changed them
+}
+```
+
+What stands outside the cut is not looked at, so this takes a small part of a second in a file of any length. Lines are
+found in a `now` that has moved on by the ids of their paragraphs, by their words and by what stands beside them; a
+note, `line_gone`, names one that is not there. The changes, clashes and notes of the answer speak of the lines of `cut.file`, and `cut.places` says where
+these stand in the file. An editor that writes files its own way gives `join` the small file as it writes it before
+anybody types, `{ ...base, shown }`: what is otherwise in that one is no change.
 
 A file that comes back from another program does not say which version it was made from. `origin(theirs, earlier)`, with
 the earlier versions in a list, answers with the place of that one, `index`, and whether it is `sure`.
@@ -749,6 +856,12 @@ one.changes.length; // 3
 one.clashes; // [], where the script changed other words
 one.differs.map((c) => c.slide); // [3, 7], the slides the person's program has to show anew
 ```
+
+Of a PDF, a form that a person has half filled and a script has filled in elsewhere has both, two people's marks both stand,
+and one mark that one moved and the other worded otherwise is moved and has the new words. A field, a mark or a line that
+both changed, each its own way, is a clash. Only the pages that differ are read. An older copy may still have words that
+were blacked out since: `join(files, { author, never: { words: ["Karl Wren"] } })` lets nothing of `theirs` over that
+says them.
 
 What a program that wrote the whole file anew spells otherwise, as a place its layout gives or a theme's colour as a
 figure, is no change where the slide looks the same. What that program lost stays in the file and is named in `notes`.

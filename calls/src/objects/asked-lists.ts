@@ -1,10 +1,10 @@
 // The typed edits of a new list of contents and a new caption read: where it goes, and its words in the folder's notation.
 import type { RefusalReason } from "@agentic-office/contracts";
-import { typedLines } from "@agentic-office/service/folder";
 import type { DocOp, FormatRuns, NewBlock, NewContents, SetLink } from "@agentic-office/types";
 import { betweenRows, endsTable } from "../edits.ts";
 import type { Laid, Layout } from "../layout.ts";
 import { sentence } from "../said.ts";
+import { typedIn } from "./typed.ts";
 import { no, only, record, UNHELD, type Given, type Read } from "./unread.ts";
 
 /** One line's words with their marks, and what puts links on them once they are written. */
@@ -27,9 +27,9 @@ const CAPTION = 'An edit of a caption is { after or before: line, caption: words
 /** A label is words that a field's code can name. */
 const LABEL = /^[^"\\⟦⟧\s]+(?: [^"\\⟦⟧\s]+)*$/u;
 
-function wordsIn(text: string, what: string, links: boolean): Read<Words> {
+function wordsIn(text: string, what: string, links: boolean, layout: Layout): Read<Words> {
   if (UNHELD.test(text)) return no("text_unread", `\`${what}\` holds a character that no Word file can.`);
-  const typed = typedLines(text, null);
+  const typed = typedIn(text, layout);
   if (!typed.ok) return no(typed.code, sentence(typed.said));
   const [first, ...more] = typed.blocks;
   const { text: shown = "", marks } = first ?? {};
@@ -63,15 +63,16 @@ export function listAsked(edit: number, e: Given, layout: Layout): Read<AskedLis
     if (asked === null || !only(asked, ["levels", "of", "title"]) || !ranged || !named || typeof title !== "string") return no("edit_unread", form);
     const place = placeIn(edit, e, layout, "no_contents_here", "list of contents");
     if (!place.ok) return place;
-    const words = wordsIn(title, "title", false);
+    const words = wordsIn(title, "title", false, layout);
     if (!words.ok) return words;
     return { ok: true, value: { ...place.value, k: "contents", of: of === undefined ? { levels: levels ?? 3 } : { captions: of }, title: words.value } };
   }
   const { caption, label } = e;
+  if (typeof caption === "string" && caption !== "" && caption.trim() === "") return no("text_empty", 'The caption holds spaces alone: give it words, or "" for its label and number alone.');
   if (typeof caption !== "string" || (label !== undefined && !(typeof label === "string" && LABEL.test(label)))) return no("edit_unread", form);
   const place = placeIn(edit, e, layout, "no_caption_here", "caption");
   if (!place.ok) return place;
-  const words = wordsIn(caption, "caption", true);
+  const words = wordsIn(caption, "caption", true, layout);
   return words.ok ? { ok: true, value: { ...place.value, k: "caption", words: words.value, label } } : words;
 }
 
@@ -102,10 +103,13 @@ export function listRefused(r: Extract<RefusalReason, { code: "contents_refused"
     }
     case "listed": {
       const list = `a list of ${of === null ? "contents" : `captions with the label "${of}"`}`;
-      const said = lines.some((l) => l.line === r.list)
-        ? `The file has ${list} already, at the line ${r.list}: \`onlyAsked: false\` brings it up to date with the edits of a call, and so does F9 in Word.`
-        : `Another edit of this call makes ${list} already.`;
-      return { code: "contents_exist", said };
+      if (!lines.some((l) => l.line === r.list)) return { code: "contents_exist", said: `Another edit of this call makes ${list} already.` };
+      const at = `The file has ${list} already, at the line ${r.list}`;
+      if (r.left === null) return { code: "contents_exist", said: `${at}: \`onlyAsked: false\` brings it up to date with the edits of a call, and so does F9 in Word.` };
+      const [first, last] = [r.lines[0], r.lines.at(-1)];
+      const out = first === last ? `{ remove: "${first}" }` : `{ remove } of each of its ${r.lines.length} lines, from ${first} to ${last},`;
+      const anew = first === undefined ? "" : `, and ${out} beside this edit puts a new one in its place`;
+      return { code: "contents_exist", said: `${at}, which ao does not bring up to date: ${r.left}. F9 in Word does${anew}.` };
     }
   }
 }

@@ -4,6 +4,7 @@
 import type { DocState } from "@agentic-office/contracts";
 import { bindAnchors } from "../anchors/bind.ts";
 import { viewOf } from "../projection/view.ts";
+import { keptWith } from "../kept.ts";
 import { cutOff } from "./cut.ts";
 import { strandedHeadings } from "./headings.ts";
 import type { Drawn } from "./room.ts";
@@ -11,10 +12,11 @@ import type { Drawn } from "./room.ts";
 export type { Drawn } from "./room.ts";
 
 /** All that Word draws wrong in `state`, and the words it holds by a hair. */
-export function drawnIn(state: DocState): Drawn[] {
+export function drawnIn(state: DocState): readonly Drawn[] {
   const bound = bindAnchors(viewOf(state.doc), state.anchors);
-  return [...cutOff(bound), ...strandedHeadings(bound)];
+  return drawnBy(bound, [], () => [...cutOff(bound), ...strandedHeadings(bound)]);
 }
+const drawnBy = keptWith<readonly Drawn[]>();
 
 interface Since extends Pick<Drawn, "anchor" | "text" | "hair"> {
   readonly before?: true;

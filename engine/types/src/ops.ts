@@ -759,8 +759,8 @@ export interface ContentsHeld {
 /**
  * Word's Update Table on each table of contents of the body whose entries no longer match the headings it collects:
  * its entries rebuilt from those headings, as its field's switches say, with page numbers. `pages`: the page a layout
- * drew each block on, counted from 1, by the block's anchor; a block it leaves out lies on the page of the block
- * before, and each page is numbered as its section's page numbering says. With no pages, an entry keeps the number
+ * drew each block on, counted from 1, by the block's anchor, null where it is not known; a block it leaves out lies on
+ * the page of the block before, and each page is numbered as its section's page numbering says. With no pages, an entry keeps the number
  * its heading's old entry showed; one of a new heading, or one that moved, takes the number the entries on both sides
  * of it show, 1 above one on page 1, or none. `held`: what each table held before the save, in reading order; one
  * that cannot be numbered is left as it is. Tracked entry by entry: one that stays holds no change, one whose number,
@@ -769,7 +769,7 @@ export interface ContentsHeld {
  */
 export interface UpdateToc {
   readonly op: "update_toc";
-  readonly pages?: readonly { readonly anchor: AnchorId; readonly page: number }[];
+  readonly pages?: readonly { readonly anchor: AnchorId; readonly page: number | null }[];
   readonly held?: readonly ContentsHeld[];
 }
 /** Writes, or with null removes, one entry of the custom XML data part whose root is in `namespace`. */

@@ -1,23 +1,27 @@
 // A new caption (NewBlock.caption): its label, a SEQ field that counts it, and its words. It is made as the nearest of
 // the file's captions with its label is, else as the nearest of another: that one's paragraph, the sign between number
-// and words, the chapter's number before its own, and the look of each. Where the file has none it is Word's own, in the
-// Caption style. Its number is one more than that of the caption before it; those after it, and the references to them,
-// count on from it as from any other (captions.ts, refs.ts).
+// and words, the chapter's number before its own, and the look of each, all as they read with their pending changes
+// accepted. Where the file has none it is Word's own, in the Caption style. Its number is one more than that of the
+// caption before it; those after it, and the references to them, count on from it as from any other (captions.ts,
+// refs.ts). A label left out is by what it stands beside (caption-label.ts).
 import type { MarkSpan, NewCaption } from "@agentic-office/types";
-import { newRun, wAt, type W } from "../revisions/write/xml.ts";
+import { removes } from "../revisions/read/shape.ts";
 import { withFormat } from "../revisions/write/format.ts";
+import { newRun, wAt, type W } from "../revisions/write/xml.ts";
 import type { Definition } from "../styles/define.ts";
-import { builtinStyle, builtinXml } from "../styles/builtins.ts";
+import { builtinNamed, builtinXml } from "../styles/builtins.ts";
 import { effectiveProps, marksOf, type RunProps } from "../styles/index.ts";
-import { allPieces, child, children, fieldName, type Named, type Piece, type WPara } from "../wml/index.ts";
+import { child, children, fieldName, type Named, type Piece, type Story, type WPara } from "../wml/index.ts";
 import { elementRange, escapeText } from "../xml/index.ts";
-import { captionsIn, type Caption } from "./caption-copy.ts";
-import { copyOf } from "./field-copy.ts";
+import { captionsIn, nearestTo, type Caption } from "./caption-copy.ts";
+import { drawnAt, labelFor, ofAt } from "./caption-label.ts";
+import { typedCaptions } from "./caption-typed.ts";
+import { freeId } from "./contents.ts";
 import { withBuiltin } from "./first-use.ts";
 import type { NewLines } from "./insert.ts";
 import { formatFor, runsOf } from "./marked.ts";
 import { placeOfList, type ListSpot } from "./new-contents.ts";
-import { looksOf, shown } from "./ref-written.ts";
+import { shown } from "./ref-written.ts";
 import { sourceAt } from "./section.ts";
 import { found, locateTarget, type Context, type Found, type Target } from "./targets.ts";
 
@@ -37,17 +41,19 @@ interface Shape {
   readonly words: Look;
 }
 type Words = Extract<Piece, { k: "text" | "tab" }>;
-const isWords = (p: Piece): p is Words => (p.k === "text" || p.k === "tab") && p.revs.length === 0 && p.format === null;
+const isWords = (p: Piece): p is Words => p.k === "text" || p.k === "tab";
 const textIn = (p: Words): string => (p.k === "tab" ? "⇥" : p.text);
+/** What pieces show once their pending changes are accepted, less the marks of comments. */
+const standing = (pieces: readonly Piece[]): Piece[] => pieces.filter((x) => x.k !== "mark" && !("revs" in x && removes(x.revs)));
 
 /** What stands between a caption's number and its words: a sign or two and the room round them. */
 const SIGN = /^[ \u00a0⇥\u2002\u2003]*[.:;,)\]|\-\u2013\u2014]{0,2}[ \u00a0⇥\u2002\u2003]*/u;
 const WORDS_SIGN = ": ";
 
-/** The shape of a caption of the file; null for one that holds a pending change or more than words round its number. */
+/** The shape of a caption of the file; null for one that holds more than words round its number. */
 function shapeOf(n: Named, { p, f, at }: Caption): Shape | null {
-  if (at < 0 || f.revs.length > 0 || p.mark !== null || p.sect >= 0 || p.para.pageBreak === true || copyOf(n, f) === null) return null;
-  const before = p.pieces.slice(0, at).filter((x) => x.k !== "mark");
+  if (at < 0 || f.end < 0 || (p.mark !== null && removes([p.mark])) || p.sect >= 0 || p.para.pageBreak === true) return null;
+  const before = standing(p.pieces.slice(0, at));
   const styled = before.findIndex((x) => x.k === "field" && fieldName(x.instr) === "STYLEREF");
   const [head, tail] = styled < 0 ? [before, []] : [before.slice(0, styled), before.slice(styled + 1)];
   const chapter = styled < 0 ? null : before[styled];
@@ -57,9 +63,7 @@ function shapeOf(n: Named, { p, f, at }: Caption): Shape | null {
   if (space === undefined) return null;
   const look = ({ run, props }: Words): Look => ({ run, props });
   const w = wAt(n.t, p.at);
-  const copied = chapter?.k === "field" ? copyOf(n, chapter) : "";
-  if (copied === null) return null;
-  const rest = p.pieces.slice(at + 1).filter((x) => x.k !== "mark");
+  const rest = standing(p.pieces.slice(at + 1));
   const after = rest.slice(0, rest.findIndex((x) => !isWords(x)) < 0 ? rest.length : rest.findIndex((x) => !isWords(x))) as Words[];
   const text = after.map(textIn).join("");
   const sign = SIGN.exec(text)?.[0] ?? "";
@@ -68,69 +72,54 @@ function shapeOf(n: Named, { p, f, at }: Caption): Shape | null {
     let to = 0;
     return after.find((x) => (to += textIn(x).length) > k);
   };
-  const number = f.result.find(isWords) ?? first;
+  /** How a field shows its result. */
+  const result = (x: Caption["f"]): Look => look(standing(x.result).find(isWords) ?? first);
   const worded = sign !== "" && sign.length < text.length;
   return {
     like: p,
     label: { ...look(first), space },
-    chapter: {
-      xml: chapter === null || chapter === undefined ? "" : `${copied}${tail.filter(isWords).map((x) => newRun(w, looksOf(n, x.run), textIn(x))).join("")}`,
-      text: chapter?.k === "field" ? `⟦field STYLEREF: "${shown(chapter.result)}"⟧${tail.filter(isWords).map(textIn).join("")}` : "",
-    },
-    number: { ...look(number), switches: f.instr.replace(/^\s*SEQ\s+(?:"[^"]*"|[^\s"\\]+)/iu, "").replace(/\\[rchRCH]\s*\d*(?=\s|$)/gu, "").trim() },
+    chapter:
+      chapter?.k !== "field"
+        ? { xml: "", text: "" }
+        : {
+            xml: `${fieldXml(w, lookXml(n, w, result(chapter)), chapter.instr, shown(chapter.result))}${tail.map((x) => newRun(w, lookXml(n, w, x), textIn(x))).join("")}`,
+            text: `⟦field STYLEREF: "${shown(chapter.result)}"⟧${tail.map(textIn).join("")}`,
+          },
+    number: { ...result(f), switches: f.instr.replace(/^\s*SEQ\s+(?:"[^"]*"|[^\s"\\]+)/iu, "").replace(/\\[rchRCH]\s*\d*(?=\s|$)/gu, "").trim() },
     sign: { ...look(holding(0) ?? first), text: worded ? sign : WORDS_SIGN },
     words: look(holding(worded ? sign.length : 0) ?? first),
   };
 }
 
-const nearest = (all: readonly Caption[], at: number): Caption[] => [...all].sort((a, b) => Math.abs(a.p.at - at) - Math.abs(b.p.at - at));
-
-/** The block of the body beside element `at`, before or after it; -1 for none. */
-function beside(n: Named, at: number, step: 1 | -1): number {
-  const kids = children(n, n.t.parent[at] ?? -1).filter((c) => ["w:p", "w:tbl", "w:sdt"].includes(n.name[c] ?? ""));
-  return kids[kids.indexOf(at) + step] ?? -1;
-}
-const isTable = (n: Named, at: number): boolean => at >= 0 && n.name[at] === "w:tbl";
-/** Whether a caption stands over a table or under one. */
-const ofTable = (n: Named, p: WPara): boolean => isTable(n, beside(n, p.at, 1)) || isTable(n, beside(n, p.at, -1));
-
-/** Whether what the new caption goes over is drawn: a table, or a paragraph that shows a picture and no words. */
-function overDrawn(n: Named, t: Target, at: number): boolean {
-  if (isTable(n, at)) return true;
-  const s = t.block.source;
-  if (s.k !== "p" && s.k !== "object") return false;
-  const all = [...allPieces([s.para])].filter((x) => x.k !== "mark");
-  return all.some((x) => x.k === "object") && all.every((x) => x.k === "object" || (x.k === "text" && x.text.trim() === ""));
-}
-
-/** The label of a new caption: the one asked, else by the file's captions of such things. */
-function labelAt(c: Context, n: Named, all: readonly Caption[], { where, index, at }: ListSpot, t: Target, asked: string | undefined): string {
+/** The label of a new caption: the one asked, else by what it goes beside. */
+function labelAt(c: Context, n: Named, story: Story, all: readonly Caption[], spot: ListSpot, asked: string | undefined): string {
   if (asked !== undefined) return asked;
   // A picture that an operation before it puts at the same place stands over it.
-  const own = c.batch?.[index];
-  const put = own?.op !== "insert_blocks" ? undefined : c.batch?.slice(0, index).findLast((x) => x.op === "insert_blocks" && x.anchor === own.anchor && x.where === own.where);
+  const own = c.batch?.[spot.index];
+  const put = own?.op !== "insert_blocks" ? undefined : c.batch?.slice(0, spot.index).findLast((x) => x.op === "insert_blocks" && x.anchor === own.anchor && x.where === own.where);
   const under = put?.op === "insert_blocks" && put.blocks.at(-1)?.picture !== undefined;
-  const drawn = under || overDrawn(n, t, at);
-  const other = beside(n, at, where === "after" ? 1 : -1);
-  const table = (!under && isTable(n, at)) || (!drawn && isTable(n, other));
-  const alike = nearest(all, at).find((x) => x.label !== "" && ofTable(n, x.p) === table);
-  return alike?.label ?? (table ? "Table" : "Figure");
+  // Those typed by hand, and those that this batch puts in with a label asked.
+  const others = [
+    ...typedCaptions(story, c.wdoc.sheet).map((x) => x.label),
+    ...(c.batch ?? []).flatMap((x) => (x.op === "insert_blocks" ? x.blocks.flatMap((b) => b.caption?.label ?? []) : [])),
+  ];
+  return labelFor(story, nearestTo(story, all, placeIn(n, spot)), others, under ? "picture" : ofAt(story, spot.at, spot.where));
 }
 
-const placeIn = (n: Named, { where, at }: Pick<ListSpot, "where" | "at">): number =>
-  where === "after" ? elementRange(n.t, at).to : (n.t.start[at] ?? 0);
+/** The token that a place comes before. */
+const placeIn = (n: Named, { where, at }: Pick<ListSpot, "where" | "at">): number => (where === "after" ? (n.t.pair[at] ?? at) + 1 : at);
 
 /** The number a new caption of `series` shows at `spot`: one more than the one before it, new ones of its batch with it. */
-function numberAt(c: Context, n: Named, all: readonly Caption[], series: string, spot: ListSpot): string {
+function numberAt(c: Context, n: Named, story: Story, all: readonly Caption[], series: string, spot: ListSpot): string {
   const from = placeIn(n, spot);
-  const before = all.filter((x) => x.series.toLowerCase() === series.toLowerCase() && (n.t.start[x.p.at] ?? 0) < from);
+  const before = all.filter((x) => x.series.toLowerCase() === series.toLowerCase() && x.p.at < from);
   const last = shown(before.at(-1)?.f.result ?? []).trim();
   const beside = (c.batch ?? []).slice(0, spot.index).flatMap((op, index) => {
     const news = op.op === "insert_blocks" ? op.blocks.filter((b) => b.caption !== undefined) : [];
     const t = news.length === 0 || op.op !== "insert_blocks" ? null : locateTarget(c, op.anchor);
     if (t?.ok !== true || op.op !== "insert_blocks") return [];
     const at = { where: op.where, index, at: sourceAt(t.value.block) };
-    return placeIn(n, at) > from ? [] : news.filter((b) => seriesFor(all, labelAt(c, n, all, at, t.value, b.caption?.label)) === series);
+    return placeIn(n, at) > from ? [] : news.filter((b) => seriesFor(all, labelAt(c, n, story, all, at, b.caption?.label)) === series);
   });
   return `${(/^\d+$/u.test(last) ? Number(last) : before.length) + beside.length + 1}`;
 }
@@ -139,8 +128,17 @@ const labelled = (x: Caption, label: string): boolean => [x.label.toLowerCase(),
 /** The series that captions of this label count: the file's, else one of its name. */
 const seriesFor = (all: readonly Caption[], label: string): string => all.find((x) => labelled(x, label))?.series ?? label.replaceAll(" ", "_");
 
+/** The properties that a run has with a pending change of them accepted. */
+function propsOf(n: Named, { run }: Pick<Look, "run">): { readonly name: string; readonly xml: string }[] {
+  const rPr = run < 0 ? -1 : child(n, run, "w:rPr");
+  return (rPr < 0 ? [] : children(n, rPr)).flatMap((c) => {
+    const { from, to } = elementRange(n.t, c);
+    return n.name[c] === "w:rPrChange" ? [] : [{ name: n.name[c] ?? "", xml: n.t.source.slice(from, to) }];
+  });
+}
+const rPrOf = (w: W, inner: string): string => (inner === "" ? "" : `<${w.el("rPr")}>${inner}</${w.el("rPr")}>`);
 /** The w:rPr of new words in this look. */
-const lookXml = (n: Named, { run }: Look): string => (run < 0 ? "" : looksOf(n, run));
+const lookXml = (n: Named, w: W, look: Pick<Look, "run">): string => rPrOf(w, propsOf(n, look).map((x) => x.xml).join(""));
 
 /** A field of plain runs in one look, its result `text`. */
 function fieldXml(w: W, rPr: string, code: string, text: string): string {
@@ -152,25 +150,17 @@ function fieldXml(w: W, rPr: string, code: string, text: string): string {
 
 /** Words with the marks given them, in this look, whose own marks stay on all of them. */
 export function wordsXml(n: Named, w: W, text: string, marks: readonly MarkSpan[] | undefined, look: Look): string {
-  const rPr = look.run < 0 ? -1 : child(n, look.run, "w:rPr");
-  const base = (rPr < 0 ? [] : children(n, rPr)).map((c) => {
-    const { from, to } = elementRange(n.t, c);
-    return { name: n.name[c] ?? "", xml: n.t.source.slice(from, to) };
-  });
+  const base = propsOf(n, look);
   const pieces = text === "" ? [] : (runsOf(text, 0, marks, marksOf(look.props)) ?? [{ text, marks: null }]);
-  return pieces
-    .map((x) => {
-      const inner = withFormat(w, base, x.marks === null ? {} : formatFor(x.marks, look.props));
-      return newRun(w, inner === "" ? "" : `<${w.el("rPr")}>${inner}</${w.el("rPr")}>`, x.text);
-    })
-    .join("");
+  return pieces.map((x) => newRun(w, rPrOf(w, withFormat(w, base, x.marks === null ? {} : formatFor(x.marks, look.props))), x.text)).join("");
 }
 
 /** The file's Caption style, or Word's. */
 function captionStyle(c: Context, defines: Definition[]): { readonly id: string | null; readonly props: RunProps } {
   const { sheet } = c.wdoc;
   const own = [...sheet.byId].find(([, s]) => s.name?.toLowerCase() === "caption")?.[0];
-  const built = own === undefined ? builtinStyle(sheet, "Caption", "paragraph") : null;
+  const word = own === undefined ? builtinNamed("Caption", "paragraph") : null;
+  const built = word === null ? null : { ...word, id: freeId(sheet, word.id) };
   if (built !== null) defines.push({ k: "style", id: built.id, xml: builtinXml(sheet, built) });
   const id = own ?? built?.id ?? null;
   return { id, props: effectiveProps(built === null ? sheet : withBuiltin(sheet, built), id, null, {}) };
@@ -188,13 +178,15 @@ export function newCaption(
   if (!place.ok) return place;
   const n = place.value;
   const w = wAt(n.t, spot.at);
-  const all = captionsIn(c.wdoc.stories.find((s) => s.scope === "body"));
-  const label = labelAt(c, n, all, spot, t, asked.label);
-  const own = nearest(all.filter((x) => labelled(x, label)), spot.at);
+  const story = c.wdoc.stories.find((s) => s.named === n) as Story;
+  const all = captionsIn(story);
+  const label = labelAt(c, n, story, all, spot, asked.label);
+  const near = nearestTo(story, all, placeIn(n, spot));
+  const own = near.filter((x) => labelled(x, label));
   const [like] = own;
   const series = seriesFor(all, label);
-  const shape = [...own, ...nearest(all.filter((x) => !labelled(x, label)), spot.at)].reduce<Shape | null>((s, x) => s ?? shapeOf(n, x), null);
-  const number = numberAt(c, n, all, series, spot);
+  const shape = [...own, ...near.filter((x) => !labelled(x, label))].reduce<Shape | null>((s, x) => s ?? shapeOf(n, x), null);
+  const number = numberAt(c, n, story, all, series, spot);
   const word = like?.label === undefined || like.label === "" ? label : like.label;
 
   const defines: Definition[] = [];
@@ -204,15 +196,15 @@ export function newCaption(
   const switches = shape?.number.switches ?? "\\* ARABIC";
   const sign = shape?.sign ?? { ...plain, text: WORDS_SIGN };
   const markup = [
-    newRun(w, lookXml(n, shape?.label ?? plain), `${word}${space}`),
+    newRun(w, lookXml(n, w, shape?.label ?? plain), `${word}${space}`),
     shape?.chapter.xml ?? "",
-    fieldXml(w, lookXml(n, shape?.number ?? plain), ` SEQ ${series}${switches === "" ? "" : ` ${switches}`} `, number),
-    text === "" ? "" : newRun(w, lookXml(n, sign), sign.text),
+    fieldXml(w, lookXml(n, w, shape?.number ?? plain), ` SEQ ${series}${switches === "" ? "" : ` ${switches}`} `, number),
+    text === "" ? "" : newRun(w, lookXml(n, w, sign), sign.text),
     wordsXml(n, w, text, marks, shape?.words ?? plain),
   ].join("");
   const shows = `${word}${space}${shape?.chapter.text ?? ""}⟦field SEQ: "${number}"⟧${text === "" ? "" : sign.text}${text}`;
   // Word keeps a caption over a table or a picture on its page.
-  const keeps = style !== null && spot.where === "before" && overDrawn(n, t, spot.at) ? `<${w.el("keepNext")}/>` : "";
+  const keeps = style !== null && spot.where === "before" && drawnAt(story, spot.at) ? `<${w.el("keepNext")}/>` : "";
   const block =
     style === null
       ? { like: shape?.like ?? null }

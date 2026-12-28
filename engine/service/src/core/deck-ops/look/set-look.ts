@@ -141,13 +141,11 @@ function paragraphsOf(w: LookWork, t: Target): { u: Unit; ps: Para0[] } | Refusa
         return wrongUnit(u, "a piece with text or a shape", "deck.picture");
       if (!pieceExpectOk(w.d.bound, u, t.expect))
         return mismatch(w.d.bound, u.anchor, t.expect, pieceLabels(w.d.bound, u)[0] ?? "");
-      const ps = bodiesOf(w, u).flatMap((loc) =>
-        withText(
-          loc,
-          loc.body.paragraphs.map((_, k) => k),
-        ),
-      );
-      return { u, ps };
+      const bodies = bodiesOf(w, u);
+      const ps = bodies.flatMap((loc) => withText(loc, loc.body.paragraphs.map((_, k) => k)));
+      // A piece that holds spaces alone has them set, as a line kept free between two others.
+      const blank = (): Para0[] => bodies.flatMap((loc) => loc.body.paragraphs.flatMap((x, p) => (x.runs.length > 0 ? [{ loc, p }] : [])));
+      return { u, ps: ps.length > 0 ? ps : blank() };
     }
     case "slide":
       return wrongUnit(u, "a piece, a paragraph, a cell or a bullet group", "deck.slides");

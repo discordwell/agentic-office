@@ -14,10 +14,14 @@ import {
   type Refused,
 } from "@agentic-office/contracts";
 import type { AnchorId, CallId, FileId } from "@agentic-office/types";
+import { bindAnchors } from "../core/anchors/index.ts";
 import { claimsResult } from "../core/checks/index.ts";
 import { showsMarks } from "../core/marks/index.ts";
 import { openPackage, Unopened } from "../core/opc/index.ts";
+import { keptWith } from "../core/kept.ts";
 import { DEFAULT_LIMIT, outline, project, RESULT_CHARS, viewOf } from "../core/projection/index.ts";
+import { viewParts } from "../core/projection/policy.ts";
+import { headerOf } from "../core/projection/project.ts";
 import { liveAnchor } from "./docx/anchors.ts";
 import { checkReport, viewContext } from "./docx/checks.ts";
 import type { WordDoc, WordKernel } from "./docx/types.ts";
@@ -170,8 +174,15 @@ export async function storiesOf(s: WordKernel, file: FileId): Promise<readonly P
   const doc = await draftOf(s, file, listed.name);
   const view = viewContext(doc, s.deps.policy);
   const whole = { limit: Number.MAX_SAFE_INTEGER, budgetChars: Number.MAX_SAFE_INTEGER, grid: true } as const;
-  return viewOf(doc.state.doc.doc).stories.map((x) => project(doc.state.doc, { scope: x.scope, ...whole }, view));
+  const shown = viewOf(doc.state.doc.doc);
+  const bound = bindAnchors(shown, doc.state.doc.anchors);
+  const header = headerOf(view);
+  const by = [view.viewer.author, viewParts(view).join(), showsMarks(view), ...bound.stories.flatMap((s) => s.anchors)];
+  const stories = wholeBy(shown, by, () => shown.stories.map((x) => project(doc.state.doc, { scope: x.scope, ...whole }, view)));
+  return stories.map((p) => ({ ...p, header }));
 }
+/** By the draft's view: another session on the same file, whose blocks have the same names, reads the same blocks. */
+const wholeBy = keptWith<readonly Projection[]>();
 
 export async function checkOf(
   s: WordKernel,

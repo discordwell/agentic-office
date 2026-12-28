@@ -153,6 +153,15 @@ export function knownOf(
   deckMd: string | undefined = b.files["deck.md"],
   files: ReadonlyMap<string, string> | null = null,
 ): Known {
+  // Each step of a save asks it of the same layout, and what is parsed with it is held by it (parse.ts).
+  if (deckMd !== b.files["deck.md"] || files !== null) return knownAnew(b, deckMd, files);
+  const known = KNOWN.get(b) ?? knownAnew(b, deckMd, null);
+  KNOWN.set(b, known);
+  return known;
+}
+const KNOWN = new WeakMap<DeckBase, Known>();
+
+function knownAnew(b: DeckBase, deckMd: string | undefined, files: ReadonlyMap<string, string> | null): Known {
   const size = slideSizeIn(deckMd);
   return {
     pieces: new Set(b.pieces),

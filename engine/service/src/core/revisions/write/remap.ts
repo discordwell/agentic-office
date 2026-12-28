@@ -45,18 +45,32 @@ function keys(
 ): string[][] {
   return view.stories.map((story, k) => {
     const n = view.wdoc.stories[k]?.named;
-    const maps = new Map<string, Map<number, number>>();
     return story.blocks.map((b) => {
       const [name, token, what] = identity(b);
       if (n === undefined) return "";
-      let ords = maps.get(name);
-      if (ords === undefined) {
-        ords = ordinals(n, name);
-        maps.set(name, ords);
-      }
-      return `${story.part}|${name}|${old(story.part, name, ords.get(token) ?? -1) ?? -1}|${what}`;
+      return `${story.part}|${name}|${old(story.part, name, ordinals(n, name).get(token) ?? -1) ?? -1}|${what}`;
     });
   });
+}
+
+/** Whether each block stands where it did and is of the element it was of, as after a decision that takes out no block. */
+function unmoved(before: DocView, after: DocView, survivors: ReadonlyMap<PartName, Survivors>, map: AnchorMap): boolean {
+  let blocks = 0;
+  const same = before.stories.every((was, k) => {
+    const now = after.stories[k];
+    const [m, n] = [before.wdoc.stories[k]?.named, after.wdoc.stories[k]?.named];
+    if (now === undefined || m === undefined || n === undefined || now.part !== was.part || now.scope !== was.scope || now.blocks.length !== was.blocks.length) return false;
+    blocks += was.blocks.length;
+    const left = survivors.get(was.part);
+    return was.blocks.every((b, i) => {
+      const c = now.blocks[i];
+      if (c === undefined || b.path.length !== c.path.length || !b.path.every((x, p) => x === c.path[p])) return false;
+      const [[name, el, what], [name2, el2, what2]] = [identity(b), identity(c)];
+      const nth = ordinals(n, name2).get(el2) ?? -1;
+      return name === name2 && what === what2 && (ordinals(m, name).get(el) ?? -1) === (left?.old(name2, nth) ?? nth);
+    });
+  });
+  return same && before.stories.length === after.stories.length && blocks === map.entries.length;
 }
 
 export function remap(
@@ -66,6 +80,7 @@ export function remap(
   label: string,
 ): AnchorMap {
   const before = bindAnchors(viewOf(state.doc), state.anchors);
+  if (unmoved(before.view, viewOf(doc), survivors, state.anchors)) return state.anchors;
   const oldKeys = keys(before.view, (_p, _n, o) => o);
   const byKey = new Map<string, AnchorId>();
   before.stories.forEach((s, k) =>
