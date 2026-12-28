@@ -89,6 +89,8 @@ export interface QuoteRef {
 
 export type FillValue =
   | { readonly t: "text"; readonly text: string }
+  /** A number by its value, whatever marks the field writes one with. */
+  | { readonly t: "number"; readonly value: number }
   | { readonly t: "check"; readonly on: boolean }
   | { readonly t: "choose"; readonly exports: readonly string[] }
   | { readonly t: "clear" };
@@ -223,6 +225,26 @@ export interface StampSpec {
   readonly size: number;
 }
 
+/** A colour's red, green and blue, from 0 to 1. */
+export type Rgb = readonly [number, number, number];
+/**
+ * A mark laid where a person clicked or dragged, in display points. `at` is the top left corner of a note's icon, a stamp
+ * and a picture, the middle of a tick, and the left end of a line of words, halfway up. A size, a width or a colour that
+ * is null is the kind's own, or the page's near by. `picture` names one the caller gives beside the batch.
+ */
+export type LaidMark =
+  | { readonly kind: "note"; readonly at: LaidAt; readonly text: string; readonly colour: Rgb | null }
+  | { readonly kind: QuadMark; readonly quads: readonly Rect[]; readonly text: string; readonly colour: Rgb | null }
+  | { readonly kind: "stamp"; readonly at: LaidAt; readonly text: string; readonly width: number | null; readonly colour: Rgb | null }
+  | { readonly kind: "words"; readonly at: LaidAt; readonly text: string; readonly size: number | null; readonly width: number | null; readonly colour: Rgb | null }
+  | { readonly kind: "tick"; readonly sign: "tick" | "cross"; readonly at: LaidAt; readonly size: number | null; readonly colour: Rgb | null }
+  | { readonly kind: "picture"; readonly at: LaidAt; readonly width: number; readonly picture: string };
+export type QuadMark = "highlight" | "underline" | "strikeout" | "squiggly";
+export interface LaidAt {
+  readonly x: number;
+  readonly top: number;
+}
+
 /**
  * One operation in the core's terms: pages are keys, fields, notes, bookmarks and marks are anchors, and a quote is
  * resolved to character runs of draft `base`.
@@ -233,6 +255,8 @@ export type PdfOp =
       readonly field: AnchorId;
       readonly value: FillValue;
       readonly expect: string | boolean | null;
+      /** The value is a person's own: only the field's format says what it takes, and not what its label asks for. */
+      readonly asGiven?: true;
     }
   | {
       readonly op: "markup";
@@ -276,6 +300,19 @@ export type PdfOp =
       readonly text: string | null;
       readonly was: string | null;
     }
+  /** A mark laid at a place, under the name `nm` that the caller gives it. */
+  | { readonly op: "lay"; readonly page: PageKey; readonly nm: string; readonly mark: LaidMark }
+  /** What is given of a mark there is, anybody's, is so from now on: its words, colour, page and box. */
+  | {
+      readonly op: "relay";
+      readonly note: AnchorId;
+      readonly text?: string;
+      readonly colour?: Rgb;
+      readonly page?: PageKey;
+      readonly rect?: Rect;
+    }
+  /** A mark as a file the caller gives beside the batch, `from`, has it, on `page`, in place of `note` where that is there. */
+  | { readonly op: "put_back"; readonly from: string; readonly ref: ObjRef; readonly page: PageKey; readonly note: AnchorId | null }
   /** The whole list of the file's pages after the op, in order: the same list sent twice changes nothing. */
   | { readonly op: "pages"; readonly pages: readonly AskedPage[] }
   | {

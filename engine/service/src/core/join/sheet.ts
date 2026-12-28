@@ -56,6 +56,16 @@ export class Sheet {
     if (!ofKind.has("paragraph"))
       for (const [id, s] of this.byId)
         if (s.kind === "paragraph" && s.name.toLowerCase() === "normal") ofKind.set("paragraph", id);
+    // A style based on itself, by way of others too, stands on none.
+    for (const [id, s] of this.byId) {
+      const seen = new Set([id]);
+      let at = s.basedOn;
+      while (at !== null && !seen.has(at)) {
+        seen.add(at);
+        at = this.byId.get(at)?.basedOn ?? null;
+      }
+      if (at === id) this.byId.set(id, { ...s, basedOn: null });
+    }
     this.defaults = defaults;
     this.ofKind = ofKind;
   }

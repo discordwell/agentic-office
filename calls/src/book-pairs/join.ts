@@ -4,12 +4,12 @@ import { joinBooks as joined, type JoinClash, type LeftOut, type Spot } from "@a
 import { diffBooks, thingsOf } from "@agentic-office/service/core/book-pairs";
 import type { WorkbookModel } from "@agentic-office/service/core/sml";
 import type { JoinOptions, Note, Refused, Versions } from "../types.ts";
-import { changesOf, movedOf, toldOf } from "./told.ts";
+import { changesOf, movedOf, toldOf } from "./changes.ts";
 import { notesOf } from "./compare.ts";
-import { bookIn } from "./open.ts";
-import { calculator } from "./session.ts";
-import { addressOf, cellLine, colsText, orderLine, rowLine, rowsText } from "./wording.ts";
-import type { BookChange, BookClash, BookJoined } from "./types.ts";
+import { bookIn } from "../book/open.ts";
+import { calculator } from "../book/calculator.ts";
+import { addressOf, cellLine, colsText, orderLine, rowLine, rowsText } from "./lines.ts";
+import type { BookChange, BookClash, BookJoined } from "../book/types.ts";
 import { cellKey } from "@agentic-office/service/ao/xlsx";
 
 /** The most the formulas may take that read changes of both sides. */
@@ -47,7 +47,7 @@ function leftOut(theirs: WorkbookModel, l: LeftOut, change: BookChange | undefin
   return { code: "not_brought", line, said: `${line ?? "A change"} did not come over: ${WHY[code] ?? `the file does not take it (${code})`}. \`differs\` has it.` };
 }
 
-export async function joinBooks({ base, theirs, now }: Versions, { prefer = "now", only, date = new Date() }: JoinOptions): Promise<BookJoined | Refused> {
+export async function joinWorkbooks({ base, theirs, now }: Versions, { prefer = "now", only, date = new Date() }: JoinOptions): Promise<BookJoined | Refused> {
   const files = [bookIn(base), bookIn(theirs), bookIn(now)];
   const [b, t, n] = files.flatMap((f) => (f.ok ? [f.book] : []));
   if (b === undefined || t === undefined || n === undefined) return { ok: false, refused: files.flatMap((f) => (f.ok ? [] : [f.refused])).slice(0, 1) };

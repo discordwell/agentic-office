@@ -4,8 +4,8 @@ import { itemOf, type BookDiff, type BookThings, type SheetDiff, type ThingsDiff
 import type { ChartModel, ConditionalFormat, DefinedName, Hyperlink, Note, SheetModel, TableModel, Validation, WorkbookModel } from "@agentic-office/service/core/sml";
 import { cellKey, lookOf, PLAIN, validationWords } from "@agentic-office/service/ao/xlsx";
 import { columnLetters, formatA1, quoteSheet, type Area } from "@agentic-office/types";
-import { colsText, rowsText, sheetLine } from "./wording.ts";
-import type { BookChange, BookPart } from "./types.ts";
+import { colsText, rowsText, sheetLine } from "./lines.ts";
+import type { BookChange, BookPart } from "../book/types.ts";
 
 export interface Told {
   readonly item: string;

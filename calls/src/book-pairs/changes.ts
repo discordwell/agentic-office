@@ -5,10 +5,10 @@ import type { CellModel, SheetModel } from "@agentic-office/service/core/sml";
 import { cellKey } from "@agentic-office/service/ao/xlsx";
 import { MAX_COLS, MAX_ROWS } from "@agentic-office/types";
 import { withIds } from "../change-id.ts";
-import { cellOf, commentsOn } from "./cells.ts";
-import { addressOf, cellLine, cellsLine, colsText, orderLine, rowLine, rowsText, sheetLine } from "./wording.ts";
-import { thingsTold } from "./told-things.ts";
-import type { BookChange, BookMoved } from "./types.ts";
+import { cellOf, commentsOn } from "../book/cells.ts";
+import { addressOf, cellLine, cellsLine, colsText, orderLine, rowLine, rowsText, sheetLine } from "./lines.ts";
+import { thingsTold } from "./things.ts";
+import type { BookChange, BookMoved } from "../book/types.ts";
 
 type Change = Omit<BookChange, "id">;
 /** A change with the row of the newer sheet it stands at, a half for what stood there and is gone, and what it is of. */

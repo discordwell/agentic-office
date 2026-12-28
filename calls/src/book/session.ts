@@ -1,6 +1,5 @@
 // A workbook's save in memory: each of its turns opens the workbook session over the bytes as the last one left them,
-// on a door and a side store that end with the call. The engine that works formulas out is one for the process, kept
-// warm between calls: it holds nothing of a file, and lets the process end.
+// on a door and a side store that end with the call.
 import {
   CONTROL_DECK_ARM,
   CONTROL_DECK_VIEW,
@@ -21,7 +20,6 @@ import {
 } from "@agentic-office/contracts";
 import { newId, type Clock, type ToolActor } from "@agentic-office/ids";
 import { SideStore } from "@agentic-office/runtime/ao";
-import { ironCalc, type IronCalc } from "@agentic-office/runtime/calc";
 import { DEFAULT_LIMITS } from "@agentic-office/service/core";
 import { openSheetSession } from "@agentic-office/service/engine";
 import { layoutOf, type OpenTurn, type WorkbookLayout } from "@agentic-office/service/folder/xlsx";
@@ -31,14 +29,12 @@ import type { CallId, TurnId } from "@agentic-office/types";
 import { MemoryDoor } from "../door.ts";
 import { ENTROPY } from "../file.ts";
 import type { OpenFile } from "../open.ts";
+import { calculator } from "./calculator.ts";
 import { linesIn, type Laid } from "./lines.ts";
 import { bookIn, type Book } from "./open.ts";
 
 const NAME = "file.xlsx";
 const RENDER = callRenderer("mcp", withClosing([...WORKBOOK_TABLE, docRender], "built"));
-
-let engine: IronCalc | null = null;
-export const calculator = (): IronCalc => (engine ??= ironCalc());
 
 /** The file as a turn leaves it. */
 export interface InMemory {

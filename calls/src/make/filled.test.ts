@@ -1,0 +1,227 @@
+// make, a template filled: its places of every kind and in every part, each in its own look, the rows of a list, and what
+// is said of the rest.
+import { unreadPart } from "@agentic-office/service/core";
+import { expect, test } from "vitest";
+import { make, read, type FillValue, type MadeFilled, type Refused } from "../index.ts";
+import { field, para, partOf, run, table, word } from "../testing/word.ts";
+
+const NOW = new Date("2027-03-02T09:00:00Z");
+const texts = async (file: Uint8Array): Promise<string[]> => {
+  const r = await read(file);
+  if (!r.ok) throw new Error(r.refused[0]?.said);
+  return r.lines.map((l) => l.text);
+};
+async function filled(template: Uint8Array, values: Readonly<Record<string, FillValue>>): Promise<MadeFilled> {
+  const r = await make({ as: "word", fill: template, values, now: NOW });
+  if (!r.ok) throw new Error(JSON.stringify(r.refused));
+  expect(unreadPart(template, r.file)).toBeNull();
+  return r;
+}
+async function refused(template: Uint8Array, values: Readonly<Record<string, FillValue>>): Promise<Refused["refused"]> {
+  const r = await make({ as: "word", fill: template, values });
+  if (r.ok) throw new Error("it was made");
+  return r.refused;
+}
+/** A run of these words with these properties. */
+const look = (props: string, text: string): string => `<w:r><w:rPr>${props}</w:rPr><w:t xml:space="preserve">${text}</w:t></w:r>`;
+/** A control round runs, and round whole paragraphs where `content` is some. */
+const control = (props: string, content: string): string => `<w:sdt><w:sdtPr>${props}</w:sdtPr><w:sdtContent>${content}</w:sdtContent></w:sdt>`;
+const hint = (text: string): string => look('<w:rStyle w:val="PlaceholderText"/>', text);
+const HINT = "<w:showingPlcHdr/>";
+
+test("a typed mark of any kind takes its value, also where its letters lie in several runs, in the look of its name", async () => {
+  const template = word(
+    para(run("Between [Client] and {{Yard}}, «Berth», &lt;&lt;Berth&gt;&gt; and {client}.")) + para(`${run("Dear [")}${look("<w:b/>", "Cli")}${look("<w:i/>", "ent")}${run("], welcome.")}`),
+  );
+  const made = await filled(template, { Client: "Ann & Tove", Yard: "Heron Yard", Berth: 12 });
+  expect(await texts(made.file)).toEqual(["Between Ann &amp; Tove and Heron Yard, 12, 12 and Ann &amp; Tove.".replaceAll("&amp;", "&"), "Dear **Ann & Tove**, welcome."]);
+  expect(made.filled).toEqual([
+    { name: "Client", place: "typed", mark: "[Client]", count: 3, shows: "Ann & Tove" },
+    { name: "Yard", place: "typed", mark: "{{Yard}}", count: 1, shows: "Heron Yard" },
+    { name: "Berth", place: "typed", mark: "«Berth»", count: 2, shows: "12" },
+  ]);
+});
+
+test("a merge field gives way to its value, with what its switches say of it, and the file is no main document of a merge", async () => {
+  const template = word(
+    para(`${run("Fee: ")}${field(String.raw`MERGEFIELD Fee \# "#,##0.00 €"`, "«Fee»")}${field(String.raw`MERGEFIELD Note \b " ("  \f ")"`, "«Note»")}`) +
+      para(`<w:fldSimple w:instr=" MERGEFIELD Boat_name \\* Upper "><w:r><w:rPr><w:b/></w:rPr><w:t>«Boat_name»</w:t></w:r></w:fldSimple>${run(" on ")}${field(String.raw`MERGEFIELD Day \@ "d MMM yyyy"`, "«Day»")}`),
+    { settings: '<w:mailMerge><w:mainDocumentType w:val="formLetters"/><w:query w:val="SELECT * FROM boats"/></w:mailMerge>' },
+  );
+  const made = await filled(template, { Fee: 1240.5, Note: null, "Boat name": "Heron", Day: { date: "2027-04-03" } });
+  expect(await texts(made.file)).toEqual(["Fee: 1,240.50 €", "**HERON** on 3 Apr 2027"]);
+  expect(partOf(made.file)).not.toContain("instrText");
+  expect(partOf(made.file, "/word/settings.xml")).not.toContain("mailMerge");
+  expect(made.notes.map((n) => n.code)).toEqual(["merge_ended"]);
+});
+
+test("a condition comes to the text that its merge fields call for, and stays whole where one of them has no value", async () => {
+  const char = (type: string): string => `<w:r><w:fldChar w:fldCharType="${type}"/></w:r>`;
+  const code = (text: string): string => `<w:r><w:instrText xml:space="preserve">${text}</w:instrText></w:r>`;
+  const when = (name: string, rest: string): string => `${char("begin")}${code(" IF ")}${field(`MERGEFIELD ${name}`, `«${name}»`)}${code(rest)}${char("separate")}${run("as it was")}${char("end")}`;
+  const template = word(
+    para(when("Phone", ' = "" "no phone" "one"')) + para(when("Mail", ' = "" "no mail" "by mail"')) + para(when("Hours", ' &gt; 3 "long" "short"')) + para(when("Berth", ' = "2*" "north" "south"')),
+  );
+  const made = await filled(template, { Phone: "", Mail: "ann teal", Hours: 12 });
+  expect(await texts(made.file)).toEqual(["no phone", "by mail", "long", expect.stringContaining("as it was")]);
+  expect(made.open).toEqual([{ name: "Berth", place: "merge", mark: "«Berth»", count: 1 }]);
+});
+
+test("a merge field in the code of a link becomes part of its address", async () => {
+  const char = (type: string): string => `<w:r><w:fldChar w:fldCharType="${type}"/></w:r>`;
+  const code = (text: string): string => `<w:r><w:instrText xml:space="preserve">${text}</w:instrText></w:r>`;
+  const template = word(para(`${char("begin")}${code(' HYPERLINK "mailto:')}${field("MERGEFIELD Mail", "«Mail»")}${code('" ')}${char("separate")}${run("Write to us")}${char("end")}`));
+  const made = await filled(template, { Mail: "ann@heron.example" });
+  expect(await texts(made.file)).toEqual(["[Write to us](mailto:ann@heron.example)"]);
+});
+
+test("brackets round a control are words, and the control is the place", async () => {
+  const made = await filled(word(para(`${run("[")}${control('<w:alias w:val="Client"/><w:text/>', run("Name of the client"))}${run("]")}`)), { Client: "Ann" });
+  expect(made.filled).toEqual([{ name: "Client", place: "field", mark: "", count: 1, shows: "Ann" }]);
+  expect(partOf(made.file).replace(/<[^>]*>/gu, "").trim()).toBe("[Ann]");
+});
+
+test("a sum under a row that a list repeated is worked out again", async () => {
+  const sum = (code: string): string => `<w:tc><w:p>${field(code, "0.00")}</w:p></w:tc>`;
+  const template = word(
+    table([["Boat", "Fee"], ["[Boat]", "[Fee]"]]).replace("</w:tbl>", `<w:tr><w:tc>${para(run("Total"))}</w:tc>${sum(String.raw`=SUM(ABOVE) \# "€ #,##0.00"`)}</w:tr></w:tbl>`) + para(run("End")),
+  );
+  const made = await filled(template, { Boats: [{ Boat: "Heron", Fee: 1240 }, { Boat: "Gig 4", Fee: "27.50" }] });
+  expect(partOf(made.file)).toContain(">€ 1,267.50<");
+  expect(made.notes).toEqual([]);
+});
+
+test("a control takes words, a choice, a day in its own form and a tick, and stays a control without its hint", async () => {
+  const day = '<w:alias w:val="Day"/><w:date><w:dateFormat w:val="dddd d MMMM yyyy"/><w:lid w:val="en-GB"/></w:date>';
+  const boat = '<w:alias w:val="Boat"/><w:dropDownList><w:listItem w:displayText="Gig 4" w:value="g4"/><w:listItem w:displayText="Heron" w:value="h"/></w:dropDownList>';
+  const box = '<w:alias w:val="Insured"/><w14:checkbox><w14:checked w14:val="0"/></w14:checkbox>';
+  const template = word(
+    para(run("Name: ") + control(`<w:tag w:val="client"/>${HINT}<w:text/>`, hint("Click here"))) +
+      para(control(`${day}${HINT}`, hint("a day"))) +
+      para(control(`${boat}${HINT}`, hint("Choose"))) +
+      para(control(box, run("☐"))) +
+      control(`<w:alias w:val="Address"/>${HINT}`, para(hint("Address"), { props: '<w:jc w:val="right"/>' })),
+  );
+  const made = await filled(template, { Client: "Ann Teal", Day: { date: "2027-04-03" }, Boat: "h", Insured: true, Address: "Quay 2\nWick" });
+  const xml = partOf(made.file);
+  expect(xml).not.toMatch(/showingPlcHdr|PlaceholderText/u);
+  expect(xml.match(/<w:sdt>/gu)).toHaveLength(5);
+  expect(xml).toContain('w:fullDate="2027-04-03T00:00:00Z"');
+  expect(xml).toContain('<w14:checked w14:val="1"/>');
+  expect(xml.match(/<w:jc w:val="right"\/>/gu)).toHaveLength(2);
+  expect(made.filled.map((f) => [f.name, f.shows])).toEqual([["client", "Ann Teal"], ["Day", "Saturday 3 April 2027"], ["Boat", "Heron"], ["Insured", "☒"], ["Address", "Quay 2\nWick"]]);
+});
+
+test("a value that a place does not take refuses the whole call, and says which and what would do", async () => {
+  const list = '<w:alias w:val="Boat"/><w:dropDownList><w:listItem w:displayText="Gig 4" w:value="g4"/><w:listItem w:displayText="Heron" w:value="h"/></w:dropDownList>';
+  const template = word(para(control(`${list}${HINT}`, hint("Choose"))) + para(run("[Client], [Day]")));
+  const why = await refused(template, { Client: true, Boat: "Swan", Day: { date: "3 April" } });
+  expect(why.map((r) => [r.edit, r.code])).toEqual([[0, "wrong_kind"], [1, "not_a_choice"], [2, "not_a_date"]]);
+  expect(why[1]?.said).toBe('"Swan" is no choice of "Boat". It has: "Gig 4", "Heron".');
+});
+
+test("a list repeats the row that holds its columns, once for each of its rows, and a paragraph where there is no table", async () => {
+  const template = word(table([["Boat", "Fee"], ["[Boat]", "{{Boats.Fee}} for [Client]"], ["Total", "[Total]"]]) + para(run("- [Task] by [Who]")) + para(run("[Client]")));
+  const made = await filled(template, {
+    Client: "Ann",
+    Total: 67.5,
+    Boats: [{ Boat: "Heron", Fee: 40 }, { Boat: "Gig 4", Fee: 27.5 }, { Boat: "Swan" }],
+    Tasks: [{ Task: "Tar", Who: "Tove" }, { Task: "Paint", Who: "Karl" }],
+  });
+  expect(await texts(made.file)).toEqual(expect.arrayContaining(["| Heron | 40 for Ann |", "| Gig 4 | 27.5 for Ann |", "| Swan |  for Ann |", "| Total | 67.5 |"]));
+  expect((await texts(made.file)).slice(-3).map((t) => t.replaceAll("\\", ""))).toEqual(["- Tar by Tove", "- Paint by Karl", "Ann"]);
+  expect(made.open).toEqual([]);
+});
+
+test("rows made ready several times over become as many as the list has, and a list with none takes the row away", async () => {
+  const row = ["[Boat]", "[Fee]"];
+  const template = word(table([["Boat", "Fee"], row, row, row]) + para(run("End")));
+  const made = await filled(template, { Boats: [{ Boat: "Heron", Fee: 40 }] });
+  expect((await texts(made.file)).filter((t) => t.startsWith("|"))).toEqual(["| Boat | Fee |", "| Heron | 40 |"]);
+  const none = await filled(word(table([["Boat"], ["[Boats.Boat]"]]) + para(run("End"))), { Boats: [] });
+  expect((await texts(none.file)).filter((t) => t.startsWith("|"))).toEqual(["| Boat |"]);
+});
+
+test("two lists with a column of one name fill each its own rows, and a row's own value stands before a plain one of that name", async () => {
+  const template = word(
+    table([["Work", "Hours"], ["[Item]", "[Hours]"]]) + para(run("Costs")) + table([["Cost", "Sum"], ["[Item]", "[Total]"]]) + para(run("Total due: [Total]")) + para(run("Task: [Task]")) + para(run("Signed when [Task] is done")),
+  );
+  const made = await filled(template, {
+    Total: 300,
+    Work: [{ Item: "Survey", Hours: 3 }],
+    Costs: [{ Item: "Travel", Total: 80 }, { Item: "Paint", Total: 20 }],
+    Tasks: [{ Task: "Tar" }, { Task: "Row" }],
+  });
+  expect((await texts(made.file)).filter((t) => t !== "" && !t.includes("⟦table"))).toEqual([
+    ...["| Work | Hours |", "| Survey | 3 |", "Costs", "| Cost | Sum |", "| Travel | 80 |", "| Paint | 20 |", "Total due: 300"],
+    ...["Task: Tar", "Signed when Tar is done", "Task: Row", "Signed when Row is done"],
+  ]);
+  expect(made.unused).toEqual([]);
+});
+
+test("a field worked out from merge fields goes by the numbers given, as the document's language writes them", async () => {
+  const char = (type: string): string => `<w:r><w:fldChar w:fldCharType="${type}"/></w:r>`;
+  const code = (text: string): string => `<w:r><w:instrText xml:space="preserve">${text}</w:instrText></w:r>`;
+  const merge = (name: string): string => field(`MERGEFIELD ${name}`, `«${name}»`);
+  const worked = (codes: string): string => para(`${char("begin")}${codes}${char("separate")}${run("0")}${char("end")}`);
+  const german = para(run("Die Miete ist mit dem Boot zu zahlen und wird nicht von der Werft oder für den Hafen erhoben."));
+  const made = await filled(word(german + worked(code(" IF ") + merge("Stunden") + code(' &gt; 100 "viel" "wenig"')) + worked(code(" = ") + merge("Stunden") + code(" * ") + merge("Preis") + code(String.raw` \# "#.##0,00 €"`))), { Stunden: 12.5, Preis: 200 });
+  expect((await texts(made.file)).slice(1)).toEqual(["wenig", "2.500,00 €"]);
+  const words = await filled(word(para(field(String.raw`MERGEFIELD Fee \* CardText`, "«Fee»"))), { Fee: 1240 });
+  expect(await texts(words.file)).toEqual(["one thousand two hundred forty"]);
+});
+
+test("a repeating section has an item for each row, without the ids that a file has once", async () => {
+  const item = `<w:sdt><w:sdtPr><w:id w:val="77"/><w15:repeatingSectionItem/></w:sdtPr><w:sdtContent>${para(control('<w:alias w:val="Who"/><w:id w:val="78"/><w:text/>', run("somebody")), { id: "0A0B0C0D" })}</w:sdtContent></w:sdt>`;
+  const template = word(`<w:sdt xmlns:w15="http://schemas.microsoft.com/office/word/2012/wordml"><w:sdtPr><w:alias w:val="Crew"/><w15:repeatingSection/></w:sdtPr><w:sdtContent>${item}</w:sdtContent></w:sdt>`);
+  const made = await filled(template, { Crew: [{ Who: "Ann" }, { Who: "Tove" }] });
+  const xml = partOf(made.file);
+  expect([...xml.matchAll(/<w:t [^>]*>([^<]*)</gu)].map((m) => m[1])).toEqual(["Ann", "Tove"]);
+  expect(xml.match(/0A0B0C0D|w:val="78"/gu)).toHaveLength(2);
+});
+
+test("heads, notes and text boxes are filled as the body is, the copy of a box for old programs too", async () => {
+  const inner = (text: string): string => `<w:txbxContent>${para(run(text))}</w:txbxContent>`;
+  const box = `<w:r><mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"><mc:Choice Requires="wps"><w:drawing><wps:txbx xmlns:wps="http://schemas.microsoft.com/office/word/2010/wordprocessingShape">${inner("For [Client]")}</wps:txbx></w:drawing></mc:Choice><mc:Fallback><w:pict>${inner("For [Client]")}</w:pict></mc:Fallback></mc:AlternateContent></w:r>`;
+  const template = word(para(`${run("Hire")}<w:r><w:footnoteReference w:id="1"/></w:r>${box}`), { header: para(run("[Client]")), footnotes: { 1: "Paid by [Client]." } });
+  const made = await filled(template, { Client: "Ann" });
+  expect(made.filled).toMatchObject([{ name: "Client", count: 3 }]);
+  expect(partOf(made.file).match(/For Ann/gu)).toHaveLength(2);
+  expect(partOf(made.file, "/word/header1.xml")).toContain(">Ann<");
+  expect(partOf(made.file, "/word/footnotes.xml")).toContain("Paid by Ann.");
+});
+
+test("the yellow that only the marks had goes with them, and a highlight that words have too stays", async () => {
+  const yellow = '<w:highlight w:val="yellow"/>';
+  const green = '<w:highlight w:val="green"/>';
+  const template = word(para(`${run("For ")}${look(yellow, "[Client]")}${run(" at ")}${look(green, "[Yard]")}`) + para(look(green, "Pay by Friday.")));
+  const made = await filled(template, { Client: "Ann", Yard: "Heron Yard" });
+  expect(partOf(made.file)).not.toContain("yellow");
+  expect(partOf(made.file).match(/green/gu)).toHaveLength(2);
+  expect(made.notes.map((n) => n.code)).toEqual(["mark_look_left"]);
+});
+
+test("what was not filled is said once by its name, and words that only stand in brackets are none", async () => {
+  const template = word(
+    para(run("[Client] owes [Fee] and «Berth» [sic] as in [2019] 2 Boat Rep 4, [the remainder left blank].")) + para(control(`<w:alias w:val="Day"/>${HINT}<w:text/>`, hint("a day")) + run(" [Fee] [●]")),
+  );
+  const made = await filled(template, { Client: "Ann", Colour: "blue" });
+  expect(made.open).toEqual([
+    { name: "Fee", place: "typed", mark: "[Fee]", count: 2 },
+    { name: "Berth", place: "typed", mark: "«Berth»", count: 1 },
+    { name: "Day", place: "field", mark: "a day", count: 1 },
+    { name: "●", place: "typed", mark: "[●]", count: 1 },
+  ]);
+  expect(made.unused).toEqual(["Colour"]);
+  expect((await texts(made.file))[0]).toContain("Ann owes [Fee]");
+});
+
+test("the new file is nobody's until its author is named, and has the day it was made", async () => {
+  const template = word(para(run("[Client]")));
+  const core = async (author?: string): Promise<string> => {
+    const r = await make({ as: "word", fill: template, values: { Client: "Ann" }, now: NOW, ...(author === undefined ? {} : { author }) });
+    return r.ok ? partOf(r.file, "/docProps/core.xml") : "";
+  };
+  expect(await core("Tove Berg")).toMatch(/creator[^>]*>Tove Berg<.*created[^>]*>2027-03-02T09:00:00Z</su);
+  expect(await core()).not.toContain("creator");
+});

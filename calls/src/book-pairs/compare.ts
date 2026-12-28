@@ -2,10 +2,10 @@
 import { diffBooks, thingsOf, type BookDiff, type BookThings, type LostKind } from "@agentic-office/service/core/book-pairs";
 import { cellKey } from "@agentic-office/service/ao/xlsx";
 import type { Note, Refused } from "../types.ts";
-import { bookIn } from "./open.ts";
-import { changesOf, movedOf } from "./told.ts";
-import { addressOf } from "./wording.ts";
-import type { BookCompared } from "./types.ts";
+import { bookIn } from "../book/open.ts";
+import { changesOf, movedOf } from "./changes.ts";
+import { addressOf } from "./lines.ts";
+import type { BookCompared } from "../book/types.ts";
 
 const LOST: Readonly<Record<LostKind, string>> = {
   charts: "charts",

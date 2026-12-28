@@ -66,6 +66,7 @@ import { annotsChange } from "./page-annots.ts";
 import { answeredModel, planAnswers, type AnswerBuilt } from "../answer/write.ts";
 import { buildPageMarks, type StampBuilt } from "../stamp/write.ts";
 import { iconRect, userBox, userQuads } from "./space.ts";
+import { buildLaid, laidSteps, NOTHING_BESIDE, type Beside } from "../laid/build.ts";
 
 export type { MarkSaid, NoteOp, NoteStep } from "./marks.ts";
 
@@ -153,7 +154,7 @@ function markedObjects(
     ["AP", pdfDict([["N", pdfRef(newRef(doc, k + 2))]])],
   ]);
   const pop = popupOf(pdfRef(newRef(doc, k)), x1, y1);
-  const look = markAppearance(mark, where.box, q, ink);
+  const look = markAppearance(mark, where.box, q, markColour(mark, ink));
   return [annot, pop, look].map((value) => ({ ref: "new", value, why: "note" }));
 }
 
@@ -234,8 +235,8 @@ function recoloured(
   let ap: PdfValue;
   let colour: readonly number[];
   if (kind === "highlight" || kind === "underline") {
-    ap = markAppearance(kind, numbers(old.get("Rect")), numbers(old.get("QuadPoints")), ink);
     colour = markColour(kind, ink);
+    ap = markAppearance(kind, numbers(old.get("Rect")), numbers(old.get("QuadPoints")), colour);
   } else if (kind === "note") {
     colour = markColour("icon", ink);
     ap = iconStream(nameOf(old.get("Name")) === "Insert" ? insertAp(colour) : iconAp(colour));
@@ -310,6 +311,9 @@ function printedObjects(
     { ref: "new", value: look.ap, why: "note" },
   ];
 }
+
+/** A mark laid where its caller says has nothing to tell of its place. */
+const LAID: MarkSaid = { where: "words", gap: 0, by: null, touches: [], down: null, after: false, clear: null, inside: null, beside: null, level: null, printed: null };
 
 export interface NotesBuilt {
   readonly changes: readonly ObjectChange[];
@@ -434,6 +438,7 @@ export function buildNotes(
   steps: readonly NoteStep[],
   k: number,
   drawn: FieldsDrawn = new Map(),
+  beside: Beside = NOTHING_BESIDE,
 ): NotesBuilt | Unplaced | string {
   const taken = changedOrRemoved(doc, model, steps);
   if (typeof taken === "string") return taken;
@@ -497,8 +502,13 @@ export function buildNotes(
     changes.push(...one.changes);
     if (one.said !== null) moved.push({ op: s.op, ref, ...one.said });
   }
+  const laid = buildLaid(doc, model, laidSteps(steps), k + changes.filter((c) => c.ref === "new").length, beside);
+  if (typeof laid === "string") return laid;
+  changes.push(...laid.changes);
+  added.push(...laid.added.map((a) => ({ ...LAID, ...a, nm: a.nm ?? "" })));
+  for (const [page, refs] of laid.listed) addedOn.set(page, [...(addedOn.get(page) ?? []), ...refs]);
   for (const page of model.pages) {
-    const c = annotsChange(doc, page, removed, addedOn.get(page.key) ?? []);
+    const c = annotsChange(doc, page, new Set([...removed, ...laid.left]), addedOn.get(page.key) ?? []);
     if (c !== null) changes.push(c);
   }
   const marks = buildPageMarks(doc, model, steps, k, { changes, answers, notes: held });

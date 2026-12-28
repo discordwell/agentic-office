@@ -4,7 +4,8 @@
 // page whose other letters stand where they stood.
 import { dark } from "../../core/pdf/read/hidden.ts";
 import type { PageModel, TextLine } from "../../core/pdf/read/index.ts";
-import { lettersOf, pageName, type PdfRead } from "./pdf-things.ts";
+import { lettersOf } from "../../core/pdf/read/links.ts";
+import { pageName, type PdfRead } from "./pdf-things.ts";
 import { cut, listed, some, type Finding } from "./things.ts";
 
 /** Lines whose baselines are this near, in points, are the same one. */
