@@ -157,11 +157,14 @@ interface Edit extends XmlSplice {
   /** The words of the paragraphs that stood here and are out: of one that goes, and of a place where nothing is written. */
   readonly out?: readonly string[];
 }
-/** A block of the small file as it is now, and where it stands in the long file's text; `edit`: one that came. */
+/**
+ * A block of the small file as it is now, and where it stands in the long file's text; `edit`: of one that came, the number
+ * of the edit that writes it, since `write` makes edits anew.
+ */
 interface Stand {
   readonly el: number;
   readonly from: number;
-  readonly edit: Edit | null;
+  readonly edit: number | null;
   /** The key of the line that an empty one was. */
   readonly was?: string | undefined;
   readonly shown?: boolean;
@@ -506,10 +509,10 @@ class Story {
     }
     const [own, there] = [sectOf(j, el), sectOf(n, left)];
     const text = this.carry.text(this.name, j, el, [{ ...elementRange(j.t, own), text: markupOf(n, there) }]);
-    const edit = { ...elementRange(n.t, left), text: withAttributes(text, this.more), went: 1, came: 1 };
-    this.edits.push(edit);
-    this.stands.push({ el, from: edit.from, edit });
-    return edit.to;
+    const { from, to } = elementRange(n.t, left);
+    this.stands.push({ el, from, edit: this.edits.length });
+    this.edits.push({ from, to, text: withAttributes(text, this.more), went: 1, came: 1 });
+    return to;
   }
 
   /** The paragraph that stayed for the break of one that comes back (see breakLeft): it has no more than a section's properties, and those say all that the cut had of them. */
@@ -623,9 +626,8 @@ class Story {
   private insert(el: number, at: number, whole: boolean, id: string | null = null): void {
     const { before, after } = whole ? { before: [], after: [] } : this.marksOn(el);
     const text = [...before, el, ...after].map((x) => this.carry.text(this.name, this.j, x, x === el ? [...this.sectionIn(el), ...this.withId(el, id)] : [])).join("");
-    const edit = { from: at, to: at, text: withAttributes(text, this.more), went: 0, came: paragraphsIn(this.j, el) };
-    this.edits.push(edit);
-    if (!whole) this.stands.push({ el, from: at, edit });
+    if (!whole) this.stands.push({ el, from: at, edit: this.edits.length });
+    this.edits.push({ from: at, to: at, text: withAttributes(text, this.more), went: 0, came: paragraphsIn(this.j, el) });
   }
 
   /** Whether one of these comments, which the small file has no more, was not taken off. */
@@ -765,12 +767,13 @@ class Story {
   /** Where the paragraphs of the small file as it is now stand in the long one with the edits. */
   places(): Block[] {
     const { n, j } = this;
-    const order = [...this.edits].map((edit, k) => ({ edit, k })).sort((a, b) => a.edit.from - b.edit.from || a.edit.to - b.edit.to || a.k - b.k).map((x) => x.edit);
-    const shift = new Map<Edit, number>();
+    const order = this.edits.map((edit, k) => ({ edit, k })).sort((a, b) => a.edit.from - b.edit.from || a.edit.to - b.edit.to || a.k - b.k);
+    /** By the number of an edit: how many paragraphs more the long file has before it. */
+    const shift: number[] = [];
     let by = 0;
-    for (const e of order) {
-      shift.set(e, by);
-      by += e.came - e.went;
+    for (const { edit, k } of order) {
+      shift[k] = by;
+      by += edit.came - edit.went;
     }
     const starts = paragraphStarts(n);
     const numberAt = (offset: number): number => lowest(starts, offset);
@@ -779,11 +782,11 @@ class Story {
       const count = paragraphsIn(j, el);
       if (count === 0) continue;
       // What came right before a block stands before it.
-      const moved = edit === null ? this.movedAt(from) : (shift.get(edit) ?? 0);
+      const moved = edit === null ? this.movedAt(from) : (shift[edit] ?? 0);
       out.push({ part: this.part, at: numberAt(from) + moved, cutAt: paragraphsBefore(j)[el] ?? 0, count, ...(was === undefined ? {} : { gone: [was] }), ...(shown === true ? { shown } : {}) });
     }
     // Of what goes, a paragraph may stay for a break or half of a field: the place is before it.
-    const places = order.flatMap((e) => (e.out === undefined ? [] : [{ at: numberAt(e.from) + (shift.get(e) ?? 0), out: e.out }]));
+    const places = order.flatMap(({ edit: e, k }) => (e.out === undefined ? [] : [{ at: numberAt(e.from) + (shift[k] ?? 0), out: e.out }]));
     const blocks = [...out];
     for (const [at, all] of Map.groupBy(places, (p) => p.at)) {
       const cutAt = Math.max(0, ...blocks.filter((b) => b.at + b.count <= at).map((b) => b.cutAt + b.count));

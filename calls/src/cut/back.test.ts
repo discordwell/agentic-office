@@ -375,3 +375,21 @@ test("Enter in a line of the cut parts it in the whole file too, wherever the li
     }
   }
 });
+
+test("Enter in two lines at once, one with a bookmark round it, parts both, and each half is where the places say", async () => {
+  const rules = ["The beds.", "Tulips grow by the gate.", "Roses grow by the wall.", "Please bring gloves."];
+  const file = word(rules.map((t, k) => para(k === 1 ? marked("_Ref1", 7, run(t)) : run(t))).join(""));
+  const base = await cutOf(file, "The beds", "Tulips", "Roses", "gloves");
+  const [START, END] = ['<w:bookmarkStart w:id="7" w:name="_Ref1"/>', '<w:bookmarkEnd w:id="7"/>'];
+  const theirs = swap(
+    swap(base.file, para(marked("_Ref1", 7, run("Tulips grow by the gate."))), para(START + run("Tulips grow")) + para(run("By the gate.") + END)),
+    para(run("Roses grow by the wall.")),
+    para(run("Roses grow")) + para(run("By the wall.")),
+  );
+  const r = await joined({ base, theirs, now: file });
+  const want = ["The beds.", "Tulips grow", "By the gate.", "Roses grow", "By the wall.", "Please bring gloves."];
+  expect(await texts(r.file)).toEqual(want);
+  expect(r.cut.places.blocks.map((b) => b.at)).toEqual([0, 1, 2, 3, 4, 5]);
+  const next = await joined({ base: asKept(r.cut), theirs: swap(r.cut.file, "By the wall.", "By the pond."), now: r.file });
+  expect(await texts(next.file)).toEqual(want.map((t) => t.replace("wall", "pond")));
+});
