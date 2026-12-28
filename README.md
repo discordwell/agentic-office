@@ -545,11 +545,15 @@ if (!seen.ok) throw new Error(seen.refused[0].said);
 for (const c of seen.changes) console.log(c.kind, c.oldLine, c.line, c.now, c.followed ? "(follows)" : "");
 // moved Hires!2:4 Hires!2:5 sort rows 2 to 5 by D descending
 // added null Hires!3:3 3 | Gig 7 | 8 Apr | 2 | 28 | → 56
-// text Hires!D2 Hires!D5 D5: 24
-// text Hires!E2 Hires!E5 E5: =C5*D5 → 72 (follows)
+// text Hires!2:2 Hires!5:5 D5: 24
+// text Hires!2:2 Hires!5:5 E5: =C5*D5 → 72 (follows)
 
 seen.moved[0]; // { sheet: "Hires", axis: "rows", from: 2, count: 1, to: 5 }
 ```
+
+`line` and `oldLine` are the lines that `read` shows the place on, and `cells` and `oldCells` the cells. Looks, widths,
+merged cells, rules, comments, links, tables, names, charts and the sheets themselves are told the same way, each in the
+words that `read` has for it and `change` takes.
 
 A sorted list is one change. A cell that only stands elsewhere since rows went in above it is none. `followed` is on a
 cell whose formula is the one it was, with another value, and on a sum that got longer with its list. `moved` is for a
@@ -558,7 +562,8 @@ is in the newer one, with `to: null` for one that is gone.
 
 What only another program's spelling changed is no change: its order of styles, a formula in other letters, a figure's
 last digit. `notes` tells what such a program did all over the file: `values_gone` or `values_new`, where one of the two
-files holds no formula's value, and `worked_out_elsewise`, where results differ though nothing they read does.
+files holds no formula's value, `worked_out_elsewise`, where results differ though nothing they read does, and `lost`,
+what it could not write and left out, as charts or comments.
 
 `join` puts what `theirs` did to `base` onto `now`, by rows and columns too. A script had written the hours of "Gig 4"
 meanwhile; its row went to the end of the sorted list, and the hours stand there:
@@ -576,8 +581,8 @@ changes of both sides is worked out again; any other keeps the value that its si
 sides stands as `prefer` says, and `clashes` has its three texts. A change that the file cannot take, as one inside a
 PivotTable, is left out and told by a note, `not_brought`.
 
-Both calls look at values, formulas, rows, columns and sheets. Looks, widths, merged cells, rules, tables, names, charts
-and comments of `theirs` come next; until then `join` leaves those of `now` as they are, and `compare` does not name them.
+`join` brings values, formulas, rows, columns and sheets. Looks, widths, merged cells, rules, tables, names, charts and
+comments of `now` stay as they are, and what `theirs` has otherwise is in `differs`.
 
 ##### Decks compared and joined
 

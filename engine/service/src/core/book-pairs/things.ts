@@ -2,7 +2,7 @@
 // rules, comments, links, tables and charts, each held against the one it was wherever its cells went. A range that got
 // longer or shorter with the lines under it only followed them.
 import { MAX_COLS, MAX_ROWS, type Area, type XfIndex } from "@agentic-office/types";
-import type { ChartModel, ConditionalFormat, DefinedName, Hyperlink, Note, PrintFacts, SheetModel, StyleTable, TableModel, Validation, WorkbookModel } from "../sml/index.ts";
+import type { CellModel, ChartModel, ConditionalFormat, DefinedName, Hyperlink, Note, PrintFacts, SheetModel, StyleTable, TableModel, Validation, WorkbookModel } from "../sml/index.ts";
 import { isUnder, mergesIn, type BookDiff, type SheetDiff } from "./diff.ts";
 import { FormulaReader, linesNow } from "./formulas.ts";
 import { rising } from "./line-map.ts";
@@ -141,6 +141,8 @@ class Things {
       if (m !== undefined && n !== undefined && isAlikeRound(a, old, m, was, b, now, n, is)) return;
       // Another number format that came with another value is told with the value.
       if (changed.has(`${row},${col}`) && parts.every((p) => p === "number")) return;
+      // One that got its first value, or lost its last, is told of whole.
+      if (!isFilled(p) !== !isFilled(q)) return;
       found.push({ row, col, oldRow, oldCol, was, is });
     };
     for (const row of new Set([...now.cells.rowNumbers(), ...old.cells.rowNumbers().flatMap((r) => map.rows.to(r) ?? [])])) {
@@ -272,6 +274,8 @@ class Things {
   }
 }
 
+const isFilled = (c: CellModel | undefined): boolean => c !== undefined && (c.input.kind !== "empty" || c.cached !== null);
+
 const NOTHING: ThingsDiff = { looks: [], widths: [], heights: [], hidden: { rows: [], cols: [] }, merges: [], filter: null, colours: [], lists: [], notes: [], links: [], tables: [], charts: [], shown: null };
 
 /** How near two widths are that two programs give the same column, in characters and as a share. */
@@ -370,8 +374,17 @@ export interface BookThings {
   readonly lost: readonly { readonly kind: LostKind; readonly count: number }[];
   readonly sheets: ReadonlyMap<SheetDiff, ThingsDiff>;
   readonly names: readonly Both<DefinedName>[];
+  /** The sheet that each file opens on, where it is another one. */
+  readonly opens: { readonly old: SheetModel; readonly now: SheetModel } | null;
   /** Sheets that stand at another place among the others, by their places from 0. */
   readonly places: readonly { readonly sheet: SheetDiff; readonly old: number; readonly now: number }[];
+}
+
+/** A sheet that is gone, or new, tells by itself that another one is opened on. */
+function opensOn(d: BookDiff): BookThings["opens"] {
+  const [old, now] = [d.old.sheets.find((s) => s.key === d.old.opens), d.now.sheets.find((s) => s.key === d.now.opens)];
+  const is = old === undefined ? undefined : d.sheets.get(old.key)?.now;
+  return old === undefined || now === undefined || is === undefined || is === now || !d.sheetsKept.some((s) => s.now === now) ? null : { old, now };
 }
 
 const hasExtended = (m: WorkbookModel): boolean => m.sheets.some((s) => s.conditional.some((c) => c.from === "x14") || s.validations.some((v) => v.from === "x14"));
@@ -443,6 +456,7 @@ export function thingsOf(d: BookDiff): BookThings {
     ),
     lost,
     names: isLost("names") ? [] : changed,
+    opens: opensOn(d),
     places: kept.filter((_, k) => !inOrder.has(k)),
   };
 }

@@ -155,7 +155,7 @@ class Joiner {
       this.#book = r.book;
     }
     for (const t of this.#did.sheetsKept) {
-      const item = itemOf.renamed(t);
+      const item = itemOf.sheet(t);
       const its = this.#meanwhile.sheets.get(t.old.key)?.now;
       if (t.old.name === t.now.name || its === undefined || its.name === t.now.name || !this.#ask.wants(item)) continue;
       if (its.name !== t.old.name) {
@@ -215,6 +215,8 @@ class Joiner {
     const [fillsTheirs, fillsNow] = [filled(t.now), filled(n.now)];
     const touched = (d: SheetDiff): ReadonlySet<number> => new Set(d.cells.filter((c) => !c.followed).map((c) => (isRow ? c.was.row : c.was.col)));
     const [byTheirs, byNow] = [touched(t), touched(n)];
+    /** A row may be told as one or by its cells: any of them asked for brings the line. */
+    const wantsIn = (item: string, s: SheetModel, k: number): boolean => wants(item) || (isRow && cellsOf(s, k).some((c) => wants(itemOf.within(item, c.at.col))));
     const ask: LineAsk = {
       theirs: t.map[axis],
       now: n.map[axis],
@@ -222,8 +224,8 @@ class Joiner {
       nowEnd: end(n.now),
       fillsTheirs: (k) => fillsTheirs.has(k),
       fillsNow: (k) => fillsNow.has(k),
-      wantsNew: (k) => isAdded.has(k) && wants(itemOf.added(t, axis, k)),
-      wantsGone: (k) => !isRemoved.has(k) || wants(itemOf.removed(t, axis, k)),
+      wantsNew: (k) => isAdded.has(k) && wantsIn(itemOf.added(t, axis, k), t.now, k),
+      wantsGone: (k) => !isRemoved.has(k) || wantsIn(itemOf.removed(t, axis, k), t.old, k),
       goneLast: removed.filter((k) => (t.map[axis].to(k) ?? 0) > end(t.now)),
       goneLastNow: (isRow ? n.rowsRemoved : n.colsRemoved).filter((k) => (n.map[axis].to(k) ?? 0) > end(n.now)),
       wantsOrder: (r) => wants(itemOf.order(t, axis, t.sorts[axis].find((s) => s.first <= r.first && s.last >= r.last) ?? r)),
@@ -368,7 +370,12 @@ class Joiner {
         const [r, c] = [route?.rows.at(row) ?? null, route?.cols.at(col) ?? null];
         return r === null || c === null ? null : { sheet: key, row: r, col: c };
       };
-      for (const r of rows.fresh) for (const c of cellsOf(t.now, r)) whole(c, place(r, c.at.col), itemOf.added(t, "rows", r));
+      for (const r of rows.fresh)
+        for (const c of cellsOf(t.now, r)) {
+          const [item, own] = [itemOf.added(t, "rows", r), itemOf.within(itemOf.added(t, "rows", r), c.at.col)];
+          // A line of base that `now` took out and that stands again is brought whole.
+          if (!t.rowsAdded.includes(r) || this.#ask.wants(item) || this.#ask.wants(own)) whole(c, place(r, c.at.col), item);
+        }
       const news = cols.fresh.size === 0 ? [] : t.now.cells.rowNumbers().filter((r) => !rows.fresh.has(r));
       for (const r of news) for (const c of cellsOf(t.now, r)) if (cols.fresh.has(c.at.col)) whole(c, place(r, c.at.col), itemOf.added(t, "cols", c.at.col));
       const changes = [...t.cells.filter(isDone), ...emptiedIn(t)];
@@ -395,7 +402,7 @@ class Joiner {
     const dressed = lookPairs(this.#did);
     for (const c of changes) {
       const item = c.item ?? itemOf.cell(t, c);
-      if (!(this.#ask.wants(item) || (c.grew !== null && this.#bringsLines())) || rows.fresh.has(c.is.row) || cols.fresh.has(c.is.col)) continue;
+      if (!(this.#ask.wants(item) || this.#ask.wants(itemOf.within(item, c.was.col)) || (c.grew !== null && this.#bringsLines())) || rows.fresh.has(c.is.row) || cols.fresh.has(c.is.col)) continue;
       const at = place(c.is.row, c.is.col);
       // Its line is gone in `now`: a clash of the line, told there.
       if (at === null) continue;

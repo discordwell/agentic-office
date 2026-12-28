@@ -152,6 +152,29 @@ const linksPast = (sheet: SheetModel): string[] => {
     : [`# ${more.length} more cells have a link, from ${cellKey(first.at.top, first.at.left)} to ${cellKey(last.at.top, last.at.left)}: a line \`  link on ${cellKey(first.at.top, first.at.left)}: https://…\` changes one, with nothing after the colon takes it off`];
 };
 
+/** The cells of a block whose formula its column's range line holds, by their keys: a row's line shows what they come to. */
+export const linedIn = (b: Block): ReadonlySet<string> => new Set(b.formulas.flatMap((f) => range(f.first, f.last).map((row) => cellKey(row, f.col))));
+
+/** The texts of a row's cells in its block's line; none at its end that is empty. */
+function rowTexts(model: WorkbookModel, sheet: SheetModel, b: Block, lined: ReadonlySet<string>, row: number): string[] {
+  const cells: string[] = [];
+  for (let col = b.left; col <= b.right; col++) {
+    const c = sheet.cells.get(row, col);
+    if (c === undefined || !filled(c)) cells.push("");
+    else if (lined.has(cellKey(row, col))) cells.push(`→ ${barred(cellText(c, model).split(ARROW).slice(1).join(ARROW))}`.trimEnd());
+    else cells.push(barred(textOf(c, model)));
+  }
+  while (cells.at(-1) === "") cells.pop();
+  return cells;
+}
+const rowText = (row: number, cells: readonly string[]): string => `${row} |${cells.map((t) => ` ${t}`).join(" |")}`;
+
+/** The line of a row of a block, as the sheet's file has it; null for a row that has none. */
+export function blockRow(model: WorkbookModel, sheet: SheetModel, b: Block, lined: ReadonlySet<string>, row: number): string | null {
+  const cells = rowTexts(model, sheet, b, lined, row);
+  return cells.length === 0 ? null : rowText(row, cells);
+}
+
 /** A block's lines; `after` is the rows laid out between it and the next block, which its header may head too. */
 function blockLines(
   o: Out,
@@ -171,7 +194,7 @@ function blockLines(
     null,
   );
   for (const line of listsSaid(b.lists, b.bottom)) put(o, line, null);
-  const lined = new Set(b.formulas.flatMap((f) => range(f.first, f.last).map((row) => cellKey(row, f.col))));
+  const lined = linedIn(b);
   const formulaLines = (): void => {
     for (const { col, first, last } of b.formulas) {
       const area = { top: first, left: col, bottom: last, right: col };
@@ -183,22 +206,14 @@ function blockLines(
   };
   if (b.header === null) formulaLines();
   for (let row = b.top; row <= b.bottom; row++) {
-    const cells: string[] = [];
-    for (let col = b.left; col <= b.right; col++) {
-      const c = sheet.cells.get(row, col);
-      if (c === undefined || !filled(c)) cells.push("");
-      else if (lined.has(cellKey(row, col)))
-        cells.push(`→ ${barred(cellText(c, model).split(ARROW).slice(1).join(ARROW))}`.trimEnd());
-      else cells.push(barred(textOf(c, model)));
-    }
-    while (cells.at(-1) === "") cells.pop();
+    const cells = rowTexts(model, sheet, b, lined, row);
     const notes = sheet.notes.some(
       (n) => n.at.row === row && n.at.col >= b.left && n.at.col <= b.right,
     );
     if (cells.length > 0 || notes)
       put(
         o,
-        `${row} |${cells.map((t) => ` ${t}`).join(" |")}`,
+        rowText(row, cells),
         { kind: "row", row, left: b.left, cells },
         rowKey(row),
       );
@@ -223,7 +238,7 @@ const groupable = (c: CellModel): boolean =>
  * that block's row, a series of its own; else the way that takes fewer lines for the cells around that hold the
  * formula, along the row where both take as many.
  */
-function runsOf(
+export function runsOf(
   sheet: SheetModel,
   inRows: ReadonlySet<number>,
   rows: readonly number[],

@@ -1,21 +1,16 @@
-// Everything a reader of the file given back sees different: each cell with another value or formula, rows, columns and
-// sheets put in and taken out, looks, and the lines of the other parts. Rows that only moved are no change: each cell
-// is held against the one it was, and each line's addresses are carried through the moves.
-import { cellText, lookOf, type SheetEdit, type SheetLayout } from "@agentic-office/service/ao/xlsx";
-import { renameSheet } from "@agentic-office/service/core/formula";
-import { orderOf } from "@agentic-office/service/core/refs";
-import { isFilled } from "@agentic-office/service/core/regions";
-import type { CellModel, SheetModel, WorkbookModel } from "@agentic-office/service/core/sml";
+// What a save changed: the changes that `compare` finds between the file given and the one given back, each with the edit
+// that asked for it, and why a formula of it has no value.
+import type { SheetEdit } from "@agentic-office/service/ao/xlsx";
+import { diffBooks } from "@agentic-office/service/core/book-pairs";
+import type { SheetModel } from "@agentic-office/service/core/sml";
 import { placedAt } from "@agentic-office/service/folder/xlsx";
-import { columnLetters, parseA1, type Area, type SheetKey } from "@agentic-office/types";
-import { withIds } from "../change-id.ts";
+import { parseA1, type Area } from "@agentic-office/types";
+import { changesOf as told, movedOf } from "../book-pairs/changes.ts";
 import type { Reason } from "../types.ts";
-import { addressOf, cellSaid, cellsSaid, meets } from "./address.ts";
-import { cellOf, commentsOn } from "./cells.ts";
-import type { Laid } from "./lines.ts";
-import { carried, movedIn, movesOf, shifted, type Moves } from "./moves.ts";
+import { addressOf, cellsSaid, meets } from "./address.ts";
+import { movesOf, type Moves } from "./moves.ts";
 import type { InMemory } from "./session.ts";
-import type { BookCell, BookChange, BookMoved, BookPart } from "./types.ts";
+import type { BookChange, BookMoved, BookPart } from "./types.ts";
 
 export interface Compared {
   readonly before: InMemory;
@@ -27,404 +22,38 @@ export interface Compared {
   readonly empty: ReadonlyMap<string, Reason>;
 }
 
-/** One sheet in both files, with where its lines went. */
+/** One sheet in both files, with where the save's own inserts and deletes left its lines. */
 interface Pair {
   readonly was: SheetModel;
   readonly now: SheetModel;
   readonly moves: Moves;
 }
-type Made = Omit<BookChange, "id" | "edit" | "followed">;
-
-const at = (c: CellModel): string => cellSaid(c.at.row, c.at.col);
-const said = (c: CellModel, model: WorkbookModel): string => `${at(c)}: ${cellText(c, model)}`.trimEnd();
-
-/** The line that shows a cell. */
-function lineShowing(layout: SheetLayout | undefined, row: number, col: number): string {
-  const cell = cellSaid(row, col);
-  if (layout === undefined || layout.entries.has(cell)) return cell;
-  const block = layout.blocks.find((b) => b.top <= row && row <= b.bottom && b.left <= col && col <= b.right);
-  if (block !== undefined) return `${row}:${row}`;
-  for (const e of layout.entries.values())
-    if (e.kind === "range" && !e.column && e.area.top <= row && row <= e.area.bottom && e.area.left <= col && col <= e.area.right) return e.key;
-  return cell;
-}
-
-/** A side's cells as data and as words. */
-class Cells {
-  readonly #model: WorkbookModel;
-  readonly #side: InMemory;
-  readonly #comments = new Map<SheetKey, ReturnType<typeof commentsOn>>();
-
-  constructor(side: InMemory) {
-    this.#side = side;
-    this.#model = side.book.model;
-  }
-
-  data(s: SheetModel, row: number, col: number): BookCell {
-    const comments = this.#comments.get(s.key) ?? commentsOn(s);
-    this.#comments.set(s.key, comments);
-    return cellOf(this.#model, s, row, col, comments);
-  }
-
-  filled = (s: SheetModel, row: number): readonly CellModel[] => s.cells.row(row).filter((c) => isFilled(c));
-
-  layout = (s: SheetModel): SheetLayout | undefined => [...this.#side.layout.sheets.values()].find((l) => l.name === s.name);
-
-  /** A row's own line and its cells; null where the row has no line of its own. */
-  rowLine(s: SheetModel, row: number): Laid | null {
-    return this.#rows().get(`${s.name}!${row}`) ?? null;
-  }
-
-  #byRow: ReadonlyMap<string, Laid> | null = null;
-  #rows(): ReadonlyMap<string, Laid> {
-    return (this.#byRow ??= new Map(this.#side.lines.flatMap((l) => (l.part === "cells" && /^row \d+$/u.test(l.key) ? [[`${l.sheet}!${l.key.slice(4)}`, l] as const] : []))));
-  }
-
-  /** The words of a row that has cells and no line of its own. */
-  rowWords = (s: SheetModel, row: number): string => {
-    const line = this.rowLine(s, row);
-    return line !== null ? line.text : this.filled(s, row).map((c) => said(c, this.#model)).join(" · ");
-  };
-}
 
 export function changesOf(x: Compared): { readonly changes: BookChange[]; readonly moved: BookMoved[] } {
   const [before, after] = [x.before.book.model, x.after.book.model];
-  const [was, now] = [new Cells(x.before), new Cells(x.after)];
   const lines = x.written.filter((e) => e.kind === "insert" || e.kind === "delete");
   const pairs = after.sheets.flatMap((s): Pair[] => {
     const old = before.sheets.find((b) => b.key === s.key);
-    return old === undefined ? [] : [{ was: old, now: s, moves: movesOf(old, lines.filter((l) => l.sheet === old.name || l.sheet === s.name)) }];
+    return old === undefined ? [] : [{ was: old, now: s, moves: movesOf(lines.filter((l) => l.sheet === old.name || l.sheet === s.name)) }];
   });
-  const made: Made[] = [
-    ...sheetsChanged(x, pairs, was, now),
-    ...pairs.flatMap((p) => cellsChanged(x, p, pairs, was, now)),
-    ...pairs.flatMap((p) => looksChanged(x, p)),
-    ...linesChanged(x, pairs),
-  ];
+  const d = diffBooks(before, after);
   const asked = askedIn(x, pairs);
-  const changes = made.map((c) => {
+  const changes = told(d).map(({ followed: _, empty, ...c }): BookChange => {
     const edit = asked(c);
-    return { ...c, ...(edit === undefined ? { followed: true as const } : { edit }) };
+    const why = c.sheet === null || c.cells === null ? undefined : x.empty.get(addressOf(c.sheet, c.cells));
+    const none = c.part === "cells" && c.kind !== "removed" ? (why ?? empty) : undefined;
+    return { ...c, ...(none === undefined ? {} : { empty: none }), ...(edit === undefined ? { followed: true as const } : { edit }) };
   });
-  const tabs = before.sheets.flatMap((s): BookMoved[] => {
-    const to = pairs.find((p) => p.was === s)?.now.name ?? null;
-    return to === s.name ? [] : [{ sheet: s.name, axis: "sheet", to }];
-  });
-  return { changes: withIds(changes), moved: [...tabs, ...pairs.flatMap((p) => movedIn(p.was, p.moves))] };
+  return { changes, moved: movedOf(d) };
 }
-
-const none = { held: [], holds: [] } as const;
-const NEW = { oldLine: null, oldCells: null } as const;
-
-/** Sheets put in, taken out, moved, renamed, hidden or set to print another way. */
-function sheetsChanged({ before, after }: Compared, pairs: readonly Pair[], was: Cells, now: Cells): Made[] {
-  const line = (side: InMemory, name: string): Laid | undefined => side.lines.find((l) => l.part === "sheets" && l.line === name);
-  const words = (l: Laid | undefined): string => (l?.text ?? "").replace(/^\d+\. /u, "");
-  const all = (s: SheetModel, of: Cells): BookCell[] => s.cells.rowNumbers().flatMap((row) => of.filled(s, row).map((c) => of.data(s, row, c.at.col)));
-  const paired = new Set(pairs.map((p) => p.now.key));
-  const order = after.book.model.sheets.filter((s) => paired.has(s.key)).map((s) => s.key);
-  const had = before.book.model.sheets.filter((s) => paired.has(s.key)).map((s) => s.key);
-  const moved = outOfOrder(had, order);
-  return [
-    ...before.book.model.sheets.flatMap((s): Made[] =>
-      paired.has(s.key) ? [] : [{ kind: "removed", part: "sheets", line: s.name, oldLine: s.name, oldCells: null, was: words(line(before, s.name)), now: null, sheet: s.name, cells: null, held: all(s, was), holds: [] }],
-    ),
-    ...after.book.model.sheets.flatMap((s): Made[] => {
-      const [text, pair] = [words(line(after, s.name)), pairs.find((p) => p.now.key === s.key)];
-      if (pair === undefined) return [{ kind: "added", part: "sheets", line: s.name, ...NEW, was: null, now: text, sheet: s.name, cells: null, held: [], holds: all(s, now) }];
-      const old = words(line(before, pair.was.name));
-      if (carried(old, pair.moves) === text && !moved.has(s.key)) return [];
-      return [{ kind: carried(old, pair.moves) === text ? "moved" : "text", part: "sheets", line: s.name, oldLine: pair.was.name, oldCells: null, was: old, now: text, sheet: s.name, cells: null, ...none }];
-    }),
-  ];
-}
-
-/** The fewest of `now` that moved to come from the order `was`. */
-function outOfOrder<T>(was: readonly T[], now: readonly T[]): ReadonlySet<T> {
-  const place = new Map(was.map((k, n) => [k, n]));
-  // The longest run of them still in order, of one that ends at each.
-  const best: { readonly keys: readonly T[]; readonly last: number }[] = [];
-  for (const k of now) {
-    const n = place.get(k) ?? 0;
-    const on = best.filter((b) => b.last < n).toSorted((a, b) => b.keys.length - a.keys.length)[0];
-    best.push({ keys: [...(on?.keys ?? []), k], last: n });
-  }
-  const stay = new Set(best.toSorted((a, b) => b.keys.length - a.keys.length)[0]?.keys ?? []);
-  return new Set(now.filter((k) => !stay.has(k)));
-}
-
-const sameValue = (a: CellModel | undefined, b: CellModel | undefined): boolean => {
-  const [x, y] = [valueKey(a), valueKey(b)];
-  return x === y;
-};
-function valueKey(c: CellModel | undefined): string | null {
-  if (c === undefined) return null;
-  const v = c.formula !== null || c.role !== "own" ? c.cached : c.input;
-  if (v === null || v.kind === "empty") return null;
-  return v.kind === "number" ? `n${v.n}` : v.kind === "text" ? `s${v.s}` : v.kind === "bool" ? `b${v.b}` : v.kind === "error" ? `e${v.e}` : null;
-}
-
-function cellsChanged(x: Compared, { was: s, now: t, moves }: Pair, pairs: readonly Pair[], was: Cells, now: Cells): Made[] {
-  const [before, after] = [x.before.book.model, x.after.book.model];
-  const [gone, layout] = [was.layout(s), now.layout(t)];
-  const order = orderOf(before);
-  const changes = pairs.flatMap((p) => p.moves.changes);
-  const renamed = pairs.filter((p) => p.was.name !== p.now.name);
-  /** Whether the formula reads what it read: the same text, or that text through the moves and the new names. */
-  const sameFormula = (a: CellModel, b: CellModel): boolean => {
-    if (a.formula?.stored === b.formula?.stored) return true;
-    if (a.formula === null || b.formula === null || changes.length + renamed.length === 0) return false;
-    const moved = shifted(a.formula.stored, s, order, changes);
-    return renamed.reduce((text, p) => renameSheet(text, p.was.name, p.now.name)?.text ?? text, moved) === b.formula.stored;
-  };
-  const base = { part: "cells" as const, sheet: t.name };
-  const out: (Made & { readonly row: number; readonly col: number })[] = [];
-  const cell = (a: CellModel | undefined, b: CellModel | undefined, row: number, col: number): void => {
-    const [had, has] = [a !== undefined && isFilled(a), b !== undefined && isFilled(b)];
-    if (!had && !has) return;
-    if (a !== undefined && b !== undefined && had && has && sameValue(a, b) && sameFormula(a, b)) return;
-    // What was taken out has the address it had.
-    const name = has || a === undefined ? cellSaid(row, col) : at(a);
-    const older = had && a !== undefined ? { oldLine: addressOf(s.name, lineShowing(gone, a.at.row, a.at.col)), oldCells: at(a) } : NEW;
-    const why = has && b?.formula != null && b.cached === null ? x.empty.get(addressOf(t.name, name)) : undefined;
-    out.push({
-      ...base,
-      kind: !had ? "added" : has ? "text" : "removed",
-      line: has ? addressOf(t.name, lineShowing(layout, row, col)) : addressOf(s.name, a === undefined ? name : lineShowing(gone, a.at.row, a.at.col)),
-      ...older,
-      was: had && a !== undefined ? said(a, before) : null,
-      now: has && b !== undefined ? said(b, after) : null,
-      cells: name,
-      held: had && a !== undefined ? [was.data(s, a.at.row, a.at.col)] : [],
-      holds: has ? [now.data(t, row, col)] : [],
-      ...(why === undefined ? {} : { empty: why }),
-      row,
-      col,
-    });
-  };
-  const [newRows, newCols] = [new Set<number>(), new Set<number>()];
-  for (const row of t.cells.rowNumbers()) {
-    const from = moves.wasRow(row);
-    if (from === null) {
-      newRows.add(row);
-      continue;
-    }
-    for (const b of t.cells.row(row)) {
-      const col = moves.wasCol(b.at.col);
-      if (col === null) newCols.add(b.at.col);
-      else cell(s.cells.get(from, col), b, row, b.at.col);
-    }
-  }
-  const [goneRows, goneCols] = [new Set<number>(), new Set<number>()];
-  for (const row of s.cells.rowNumbers()) {
-    const to = moves.row(row);
-    if (to === null) {
-      goneRows.add(row);
-      continue;
-    }
-    for (const a of s.cells.row(row)) {
-      const col = moves.col(a.at.col);
-      if (col === null) goneCols.add(a.at.col);
-      else if (t.cells.get(to, col) === undefined) cell(a, undefined, to, col);
-    }
-  }
-  // Rows and columns put in or taken out hold cells or none.
-  if (moves.any)
-    for (const e of x.written) {
-      if ((e.kind !== "insert" && e.kind !== "delete") || (e.sheet !== s.name && e.sheet !== t.name)) continue;
-      const [gone, fresh] = e.axis === "rows" ? [goneRows, newRows] : [goneCols, newCols];
-      if (e.kind === "delete") for (let n = e.first; n <= e.last; n++) gone.add(n);
-      else {
-        const top = e.axis === "rows" ? moves.row(e.after + 1) : moves.col(e.after + 1);
-        for (let n = 1; top !== null && n <= e.count; n++) fresh.add(top - n);
-      }
-    }
-  const whole = (kind: "added" | "removed", row: number): Made & { readonly row: number; readonly col: number } => {
-    const [sheet, of] = kind === "added" ? [t, now] : [s, was];
-    const cells = of.filled(sheet, row).map((c) => of.data(sheet, row, c.at.col));
-    const text = of.rowWords(sheet, row);
-    const name = `${row}:${row}`;
-    const line = addressOf(sheet.name, name);
-    const older = kind === "added" ? NEW : { oldLine: line, oldCells: name };
-    return { ...base, sheet: sheet.name, kind, line, ...older, was: kind === "added" ? null : text, now: kind === "added" ? text : null, cells: name, held: kind === "added" ? [] : cells, holds: kind === "added" ? cells : [], row, col: 0 };
-  };
-  const column = (kind: "added" | "removed", col: number): Made & { readonly row: number; readonly col: number } => {
-    const [sheet, of] = kind === "added" ? [t, now] : [s, was];
-    const cells = sheet.cells.rowNumbers().flatMap((row) => {
-      const c = sheet.cells.get(row, col);
-      return c !== undefined && isFilled(c) ? [of.data(sheet, row, col)] : [];
-    });
-    const name = `${columnLetters(col)}:${columnLetters(col)}`;
-    const text = `${name}: ${cells.map((c) => c.shown || (c.formula ?? "")).join(" | ")}`.trimEnd();
-    const line = addressOf(sheet.name, name);
-    const older = kind === "added" ? NEW : { oldLine: line, oldCells: name };
-    return { ...base, sheet: sheet.name, kind, line, ...older, was: kind === "added" ? null : text, now: kind === "added" ? text : null, cells: name, held: kind === "added" ? [] : cells, holds: kind === "added" ? cells : [], row: 0, col };
-  };
-  return [
-    ...[...goneRows].map((row) => whole("removed", row)),
-    ...[...goneCols].map((col) => column("removed", col)),
-    ...[...newRows].map((row) => whole("added", row)),
-    ...[...newCols].map((col) => column("added", col)),
-    ...inRows(out, t, now, s, moves),
-  ]
-    .toSorted((a, b) => a.row - b.row || a.col - b.col)
-    .map(({ row: _, col: __, ...c }) => c);
-}
-
-/** Cells written in a row that was empty, as the one row they make where it has a line of its own. */
-function inRows<C extends Made & { readonly row: number; readonly col: number }>(cells: readonly C[], t: SheetModel, now: Cells, s: SheetModel, moves: Moves): C[] {
-  const rows = Map.groupBy(cells, (c) => c.row);
-  return [...rows].flatMap(([row, own]) => {
-    const line = now.rowLine(t, row);
-    const from = moves.wasRow(row);
-    const first = own[0];
-    if (line === null || first === undefined || own.length < 2 || own.some((c) => c.kind !== "added" || c.empty !== undefined)) return own;
-    if (from !== null && s.cells.row(from).some((c) => isFilled(c))) return own;
-    return [{ ...first, line: line.line, now: line.text, cells: line.cells, holds: own.flatMap((c) => c.holds) }];
-  });
-}
-
-/** Cells that look another way, in rectangles that changed alike, and the sizes of rows and columns. */
-function looksChanged({ before, after }: Compared, { was: s, now: t, moves }: Pair): Made[] {
-  const [a, b] = [before.book.model.styles, after.book.model.styles];
-  const base = { kind: "format" as const, part: "looks" as const, sheet: t.name, ...none };
-  const open: { area: { top: number; bottom: number; left: number; right: number }; was: string; now: string }[] = [];
-  const plain = lookOf(a, 0 as never);
-  const words = (l: ReturnType<typeof lookOf>): string => (l === undefined || l.words.length === 0 ? "plain" : l.words.join(" · "));
-  const same = new Map<string, boolean>();
-  for (const row of t.cells.rowNumbers()) {
-    const from = moves.wasRow(row);
-    if (from === null) continue;
-    let run: (typeof open)[number] | null = null;
-    for (const c of t.cells.row(row)) {
-      const col = moves.wasCol(c.at.col);
-      if (col === null) continue;
-      const old = s.cells.get(from, col);
-      // A cell filled only now is told of whole, with its look.
-      if (isFilled(c) && (old === undefined || !isFilled(old))) continue;
-      // A cell the file did not hold took the look of its row or column.
-      const xf = old?.xf ?? s.rows.get(from)?.xf ?? s.cols.get(col)?.xf ?? null;
-      const key = `${xf}|${c.xf}`;
-      let alike = same.get(key);
-      if (alike === undefined) {
-        const [x, y] = [xf === null ? plain : lookOf(a, xf), lookOf(b, c.xf)];
-        alike = words(x) === words(y);
-        same.set(key, alike);
-      }
-      if (alike) continue;
-      const [x, y] = [words(xf === null ? plain : lookOf(a, xf)), words(lookOf(b, c.xf))];
-      if (run !== null && run.was === x && run.now === y && run.area.right === c.at.col - 1) run.area.right = c.at.col;
-      else open.push((run = { area: { top: row, bottom: row, left: c.at.col, right: c.at.col }, was: x, now: y }));
-    }
-  }
-  // Runs of one look change one under the other are one rectangle.
-  const areas: typeof open = [];
-  for (const r of open) {
-    const over = areas.findLast((o) => o.area.bottom === r.area.top - 1 && o.area.left === r.area.left && o.area.right === r.area.right && o.was === r.was && o.now === r.now);
-    if (over === undefined) areas.push(r);
-    else over.area.bottom = r.area.bottom;
-  }
-  const looks = areas.map((r): Made => {
-    const cells = cellsSaid(r.area);
-    const [top, left] = [moves.wasRow(r.area.top) ?? r.area.top, moves.wasCol(r.area.left) ?? r.area.left];
-    const oldCells = cellsSaid({ top, left, bottom: moves.wasRow(r.area.bottom) ?? top, right: moves.wasCol(r.area.right) ?? left });
-    return { ...base, line: `looks:${addressOf(t.name, cells)}`, cells, oldLine: `looks:${addressOf(s.name, oldCells)}`, oldCells, was: `${cells}: ${r.was}`, now: `${cells}: ${r.now}` };
-  });
-  return [...looks, ...sizes(base, "widths", s, t, moves), ...sizes(base, "heights", s, t, moves), ...merged(base, s, t, moves)];
-}
-
-/** The widths or heights that changed, and what is hidden or shown again. */
-function sizes(base: Pick<Made, "kind" | "part" | "sheet" | "held" | "holds">, what: "widths" | "heights", s: SheetModel, t: SheetModel, moves: Moves): Made[] {
-  const [a, b] = what === "widths" ? [s.cols, t.cols] : [s.rows, t.rows];
-  const [back, name] = what === "widths" ? [moves.wasCol, columnLetters] : [moves.wasRow, String];
-  const words = (p: { readonly size: number | null; readonly hidden: boolean } | undefined): string =>
-    p?.hidden === true ? "hidden" : p?.size === undefined || p.size === null ? "auto" : String(Math.round(p.size * 100) / 100);
-  const by = new Map<string, { was: string; now: string; at: number[] }>();
-  const seen = new Set([...b.keys(), ...[...a.keys()].flatMap((n) => (what === "widths" ? moves.col(n) : moves.row(n)) ?? [])]);
-  for (const n of [...seen].toSorted((x, y) => x - y)) {
-    const from = back(n);
-    if (from === null) continue;
-    const [was, now] = [words(a.get(from)), words(b.get(n))];
-    if (was === now) continue;
-    const had = by.get(`${was}|${now}`) ?? { was, now, at: [] };
-    had.at.push(n);
-    by.set(`${was}|${now}`, had);
-  }
-  if (by.size === 0) return [];
-  const list = (which: "was" | "now"): string => `${what}: ${[...by.values()].map((g) => `${runs(g.at, name)} ${g[which]}`).join(" · ")}`;
-  return [{ ...base, line: `looks:${addressOf(t.name, what)}`, cells: null, oldLine: `looks:${addressOf(s.name, what)}`, oldCells: null, was: list("was"), now: list("now") }];
-}
-
-/** 1, 2, 3 and 7 as "A:C G". */
-function runs(ns: readonly number[], name: (n: number) => string): string {
-  const out: [number, number][] = [];
-  for (const n of ns) {
-    const last = out.at(-1);
-    if (last !== undefined && last[1] === n - 1) last[1] = n;
-    else out.push([n, n]);
-  }
-  return out.map(([a, z]) => (a === z ? name(a) : `${name(a)}:${name(z)}`)).join(" ");
-}
-
-function merged(base: Pick<Made, "kind" | "part" | "sheet" | "held" | "holds">, s: SheetModel, t: SheetModel, moves: Moves): Made[] {
-  const was = new Map(s.merges.flatMap((m) => { const to = moves.area(m); return to === null ? [] : [[cellsSaid(to), cellsSaid(m)] as const]; }));
-  const now = new Set(t.merges.map(cellsSaid));
-  const gone = [...was].flatMap(([to, cells]): Made[] => {
-    const line = `looks:${addressOf(s.name, cells)}`;
-    return now.has(to) ? [] : [{ ...base, kind: "removed", line, cells, oldLine: line, oldCells: cells, was: `${cells}: merged`, now: null }];
-  });
-  const fresh = [...now].filter((m) => !was.has(m)).map((cells): Made => ({ ...base, kind: "added", line: `looks:${addressOf(t.name, cells)}`, cells, ...NEW, was: null, now: `${cells}: merged` }));
-  return [...gone, ...fresh];
-}
-
-const OTHERS: ReadonlySet<BookPart> = new Set(["rules", "charts", "names"]);
-const isBeside = (l: Laid): boolean => /^(?:note|link):/u.test(l.line);
-
-/** Rules, charts, names and tables, comments and links: a line each, held against its line in the file given. */
-function linesChanged({ before, after }: Compared, pairs: readonly Pair[]): Made[] {
-  const pairOf = new Map(pairs.map((p) => [p.now.name, p]));
-  const own = (l: Laid): boolean => OTHERS.has(l.part) || isBeside(l);
-  const out: Made[] = [];
-  const book = [...pairs.map((p) => p.now.name), null];
-  for (const name of book) {
-    const pair = name === null ? undefined : pairOf.get(name);
-    const old = before.lines.filter((l) => own(l) && l.sheet === (pair?.was.name ?? null));
-    const now = after.lines.filter((l) => own(l) && l.sheet === name);
-    const words = (l: Laid): string => (pair !== undefined ? carried(l.text, pair.moves) : inNames(l.text, pairs)).trim();
-    const left = Map.groupBy(old, (l) => `${l.part}|${words(l)}`);
-    const fresh = now.filter((l) => {
-      const same = left.get(`${l.part}|${l.text.trim()}`);
-      return same?.shift() === undefined;
-    });
-    const gone = [...left.values()].flat();
-    const nameOf = (l: Laid): string => (pair === undefined ? l.line : carried(l.line.replace(/^[a-z]+:.*!/u, (m) => m), pair.moves));
-    for (const l of fresh) {
-      const k = gone.findIndex((g) => g.part === l.part && (nameOf(g) === l.line || g.line === l.line));
-      const [g] = k < 0 ? [] : gone.splice(k, 1);
-      out.push({ kind: g === undefined ? "added" : "text", part: l.part, line: l.line, sheet: l.sheet, cells: l.cells, oldLine: g?.line ?? null, oldCells: g?.cells ?? null, was: g?.text.trim() ?? null, now: l.text.trim(), ...none });
-    }
-    for (const g of gone) {
-      // A comment or a link of a row taken out went with it.
-      if (pair !== undefined && isBeside(g) && g.areas.every((a) => pair.moves.area(a) === null)) continue;
-      out.push({ kind: "removed", part: g.part, line: g.line, sheet: g.sheet, cells: g.cells, oldLine: g.line, oldCells: g.cells, was: g.text.trim(), now: null, ...none });
-    }
-  }
-  return out;
-}
-
-/** A name's words through the moves of the sheets it names, and under the names they have now. */
-const inNames = (text: string, pairs: readonly Pair[]): string =>
-  pairs.reduce((t, p) => (p.was.name === p.now.name ? t : t.replace(` (on ${p.was.name})`, () => ` (on ${p.now.name})`)), text).replace(/('(?:[^']|'')+'|[^\s!':,(]+)!(\$?[A-Z]{1,3}\$?\d+(?::\$?[A-Z]{1,3}\$?\d+)?)/gu, (all, sheet: string, cells: string) => {
-    const name = sheet.replace(/^'(.*)'$/su, "$1").replaceAll("''", "'");
-    const p = pairs.find((q) => q.was.name === name);
-    return p === undefined ? all : `${p.was.name === p.now.name ? sheet : addressOf(p.now.name, "").slice(0, -1)}!${carried(cells, p.moves)}`;
-  });
 
 /** Which edit asked for a change: the one that names its cells or its line. */
-function askedIn(x: Compared, pairs: readonly Pair[]): (c: Made) => number | undefined {
+function askedIn(x: Compared, pairs: readonly Pair[]): (c: Pick<BookChange, "kind" | "part" | "line" | "sheet" | "cells" | "holds">) => number | undefined {
   const cells = new Map<string, number>();
   const valued: { readonly sheet: string; readonly area: Area; readonly edit: number }[] = [];
   const places: { readonly part: BookPart; readonly sheet: string | null; readonly area: Area | null; readonly gone: boolean; readonly edit: number }[] = [];
+  /** Where edits emptied cells of the file given: what is gone is told by where it stood. */
+  const stood: { readonly sheet: string; readonly area: Area; readonly edit: number }[] = [];
   for (const e of x.written) {
     const edit = x.editOf(e);
     if (edit === undefined) continue;
@@ -441,6 +70,7 @@ function askedIn(x: Compared, pairs: readonly Pair[]): (c: Made) => number | und
       const p = parseA1(range);
       return p.ok ? (moves === undefined ? p.range : moves.area(p.range)) : null;
     };
+    const was = pair?.was.name ?? e.sheet;
     const put = (a: Area | null): void => {
       if (a === null) return;
       valued.push({ sheet, area: a, edit });
@@ -451,18 +81,22 @@ function askedIn(x: Compared, pairs: readonly Pair[]): (c: Made) => number | und
       case "set":
       case "note": {
         const to = e.under === undefined ? area(e.at) : parsed(placedAt(e, x.written.filter((l) => "sheet" in l && l.sheet === e.sheet)));
-        if (e.kind === "set") put(to);
-        else places.push({ part: "cells", sheet, area: to, gone: false, edit });
+        if (e.kind === "set") {
+          put(to);
+          const at = e.under === undefined ? parsed(e.at) : null;
+          if (at !== null) stood.push({ sheet: was, area: at, edit });
+        } else places.push({ part: "cells", sheet, area: to, gone: false, edit });
         break;
       }
       case "fill":
         put(area(e.range));
+        stood.push(...[parsed(e.range)].flatMap((a) => (a === null ? [] : [{ sheet: was, area: a, edit }])));
         break;
       case "insert":
       case "delete": {
         const rows = e.axis === "rows";
         const span = (a: number, z: number): Area => (rows ? { top: a, bottom: z, left: 1, right: Infinity } : { top: 1, bottom: Infinity, left: a, right: z });
-        if (e.kind === "delete") places.push({ part: "cells", sheet, area: span(e.first, e.last), gone: true, edit });
+        if (e.kind === "delete") places.push({ part: "cells", sheet: was, area: span(e.first, e.last), gone: true, edit });
         else {
           const next = (rows ? moves?.row(e.after + 1) : moves?.col(e.after + 1)) ?? e.after + 1 + e.count;
           places.push({ part: "cells", sheet, area: span(next - e.count, next - 1), gone: false, edit });
@@ -489,16 +123,18 @@ function askedIn(x: Compared, pairs: readonly Pair[]): (c: Made) => number | und
         break;
     }
   }
+  const nowOf = new Map(pairs.map((p) => [p.was.name, p.now.name]));
   return (c) => {
     const area = c.cells === null ? null : parsed(c.cells);
     const gone = c.kind === "removed" && /^(?:\d+:\d+|[A-Z]+:[A-Z]+)$/u.test(c.cells ?? "");
+    if (c.kind === "removed" && c.part === "cells" && !gone && !isBesideName(c.line) && area !== null) return stood.findLast((p) => p.sheet === c.sheet && meets(p.area, area))?.edit;
     if (c.part === "cells" && !isBesideName(c.line) && c.cells !== null) {
       const own = cells.get(`${c.sheet}!${c.cells}`) ?? c.holds.map((h) => cells.get(`${h.sheet}!${h.cell}`)).find((k) => k !== undefined);
       if (own !== undefined) return own;
     }
     // The look a value brought with it, as a day its format, is of the edit that wrote the value.
     const asked = places.find(
-      (p) => p.part === c.part && p.sheet === c.sheet && (c.part !== "cells" || p.gone === gone) && (p.area === null || area === null || meets(p.area, area)),
+      (p) => p.part === c.part && (p.sheet === c.sheet || (c.kind === "removed" && c.sheet !== null && p.sheet === nowOf.get(c.sheet))) && (c.part !== "cells" || p.gone === gone) && (p.area === null || area === null || meets(p.area, area)),
     )?.edit;
     if (asked !== undefined || c.part !== "looks" || area === null) return asked;
     return valued.find((v) => v.sheet === c.sheet && meets(v.area, area))?.edit;
