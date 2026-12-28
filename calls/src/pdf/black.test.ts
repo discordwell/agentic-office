@@ -302,6 +302,20 @@ test("the file lists nothing about what went from which somebody could try out t
   expect([...list.matchAll(/\(([^)]*)\)/gu)].map((m) => m[1])).toEqual([digest(drawn), "Subject"]);
 });
 
+test("several texts in one edit are blacked out as by an edit for each, with boxes beside them, and one that is nowhere refuses it by its place", async () => {
+  const list = await changed(FILE, [{ blackOut: ["Karl Wren", "north berth"] }]);
+  const each = await changed(FILE, [{ blackOut: "Karl Wren" }, { blackOut: "north berth" }]);
+  expect([await texts(list.file), list.notes, list.changes.map(({ edit, ...c }) => [edit, c])]).toEqual([await texts(each.file), each.notes, each.changes.map(({ edit: _, ...c }) => [0, c])]);
+  const both = await changed(FILE, [{ blackOut: ["north berth", [70, 78, 200, 16]], page: 1 }]);
+  expect((await texts(both.file)).join(" ")).toMatch(/^The boat of Karl Wren is moored at the Annual/u);
+  const code = async (edit: unknown): Promise<unknown> => (await refused(FILE, [edit as PdfEdit])).map((x) => [x.edit, x.code, /number \d/u.exec(x.said)?.[0]]);
+  expect(await code({ blackOut: ["Karl Wren", "Ann Teal of the club", "Ida Quill"] })).toEqual([[0, "words_not_found", "number 2"], [0, "words_not_found", "number 3"]]);
+  expect(await code({ blackOut: ["Karl Wren", " "] })).toEqual([[0, "text_empty", "number 2"]]);
+  expect(await code({ blackOut: ["Karl Wren", [70, 78, 200, 16]] })).toEqual([[0, "edit_unread", undefined]]);
+  expect(await code({ blackOut: [] })).toEqual([[0, "text_empty", undefined]]);
+  expect(await code({ blackOut: ["Karl Wren", 7] })).toEqual([[0, "box_unread", undefined]]);
+});
+
 test("a file that has the words where nothing takes them out, as in the name of a button's state or a photograph's remarks, is not given back", async () => {
   const text = [{ at: [72, 100] as const, words: "Paid by Wren" }];
   const state = pdf([{ text, on: [{ box: [72, 120, 12, 12], keys: "/Subtype /Widget /FT /Btn /T (payer) /V /Off /AS /Off /F 4 /AP << /N << /Wren {o0} /Off {o1} >> >>" }] }], { objects: BOX_LOOKS });

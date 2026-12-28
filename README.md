@@ -775,6 +775,7 @@ They are found in small and capital letters, with and without accents, and over 
 
 ```js
 await change(file, [{ blackOut: "Karl Wren" }, { blackOut: [[72, 300, 180, 14]], page: 2 }], { author });
+await change(file, [{ blackOut: ["Karl Wren", "20 Mill Lane"] }], { author }); // each of them, as by an edit for each
 ```
 
 The letters, the drawings and the pixels of pictures under the black are taken out of the file, seen or not, with the
