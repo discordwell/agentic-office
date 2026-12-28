@@ -56,6 +56,21 @@ export function commentsBy(view: DocView, lines: readonly Pick<Laid, "line" | "s
       out.set(line, [...(out.get(line) ?? []), { ...answer(id), on, settled, answers: (answers.get(id) ?? []).map(answer) }]);
     }
   }
+  // An empty line that ends a section is shown by its section alone: a comment that begins there is on the first words under it, or on that line.
+  const body = wdoc.stories.find((s) => s.scope === "body")?.named;
+  for (const b of blocks) {
+    if (b.source.k !== "sect" || body === undefined) continue;
+    const { at } = b.source.para;
+    const markup = body.t.source.slice(body.t.start[at], body.t.start[(body.t.pair[at] ?? at) + 1]);
+    for (const [, id = ""] of markup.matchAll(/<w:comment(?:RangeStart|Reference)\b[^>]*\sw:id="([^"]*)"/gu)) {
+      const living = under.get(id);
+      const on = (living === undefined ? undefined : holds(living.para, "body")) ?? b;
+      const line = lineAt(on.scope, on.path)?.line;
+      if (line === undefined || told.has(id) || first(id) !== id || !wdoc.comments.has(id)) continue;
+      told.add(id);
+      out.set(line, [...(out.get(line) ?? []), { ...answer(id), on: plain(living?.words ?? ""), settled: wdoc.comments.get(id)?.resolved ?? false, answers: (answers.get(id) ?? []).map(answer) }]);
+    }
+  }
   return out;
 }
 
