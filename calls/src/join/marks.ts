@@ -13,10 +13,10 @@ interface Halves {
   references: number[];
 }
 
-/** What is wrong with a file's marks, each named for a person: by a comment's author and first words, or a bookmark's name. */
-function brokenIn({ doc }: Layout): Set<string> {
+/** What is wrong with a file's marks, by what each is in it, and named for a person: by a comment's author and first words, or a bookmark's name. */
+function brokenIn({ doc }: Layout): Map<string, string> {
   const { stories, comments } = viewOf(doc).wdoc;
-  const out = new Set<string>();
+  const out = new Map<string, string>();
   const placed = new Set<string>();
   const names = new Set<string>();
   const called = (id: string): string => {
@@ -38,22 +38,23 @@ function brokenIn({ doc }: Layout): Set<string> {
     for (const [key, { name, starts, ends, references }] of all) {
       const [kind = "", id = ""] = key.split(" ");
       const said = kind === "comment" ? called(id) : kind === "bookmark" ? `the bookmark ${name === "" ? id : `"${name}"`}` : "words that were moved";
-      if (starts.length !== ends.length || starts.length > 1 || (starts[0] ?? 0) > (ends[0] ?? 0)) out.add(said);
-      if (kind === "bookmark" && name !== "" && names.size === names.add(name).size) out.add(said);
+      const own = kind === "bookmark" ? `bookmark ${name}` : key;
+      if (starts.length !== ends.length || starts.length > 1 || (starts[0] ?? 0) > (ends[0] ?? 0)) out.set(own, said);
+      if (kind === "bookmark" && name !== "" && names.size === names.add(name).size) out.set(own, said);
       if (kind !== "comment") continue;
-      if (references.length !== 1 || !comments.has(id) || (starts[0] ?? 0) > (references[0] ?? 0)) out.add(said);
+      if (references.length !== 1 || !comments.has(id) || (starts[0] ?? 0) > (references[0] ?? 0)) out.set(own, said);
       placed.add(id);
     }
   }
   // An answer goes with its comment, and some programs give it no marks.
-  for (const [id, c] of comments) if (!placed.has(id) && c.replyTo === null) out.add(called(id));
+  for (const [id, c] of comments) if (!placed.has(id) && c.replyTo === null) out.set(`comment ${id}`, called(id));
   return out;
 }
 
-/** What a join broke of that: what neither `now` nor `theirs` has so. */
+/** What a join broke of that: what neither `now`, by the same number, nor `theirs`, by the same words, has so. */
 export function brokenMarks(file: Layout, now: Layout, theirs: Layout): string[] {
   const broken = brokenIn(file);
   if (broken.size === 0) return [];
-  const known = [now, theirs].map(brokenIn);
-  return [...broken].filter((x) => !known.some((k) => k.has(x)));
+  const [mine, others] = [brokenIn(now), new Set(brokenIn(theirs).values())];
+  return [...broken].flatMap(([key, said]) => (mine.has(key) || others.has(said) ? [] : [said]));
 }
