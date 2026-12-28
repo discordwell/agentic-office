@@ -2,7 +2,7 @@
 // more or less by as much as `theirs` has it more or less than `base`; or both sides changed it alike, or a clash has it.
 import { attr, viewOf, wordsOf } from "@agentic-office/service/core";
 import { rebuilt } from "../compare/habits.ts";
-import { unitsOf, type Unit } from "../compare/units.ts";
+import { unitsOf } from "../compare/units.ts";
 import type { Laid, Layout } from "../layout.ts";
 import type { Part } from "../types.ts";
 

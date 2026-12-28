@@ -15,7 +15,8 @@ import { Blocks, type Kin, type Met, type Only, type Wishes } from "./blocks.ts"
 import { Carrying } from "./carry.ts";
 import { Side } from "./side.ts";
 import { patched, elementsOf, type Kind, type Prop } from "./props.ts";
-import { withAnswers, withFollowing, withRemarks, withStruck, withWholeMarks, type Remarks } from "./remarks.ts";
+import { withFollowing, withRemarks, withStruck, type Remarks } from "./remarks.ts";
+import { withAnswers, withWholeBookmarks, withWholeMarks } from "./whole.ts";
 
 /** One part of the three files: its scope in each, null in one that has no such part, and which line is which. */
 export interface PartKin extends Kin {
@@ -272,7 +273,9 @@ export function putOnto(asked: OntoAsk): Onto {
   if (typeof doc === "string") return { ok: false, why: doc };
   const answered = withAnswers(ask.now, doc);
   if (typeof answered === "string") return { ok: false, why: answered };
-  const whole = withWholeMarks(ask.now, answered);
+  const spoken = withWholeMarks(ask.now, answered);
+  if (typeof spoken === "string") return { ok: false, why: spoken };
+  const whole = withWholeBookmarks(ask.now, spoken);
   if (typeof whole === "string") return { ok: false, why: whole };
   const kept = withoutLostNotes(ask.now, whole);
   if (typeof kept === "string") return { ok: false, why: kept };
