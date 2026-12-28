@@ -175,6 +175,8 @@ function* pairsIn(lines: readonly string[]): Generator<string> {
   }
 }
 /** Whether the one can have been made of the other: enough of its lines stand there, or, where something was changed in each line, of its words. */
+/** So much more at most was done to a version for which the words of the file can still speak. */
+const NEAR = 2;
 const isKin = (a: Content, b: Content): boolean => shared(a.times, b.times) >= SHARED || shared(counted(pairsIn(a.lines)), counted(pairsIn(b.lines))) >= SHARED;
 
 /** What stands in `a` and not in `b`, each as often as it does there more. */
@@ -301,6 +303,80 @@ function writtenApart(a: Content, b: Content): number {
   return 4 * out > was.length + now.length ? Number.POSITIVE_INFINITY : out;
 }
 
+/** Each two words that stand beside one another in a line, its two ends too. */
+function besideIn(line: string): string[] {
+  const words = line === "" ? [] : wordsIn(line);
+  return words.length === 0 ? [] : ["", ...words].map((w, k) => `${w}\u0000${words[k] ?? ""}`);
+}
+/** Each two lines that follow one another; of some that are the same, as empty ones, how many stand together tells too. */
+function following(lines: readonly string[]): Map<string, number> {
+  const runs: string[] = [];
+  let first = 0;
+  lines.forEach((line, k) => {
+    if (line === lines[k + 1]) return;
+    runs.push(k === first ? line : `${line}\u0000${String(k + 1 - first)}`);
+    first = k + 1;
+  });
+  return counted(["", ...runs].map((run, k) => `${run}\n${runs[k] ?? ""}`));
+}
+/** How often what the file has is in the one version and not in the other. */
+function onlyIn(its: ReadonlyMap<string, number>, one: ReadonlyMap<string, number>, other: ReadonlyMap<string, number>): number {
+  let out = 0;
+  for (const [thing, n] of its) out += Math.max(0, Math.min(n, one.get(thing) ?? 0) - Math.min(n, other.get(thing) ?? 0));
+  return out;
+}
+
+/** A version that the file can have been made of. */
+interface Version {
+  readonly index: number;
+  readonly content: Content;
+  readonly done: Done;
+}
+/** Tells for a line of the file which line of a version it is, or was: the one that has most of its neighbouring words, else most of its words. */
+function* placedIn({ lines, times }: Content, its: Content, common: ReadonlySet<string>): Steps<(line: string) => string> {
+  const left = without(lines, its.lines).filter((line) => line !== "");
+  /** Its neighbouring words, but for two small ones that any line has. */
+  const telling = (line: string): string[] => besideIn(line).slice(1, -1).filter((two) => two.split("\u0000").some((w) => !common.has(w)));
+  const holds = new Map<string, number[]>();
+  const add = (key: string, k: number): void => void (holds.get(key)?.push(k) ?? holds.set(key, [k]));
+  for (const [k, line] of left.entries()) {
+    if (k % STEP === 0) yield;
+    for (const two of new Set(telling(line))) add(two, k);
+    for (const word of new Set(wordsIn(line))) if (!common.has(word)) add(word, k);
+  }
+  const nearest = (keys: readonly string[]): string | undefined => {
+    const both = new Map<number, number>();
+    for (const key of new Set(keys)) for (const k of holds.get(key) ?? []) both.set(k, (both.get(k) ?? 0) + 1);
+    return left[[...both].reduce(([k, most], [other, n]) => (n > most ? [other, n] : [k, most]), [-1, 0])[0] as number];
+  };
+  return (line) => ((times.get(line) ?? 0) >= (its.times.get(line) ?? 0) ? line : (nearest(telling(line)) ?? nearest(wordsIn(line)) ?? ""));
+}
+
+/**
+ * Which of two versions the file speaks for, by what it has at a place and only one of them has there: nobody types by
+ * chance the word that another version has at that place, or takes out just what it has not. Below 0 for `a`, above 0 for
+ * `b`, and 0 where that tells nothing and the one is no more than a word farther from the file than the other.
+ */
+function* between(a: Version, b: Version, its: Content, common: ReadonlySet<string>): Steps<number> {
+  const [inA, inB] = [yield* placedIn(a.content, its, common), yield* placedIn(b.content, its, common)];
+  let [forA, forB] = [0, 0];
+  for (const [line, n] of its.times) {
+    if (line === "" || ((a.content.times.get(line) ?? 0) >= n && (b.content.times.get(line) ?? 0) >= n)) continue;
+    const [own, one, other] = [line, inA(line), inB(line)].map((x) => counted(besideIn(x))) as [Map<string, number>, Map<string, number>, Map<string, number>];
+    forA += onlyIn(own, one, other);
+    forB += onlyIn(own, other, one);
+  }
+  yield;
+  const [own, one, other] = [its, a.content, b.content].map((x) => following(x.lines)) as [Map<string, number>, Map<string, number>, Map<string, number>];
+  forA += onlyIn(own, one, other);
+  forB += onlyIn(own, other, one);
+  if (forA > 0 !== forB > 0) return forA > 0 ? -1 : 1;
+  const [more, struck] = [a.done.acts - b.done.acts, a.done.struck - b.done.struck];
+  return Math.abs(more) <= 1 && Math.abs(struck) <= 1 ? 0 : byDone(a, b);
+}
+/** The one that less was done to first. */
+const byDone = ({ done: a }: Version, { done: b }: Version): number => a.acts - b.acts || a.typed - b.typed || a.struck - b.struck;
+
 const isSame = (a: Uint8Array, b: Uint8Array): boolean => a.length === b.length && Buffer.compare(a, b) === 0;
 /** The answer, where these versions would do as well as each other and better than any other. */
 export const originAmong = (format: Origin["format"], alike: readonly number[]): Origin => ({ ok: true, format, index: alike.at(-1) ?? null, sure: alike.length === 1, alike });
@@ -313,20 +389,27 @@ function* steps(theirs: Uint8Array, earlier: readonly Uint8Array[]): Steps<Origi
   const equal = earlier.flatMap((e, k) => (isSame(e, theirs) ? [k] : []));
   if (equal.length > 0) return originAmong(format, equal);
   const common = yield* commonIn(its.lines);
-  let near: { readonly index: number; readonly content: Content }[] = [];
-  let least: Done = { acts: Number.POSITIVE_INFINITY, typed: 0, struck: 0 };
+  let near: Version[] = [];
+  let least = Number.POSITIVE_INFINITY;
   for (const [index, e] of earlier.entries()) {
     const content = yield* contentOf(e, made);
     if (content === null || content.kind !== its.kind || !isKin(content, its)) continue;
-    const one = yield* done(content, its, common);
-    const more = one.acts - least.acts || one.typed - least.typed || one.struck - least.struck;
-    if (more > 0) continue;
-    if (more < 0) near = [];
-    near.push({ index, content });
-    least = one;
+    const one = { index, content, done: yield* done(content, its, common) };
+    least = Math.min(least, one.done.acts);
+    // Of what nothing was done to, no other version is.
+    near = [...near, one].filter((x) => x.done.acts <= (least === 0 ? 0 : least + NEAR));
   }
-  if (near.length < 2) return originAmong(format, near.map((x) => x.index));
-  const written = near.map(({ index, content }) => ({ index, apart: writtenApart(content, its) }));
+  near.sort(byDone);
+  let [best] = near;
+  if (best === undefined) return originAmong(format, []);
+  if (least > 0) for (const x of near) if (x !== best && (yield* between(best, x, its, common)) > 0) best = x;
+  const alike: Version[] = [];
+  for (const x of near) if (x === best || (least === 0 ? byDone(x, best) === 0 : (yield* between(best, x, its, common)) === 0)) alike.push(x);
+  alike.sort((a, b) => a.index - b.index);
+  // What says the same in several is told apart by how it is written.
+  const text = alike[0]?.content.lines.join("\n");
+  if (alike.length < 2 || alike.some((x) => x.content.lines.join("\n") !== text)) return originAmong(format, alike.map((x) => x.index));
+  const written = alike.map(({ index, content }) => ({ index, apart: writtenApart(content, its) }));
   const fewest = Math.min(...written.map((x) => x.apart));
   return originAmong(format, written.filter((x) => x.apart === fewest).map((x) => x.index));
 }

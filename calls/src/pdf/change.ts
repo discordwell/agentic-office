@@ -11,7 +11,7 @@ import { aboutChanges } from "./about.ts";
 import { blackedOut, type BlackMade } from "./black.ts";
 import { changesOf, type Pair } from "./compare.ts";
 import { askedOf, type Asked } from "./edits.ts";
-import { linesOf, markName, pageName, saidBy, unwritten } from "./lines.ts";
+import { linesOf, markName, pageName, unwritten } from "./lines.ts";
 import { opened, type Opened, type PagesOf, type Read } from "./open.ts";
 import { countsOf, pageNotes, pagesOp, readAfter, type PageList } from "./pages.ts";
 import { openFile } from "../open.ts";
@@ -213,10 +213,9 @@ function answer(file: Uint8Array, given: Read, before: readonly PdfLine[], made:
     const edit = editOf(pair) ?? blackBy(change, pair, made.blacked, paired.was);
     const told = { ...change, ...(edit === undefined ? { followed: true as const } : { edit }) };
     if (edit === undefined || !black.asked.some((a) => a.k === edit)) return dark.any ? quiet(told, dark) : told;
-    // What the pages print is counted where it is found.
-    const [was, now] = pair.map((l) => (l === null || l.part === "words" ? "" : saidBy(l)));
-    const others = dark.otherwise(change.part === "file" ? (change.was ?? "") : (was ?? "")) - dark.otherwise(now ?? "");
-    if (others > 0) otherwise.set(change.page, (otherwise.get(change.page) ?? 0) + others);
+    // What the pages have is counted where it is found.
+    const others = change.part === "file" ? dark.otherwise(change.was ?? "") : 0;
+    if (others > 0) otherwise.set(null, (otherwise.get(null) ?? 0) + others);
     return hidden(told, dark);
   });
   // New lines that stand together may be read as one, and are then one change. Words may have gone from the properties alone.
@@ -271,7 +270,7 @@ const spellings = (otherwise: ReadonlyMap<number | null, number>): Note[] =>
   [...otherwise].map(([page, n]) => ({
     code: "other_spelling",
     line: page === null ? null : pageName(page),
-    said: `Of what went ${page === null ? "from the title, the bookmarks and the like" : `on page ${page}`}, ${placesOf(n)} had the words with other accents than they were asked for with, as one name is often written in both ways.`,
+    said: `Of what went ${page === null ? "from the title, the bookmarks and the like" : `on page ${page}`}, ${placesOf(n)} had the words spelt otherwise than they were asked for, with other accents or with other blanks, as one name is often written in more than one way.`,
   }));
 
 /** Marks that go on past the page they stand on, where nobody sees them. */

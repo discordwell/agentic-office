@@ -2,7 +2,7 @@
 // first, that holds the letters. Which families stand in for one that is not there, by script and style, is said here;
 // where a machine keeps its fonts is its host's to know.
 import type { Sfnt } from "../face/sfnt.ts";
-import type { Region } from "./script.ts";
+import { isWide, regionOf, type Region } from "./script.ts";
 
 export interface Style {
   readonly bold: boolean;
@@ -31,6 +31,26 @@ export const nameKey = (name: string): string =>
     .replace(/[\s_,.-]+/gu, "")
     .replace(/(?:regular|roman|bold|italic|oblique|medium|semibold|demibold|light|book|normal|psmt|mt|ps)+$/u, "");
 
+/** The faces of Chinese, Japanese and Korean, by whose readers they are drawn for: without serifs and with. */
+const EAST = {
+  sc: {
+    sans: ["Microsoft YaHei", "PingFang SC", "Hiragino Sans GB", "Heiti SC", "SimHei", "Noto Sans CJK SC", "Noto Sans SC", "Source Han Sans SC"],
+    serif: ["SimSun", "NSimSun", "Songti SC", "STSong", "Noto Serif CJK SC", "Noto Serif SC", "Source Han Serif SC"],
+  },
+  tc: {
+    sans: ["Microsoft JhengHei", "PingFang TC", "Heiti TC", "Noto Sans CJK TC", "Noto Sans TC"],
+    serif: ["PMingLiU", "MingLiU", "Songti TC", "Noto Serif CJK TC", "Noto Serif TC"],
+  },
+  jp: {
+    sans: ["MS Gothic", "MS PGothic", "Meiryo", "Yu Gothic", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans CJK JP", "Noto Sans JP", "IPAGothic", "IPAexGothic"],
+    serif: ["MS Mincho", "MS PMincho", "Yu Mincho", "Hiragino Mincho ProN", "Noto Serif CJK JP", "Noto Serif JP", "IPAMincho", "IPAexMincho"],
+  },
+  kr: {
+    sans: ["Malgun Gothic", "Apple SD Gothic Neo", "NanumGothic", "Gulim", "Dotum", "Noto Sans CJK KR", "Noto Sans KR"],
+    serif: ["Batang", "AppleMyungjo", "NanumMyeongjo", "Noto Serif CJK KR", "Noto Serif KR"],
+  },
+} as const satisfies Readonly<Record<Region, unknown>>;
+
 /** Families of the same widths, or drawn for the same use: one stands in for another. */
 const TWINS: readonly (readonly string[])[] = [
   ["Arial", "Helvetica", "Helvetica Neue", "Liberation Sans", "Arimo", "Nimbus Sans"],
@@ -40,14 +60,7 @@ const TWINS: readonly (readonly string[])[] = [
   ["Calibri", "Carlito"],
   ["Cambria", "Caladea"],
   ["Georgia", "Gelasio"],
-  ["SimSun", "NSimSun", "Songti SC", "STSong", "Noto Serif CJK SC", "Noto Serif SC", "Source Han Serif SC"],
-  ["Microsoft YaHei", "PingFang SC", "Hiragino Sans GB", "Heiti SC", "SimHei", "Noto Sans CJK SC", "Noto Sans SC", "Source Han Sans SC"],
-  ["Microsoft JhengHei", "PingFang TC", "Heiti TC", "Noto Sans CJK TC", "Noto Sans TC"],
-  ["PMingLiU", "MingLiU", "Songti TC", "Noto Serif CJK TC", "Noto Serif TC"],
-  ["MS Gothic", "MS PGothic", "Meiryo", "Yu Gothic", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans CJK JP", "Noto Sans JP", "IPAGothic", "IPAexGothic"],
-  ["MS Mincho", "MS PMincho", "Yu Mincho", "Hiragino Mincho ProN", "Noto Serif CJK JP", "Noto Serif JP", "IPAMincho", "IPAexMincho"],
-  ["Malgun Gothic", "Apple SD Gothic Neo", "NanumGothic", "Gulim", "Dotum", "Noto Sans CJK KR", "Noto Sans KR"],
-  ["Batang", "AppleMyungjo", "NanumMyeongjo", "Noto Serif CJK KR", "Noto Serif KR"],
+  ...Object.values(EAST).flatMap(({ sans, serif }) => [sans, serif]),
 ];
 
 const PLAIN = {
@@ -56,10 +69,10 @@ const PLAIN = {
   fixed: ["Courier New", "Courier", "Liberation Mono", "Cousine", "Noto Sans Mono", "DejaVu Sans Mono"],
 } as const;
 const WIDE: Readonly<Record<Region, { readonly sans: readonly string[]; readonly serif: readonly string[] }>> = {
-  sc: { sans: [...(TWINS[7] ?? []), "STHeiti", "WenQuanYi Zen Hei", "WenQuanYi Micro Hei", "Droid Sans Fallback"], serif: [...(TWINS[6] ?? []), "AR PL UMing CN"] },
-  tc: { sans: [...(TWINS[8] ?? []), "WenQuanYi Zen Hei", "Droid Sans Fallback"], serif: [...(TWINS[9] ?? []), "AR PL UMing TW"] },
-  jp: { sans: [...(TWINS[10] ?? []), "TakaoGothic", "VL Gothic"], serif: [...(TWINS[11] ?? []), "TakaoMincho"] },
-  kr: { sans: TWINS[12] ?? [], serif: TWINS[13] ?? [] },
+  sc: { sans: [...EAST.sc.sans, "STHeiti", "WenQuanYi Zen Hei", "WenQuanYi Micro Hei", "Droid Sans Fallback"], serif: [...EAST.sc.serif, "AR PL UMing CN"] },
+  tc: { sans: [...EAST.tc.sans, "WenQuanYi Zen Hei", "Droid Sans Fallback"], serif: [...EAST.tc.serif, "AR PL UMing TW"] },
+  jp: { sans: [...EAST.jp.sans, "TakaoGothic", "VL Gothic"], serif: [...EAST.jp.serif, "TakaoMincho"] },
+  kr: EAST.kr,
 };
 
 /** The family itself, then those that stand in for it. */
@@ -77,6 +90,22 @@ export function usual(region: Region | null, style: Style): readonly string[] {
   }
   if (style.fixed) return [...PLAIN.fixed, ...PLAIN.sans];
   return style.serif ? [...PLAIN.serif, ...PLAIN.sans] : [...PLAIN.sans, ...PLAIN.serif];
+}
+
+const SERIFS = /serif|roman|times|song|sung|ming|myeong|myung|batang|min(?![a-z])|mincho|明朝|宋|명조|바탕/iu;
+/** What a font's name says of its style. */
+const styleIn = (name: string): Style => ({
+  bold: /bold|black|heavy|W[6-9]\b/iu.test(name),
+  italic: /italic|oblique/iu.test(name),
+  serif: SERIFS.test(name) && !/sans/iu.test(name),
+  fixed: /mono|courier/iu.test(name),
+});
+
+/** The face to ask for where a font is known by its name alone: its own family, its twins, then the usual ones for the letters. */
+export function inPlaceOf(name: string, text: string): FaceAsk {
+  const style = styleIn(name);
+  const region = [...text].some(isWide) ? regionOf(text, "", null) : null;
+  return { families: [...withTwins(name), ...usual(region, style)], style, text };
 }
 
 /** A font whose name says nothing of its face: one a printer driver numbers. */

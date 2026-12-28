@@ -22,7 +22,7 @@ const BASE = pdf([
 ]);
 
 async function joined(files: Parameters<typeof join>[0], more: Partial<JoinOptions> = {}): Promise<PdfJoined> {
-  const r = await join(files, { author: "Ann Teal", date: NOW, ...more });
+  const r = await join(files, { author: "Ann Teal", now: NOW, ...more });
   if (!r.ok || r.format !== "pdf") throw new Error(JSON.stringify(r));
   // What it says came over, and what an open `theirs` still has to change, is what stands in the files; words that are
   // black in `now`, or that were kept out, it does not say.
@@ -170,6 +170,7 @@ test("what was kept out is told without its words, also where they stood before 
   expect(r.notes).toEqual([
     { code: "kept_out", line: null, said: "A mark on page 1 of `theirs` did not come over: it says words that `never` names or that are blacked out in `now`, or marks them." },
     { code: "kept_out", line: null, said: "The value of a field on page 1 of `theirs` did not come over: it says words that `never` names or that are blacked out in `now`, or marks them." },
+    { code: "other_spelling", line: null, said: expect.stringContaining("1 place on page 1") },
   ]);
   expect(r.clashes.map((c) => c.base)).toEqual([expect.stringMatching(/: \u2026$/u), expect.stringMatching(/: \u2026 has the keys, and \u2026\\nthe boat$/u)]);
   expect(r.differs.map((c) => c.was)).toContainEqual(expect.stringMatching(/: Heron of \u2026$/u));
@@ -254,6 +255,22 @@ test("words are kept out however they are spelt or parted, and a harmless value 
   const two = (await changed(base, [{ after: await lineOf(base, "Mooring"), text: "It is paid by Karl\nWren the elder, in May." }])).file;
   const both = await joined({ base, theirs: two, now: base }, NEVER);
   expect(await everywhere(both)).not.toMatch(/Karl\b[^|]*Wren the/u);
+});
+
+test("a name that a page's end parts is kept out, on new pages and in lines worded otherwise", async () => {
+  const at = (y: number, words: string): { at: [number, number]; words: string } => ({ at: [72, y], words });
+  const pages = (...all: readonly (readonly { at: [number, number]; words: string }[])[]): Uint8Array => pdf(all.map((text) => ({ text })));
+  const one = pages([at(90, "Minutes")]);
+  const more = await joined({ base: one, theirs: pages([at(90, "Minutes")], [at(90, "The boat is that of Karl")], [at(90, "Wren the elder.")]), now: one }, NEVER);
+  expect([await texts(more.file), more.notes.map((n) => n.code)]).toEqual([["Minutes"], ["kept_out", "kept_out"]]);
+  const [was, is] = [["Kept by them", "now and then."], ["Kept by Karl", "Wren and then."]].map(([last = "", first = ""]) => pages([at(90, "Minutes of May"), at(780, last)], [at(90, first), at(400, "End")])) as [Uint8Array, Uint8Array];
+  const worded = await joined({ base: was, theirs: is, now: was }, NEVER);
+  expect([await texts(worded.file), worded.notes.map((n) => n.code)]).toEqual([await texts(was), ["kept_out", "kept_out"]]);
+  // One half may be there already, and a page may have a note under its text and a head.
+  const [there, half] = ["Kept by them", "Kept by Karl"].map((last) => pages([at(90, "Minutes of May"), at(780, last)], [at(90, "Wren and then."), at(400, "End")])) as [Uint8Array, Uint8Array];
+  expect(await texts((await joined({ base: there, theirs: half, now: there }, NEVER)).file)).toEqual(await texts(there));
+  const footed = pages([at(90, "Minutes")], [at(90, "The boat is that of Karl"), at(790, "* Under the text")], [at(30, "Of the board"), at(90, "Wren the elder.")]);
+  expect(await texts((await joined({ base: one, theirs: footed, now: one }, NEVER)).file)).toEqual(["Minutes"]);
 });
 
 test("a name in another spelling is kept out and told, and one that only begins like it comes over", async () => {

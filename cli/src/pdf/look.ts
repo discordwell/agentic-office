@@ -18,6 +18,7 @@ import type { Said } from "../verbs.ts";
 import { longSidePx, pixelsOf, sizesSaid } from "../zoom.ts";
 import { openPdfTurn, unreadWhy, type PdfTurn } from "./engine.ts";
 import { plainCopy } from "./plain-copy.ts";
+import { NO_STAND_INS, standIns, type StandIns } from "./stand-ins.ts";
 import { blankInAny } from "./unshown.ts";
 
 const WORDS = 12;
@@ -86,6 +87,7 @@ export async function drawPages(
   limit: Limit,
   asked: readonly number[] = Array.from({ length: pageCount }, (_, i) => i + 1),
   { zoom, clean }: Pick<PdfLookView, "zoom" | "clean"> = ALL,
+  stand: StandIns = NO_STAND_INS,
 ): Promise<PdfDrawn | string> {
   mkdirSync(dir, { recursive: true });
   const shows = showsOf(t.door.onDisk().version, [zoom === 1 ? "" : zoom, clean ? "clean" : ""].join(" ").trim());
@@ -97,9 +99,15 @@ export async function drawPages(
   let next: PdfRenderInput | null = asked.length === 0 ? null : { pages: spans(asked), ...how };
   while (next !== null && limit.left() > 0) {
     const ask = next;
-    const drawn = await beforeLimit(() => t.s.render(ask, t.call(), longSidePx(zoom)), limit);
-    if (drawn === LATE) break;
-    if ("outcome" in drawn) return drawn.reason.code;
+    const drawnOnce = await beforeLimit(() => t.s.render(ask, t.call(), longSidePx(zoom)), limit);
+    if (drawnOnce === LATE) break;
+    if ("outcome" in drawnOnce) return drawnOnce.reason.code;
+    const again = await beforeLimit(async () => {
+      const lacking = await stand.toDrawAgain(drawnOnce.pages.map(({ page }) => page));
+      return lacking.length === 0 ? null : t.s.render({ pages: spans(lacking), ...how }, t.call(), longSidePx(zoom));
+    }, limit);
+    const better = again === LATE || again === null || "outcome" in again ? [] : again.pages;
+    const drawn = { ...drawnOnce, pages: drawnOnce.pages.map((page) => better.find((b) => b.page === page.page) ?? page) };
     for (const page of drawn.pages) {
       const path = pagePng(dir, page.page, pageCount);
       writeFileSync(path, showing(page.png, shows));
@@ -171,8 +179,9 @@ export async function pdfLook(
           : [];
     // Read while the pages are drawn, in a worker of its own.
     const blank = blankInAny(copy ?? p, every, ports.of("pdf").pdfjs);
+    const stand = standIns((copy ?? p).file, ports.of("pdf").pdfium, env, limit);
     const drawn = await (viewer === null
-      ? drawPages(t, dir, count, limit, every, view)
+      ? drawPages(t, dir, count, limit, every, view, stand)
       : viewed(viewer, p.file, dir, count, limit, every, longSidePx(zoom)));
     if (typeof drawn === "string")
       return { exit: 2, text: `ao look: ${p.name} cannot be drawn: ${drawn}` };
@@ -208,7 +217,7 @@ export async function pdfLook(
     const where = drawnIn(dir, passing && out === null);
     return {
       exit: drawn.late.length === 0 ? 0 : 1,
-      text: [...by, head, ...drawn.paths, ...lines, ...unshown, ...none, ...late, where].join("\n"),
+      text: [...by, head, ...drawn.paths, ...lines, ...stand.said(), ...unshown, ...none, ...late, where].join("\n"),
       drawn: { paths: [...drawn.paths, ...drawn.before.right.map((b) => b.path)], read: "" },
     };
   } finally {

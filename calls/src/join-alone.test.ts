@@ -23,7 +23,7 @@ const seen = (file: Uint8Array): string[] =>
     return looks + words.replace(/<[^>]*>/gu, "");
   });
 async function joined(base: Uint8Array, theirs: Uint8Array, tracked = false): Promise<WordJoined> {
-  const r = await join({ base, theirs, now: base }, { author: "Ann Teal", date: NOW, tracked });
+  const r = await join({ base, theirs, now: base }, { author: "Ann Teal", now: NOW, tracked });
   if (!r.ok || r.format !== "word") throw new Error(JSON.stringify(r));
   return r;
 }
@@ -175,6 +175,6 @@ test("a formula alone in a line stays when the end of that line, struck, is acce
 test("a line that theirs made has the look that theirs gives it, whatever now did to the line it came out of", async () => {
   const base = word(first + line(2, run(TAR)) + last);
   const [centred, parted] = [word(first + line(2, run(TAR), CENTRE) + last), word(first + line(2, run("The tar ")) + line(4, run("is kept outside."), HEADING) + last)];
-  const r = await join({ base, theirs: parted, now: centred }, { author: "Ann Teal", date: NOW, tracked: false });
+  const r = await join({ base, theirs: parted, now: centred }, { author: "Ann Teal", now: NOW, tracked: false });
   expect(r.ok && seen(r.file)).toEqual([LOFT, ">< The tar ", "# is kept outside.", KEYS]);
 });

@@ -10,7 +10,8 @@ import { aboutOf } from "./about.ts";
 import type { State } from "./between.ts";
 import { partsOf, type Pair } from "./compare.ts";
 import { saidInMark } from "./counted.ts";
-import { markName, saidBy } from "./lines.ts";
+import { linesOf, markName, saidBy } from "./lines.ts";
+import { opened } from "./open.ts";
 import type { PagesPaired } from "./same-pages.ts";
 import type { PdfChange, PdfHeld, PdfLine, PdfMark, PdfWords } from "./types.ts";
 
@@ -86,6 +87,20 @@ export class Barred {
     return (alone.length > 0 ? alone : printed.filter(says).flat()).map((c) => c.edit ?? null);
   }
 
+  /** The same for words that the end of a page and the beginning of the next say together in the file made, of which one may be as it was. */
+  async over(file: Uint8Array, changes: readonly PdfChange[]): Promise<(number | null)[]> {
+    const worded = new Map(changes.flatMap((c) => (c.part === "words" && c.now !== null && c.page !== null ? [[`${c.page} ${c.now}`, c] as const] : [])));
+    if (!this.words.any || worded.size === 0) return [];
+    const near = new Set([...worded.values()].flatMap((c) => [-2, -1, 0].map((n) => (c.page ?? 0) + n).filter((p) => p >= 0)));
+    const made = await opened(file, () => near);
+    // What cannot be read again brings nothing over.
+    return !made.ok ? changes.map((c) => c.edit ?? null) : endsOf(linesOf(made.read)).flatMap((both) => {
+      const own = both.map((l) => worded.get(`${l.page} ${l.text}`));
+      const before = both.map((l, k) => (own[k] === undefined ? l.text : (own[k].was ?? ""))).join("\n");
+      return this.says(both.map((l) => l.text).join("\n")) && !this.says(before) ? own.flatMap((c) => (c === undefined ? [] : [c.edit ?? null])) : [];
+    });
+  }
+
   /** Whether a file made of `now` has any of the words anywhere in its bytes that `now` has not there. */
   left(file: ObjectDoc, now: ObjectDoc): boolean {
     return wordsLeft(file, this.sure, now).length > 0;
@@ -155,7 +170,7 @@ export class Barred {
     if (node !== undefined && !picturesOf(read.doc, node).isDisjointFrom(this.pictures)) return true;
     if (!this.words.any) return false;
     const on = lines.filter((l) => l.page === page && l.part !== "pages");
-    if (this.says(on.map((l) => `${l.text}\n${saidBy(l)}`).join("\n")) || on.some((l) => this.carries(l))) return true;
+    if (this.says(on.map((l) => `${l.text}\n${saidBy(l)}`).join("\n")) || on.some((l) => this.carries(l)) || endsOf(this.theirs.lines, [page - 1, page]).some(([last, next]) => this.says(`${last.text}\n${next.text}`))) return true;
     const doc = await read.engine.open(read.doc.plain, OPEN_MS);
     if ("refused" in doc) return true;
     try {
@@ -170,6 +185,20 @@ export class Barred {
     const { doc, model } = this.theirs.read;
     return this.words.any && l.part === "marks" && model.notes.some((n) => markName(n.ref) === l.line && tellsMark(doc, n.ref, this.words));
   }
+}
+
+/**
+ * What may be the end of a page's text with what may be the beginning of the next one's: the last lines and the first, as
+ * a page has a foot and a head, and any line that has more to say with any that may go on from it. `from`: the pages,
+ * from 1, that are looked at; all where it is not given.
+ */
+function endsOf(lines: readonly PdfLine[], from?: readonly number[]): (readonly [PdfWords, PdfWords])[] {
+  const byPage = Map.groupBy(lines.filter((l) => l.part === "words"), (l) => l.page);
+  const isOpen = (l: PdfWords): boolean => /\S\s+\S*[\p{L}\p{M}\p{N}\u00ad\u2010-]$/u.test(l.text);
+  return (from ?? [...byPage.keys()]).flatMap((page) => {
+    const [own, next] = [byPage.get(page) ?? [], byPage.get(page + 1) ?? []];
+    return own.flatMap((last, k) => next.flatMap((first, n) => ((k >= own.length - 2 && n < 2) || (isOpen(last) && /\s/u.test(first.text)) ? [[last, first] as const] : [])));
+  });
 }
 
 /** Where pages of `base`, by their place from 0, are black in `now`, in the page's own measure. */

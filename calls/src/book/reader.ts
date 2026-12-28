@@ -47,8 +47,6 @@ function wallClock(now: Date, timeZone: string | undefined): number {
 
 export function readerOf({ country, now = new Date(), timeZone }: Asked): Reader | Refusal {
   const refuse = (code: string, said: string): Refusal => ({ edit: null, code, said });
-  if (country !== undefined && typeof country !== "string") return refuse("country_unknown", '`country` is the two letters of a country, as "DE".');
-  if (!(now instanceof Date) || Number.isNaN(now.getTime())) return refuse("date_unread", "`now` is a Date.");
   const region = country === undefined ? null : regionFor(country);
   if (region === undefined) return refuse("country_unknown", `"${country}" is no country: give its two letters, as "DE", or one of its languages, as "fr-CH".`);
   let wall: number;

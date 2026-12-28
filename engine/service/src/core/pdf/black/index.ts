@@ -46,12 +46,13 @@ import { meets, underOn, type Area, type Kept, type Origin, type Under } from ".
 import { Telling, wordsOf } from "./telling.ts";
 import { lettersOfFace, unusedOut } from "./unused.ts";
 
-export { wordsAt, type Spot } from "./find.ts";
+export { wordsAt, wordsOver, type Spot } from "./find.ts";
+export { lettered, type Lettered } from "./letters.ts";
 export type { Copy } from "./copies.ts";
 export { userBox } from "../notes/space.ts";
 export { wordsLeft } from "./last.ts";
 export { lookSays } from "./said.ts";
-export { othersIn, Telling, wordsOf, type Place } from "./telling.ts";
+export { ENDED, othersIn, Telling, wordsOf, type How, type Place } from "./telling.ts";
 
 export interface BlackAsk {
   /** The boxes of each page to black out, by its place from 0, as the page is shown. */
@@ -67,8 +68,8 @@ export type BlackRefusal =
   | (Kept & { readonly page: number })
   /** A picture that cannot be taken apart. */
   | { readonly why: "packed"; readonly page: number }
-  /** The file still says the words, under this key of it. */
-  | { readonly why: "said"; readonly key: string }
+  /** The file still says the words, under this key of it; `page`: the first that shows it or is made with it. */
+  | { readonly why: "said"; readonly key: string; readonly page: number | null }
   /** What was written does not show what it should: something is left, a letter is, or the page is drawn otherwise beside the black. */
   | { readonly why: "shown"; readonly page: number; readonly by: "file" | "left" | "letters" | "drawing" };
 export type BlackOut =
@@ -82,6 +83,8 @@ export type BlackOut =
       readonly marks: boolean;
       /** The pages that are otherwise now, by their place from 0: black, or without a mark. */
       readonly pages: ReadonlySet<number>;
+      /** In how many places the fields and marks of a page, by its place from 0, had words that went spelt otherwise than they were asked for. */
+      readonly otherwise: ReadonlyMap<number, number>;
       /** Other fields and marks say the words too. */
       readonly elsewhere: boolean;
       /** The numbers that a typeface gives its letters spell some of it. */
@@ -172,6 +175,23 @@ export function saidBesides(doc: ObjectDoc, words: string): boolean {
   return stillSaid(doc, said, new Set(pageTree(doc).flatMap((n) => contentStreams(doc, n)))).length + stillDrawn(doc, said).length > 0;
 }
 
+/** Whether a page is made with an object: what it draws, a mark or a field on it, or a part of these. */
+function isMadeWith(doc: ObjectDoc, node: PageNode, sought: ObjRef | null): boolean {
+  const seen = new Set<ObjRef>([node.ref]);
+  const next: PdfValue[] = [{ t: "dict", v: node.dict }, ...(node.resources === null ? [] : [node.resources])];
+  for (let v = next.pop(); v !== undefined; v = next.pop()) {
+    if (v.t === "ref") {
+      if (v.v === sought) return true;
+      const to = doc.get(v.v);
+      // Other pages are their own.
+      if (to !== null && !seen.has(v.v) && nameOf(dictOf(to)?.get("Type")) !== "Page") next.push(to);
+      seen.add(v.v);
+    } else if (v.t === "array") next.push(...v.v);
+    else for (const [k, x] of dictOf(v) ?? []) if (k !== "Parent" && k !== "P") next.push(x);
+  }
+  return sought === node.ref;
+}
+
 /** A page without the black drawn on it, and the opening of what stands under it. */
 const without = (doc: ObjectDoc, node: PageNode): PageNode => ({
   ...node,
@@ -201,12 +221,13 @@ export async function blackOut(given: ObjectDoc, model: PdfModel, engine: PdfEng
     return page === undefined ? [] : (ask.areas.get(index) ?? []).map((r) => userBox(page, r));
   };
   const said = new Telling(ask.words);
+  const saidOn = (index: number): Telling => (ask.onPages.has(index) ? new Telling([...ask.words, ...(ask.onPages.get(index) ?? [])]) : said);
   const read = await lettersUnder(doc, engine, nodes, ask);
   // The marks and fields that go, and what they hold.
   const [gone, held]: [Set<ObjRef>, string[]] = [new Set(), []];
   for (const [index, node] of nodes.entries()) {
     const areas = areasOf(index);
-    const here = ask.onPages.has(index) ? new Telling([...ask.words, ...(ask.onPages.get(index) ?? [])]) : said;
+    const here = saidOn(index);
     const annots = annotsOf(doc, node);
     const out = annots.filter((ref) => underMark(doc, ref, areas) || (here.any && tellsMark(doc, ref, here)));
     held.push(...out.flatMap((ref) => heldBy(doc, ref)));
@@ -258,7 +279,8 @@ export async function blackOut(given: ObjectDoc, model: PdfModel, engine: PdfEng
   // Whoever takes a typeface apart finds its letters in the order in which many programs number them, that of their first use.
   const numbered = [...tables].some((face) => tells.drawn([...lettersOfFace(doc, face)].sort(([a], [b]) => a - b).map(([, t]) => t).join("")));
   const pages = new Set([...ask.areas.keys(), ...taken.keys(), ...nodes.flatMap((n, i) => (annotsOf(doc, n).some((r) => marks.has(r)) ? [i] : []))]);
-  return { ok: true, bytes, doc: again.doc, pages, numbered, copies, marks: marks.size > 0, elsewhere: proof.elsewhere, pictures: [...painted].some((r) => left?.has(r) === true) };
+  const otherwise = new Map([...nodes.entries()].map(([i, n]) => [i, otherwiseOn(e, annotsOf(doc, n), marks, saidOn(i))] as const).filter(([, n]) => n > 0));
+  return { ok: true, bytes, doc: again.doc, pages, numbered, otherwise, copies, marks: marks.size > 0, elsewhere: proof.elsewhere, pictures: [...painted].some((r) => left?.has(r) === true) };
 }
 
 /** What a mark is known by in another state of the file, beside its number: its own name, which is not to be read here. */
@@ -356,6 +378,33 @@ const decodeURI_ = (s: string): string => {
     return s;
   }
 };
+
+/**
+ * In how many places the marks and fields of a page had words that went spelt otherwise than they were asked for. What
+ * one says in several ways, as its text, its text with looks and its drawing, is one place.
+ */
+function otherwiseOn(e: Edited, annots: readonly ObjRef[], went: ReadonlySet<ObjRef>, said: Telling): number {
+  const { doc } = e;
+  if (!said.any) return 0;
+  const count = (texts: readonly string[]): number => texts.reduce((n, t) => n + said.otherwise(t), 0);
+  const most = (texts: readonly string[]): number => Math.max(0, ...texts.map((t) => said.otherwise(t.replace(/<[^>]*>/gu, ""))));
+  const at = (ref: ObjRef, keys: readonly string[]): string[] => keys.flatMap((k) => textsIn(doc, dictOf(doc.get(ref))?.get(k) ?? PDF_NULL));
+  const inDict = (v: PdfValue | undefined, keys?: readonly string[]): string[] => [...(dictOf(resolve(doc, v)) ?? [])].flatMap(([k, x]) => (keys?.includes(k) ?? true ? textsIn(doc, x) : []));
+  const fields = terminalFields(doc).filter((f) => went.has(f.ref) && annots.includes(f.widgets[0] ?? f.ref));
+  const ofFields = fields.map((f) => {
+    const [had, has] = [arrayOf(resolve(doc, dictOf(doc.get(f.ref))?.get("Opt"))) ?? [], arrayOf(e.dict(f.ref)?.get("Opt")) ?? []];
+    const choices = had.length === has.length ? [] : had;
+    const captions = f.widgets.map((w) => most(inDict(dictOf(doc.get(w))?.get("MK"), ["CA", "RC", "AC"])));
+    return most([...at(f.ref, ["V", "DV", "RV"]), ...f.widgets.map((w) => lookSays(doc, doc.get(w)))]) + count(at(f.ref, ["TU"])) + [...choices.map((o) => most(textsIn(doc, o))), ...captions].reduce((n, x) => n + x, 0);
+  });
+  const ofMarks = annots.filter((ref) => nameOf(dictOf(doc.get(ref))?.get("Subtype")) !== "Widget").map((ref) => {
+    const author = went.has(ref) || e.dict(ref)?.has("T") !== true ? count(at(ref, ["T"])) : 0;
+    if (!went.has(ref)) return author;
+    const d = dictOf(doc.get(ref));
+    return author + most([...at(ref, ["Contents", "RC"]), lookSays(doc, doc.get(ref))]) + count([...at(ref, ["Subj"]), ...inDict(d?.get("A")).map(decodeURI_)]) + most(inDict(d?.get("FS")));
+  });
+  return [...ofFields, ...ofMarks].reduce((n, x) => n + x, 0);
+}
 
 /**
  * Takes marks and fields out, with what goes with them; `said`: words that no other field or mark may say either.
@@ -463,6 +512,15 @@ const inside = (c: Char, b: Rect): boolean => {
   return x > b.x0 && x < b.x1 && y > b.top && y < b.bottom;
 };
 
+/** Letters without those that are drawn again over themselves or a little beside, as a shadow is: PDFium gives these once as long as both lines are alike. */
+const once = (all: readonly Char[]): Char[] => {
+  const again = (o: Char, c: Char): boolean => {
+    const [dx, dy] = [Math.abs(o.origin.x - c.origin.x), Math.abs(o.origin.y - c.origin.y)];
+    return (dx < c.rect.x1 - c.rect.x0 && dy < c.size / 6) || (dx < c.size / 2 && dy > c.size / 20 && dy < c.size / 2);
+  };
+  return [...Map.groupBy(all, (c) => c.ch).values()].flatMap((same) => same.filter((c, k) => !same.slice(0, k).some((o) => again(o, c))));
+};
+
 interface Written {
   readonly was: ObjectDoc;
   readonly now: ObjectDoc;
@@ -498,7 +556,7 @@ async function proven({ was, now, model, engine, ask, areasOf, taken, marks, tel
       if (has.some(under)) refused.push({ why: "shown", page: index, by: "letters" });
       // A letter that went stands no more often beside the black than it did: else others went in its place.
       const count = (all: readonly Char[]): Map<string, number> => new Map([...Map.groupBy(all, (c) => c.ch)].map(([ch, cs]) => [ch, cs.length] as const));
-      const [beside, stay] = [count(had.filter((c) => !under(c))), count(has)];
+      const [beside, stay] = [count(once(had.filter((c) => !under(c)))), count(once(has))];
       if (had.some((c) => letter(c) && under(c) && (stay.get(c.ch) ?? 0) > (beside.get(c.ch) ?? 0))) refused.push({ why: "letters", page: index });
       const { w, h } = displaySize(node);
       const seen = [...boxes, ...more, ...[...marks].flatMap((r) => markBox(was, node, r))].map((r) => ({ x0: Math.max(0, r.x0 - 1), top: Math.max(0, r.top - 1), x1: Math.min(w, r.x1 + 1), bottom: Math.min(h, r.bottom + 1) }));
@@ -515,8 +573,13 @@ async function proven({ was, now, model, engine, ask, areasOf, taken, marks, tel
   const pages = new Set(nodes.flatMap((n) => contentStreams(now, n)));
   const said = new Telling(ask.words);
   const found = stillSaid(now, tells, pages);
-  const words = said.any ? [...stillSaid(now, said, pages), ...stillDrawn(now, said), ...wordsLeft(now, ask.words).map((key) => ({ key }))] : [];
+  // A field is called by the names of all that it is a part of.
+  const names = terminalFields(now).filter((f) => said.named(f.fullName)).map((f) => ({ key: "T", ref: f.ref }));
+  const words = said.any ? [...names, ...stillSaid(now, said, pages), ...stillDrawn(now, said), ...wordsLeft(now, ask.words)] : [];
   const still = [...found.filter((s) => s.on === "other"), ...words][0];
-  if (still !== undefined) refused.push({ why: "said", key: still.key });
+  if (still !== undefined) {
+    const page = still.ref === null ? -1 : nodes.findIndex((n) => isMadeWith(now, n, still.ref));
+    refused.push({ why: "said", key: still.key, page: page < 0 ? null : page });
+  }
   return { refused, elsewhere: found.some((s) => s.on === "field" || s.on === "mark") };
 }
