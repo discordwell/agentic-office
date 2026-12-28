@@ -217,6 +217,9 @@ export function factsAfter(
   if (manyGone !== null) out.other.push(manyGone);
   for (const a of applied) {
     const r = a.recalc;
+    const [stands, ...others] = (r.stood ?? []).map((at) => at.replaceAll("$", ""));
+    if (stands !== undefined)
+      out.other.push(`${stands}${others.length === 0 ? " keeps its value" : ` and ${others.length} more formulas keep their values`}: ao cannot tell whether what changed is read there, and Excel works ${others.length === 0 ? "it" : "them"} out as it opens the file`);
     if (!r.ran) notRun.push(r.detail);
     else {
       out.errors.push(...r.newErrors);

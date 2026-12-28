@@ -3,7 +3,7 @@
 // guard can hold each written value to the engine's.
 import type { CalcOutcome, CellValue, RecalcFacts, RefusalReason } from "@agentic-office/contracts";
 import type { CellAt, PartName } from "@agentic-office/types";
-import { addressOf, formulaCells, keyOf, recalculate } from "../calc/index.ts";
+import { addressOf, formulaCells, keyOf, recalculate, type BatchInput } from "../calc/index.ts";
 import { asCellValue } from "../calc/cells.ts";
 import { replaceParts, withoutParts, type PartEdit } from "../opc/index.ts";
 import { readWorkbook } from "../sml/index.ts";
@@ -54,17 +54,22 @@ function engineWrites(
   return out;
 }
 
-/**
- * `rewritten`: every formula a shift rewrote, which core/refs' line operations pass. `named`: those that name a table or
- * a column there was none of before the batch.
- */
+/** The formulas a batch reaches beside the cells it writes. */
+export interface ReachedBeside {
+  /** Every formula a shift rewrote, which core/refs' line operations pass. */
+  readonly rewritten?: readonly CellAt[];
+  /** Those that name a table or a column there was none of before the batch. */
+  readonly named?: readonly CellAt[];
+  /** Where the batch moved lines or sheets: BatchInput.moved, on the draft it began from. */
+  readonly moved?: Omit<NonNullable<BatchInput["moved"]>, "doc" | "model"> | null;
+}
+
 export async function settle(
   ctx: SheetOpsContext,
   before: SheetDraft,
   after: SheetDraft,
   writes: readonly CellWrite[],
-  rewritten: readonly CellAt[] = [],
-  named: readonly CellAt[] = [],
+  { rewritten = [], named = [], moved = null }: ReachedBeside = {},
 ): Promise<Settled | RefusalReason> {
   const missing = ctx.worksOutMissing === true ? formulaCells(after.model).filter((c) => c.cached === null).map((c) => c.at) : [];
   const recalc = await recalculate({
@@ -73,6 +78,7 @@ export async function settle(
     set: writes.filter((w) => w.content !== undefined).map((w) => w.at),
     rewritten: [...rewritten, ...named, ...missing],
     named,
+    ...(moved === null ? {} : { moved: { ...moved, doc: before.doc, model: before.model } }),
     trusted: ctx.trusted,
     baseFlag: ctx.baseFlag,
     calculator: ctx.calculator,

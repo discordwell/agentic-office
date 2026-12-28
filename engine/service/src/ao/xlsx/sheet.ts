@@ -377,10 +377,10 @@ export function sheetLayout(
   const beside = [...sheet.notes.map((n) => n.at.row), ...linksOf(sheet).slice(0, LINKS).map((h) => h.at.top)];
   const all = [...new Set([...rows, ...beside])].toSorted((a, b) => a - b);
   let loose: number[] = [];
-  const outside: number[] = [];
+  const outside: number[][] = [];
   const flush = (above: Block | undefined): void => {
     looseLines(o, model, sheet, loose, above);
-    outside.push(...loose);
+    outside.push(loose);
     loose = [];
   };
   let k = 0;
@@ -391,14 +391,14 @@ export function sheetLayout(
     blockLines(o, model, sheet, b, all.filter((row) => row > b.bottom && row < next));
     while (k < all.length && (all[k] ?? 0) <= b.bottom) k++;
   }
-  loose.push(...all.slice(k));
+  loose = all.slice(k);
   flush(blocks.at(-1));
   return {
     name: sheet.name,
     text: `${o.lines.join("\n")}\n`,
     entries: new Map(o.entries.map((e) => [e.key, e] as const)),
     blocks,
-    loose: looseLooks(sheet, outside),
+    loose: looseLooks(sheet, outside.flat()),
     facts,
     merges: sheet.merges,
   };

@@ -2,7 +2,7 @@
 import type { CellValue, EngineValue } from "@agentic-office/contracts";
 import { columnLetters, columnNumber, type CellAt, type SheetKey } from "@agentic-office/types";
 import { escapeText } from "../xml/index.ts";
-import type { CellModel, CellStore, SheetModel, WorkbookModel } from "../sml/index.ts";
+import { cellsOfRows, type CellModel, type CellStore, type SheetModel, type WorkbookModel } from "../sml/index.ts";
 
 export function keyOf(at: CellAt): string {
   return `${String(at.sheet)}!${columnLetters(at.col)}${at.row}`;
@@ -49,6 +49,21 @@ export function formulaCells(model: WorkbookModel): readonly CellModel[] {
     return out;
   });
   return of.length === 1 ? (of[0] ?? NONE) : of.flat();
+}
+
+/** The workbook with other cells in the place of some. */
+export function withCells(model: WorkbookModel, changed: ReadonlyMap<CellModel, CellModel>): WorkbookModel {
+  if (changed.size === 0) return model;
+  const on = new Set([...changed.keys()].map((c) => c.at.sheet));
+  const sheets = model.sheets.map((s) => {
+    if (!on.has(s.key)) return s;
+    const rows = s.cells.rowNumbers().map((r) => {
+      const row = s.cells.row(r);
+      return [r, row.some((c) => changed.has(c)) ? row.map((c) => changed.get(c) ?? c) : row] as const;
+    });
+    return { ...s, cells: cellsOfRows(new Map(rows)) };
+  });
+  return { ...model, sheets };
 }
 
 const XSTRING_ESCAPE = /_x[0-9A-Fa-f]{4}_/gu;

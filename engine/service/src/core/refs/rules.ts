@@ -228,7 +228,7 @@ function validation(p: RulePass): RefusalReason | null {
     p.out.splice(p.part, removal(p.t, list));
     return null;
   }
-  p.out.splice(p.part, ...gone.map((dv) => removal(p.t, dv)));
+  p.out.spliceAll(p.part, gone.map((dv) => removal(p.t, dv)));
   if (attrAt(p.t, list, "count") !== null)
     p.out.splice(p.part, attrSplice(p.t, list, "count", String(items.length - gone.length)));
   return null;

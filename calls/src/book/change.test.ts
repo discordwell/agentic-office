@@ -2,7 +2,7 @@
 // follows from them, and nothing else.
 import { expect, test } from "vitest";
 import { change, read, type BookChanged, type BookEdit, type ChangeOptions, type Refused } from "../index.ts";
-import { book, BOLD, DAY, MONEY, OPEN, partsOf, type SheetGiven } from "../testing/book.ts";
+import { book, BOLD, DAY, MONEY, OPEN, partsOf, withChart, type Given, type SheetGiven } from "../testing/book.ts";
 
 const BY: ChangeOptions = { author: "Ann Teal", now: new Date("2027-03-02T09:00:00Z") };
 async function changed(file: Uint8Array, edits: readonly BookEdit[], more: Partial<ChangeOptions> = {}): Promise<BookChanged> {
@@ -436,4 +436,46 @@ test("the filter, its name and the print area grow with a list, whichever way a 
     expect(parts.get("/xl/workbook.xml")?.match(/Fees!\$A\$1:\$B\$\d/g)).toEqual(["Fees!$A$1:$B$5", "Fees!$A$1:$B$5"]);
     expect(r.changes.filter((c) => /A1:B5|Print_Area/u.test(c.now ?? ""))).toHaveLength(1);
   }
+});
+
+test("a row goes in where a formula names a sheet that is not there, and where a name means the sheet that uses it", async () => {
+  const names = '<definedName name="Mine">!$B$1</definedName>';
+  const file = book([{ name: "Fees", rows: [["Rate", 3], [], ["Boat", "Fee", "Old", "All"], ["Gig", 2, { f: "B4+Lost!A9", v: 5 }, { f: "B4*Mine", v: 6 }], ["Punt", 4, { f: "B5+Lost!A9", v: 7 }, { f: "B5*Mine", v: 12 }]] }], names);
+  const r = await changed(file, [{ after: "Fees!4:4", rows: [["Skiff", 5]] }]);
+  expect(r.changes.map((c) => c.now)).toEqual(["5 | Skiff | 5 | → #REF! | → 15"]);
+  expect(await valuesOf(r.file)).toMatchObject({ "Fees!C4": 5, "Fees!C6": 7, "Fees!D6": 12 });
+  expect(await valuesOf((await changed(file, [{ cell: "Fees!B1", value: 10 }])).file)).toMatchObject({ "Fees!D4": 20, "Fees!D5": 40 });
+});
+
+test("a formula that makes the address of what it reads follows a move only where it reads another cell then", async () => {
+  const f = (text: string, v: number): Given => ({ f: text, v });
+  const fees: SheetGiven = { name: "Fees", rows: [["No", "Fee", f('INDIRECT("B5")', 40)], ["a", 10, f('INDIRECT("B"&ROW())', 10)], ["b", 20, f('INDIRECT("B"&ROW()-1)', 10)], ["c", 30, f("OFFSET(C4,0,-1)", 30)], ["d", 40, f('INDIRECT("Dues!A1")', 7)], ["e", 50, f('ROW()+INDIRECT("B2")', 16)]] };
+  const file = book([fees, { name: "Dues", rows: [[7, f('INDIRECT("Fees!B2")', 10)]] }]);
+  const values = async (edit: BookEdit): Promise<unknown[]> => (await changed(file, [edit])).changes.filter((c) => c.followed === true).map((c) => [`${c.sheet}!${c.cells}`, c.holds[0]?.value, c.empty]);
+  expect(await values({ into: "Fees", text: "insert 1 row after 3" })).toEqual([["Fees!C1", 30, undefined], ["Fees!C7", 17, undefined]]);
+  expect(await values({ remove: "Fees!4:4" })).toEqual([["Fees!C1", 50, undefined], ["Fees!C5", 15, undefined]]);
+  expect(await values({ renameSheet: "Dues", to: "Rent" })).toEqual([["Fees!C5", { error: "#REF!" }, undefined]]);
+  const waits = book([{ name: "Fees", rows: [[f('IFERROR(INDIRECT("New!A1"),0)', 0)]] }]);
+  expect(await valuesOf((await changed(waits, [{ addSheet: "New" }, { cell: "New!A1", value: 5 }])).file)).toMatchObject({ "Fees!A1": 5 });
+});
+
+test("a chart whose title a cell gives moves with that cell's row and sheet", async () => {
+  const file = withChart(book([{ name: "Fees", rows: [["Boat", "Fee"], ["Gig", 40], ["Punt", 15], ["Skiff", 7], [], ["Fees of 2027"]] }]), "Fees!$A$6");
+  const r = await changed(file, [{ after: "Fees!4:4", rows: [["Dory", 9]] }, { renameSheet: "Fees", to: "Rent" }]);
+  expect(partsOf(r.file).get("/xl/charts/chart1.xml")?.match(/<c:f>[^<]*/gu)).toEqual(["<c:f>Rent!$A$7", "<c:f>Rent!$A$2:$A$5", "<c:f>Rent!$B$2:$B$5"]);
+});
+
+test("a sheet of 130,000 rows is read", async () => {
+  const r = await read(book([{ name: "Fees", rows: Array.from({ length: 130_000 }, (_, k) => [k]) }]));
+  expect(r.ok && r.format === "workbook" ? r.cells.length : r).toBe(130_000);
+}, 60_000);
+
+test("a formula ao can neither read nor work out keeps its value where the change may not reach it, and the answer says so", async () => {
+  const file = book([{ name: "Fees", rows: [[1, { f: "Unknown*2", v: 8 }, { f: "B1+A1", v: 9 }], [2]] }]);
+  const far = await changed(file, [{ cell: "Fees!A2", value: 5 }]);
+  expect([far.changes.map((c) => c.cells), await valuesOf(far.file)]).toMatchObject([["A2"], { "Fees!B1": 8, "Fees!C1": 9 }]);
+  expect(far.notes.map((n) => n.code)).toEqual(["value_unsure"]);
+  expect(far.notes[0]?.said).toContain("Fees!B1");
+  // One that reads what changed and that value is worked out from the value the file has.
+  expect(await valuesOf((await changed(file, [{ cell: "Fees!A1", value: 5 }])).file)).toMatchObject({ "Fees!B1": 8, "Fees!C1": 13 });
 });

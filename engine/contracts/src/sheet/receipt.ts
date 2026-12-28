@@ -98,6 +98,11 @@ export type RecalcFacts =
         readonly detail: string;
       }[];
       /**
+       * The formula cells that keep the value the file has though they may read what the batch changed: ao cannot tell
+       * what they read, nor work them out. Absent when there is none.
+       */
+      readonly stood?: readonly string[];
+      /**
        * Each formula cell worked out whose value the reader's region decides, by a text it reads as a number: a
        * date in numbers, a currency other than $ and €, or a decimal comma. Absent when there is none.
        */
@@ -112,6 +117,8 @@ export type RecalcFacts =
       readonly why: "deadline" | "load_failed" | "engine_fault";
       readonly detail: string;
       readonly blanked: number;
+      /** As where it ran. */
+      readonly stood?: readonly string[];
     };
 /** The surfaces a receipt names, as for Word, with a sheet and the workbook-wide parts a person names. */
 export type SheetReceiptSurface =

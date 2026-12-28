@@ -256,7 +256,7 @@ export function newLineCells(
   for (const b of blocks) {
     styled(book, b, styles, out);
     filled(book, b, out);
-    cols.push(...between(sheetOf(book, b), b, out, classes));
+    for (const x of between(sheetOf(book, b), b, out, classes)) cols.push(x);
     headed(book, b, out);
     const edge = framed(book, b, styles, out);
     if (edge !== null) edges.push(edge);
@@ -386,7 +386,7 @@ export function planPayload(
     if (items.length === 0) continue;
     const p = planSet(pc, { op: "set_cells", items }, b.op);
     if (!p.ok) return { refused: p.reason, index: b.index };
-    out.push(...p.writes);
+    for (const x of p.writes) out.push(x);
   }
   return out;
 }

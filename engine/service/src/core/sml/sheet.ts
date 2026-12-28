@@ -224,10 +224,10 @@ function child(t: XmlTokens, el: number, name: string, ctx: SheetContext, p: Par
       p.conditional.push(mainConditional(t, el, ctx.key, ctx.dxfs));
       return;
     case "dataValidations":
-      p.validations.push(...mainValidations(t, el, ctx.key));
+      for (const x of mainValidations(t, el, ctx.key)) p.validations.push(x);
       return;
     case "hyperlinks":
-      p.hyperlinks.push(...hyperlinksOf(t, el, ctx));
+      for (const x of hyperlinksOf(t, el, ctx)) p.hyperlinks.push(x);
       return;
     case "tableParts":
       for (const tp of kids(t, el, "tablePart")) {

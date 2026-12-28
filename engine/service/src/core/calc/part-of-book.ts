@@ -8,6 +8,7 @@ import type { CellValue } from "@agentic-office/contracts";
 import { cellsOfRows, type CellModel, type CellStore, type SheetModel, type WorkbookModel } from "../sml/index.ts";
 import { graphOf } from "./affected.ts";
 import { formulaCells, keyOf } from "./cells.ts";
+import { toldAs } from "./made-told.ts";
 
 export interface PartOfBook {
   readonly model: WorkbookModel;
@@ -111,7 +112,7 @@ class Cut {
       if (at === this.#queue.length) break;
     }
     const beside = this.#queue.slice(asked).map((c) => c.at);
-    return { model: { ...this.#model, sheets: this.#model.sheets.map((s) => this.#sheet(s)) }, beside };
+    return { model: toldAs({ ...this.#model, sheets: this.#model.sheets.map((s) => this.#sheet(s)) }, this.#model), beside };
   }
 
   #keep(c: CellModel | undefined): void {

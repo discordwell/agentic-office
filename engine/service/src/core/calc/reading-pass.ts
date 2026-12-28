@@ -12,6 +12,7 @@ import { isCut, writtenOver } from "./branches.ts";
 import { allCells, formulaCells, keyOf } from "./cells.ts";
 import { formulaFacts, type BookFacts } from "./features.ts";
 import { severalAt, type Takes } from "./lift-engine.ts";
+import { toldOf } from "./made-told.ts";
 import { nameOf } from "./named.ts";
 import { literalOf } from "./number-literal.ts";
 import { engineFormula } from "./package.ts";
@@ -215,6 +216,23 @@ const LITERAL = /"((?:[^"]|"")*)"/gu;
 const holdsSuspect = (b: BookReading, text: string): boolean =>
   [...text.matchAll(LITERAL)].some((m) => suspectIn(b, (m[1] ?? "").replaceAll('""', '"')));
 
+/** Whether a formula that makes the address of what it reads reaches a cell that holds such a text. */
+function byAddress(c: CellModel, b: BookReading, holders: Holders): boolean {
+  if (c.formula?.volatile !== "indirect" || holders.size === 0) return false;
+  const told = toldOf(b.model)?.reads.get(keyOf(c.at));
+  return told === undefined || told.ranges.some((r) => within(holders, r.sheet, r));
+}
+
+/** The parts of an expression that are no address INDIRECT is handed. */
+function* besideAddresses(n: FormulaNode, t: Tokens): Iterable<readonly [number, number]> {
+  if (n.kind === "call" && functionName(n.name) === "INDIRECT") return;
+  if (n.kind === "leaf" || n.kind === "array") yield spanOf(t, n);
+  else if (n.kind === "group") yield* besideAddresses(n.inner, t);
+  else if (n.kind === "call") for (const a of n.args) yield* a === null ? [] : besideAddresses(a, t);
+  else if (n.kind === "binary") for (const a of [n.left, n.right]) yield* besideAddresses(a, t);
+  else yield* besideAddresses(n.arg, t);
+}
+
 /** Whether the formula can meet a text IronCalc may read otherwise than Excel. */
 function meets(c: CellModel, b: BookReading, holders: Holders): boolean {
   const f = c.formula;
@@ -229,7 +247,7 @@ function meets(c: CellModel, b: BookReading, holders: Holders): boolean {
     buildsText(facts.functions, stored) ||
     holdsSuspect(b, stored) ||
     (stored.includes('"') && facts.functions.some((fn) => TOTALS.has(fn) || fn === "COUNT")) ||
-    (f.volatile === "indirect" && holders.size > 0) ||
+    byAddress(c, b, holders) ||
     f.refs.some((r) => !isCut(facts.cuts, r.span) && touches(r, c.at, b, holders))
   );
 }
@@ -348,12 +366,13 @@ function found(x: Pass, c: CellModel, t: Tokens, s: Site, id: string): Found {
   if (o.kind === "text") return { kind: "text", s: o.s, from: null };
   if (o.kind === "ref") return refFound(x.b, c, x.outcome, x.holders, o.start);
   const [a, z] = spanOf(t, o.node);
-  const inside = (c.formula?.refs ?? []).filter((r) => r.span[0] >= a && r.span[1] <= z);
+  const parts = [...besideAddresses(o.node, t)];
+  const inside = (c.formula?.refs ?? []).filter((r) => r.span[0] >= a && r.span[1] <= z && parts.some((p) => p[0] <= r.span[0] && r.span[1] <= p[1]));
   const may =
     o.builds ||
-    holdsSuspect(x.b, t.text.slice(a, z)) ||
+    parts.some((p) => holdsSuspect(x.b, t.text.slice(...p))) ||
     inside.some((r) => touches(r, c.at, x.b, x.holders)) ||
-    ((c.formula?.volatile ?? "none") === "indirect" && x.holders.size > 0);
+    byAddress(c, x.b, x.holders);
   // The engine passes over a text of a list in SUM and COUNT, as Excel does: no array formula converts one there.
   if (!may || (isArray(c) && (s.as === "total" || s.fn === "COUNT") && gives(x, c, t, o.node, "whole"))) return NONE;
   if (!probeable(x.b, c, t, o.node))

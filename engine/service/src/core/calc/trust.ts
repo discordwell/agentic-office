@@ -13,8 +13,10 @@ import {
 } from "@agentic-office/contracts";
 import type { CellAt } from "@agentic-office/types";
 import type { CellModel, WorkbookModel } from "../sml/index.ts";
+import { graphOf } from "./affected.ts";
 import { formulaCells, keyOf, sheetOf } from "./cells.ts";
 import { bookFacts, formulaFacts, type BookFacts } from "./features.ts";
+import { learnMadeReads } from "./made-reads.ts";
 import { partOfBook } from "./part-of-book.ts";
 import { evaluateBook, stores, type BookEvaluation } from "./readings.ts";
 import { AMERICAN, type Whose } from "./region.ts";
@@ -137,8 +139,11 @@ export function trustWhenAsked(doc: OpenDocument, model: WorkbookModel, calculat
       return false;
     });
     if (fresh.length > 0) {
+      const started = performance.now();
+      const opaque = new Set(graphOf(model).opaque.map(keyOf));
+      if (fresh.some((at) => opaque.has(keyOf(at)))) await learnMadeReads(calculator, doc, model, [], deadlineMs(), whose);
       const part = partOfBook(model, fresh).model;
-      const worked = await evaluateBook(calculator, doc, part, deadlineMs(), whose);
+      const worked = await evaluateBook(calculator, doc, part, Math.max(1, deadlineMs() - (performance.now() - started)), whose);
       for (const [key, t] of trustMap(part, worked, whose)) if (!known.has(key)) known.set(key, t);
       if (worked.outcome.ok) for (const [key, v] of worked.outcome.values) if (!values.has(key)) values.set(key, v);
     }

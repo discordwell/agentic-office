@@ -35,7 +35,7 @@ import { addressAt, type CellWrite } from "../../core/sheet-ops/context.ts";
 import type { SheetDraft, SheetOpsContext } from "../../core/sheet-ops/index.ts";
 import { settle } from "../../core/sheet-ops/settle.ts";
 import type { EngineWrites } from "../../core/sheet-write/index.ts";
-import type { StyleTable } from "../../core/sml/index.ts";
+import type { StyleTable, WorkbookModel } from "../../core/sml/index.ts";
 import { numberedAs } from "./classes.ts";
 import { besideNote } from "./beside-note.ts";
 import { factsOfBatch, type BatchFacts, type LinePhase } from "./batch-facts.ts";
@@ -264,7 +264,7 @@ async function settled(
   });
   const sent = writesOf(written, lines);
   const formulas = sent.filter((w) => w.content?.kind === "formula").map((w) => w.at);
-  const re = lines === null ? { all: [], grown: [] } : rewrittenCells(lines.p4.done);
+  const re = lines === null ? { all: [], placed: [], grown: [] } : rewrittenCells(lines.p4.done);
   // Tables first: a formula over a new table's column is worked out with the table there, and so is one the file held
   // before there was such a table; a total in a table's last row reads the rows above it, once that is its totals row.
   const wrote = sent.flatMap((w) => (w.content === undefined ? [] : [w.at]));
@@ -279,7 +279,9 @@ async function settled(
   const named = [...headings.seeds, ...[...anew].flatMap((name) => tableReaders(tabled.book.model, name))];
   const trusted = askedAt(ctx.trusted, (at) => cellBefore(at, changes));
   const reached = [...re.all, ...joins.seeds, ...tabs.seeds];
-  const s = await settle({ ...ctx, trusted }, draft, tabled.book, writes, reached, named);
+  const sheetsOf = (m: WorkbookModel): string => JSON.stringify(m.sheets.map((x) => [x.key, x.name]));
+  const moved = later || sheetsOf(draft.model) !== sheetsOf(tabled.book.model) ? { placed: [...re.placed, ...tabs.placed], was: (at: CellAt) => cellBefore(at, changes) } : null;
+  const s = await settle({ ...ctx, trusted }, draft, tabled.book, writes, { rewritten: reached, named, moved });
   if ("code" in s) return refused(s, null);
   // Each new formula's number format, once the cells it reads hold their values and before widths are fitted to it.
   const formed = ctx.wholeSave === true ? formsPhase(draft, s.next, formulas, ph.formats, changes) : null;

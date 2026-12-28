@@ -246,7 +246,7 @@ export function cellPhase(
   const beside: LookBeside[] = [];
   let dressed = 0;
   const dress = (): void => {
-    if (whole && dressed < at.writes.length) beside.push(...lookAdded(pc, at.writes, dressed));
+    if (whole && dressed < at.writes.length) for (const x of lookAdded(pc, at.writes, dressed)) beside.push(x);
     dressed = at.writes.length;
   };
   for (const o of ops) {
@@ -301,7 +301,7 @@ export function cellsWritten(
   const looked = lineLooksEdits(c.doc, draft.model, plan.lines);
   const r = looked.length === 0 ? c : replaceParts(c.doc, looked);
   if (!r.ok) return fault(`line_write: ${r.refusal.reason}: ${r.refusal.detail}`);
-  edits.push(...looked);
+  for (const x of looked) edits.push(x);
   const ruled = rulesEdits(r.doc, draft.model, plan.rules);
   const g = ruled.length === 0 ? r : replaceParts(r.doc, ruled);
   if (!g.ok) return fault(`rule_write: ${g.refusal.reason}: ${g.refusal.detail}`);

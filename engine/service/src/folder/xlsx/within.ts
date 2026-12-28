@@ -78,10 +78,10 @@ export async function sendWithin(
     const ready: Call[] = [];
     for (const c of batch) ready.push(...(await keyed(t, base, c, refused)));
     const r = await sendWhole(t, base, ready, pace);
-    applied.push(...r.sent.applied);
-    refused.push(...r.sent.refused);
-    same.push(...r.sent.same);
-    late.push(...r.late);
+    for (const x of r.sent.applied) applied.push(x);
+    for (const x of r.sent.refused) refused.push(x);
+    for (const x of r.sent.same) same.push(x);
+    for (const x of r.late) late.push(x);
   }
   const cut = late.flatMap((call) => call.items.map((i) => i.edit));
   return { sent: { applied, refused, said: [], same }, late: cut };

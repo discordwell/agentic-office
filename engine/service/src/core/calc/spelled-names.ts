@@ -5,8 +5,9 @@
 // cells of several sheets, =SUM(Jan:Dec!B2), which it does not know: a function of many values is handed each sheet's.
 import { quoteSheet, type CellAt } from "@agentic-office/types";
 import { functionName, readFormula, relativeTokens, tokenizeFormula, translateFormula, type SheetNames } from "../formula/index.ts";
-import { cellsOfRows, type CellModel, type DefinedName, type WorkbookModel } from "../sml/index.ts";
-import { formulaCells } from "./cells.ts";
+import type { CellModel, DefinedName, WorkbookModel } from "../sml/index.ts";
+import { formulaCells, withCells } from "./cells.ts";
+import { toldAs } from "./made-told.ts";
 import { nameOf } from "./named.ts";
 
 /** Names inside names, at most; past it a formula stays as it is. */
@@ -16,7 +17,7 @@ const BINDERS: ReadonlySet<string> = new Set(["LET", "LAMBDA"]);
 /** Whether the engine reads the name as Excel does: it stands for a cell or cells, wherever it is used. */
 function isPlace(n: DefinedName): boolean {
   const [ref] = n.refs;
-  if (n.refs.length !== 1 || ref === undefined || ref.span[0] !== 0 || ref.span[1] !== n.formula.length) return false;
+  if (n.refs.length !== 1 || ref === undefined || !("sheet" in ref) || ref.sheet === null || ref.span[0] !== 0 || ref.span[1] !== n.formula.length) return false;
   return ref.kind === "whole_rows" || ref.kind === "whole_cols" || ((ref.kind === "cell" || ref.kind === "range") && !ref.absolute.includes(false));
 }
 
@@ -43,6 +44,12 @@ function written(stored: string, at: CellAt, model: WorkbookModel, names: Readon
   let out = "";
   let from = 0;
   for (const k of t.tokens.list) {
+    if (k.kind === "ref" && k.prefix?.first === "") {
+      // The cell of the sheet that uses the name.
+      out += t.tokens.text.slice(from, k.start) + t.tokens.text.slice(k.start + 1, k.end);
+      from = k.end;
+      continue;
+    }
     if (k.kind !== "ref" || k.target.kind !== "name" || !names.has(k.target.name.toLowerCase()) || k.prefix?.book != null) continue;
     const sheet = k.prefix?.first == null ? at.sheet : (sheets.key(k.prefix.first) ?? at.sheet);
     const name = nameOf(model, k.target.name, sheet);
@@ -120,16 +127,7 @@ export function spelledBook(model: WorkbookModel): WorkbookModel {
     const now = spelled(c, model);
     return now === c ? [] : [[c, now] as const];
   }));
-  const on = new Set([...changed.keys()].map((c) => c.at.sheet));
-  const sheets = model.sheets.map((s) => {
-    if (!on.has(s.key)) return s;
-    const rows = s.cells.rowNumbers().map((r) => {
-      const row = s.cells.row(r);
-      return [r, row.some((c) => changed.has(c)) ? row.map((c) => changed.get(c) ?? c) : row] as const;
-    });
-    return { ...s, cells: cellsOfRows(new Map(rows)) };
-  });
-  const out = changed.size === 0 ? model : { ...model, sheets };
+  const out = toldAs(withCells(model, changed), model);
   books.set(model, out);
   return out;
 }

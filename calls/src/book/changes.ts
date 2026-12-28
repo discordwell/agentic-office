@@ -172,8 +172,9 @@ function cellsChanged(x: Compared, { was: s, now: t, moves }: Pair, pairs: reado
   const base = { part: "cells" as const, sheet: t.name };
   const out: (Made & { readonly row: number; readonly col: number })[] = [];
   const cell = (a: CellModel | undefined, b: CellModel | undefined, row: number, col: number): void => {
-    // A cell that another one's formula fills is there with no value too.
-    const [had, has] = [a !== undefined && holds(a), b !== undefined && (holds(b) || isFilledBy(b))];
+    // A cell that another one's formula fills is there with no value too, and is told where it had one or is new.
+    const had = a !== undefined && holds(a);
+    const has = b !== undefined && (holds(b) || (isFilledBy(b) && (had || a === undefined || !isFilledBy(a))));
     if (!had && !has) return;
     if (a !== undefined && b !== undefined && had && has && sameValue(a, b) && sameFormula(a, b)) return;
     // What was taken out has the address it had.

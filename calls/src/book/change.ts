@@ -115,7 +115,7 @@ async function tried(given: Given, edits: Numbered): Promise<Outcome> {
     habits: writing.reader.habits,
     empty: emptyIn(saved, writing.limitMs),
   });
-  const notes = [...[...saved.notes, ...saved.sent.said].map((words): Note => ({ code: "said", line: null, said: sentence(words) })), ...pivotsOlder(saved), ...looksLost(now, changes), ...valuesMissing(saved.end.book.model, changes, writing.onlyAsked)];
+  const notes = [...[...saved.notes, ...saved.sent.said].map((words): Note => ({ code: "said", line: null, said: sentence(words) })), ...pivotsOlder(saved), ...valuesStood(saved), ...looksLost(now, changes), ...valuesMissing(saved.end.book.model, changes, writing.onlyAsked)];
   // What was written on a sheet the call adds is told with the sheet.
   const fresh = new Set(changes.flatMap((c) => (c.part === "sheets" && c.kind === "added" ? [c.sheet] : [])));
   const told = [...changes.map((c) => c.edit), ...written.flatMap((e) => (e.kind !== "tab" && fresh.has(e.sheet) ? [plan.editOf(e.from)] : []))];
@@ -134,6 +134,14 @@ function valuesMissing(model: WorkbookModel, changes: readonly BookChange[], onl
   const who = more.length === 0 ? `The formula in ${first} has no value in the file` : `${missing.length} formulas have no value in the file, the first in ${first}`;
   const then = onlyAsked ? "no edit reached them, and Excel works them out as it opens the file: `onlyAsked: false` has them worked out here" : "ao does not work them out, and Excel does as it opens the file";
   return [{ code: "values_missing", line: null, said: `${who}: ${more.length === 0 ? then.replaceAll("them", "it") : then}.` }];
+}
+
+/** The formulas that keep their value though they may read what the call changed. */
+function valuesStood({ sent }: Saved<InMemory>): Note[] {
+  const [first, ...more] = new Set(sent.applied.flatMap(({ result }) => result.recalc.stood ?? [])).values().map((at) => at.replaceAll("$", ""));
+  if (first === undefined) return [];
+  const [who, its, it] = more.length === 0 ? [`The formula in ${first} keeps its value`, "it reads", "it"] : [`${more.length + 1} formulas keep their values, the first in ${first}`, "they read", "them"];
+  return [{ code: "value_unsure", line: null, said: `${who}: ao cannot tell whether ${its} what changed, and Excel works ${it} out as it opens the file.` }];
 }
 
 /** The pivot tables that show what their lists held before. */

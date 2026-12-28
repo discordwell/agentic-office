@@ -107,8 +107,10 @@ export function refOf(t: RefToken, sheets: SheetNames): FormulaRef | null | "unr
     return book === null ? "unread" : { kind: "external", book: Number(book[1]), span };
   }
   if (t.target.kind === "error") return null;
+  if (p.first === "") return onSheet(t.target, null, span);
   const first = p.first === null ? null : sheets.key(p.first);
-  if (first === null) return "unread";
+  // A sheet the workbook does not have holds nothing to read: it is #REF! there.
+  if (first === null) return p.last === null ? null : "unread";
   if (p.last === null) return onSheet(t.target, first, span);
   const last = sheets.key(p.last);
   const range = coverOf(t.target);

@@ -100,6 +100,31 @@ export function book(sheets: readonly SheetGiven[], names = ""): Uint8Array {
   return savePackage(made.doc);
 }
 
+/** The workbook with a chart of columns beside the first sheet's list, A2:B4, whose title is the cell `title` names. */
+export function withChart(bytes: Uint8Array, title: string): Uint8Array {
+  const doc = opened(bytes);
+  const sheet = title.split("!")[0] ?? "";
+  const [draw, chart] = ["http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing", "http://schemas.openxmlformats.org/drawingml/2006/chart"];
+  const cells = (tag: string, kind: "str" | "num", ref: string): string => `<c:${tag}><c:${kind}Ref><c:f>${ref}</c:f></c:${kind}Ref></c:${tag}>`;
+  const links = (type: string, to: string): string => `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${REL}/${type}" Target="${to}"/></Relationships>`;
+  const text = (part: string): string => {
+    const read = partXml(doc, part as PartName);
+    if (read?.ok !== true) throw new Error(part);
+    return read.xml.tokens.source;
+  };
+  const parts: [string, string][] = [
+    ["/xl/worksheets/sheet1.xml", text("/xl/worksheets/sheet1.xml").replace("</worksheet>", '<drawing r:id="rId1"/></worksheet>')],
+    ["/xl/worksheets/_rels/sheet1.xml.rels", `${XML_DECLARATION}${links("drawing", "../drawings/drawing1.xml")}`],
+    ["/xl/drawings/drawing1.xml", `${XML_DECLARATION}<xdr:wsDr xmlns:xdr="${draw}" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><xdr:twoCellAnchor><xdr:from><xdr:col>4</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>1</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from><xdr:to><xdr:col>9</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>12</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to><xdr:graphicFrame macro=""><xdr:nvGraphicFramePr><xdr:cNvPr id="2" name="Chart 1"/><xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr><xdr:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/></xdr:xfrm><a:graphic><a:graphicData uri="${chart}"><c:chart xmlns:c="${chart}" xmlns:r="${REL}" r:id="rId1"/></a:graphicData></a:graphic></xdr:graphicFrame><xdr:clientData/></xdr:twoCellAnchor></xdr:wsDr>`],
+    ["/xl/drawings/_rels/drawing1.xml.rels", `${XML_DECLARATION}${links("chart", "../charts/chart1.xml")}`],
+    ["/xl/charts/chart1.xml", `${XML_DECLARATION}<c:chartSpace xmlns:c="${chart}" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><c:chart><c:title><c:tx><c:strRef><c:f>${title}</c:f></c:strRef></c:tx></c:title><c:plotArea><c:layout/><c:barChart><c:barDir val="col"/><c:grouping val="clustered"/><c:ser><c:idx val="0"/><c:order val="0"/>${cells("cat", "str", `${sheet}!$A$2:$A$4`)}${cells("val", "num", `${sheet}!$B$2:$B$4`)}</c:ser><c:axId val="1"/><c:axId val="2"/></c:barChart><c:catAx><c:axId val="1"/><c:scaling/><c:axPos val="b"/><c:crossAx val="2"/></c:catAx><c:valAx><c:axId val="2"/><c:scaling/><c:axPos val="l"/><c:crossAx val="1"/></c:valAx></c:plotArea></c:chart></c:chartSpace>`],
+    [CONTENT_TYPES_PART, text(CONTENT_TYPES_PART).replace("</Types>", '<Override PartName="/xl/drawings/drawing1.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/><Override PartName="/xl/charts/chart1.xml" ContentType="application/vnd.openxmlformats-officedocument.drawingml.chart+xml"/></Types>')],
+  ];
+  const made = replaceParts(doc, parts.map(([part, xml]) => ({ part: part as PartName, text: xml })));
+  if (!made.ok) throw new Error(made.refusal.detail);
+  return savePackage(made.doc);
+}
+
 /** Each part of a file and its bytes. */
 export function partsOf(bytes: Uint8Array): Map<string, string> {
   const doc = opened(bytes);

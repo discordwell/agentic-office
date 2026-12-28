@@ -28,6 +28,8 @@ export interface GraphInput {
   readonly names: readonly GraphName[];
   /** The cells a structured reference in the formula at `at` reads; null when no table of that name exists. */
   table(ref: StructuredRef, at: CellAt): readonly RangeAt[] | null;
+  /** The cells that the formula at `at` comes to read by addresses it makes, where that was worked out. */
+  learned?(at: CellAt): readonly RangeAt[] | undefined;
 }
 export interface DependencyGraph {
   /** The ranges the formula at `at` reads, names and tables resolved. */
@@ -336,8 +338,10 @@ export function dependencyGraph(input: GraphInput): DependencyGraph {
   for (const f of input.formulas) {
     formulas.push(f.at);
     const r = resolver.reading(f.reading, f.at, { ranges: [], opaque: false });
+    const made = input.learned?.(f.at);
+    if (made !== undefined) r.ranges.push(...made);
     reads.set(keyOf(f.at), r.ranges);
-    if (r.opaque) opaque.push(f.at);
+    if (r.opaque && made === undefined) opaque.push(f.at);
     for (const range of r.ranges) index.add(range, f.at);
   }
   return {
