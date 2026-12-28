@@ -1,0 +1,187 @@
+// Two text bodies compared: their paragraphs paired, the words of each pair by the engine's word diff, and the looks of
+// the words both keep. A paragraph's words are one string, a break and a field in it one sign or name each, with the
+// place where each of its runs begins, so that a place in the words finds its run.
+import type { PartName } from "@agentic-office/types";
+import { align, increasing, type Item } from "../compare/align.ts";
+import { wordRegions, type Region } from "../ops/diff.ts";
+import { fieldAtom, plainText } from "../pieces/text.ts";
+import type { ParagraphModel, RunModel, SlideModel, TextAt, TextBody } from "../pml/index.ts";
+import { A, kid } from "../pml/xml.ts";
+import type { Ctx, PropDiff, Properties, SideCtx } from "./ctx.ts";
+import { paraSeen, runSeen, type Seen } from "./seen.ts";
+import { PARA, RUN } from "./stated.ts";
+import { canon } from "./canon.ts";
+
+/** A text body in one deck; `slide` null for one of a master or layout, whose looks nothing here resolves. */
+export interface BodyAt {
+  readonly side: SideCtx;
+  readonly part: PartName;
+  readonly slide: SlideModel | null;
+  readonly at: TextAt;
+  readonly body: TextBody;
+}
+
+/** Words that both keep, by their places in each paragraph, with a property that does not look the same on them. */
+export interface LookDiff extends PropDiff {
+  readonly from: number;
+  readonly to: number;
+  readonly fromB: number;
+}
+
+export interface ParaPair {
+  readonly a: number;
+  readonly b: number;
+  /** It stands elsewhere among the paragraphs both have. */
+  readonly moved: boolean;
+  /** What of its words in `a` gives way to which in `b`. */
+  readonly regions: readonly Region[];
+  readonly looks: readonly LookDiff[];
+  readonly props: readonly PropDiff[];
+}
+
+export interface BodyDiff {
+  readonly pairs: readonly ParaPair[];
+  readonly gone: readonly number[];
+  readonly added: readonly number[];
+}
+
+const runText = (r: RunModel): string =>
+  r.kind === "text" ? r.text : r.kind === "field" ? fieldAtom(r.type) : r.kind === "break" ? "↵" : "⟦math⟧";
+
+/** Where each run of a paragraph begins in its words, and past the last one where they end. */
+export function runStarts(p: ParagraphModel): number[] {
+  const out = [0];
+  for (const r of p.runs) out.push((out.at(-1) ?? 0) + runText(r).length);
+  return out;
+}
+
+const item = (p: ParagraphModel, index: number): Item => {
+  const text = plainText(p);
+  return { index, anchor: null, cls: "text", nested: false, text, key: text, row: -1, column: -1 };
+};
+
+/** The paragraphs of two bodies that are one, those that stay in order first, then those that went elsewhere. */
+export function pairParagraphs(a: TextBody, b: TextBody): Map<number, number> {
+  const [xs, ys] = [a.paragraphs.map(item), b.paragraphs.map(item)];
+  const pairs = align(xs, ys, false);
+  const taken = new Set(pairs.values());
+  for (const x of xs) {
+    if (pairs.has(x.index) || x.text.trim() === "") continue;
+    const y = ys.find((q) => !taken.has(q.index) && q.text === x.text);
+    if (y === undefined) continue;
+    pairs.set(x.index, y.index);
+    taken.add(y.index);
+  }
+  return pairs;
+}
+
+/** What of `a` in the pairs does not stand in the order of the others: as few as can be. */
+export function outOfOrder(pairs: readonly (readonly [number, number])[]): Set<number> {
+  const kept = new Set(increasing([...pairs].sort((x, y) => x[0] - y[0])).map(([i]) => i));
+  return new Set(pairs.map(([i]) => i).filter((i) => !kept.has(i)));
+}
+
+function runProperties(x: BodyAt, p: number, i: number): Properties {
+  const r = x.body.paragraphs[p]?.runs[i];
+  const t = x.side.tokens(x.part);
+  const el = r === undefined ? undefined : kid(t, r.src.token, "rPr", A);
+  const seen = x.slide === null ? new Map<string, Seen>() : new Map(runSeen(x.side.s, x.slide, x.at, p, i, r));
+  const link = r === undefined || r.kind === "math" ? undefined : r.props.link;
+  // Where a link leads is said by what both decks call it; the resolver knows a part's name alone.
+  seen.set("link", link === undefined ? "" : link.rel === null ? (link.action ?? "") : x.side.target(x.part, link.rel));
+  return { stated: x.side.stated(x.part, el, RUN), seen };
+}
+
+function paraProperties(x: BodyAt, p: number): Properties {
+  const para = x.body.paragraphs[p];
+  if (para === undefined) return { stated: new Map(), seen: new Map() };
+  const t = x.side.tokens(x.part);
+  const stated = x.side.stated(x.part, kid(t, para.src.token, "pPr", A), PARA);
+  // What a paragraph states for its runs is compared on the runs.
+  const own = new Map([...stated].filter(([key]) => key !== "defRPr"));
+  return { stated: own, seen: x.slide === null ? new Map() : paraSeen(x.side.s, x.slide, x.at, p, para) };
+}
+
+const runOf = (starts: readonly number[], at: number): number => {
+  let i = 0;
+  while (i + 1 < starts.length - 1 && (starts[i + 1] ?? 0) <= at) i++;
+  return i;
+};
+
+/** The looks of the words between the regions, run by run of both. */
+function looksOf(ctx: Ctx, x: BodyAt, y: BodyAt, a: number, b: number, regions: readonly Region[]): LookDiff[] {
+  const [p, q] = [x.body.paragraphs[a], y.body.paragraphs[b]];
+  if (p === undefined || q === undefined) return [];
+  const [sa, sb] = [runStarts(p), runStarts(q)];
+  const all = new Map<string, PropDiff[]>();
+  const between = (i: number, j: number): PropDiff[] => {
+    const had = all.get(`${i} ${j}`);
+    if (had !== undefined) return had;
+    const made = ctx.differing("run", runProperties(x, a, i), runProperties(y, b, j));
+    all.set(`${i} ${j}`, made);
+    return made;
+  };
+  const out: LookDiff[] = [];
+  const kept = (from: number, to: number, shift: number): void => {
+    for (let at = from; at < to;) {
+      const [i, j] = [runOf(sa, at), runOf(sb, at + shift)];
+      const end = Math.min(to, sa[i + 1] ?? to, (sb[j + 1] ?? to + shift) - shift);
+      for (const d of between(i, j)) {
+        const last = out.findLast((o) => o.key === d.key);
+        if (last !== undefined && last.to === at && last.fromB + (last.to - last.from) === at + shift && last.a === d.a && last.b === d.b)
+          out[out.indexOf(last)] = { ...last, to: end };
+        else out.push({ ...d, from: at, to: end, fromB: at + shift });
+      }
+      at = Math.max(end, at + 1);
+    }
+  };
+  let [at, shift] = [0, 0];
+  for (const r of regions) {
+    kept(at, r.from, shift);
+    at = r.to;
+    shift += r.text.length - (r.to - r.from);
+  }
+  kept(at, sa.at(-1) ?? 0, shift);
+  // Blanks show no look but what is drawn under or behind them.
+  const words = plainText(p);
+  const drawnOnBlanks = new Set(["run underline", "run strike", "run highlight", "run link", "run size"]);
+  return out.filter((d) => words.slice(d.from, d.to).trim() !== "" || (drawnOnBlanks.has(d.key) && !ctx.rewritten));
+}
+
+/** Whether two paragraphs are written alike to the letter, and hold no relationship that could lead elsewhere. */
+function writtenAlike(x: BodyAt, y: BodyAt, a: number, b: number): boolean {
+  const [p, q] = [x.body.paragraphs[a]?.src, y.body.paragraphs[b]?.src];
+  if (p === undefined || q === undefined || p.to - p.from !== q.to - q.from) return false;
+  const own = x.side.tokens(x.part).source.slice(p.from, p.to);
+  return own === y.side.tokens(y.part).source.slice(q.from, q.to) && !own.includes(" r:");
+}
+
+function pairOf(ctx: Ctx, x: BodyAt, y: BodyAt, a: number, b: number, moved: boolean): ParaPair {
+  if (!ctx.rewritten && writtenAlike(x, y, a, b)) return { a, b, moved, regions: [], looks: [], props: [] };
+  const [p, q] = [x.body.paragraphs[a], y.body.paragraphs[b]] as [ParagraphModel, ParagraphModel];
+  const [was, now] = [plainText(p), plainText(q)];
+  const regions = was === now ? [] : wordRegions(was, 0, now, true);
+  const isEmpty = was.trim() === "" && now.trim() === "";
+  const props = ctx.differing("paragraph", paraProperties(x, a), paraProperties(y, b));
+  return { a, b, moved, regions, looks: looksOf(ctx, x, y, a, b, regions), props: isEmpty && ctx.rewritten ? [] : props };
+}
+
+export function compareBodies(ctx: Ctx, x: BodyAt, y: BodyAt): BodyDiff {
+  const pairs = pairParagraphs(x.body, y.body);
+  const moved = outOfOrder([...pairs]);
+  const taken = new Set(pairs.values());
+  const at = (n: number): number[] => Array.from({ length: n }, (_, k) => k);
+  return {
+    pairs: [...pairs].sort((p, q) => p[0] - q[0]).map(([a, b]) => pairOf(ctx, x, y, a, b, moved.has(a))),
+    gone: at(x.body.paragraphs.length).filter((k) => !pairs.has(k)),
+    added: at(y.body.paragraphs.length).filter((k) => !taken.has(k)),
+  };
+}
+
+/** A body's list style in one spelling: what its paragraphs take where they state nothing. */
+export function listSaid(x: BodyAt): string | null {
+  const s = x.side.spelling(x.part);
+  const el = kid(s.t, x.body.src.token, "lstStyle", A);
+  const said = el === undefined ? "" : canon(s, el);
+  return said === "" || said === "<a:lstStyle></>" ? null : said;
+}
