@@ -1,12 +1,12 @@
 // What two workbooks differ in, as the changes a caller gets: each cell, row, column, sorted list and sheet once, in the
 // order of the newer file, and where the rows, columns and sheets of the older one went.
-import { itemOf, orderBoth, thingsOf, type BookDiff, type BookThings, type CellDiff, type LineMap, type Run, type SheetDiff } from "@agentic-office/service/core/book-pairs";
+import { itemOf, orderBoth, thingsOf, type BookDiff, type BookThings, type CellDiff, type LineMap, type Run, type SheetDiff, type Strip } from "@agentic-office/service/core/book-pairs";
 import type { CellModel, Habits, SheetModel } from "@agentic-office/service/core/sml";
 import { cellKey, linePlaces } from "@agentic-office/service/ao/xlsx";
-import { MAX_COLS, MAX_ROWS } from "@agentic-office/types";
+import { formatA1, MAX_COLS, MAX_ROWS } from "@agentic-office/types";
 import { withIds } from "../change-id.ts";
 import { cellOf, commentsOn } from "../book/cells.ts";
-import { addressOf, cellLine, colsText, lineShowing, orderLine, rowLine, rowsText, sheetLine } from "./lines.ts";
+import { addressOf, blockOrder, cellLine, colsText, lineShowing, orderLine, rowLine, rowsText, sheetLine } from "./lines.ts";
 import { thingsTold } from "./things.ts";
 import type { BookChange, BookMoved } from "../book/types.ts";
 
@@ -172,6 +172,25 @@ class SheetChanges {
     });
   }
 
+  /** A block of columns that was sorted, or whose cells were pushed down or up, beside others that stood still. */
+  #movedBlock({ left, right, rows }: Strip): Placed[] {
+    const { old, now } = this.#s;
+    const went = Array.from({ length: old.used?.bottom ?? 0 }, (_, k) => k + 1).filter((n) => rows.to(n) !== null && rows.to(n) !== n);
+    const isSorted = rows.reordered.length > 0;
+    const [first, last] = isSorted ? [Math.min(...rows.reordered.map((r) => r.first)), Math.max(...rows.reordered.map((r) => r.last))] : [went[0] ?? 0, went.at(-1) ?? -1];
+    const to = Array.from({ length: Math.max(0, last - first + 1) }, (_, k) => rows.to(first + k)).filter((n) => n !== null);
+    if (to.length === 0) return [];
+    const [was, is] = [{ top: first, bottom: last, left, right }, { top: Math.min(...to), bottom: Math.max(...to), left, right }];
+    const [oldCells, cells] = [formatA1(was, null), formatA1(is, null)];
+    return [
+      {
+        at: is.top,
+        item: itemOf.strip(this.#s, { left, right, rows }),
+        change: { kind: "moved", part: "cells", line: addressOf(now, cells), oldLine: addressOf(old, oldCells), sheet: now.name, cells, oldCells, was: isSorted ? blockOrder(old, was) : `cells ${oldCells}`, now: isSorted ? blockOrder(now, is) : `cells ${cells}`, held: [], holds: [] },
+      },
+    ];
+  }
+
   all(): Told[] {
     const s = this.#s;
     linePlaces(this.#d.old, s.old).expect([...s.rowsRemoved, ...s.cells.flatMap((c) => (c.old === undefined ? [] : [c.was.row]))]);
@@ -190,6 +209,7 @@ class SheetChanges {
       ...s.colsAdded.map((c) => this.#col("added", c)),
       ...this.#reordered("cols"),
       ...this.#reordered("rows"),
+      ...s.strips.flatMap((x) => this.#movedBlock(x)),
       ...s.rowsRemoved.flatMap((r) => this.#row("removed", r, gap(r))),
       ...s.rowsAdded.flatMap((r) => this.#row("added", r, r)),
       ...s.cells.map((c) => this.#cell(c)),
@@ -233,7 +253,7 @@ export function toldOf(d: BookDiff, habits?: Habits, things: BookThings = things
   const changes = withIds(all.map((t) => t.change));
   return all.flatMap(({ item }, k) => { const change = changes[k]; return change === undefined ? [] : [{ item, change }]; });
 }
-export const changesOf = (d: BookDiff, things?: BookThings): BookChange[] => toldOf(d, undefined, things).map((t) => t.change);
+export const changesOf = (d: BookDiff, habits?: Habits, things?: BookThings): BookChange[] => toldOf(d, habits, things).map((t) => t.change);
 
 /** The runs with a list's last lines that are gone, on whose places nothing stands: `end` is the last filled line now. */
 function withLastGone(runs: readonly Run[], removed: readonly number[], map: LineMap, end: number): Run[] {

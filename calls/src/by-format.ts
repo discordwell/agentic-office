@@ -20,12 +20,12 @@ import { joinPdf } from "./pdf/join.ts";
 import { originPdf } from "./pdf/origin.ts";
 import { readPdf } from "./pdf/read.ts";
 import { readWord } from "./read.ts";
-import type { CallOptions, Changed, ChangeOptions, Compared, CutVersions, Edit, Format, Joined, JoinOptions, Origin, Reading, ReadOptions, Refused, Versions, WordJoined } from "./types.ts";
+import type { CallOptions, Changed, ChangeOptions, Compared, CompareOptions, CutVersions, Edit, Format, Joined, JoinOptions, Origin, Reading, ReadOptions, Refused, Versions, WordJoined } from "./types.ts";
 
 interface Calls {
   read(file: Uint8Array, options: ReadOptions): Promise<Reading | Refused>;
   change(file: Uint8Array, edits: readonly Edit[], options: ChangeOptions): Promise<Changed | Refused>;
-  compare(old: Uint8Array, now: Uint8Array): Promise<Compared | Refused>;
+  compare(old: Uint8Array, now: Uint8Array, options: CompareOptions): Promise<Compared | Refused>;
   join(files: Versions, options: JoinOptions): Promise<Joined | Refused>;
 }
 
@@ -94,10 +94,10 @@ function together(files: readonly Uint8Array[], what: string): Calls | Refused {
 }
 
 /** What `now` has otherwise than `old`. */
-export async function compare(old: Uint8Array, now: Uint8Array, options: CallOptions = {}): Promise<Compared | Refused> {
+export async function compare(old: Uint8Array, now: Uint8Array, options: CompareOptions = {}): Promise<Compared | Refused> {
   return called(options, [old, now], async (a, b) => {
     const calls = together([a, b], "compare");
-    return "ok" in calls ? calls : calls.compare(a, b);
+    return "ok" in calls ? calls : calls.compare(a, b, options ?? {});
   });
 }
 
