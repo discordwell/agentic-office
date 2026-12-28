@@ -73,7 +73,7 @@ const SPECIAL = {
   ssn: "999-99-9999",
 } as const;
 
-function formatText(f: FieldFormat): string {
+export function formatText(f: FieldFormat): string {
   switch (f.f) {
     case "number":
       return f.currency === null

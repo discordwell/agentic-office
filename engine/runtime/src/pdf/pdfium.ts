@@ -13,13 +13,14 @@ export type { DrawJob, DrawReply, PdfiumJob, PdfiumReply } from "./pdfium-jobs.t
 // The worker's JavaScript heap: a document's bytes and one page's pixels at a time. WebAssembly memory is apart.
 const HEAP_MB = 512;
 
+export const PDFIUM_WASM: URL = new URL("pdfium.wasm", import.meta.resolve("@embedpdf/pdfium"));
+
 /** Starts nothing until the first call: the worker, its WebAssembly file read by the host, kept warm after. */
 export function pdfiumHost(): WorkerHost<PdfiumJob, PdfiumReply> {
-  const wasm = new URL("pdfium.wasm", import.meta.resolve("@embedpdf/pdfium"));
   return workerHost<PdfiumJob, PdfiumReply>(new URL("./pdfium-worker.ts", import.meta.url), {
     keepAlive: true,
     maxOldGenerationSizeMb: HEAP_MB,
-    files: [wasm],
+    files: [PDFIUM_WASM],
   });
 }
 

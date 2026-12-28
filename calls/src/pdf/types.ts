@@ -53,7 +53,7 @@ export interface PdfField extends OnPage {
   readonly typed: boolean;
   /** Several of its choices may stand at once. */
   readonly several: boolean;
-  /** How its text is read, "date dd/mm/yyyy"; null for any text. */
+  /** How its text is read, "format dd/mm/yyyy" or "number with 2 decimals"; null for any text. */
   readonly format: string | null;
 }
 
@@ -80,7 +80,7 @@ export type PdfMarkKind =
 /** What lies on a page and can be taken off it again. */
 export interface PdfMark extends OnPage {
   readonly part: "marks";
-  /** `highlight on "two days", by Ann Teal, 2027-03-02: Three?` */
+  /** `page 1, highlight on "two days", by Ann Teal, 2027-03-02: Three?` */
   readonly text: string;
   readonly field: null;
   readonly box: Box;

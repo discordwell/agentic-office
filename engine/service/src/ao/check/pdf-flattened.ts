@@ -7,8 +7,9 @@ import { dictOf, nameOf } from "../../core/pdf/objects/index.ts";
 import { annotsOf } from "../../core/pdf/pages/page.ts";
 import { at, pageTree, resolve, type PageModel } from "../../core/pdf/read/index.ts";
 import { formXObjects, type PageNode } from "../../core/pdf/read/pages.ts";
+import { under } from "../../core/pdf/read/links.ts";
 import { lookOf } from "./pdf-looks.ts";
-import { answerOf, fieldName, under, type PdfRead } from "./pdf-things.ts";
+import { answerOf, fieldName, type PdfRead } from "./pdf-things.ts";
 import { cut, some, type Finding } from "./things.ts";
 
 const inside = (p: PageModel, box: Rect): string => p.lines.map((l) => under(l, box)).join("").replace(/\s+/gu, "");

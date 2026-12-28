@@ -120,6 +120,6 @@ test("what is no Word file is refused with a code, and nothing is read", async (
     return r.ok ? undefined : r.refused[0]?.code;
   };
   expect(await code(xlsxStarter())).toBe("format_not_served");
-  expect(await code(new TextEncoder().encode("%PDF-1.7\n"))).toBe("format_not_served");
+  expect(await code(new TextEncoder().encode("{\\rtf1 The beam.}"))).toBe("format_not_served");
   expect(await code(word(para(run("The beam."))).slice(0, 900))).toBe("file_unreadable");
 });
