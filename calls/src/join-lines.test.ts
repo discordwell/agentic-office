@@ -3,7 +3,7 @@
 import { expect, test } from "vitest";
 import { join, type Edit, type JoinOptions, type Versions, type WordJoined } from "./index.ts";
 import { changed, decided, linesOf, named, NOW, texts } from "./testing/calls.ts";
-import { commented, edited, marked, para, partOf, run, table, word } from "./testing/word.ts";
+import { commented, edited, HEADING, marked, para, partOf, run, table, word } from "./testing/word.ts";
 
 async function joined(v: Versions, more: Partial<JoinOptions> = {}): Promise<WordJoined> {
   const r = await join(v, { author: "Ann Teal", date: NOW, tracked: false, ...more });
@@ -174,5 +174,21 @@ test("a sign is the same however a file spells it, so what one side took out goe
     const r = await joined({ base, theirs: word(para(run("The end."))), now });
     expect(await texts(r.file)).toEqual(["The end."]);
     expect(r.clashes).toEqual([]);
+  }
+});
+
+test("a line whose words all go keeps the marks that stood round them, each beginning before it ends", async () => {
+  const round: readonly ((inner: string) => string)[] = [(x) => marked("_Ref4", 4, x), (x) => marked("_Ref4", 4, marked("_Ref5", 5, x)), (x) => marked("_Ref4", 4, commented(1, x))];
+  for (const marks of round) {
+    const file = (words: string): Uint8Array => word(para(run("The harbour")) + para(marks(words === "" ? "" : run(words)), { props: HEADING }) + para(run("As said above.")), { comments: { 1: "Who?" } });
+    const from = file("The quay");
+    for (const tracked of [false, true]) {
+      const r = await joined({ base: from, theirs: file(""), now: from }, { tracked });
+      const made = await decided(r.file, "accept");
+      expect(await texts(made)).toHaveLength(3);
+      const xml = partOf(made);
+      for (const id of [4, ...(xml.includes("_Ref5") ? [5] : [])]) expect(xml.indexOf(`<w:bookmarkStart w:id="${id}"`)).toBeLessThan(xml.indexOf(`<w:bookmarkEnd w:id="${id}"`));
+      expect(r.clashes).toEqual([]);
+    }
   }
 });
