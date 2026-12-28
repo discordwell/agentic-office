@@ -44,6 +44,7 @@ import { unusedOut } from "./unused.ts";
 
 export { wordsAt, type Spot } from "./find.ts";
 export type { Copy } from "./copies.ts";
+export { userBox } from "../notes/space.ts";
 export { lookSays } from "./said.ts";
 export { Telling, wordsOf } from "./telling.ts";
 
@@ -86,15 +87,44 @@ const OPEN_MS = PDF_OPEN_LIMITS.openMs;
 const OURS = "AOBlack";
 const isOurs = (doc: ObjectDoc, ref: ObjRef): boolean => dictOf(doc.get(ref))?.has(OURS) === true;
 /** The boxes that ao blacked out on a page, as it is shown. */
-export function blackDrawn(doc: ObjectDoc, node: PageNode): Rect[] {
+export const blackDrawn = (doc: ObjectDoc, node: PageNode): Rect[] => blackAreas(doc, node).map((a) => boxOn(node, a));
+
+/** Those boxes in the page's own measure, which is the same however the page is turned. */
+export function blackAreas(doc: ObjectDoc, node: PageNode): Area[] {
   return contentStreams(doc, node).filter((r) => isOurs(doc, r)).flatMap((ref) => {
     const data = doc.decoded(ref);
     const text = data instanceof Uint8Array ? new TextDecoder("latin1").decode(data) : "";
     return [...text.matchAll(/(-?[\d.]+) (-?[\d.]+) (-?[\d.]+) (-?[\d.]+) re/gu)].map((m) => {
       const [x = 0, y = 0, w = 0, h = 0] = m.slice(1).map(Number);
-      return boxOn(node, [x, y, x + w, y + h]);
+      return [x, y, x + w, y + h] as const;
     });
   });
+}
+
+/**
+ * The words that another state of the file has where this one is black, by the place of its pages from 0: whole words,
+ * a run of them for each line. So a black box tells what may not come back, and holds nothing of it itself.
+ */
+export async function wordsUnder(doc: ObjectDoc, engine: PdfEngine, areas: ReadonlyMap<number, readonly Area[]>): Promise<string[]> {
+  const nodes = pageTree(doc);
+  const opened = areas.size === 0 ? null : await engine.open(doc.plain, OPEN_MS);
+  if (opened === null || "refused" in opened) return [];
+  try {
+    const texts: string[] = [];
+    for (const [index, at] of areas) {
+      const node = nodes[index];
+      if (node === undefined) continue;
+      const boxes = at.map((a) => boxOn(node, a));
+      const chars = await opened.chars(index);
+      const on = chars.map((c) => boxes.some((b) => inside(c, b)));
+      const goesOn = (i: number): boolean => /[\p{L}\p{N}]/u.test(chars[i]?.ch ?? "");
+      for (const step of [1, -1]) for (let i = step > 0 ? 1 : chars.length - 2; i >= 0 && i < chars.length; i += step) if (on[i - step] === true && goesOn(i) && goesOn(i - step)) on[i] = true;
+      texts.push(chars.map((c, i) => (on[i] === true ? c.ch : c.ch.trim() === "" ? " " : "\n")).join(""));
+    }
+    return runsOf(texts);
+  } finally {
+    opened.close();
+  }
 }
 
 /** A page without the black drawn on it, and the opening of what stands under it. */

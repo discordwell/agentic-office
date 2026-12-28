@@ -15,6 +15,7 @@ import { originOf } from "./origin.ts";
 import { comparePdf } from "./pdf/between.ts";
 import { changePdf } from "./pdf/change.ts";
 import { joinPdf } from "./pdf/join.ts";
+import { originPdf } from "./pdf/origin.ts";
 import { readPdf } from "./pdf/read.ts";
 import { readWord } from "./read.ts";
 import type { Changed, ChangeOptions, Compared, Edit, Format, Joined, JoinOptions, Origin, Reading, ReadOptions, Refused, Versions } from "./types.ts";
@@ -57,7 +58,8 @@ const callsOf = (file: Uint8Array): Pick<Calls, "read" | "change"> => {
 
 /** A file's lines, in the order its folder has them, and its facts. */
 export async function read(file: Uint8Array, options: ReadOptions = {}): Promise<Reading | Refused> {
-  return callsOf(file).read(file, options);
+  const r = await callsOf(file).read(file, options);
+  return r.ok && options.only === "facts" ? { ...r, lines: [] } : r;
 }
 
 export async function change(file: Uint8Array, edits: readonly Edit[], options: ChangeOptions): Promise<Changed | Refused> {
@@ -87,5 +89,5 @@ export async function join(files: Versions, options: JoinOptions): Promise<Joine
 
 /** Which of some earlier versions, from the first on, a file was made from that came back from another program. */
 export async function origin(theirs: Uint8Array, earlier: readonly Uint8Array[]): Promise<Origin | Refused> {
-  return originOf(theirs, earlier);
+  return formatOf(theirs) === "pdf" ? originPdf(theirs, earlier) : originOf(theirs, earlier);
 }

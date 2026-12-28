@@ -540,7 +540,7 @@ pdf.facts.may; // { fill: true, mark: true, words: false, pages: false }
 Every line has a `page`, from 1, and a `box`, `[x, y, width, height]` in points from the top left corner of the page as a
 viewer shows it, so a click on a drawn page needs only its scale. `read(file, { pages: [3] })` reads the words of that page
 and of no other, which takes a small part of the time that a long file does: the fields and marks of the whole file are
-there with it, and `pages: []` gives them alone, the fields without their labels, to show a long form at once. `facts` has the links, the headings, the attached files and
+there with it, and `pages: []` gives them alone, the fields without their labels, to show a long form at once. `read(file, { only: "facts" })` gives the facts of any file alone. `facts` has the links, the headings, the attached files and
 who signed it. A file that asks for a password is refused as `encrypted`.
 
 A field is filled by its name. A choice takes its value or the word it shows, a checkbox `true` or `false`, and `null`
@@ -732,14 +732,22 @@ one.clashes; // [], where the script changed other words
 one.differs.map((c) => c.slide); // [3, 7], the slides the person's program has to show anew
 ```
 
-Of a PDF, a form that a person has half filled and a script has filled in elsewhere has both, two people's marks both stand,
-and one mark that one moved and the other worded otherwise is moved and has the new words. A field, a mark or a line that
-both changed, each its own way, is a clash. Only the pages that differ are read. An older copy may still have words that
-were blacked out since: `join(files, { author, never: { words: ["Karl Wren"] } })` lets nothing of `theirs` over that
-says them.
-
 What a program that wrote the whole file anew spells otherwise, as a place its layout gives or a theme's colour as a
 figure, is no change where the slide looks the same. What that program lost stays in the file and is named in `notes`.
+
+##### PDFs compared and joined
+
+A form that a person has half filled and a script has filled in elsewhere has both, two people's marks both stand, and
+one mark that one moved and the other worded otherwise is moved and has the new words. A field, a mark or a line that
+both changed, each its own way, is a clash; a sum that the form works out by itself is none, and follows from both. A page
+that was taken out of `now` while somebody wrote on it in `theirs` comes back with what they wrote, and the clash is told.
+Only the pages that differ are read.
+
+An older copy may still have words that were blacked out since. Nothing of `theirs` comes over that says what stood under
+the black of `now`, as the older copy has it. `never` keeps other words out too:
+`join(files, { author, never: { words: ["Karl Wren"] } })`.
+
+Where `theirs` or `now` is another paper under the same name, nothing comes over, and a note, `another_paper`, says so.
 
 #### New files, and what a file still holds
 

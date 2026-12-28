@@ -181,7 +181,7 @@ export interface JoinedBase {
 
 /**
  * Which of some earlier versions a file was made from that came back from another program: `join`'s `base` for it. Told by
- * what stands in the files; for a PDF only where it still begins with that version's bytes.
+ * what stands in the files.
  */
 export interface Origin {
   readonly ok: true;
@@ -387,6 +387,11 @@ export type WordEdit =
   | ObjectEdit;
 
 export interface ReadOptions {
+  /**
+   * The facts alone, `lines` empty: what a file allows, before it is shown. Of a PDF no page is read for them, so that
+   * `links` and `unseen` are empty too.
+   */
+  readonly only?: "facts";
   /**
    * Only the lines of this part: of a Word file "body", "header" and so on, of a deck "notes", of a PDF "fields"; of a
    * workbook the lines about a sheet, "Hires", or about some of its cells, "Hires!A1:D20".

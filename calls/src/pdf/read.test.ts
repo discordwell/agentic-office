@@ -201,6 +201,11 @@ test("a text of several lines is shown with its line breaks, and a date that is 
   expect(part(r, "marks")[0]?.date).toBeNull();
 });
 
+test("the facts are given alone, without a line", async () => {
+  const file = pdf([{ text: [{ at: [72, 100], words: "The boat" }], on: [{ box: [72, 300, 200, 16], keys: textField("boat") }] }]);
+  expect(await read(file, { only: "facts" })).toMatchObject({ ok: true, format: "pdf", lines: [], facts: { title: "Mooring", may: { fill: true } } });
+});
+
 test("a turned page gives its places as a viewer shows it", async () => {
   const file = pdf([{ keys: "/Rotate 90", on: [{ box: [100, 42, 50, 20], keys: "/Subtype /Square /C [1 0 0] /F 4" }] }]);
   const r = await reading(file);
