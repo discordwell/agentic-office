@@ -45,7 +45,7 @@ describe("a line that two people changed", () => {
     };
     for (const [line, first, second] of [
       pair("The fee is £500 for the hire of a boat and 3 keys.", "£500", "£560", "3", "4"),
-      pair("The fee is £500 for each hire of three boats.", "£500", "£560", "three", "four"),
+      pair("The fee is £500 for the three boats.", "£500", "£560", "three", "four"),
       pair("The keys are for flat No. 5 on the 3rd floor.", "5", "6", "3rd", "4th"),
       pair("Wir treffen uns am 3. Mai des Jahres 2027 im Saal.", "3.", "4.", "2027", "2028"),
       // One value, however long it is written.
@@ -83,7 +83,7 @@ describe("a line that two people changed", () => {
     for (const [line, a, A, b, B] of [
       ["The rent is due at the office and the tenant may not be late with it.", "due", "paid", "late", "slow"],
       ["Please pay by Friday. The hall is open on Monday.", "Friday", "Thursday", "Monday", "Tuesday"],
-      ["The rent is £500 a month and is due in full on the first.", "£500", "£560", "first", "second"],
+      ["The rent is £500 a month and is due on the first.", "£500", "£560", "first", "second"],
       ["The tenant paints the kitchen door and cleans the long garden path.", "kitchen", "cellar", "garden", "gravel"],
     ] as const)
       expect(both(line, line.replace(a, A), line.replace(b, B))).toEqual({ text: line.replace(a, A).replace(b, B), clashes: [] });
