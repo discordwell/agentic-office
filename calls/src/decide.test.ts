@@ -1,7 +1,7 @@
 // Pending changes decided by their ids: those around a link or a control, a move, and those a call made before.
 import { expect, test } from "vitest";
 import type { Edit } from "./index.ts";
-import { changed, decided, linesOf, named, texts } from "./testing/calls.ts";
+import { changed, decided, linesOf, named, pendingIn, texts } from "./testing/calls.ts";
 import { commented, field, ITEM, link, marked, noteMark, para, partOf, run, table, tracked, word } from "./testing/word.ts";
 
 const BY_TOVE = 'w:author="Tove Berg" w:date="2027-03-02T09:00:00Z"';
@@ -44,6 +44,16 @@ test.each(Object.entries(LINKED))("%s whose words a tracked edit writes over com
     expect(await texts(await decided(r.file, "reject"))).toEqual(before);
     expect(await texts(await decided(r.file, "accept"))).toEqual([text, "The gate is shut."]);
   }
+});
+
+test("the last line stays a line of its own where the first change rejected of a table put in after it is the new break", async () => {
+  const file = word(para(run("The quay.")) + para(run("End.")));
+  let { file: left } = await changed(file, [{ after: await named(file, "End."), text: "| a | b |" }], { tracked: true });
+  for (let k = 0; k < 20; k++) {
+    const [id] = await pendingIn(left);
+    if (id !== undefined) ({ file: left } = await changed(left, [{ reject: id }]));
+  }
+  expect((await texts(left)).slice(0, 2)).toEqual(["The quay.", "End."]);
 });
 
 const clauses = word(

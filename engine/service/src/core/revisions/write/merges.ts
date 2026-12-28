@@ -25,7 +25,8 @@ export function source(n: Named, el: number): string {
   return n.t.source.slice(r.from, r.to);
 }
 
-function hasRun(n: Named, p: number): boolean {
+/** Whether an element holds a run. */
+export function hasRun(n: Named, p: number): boolean {
   for (let i = p + 1; i < (n.t.pair[p] ?? p); i++) if (n.name[i] === "w:r") return true;
   return false;
 }

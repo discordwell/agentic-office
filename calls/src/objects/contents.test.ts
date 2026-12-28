@@ -83,7 +83,11 @@ test("the changes of a tracked list, or of its removal, are decided one at a tim
   const direct = (await changed(given, both)).file;
   const lists = (await linesOf(direct)).filter((l) => /⟦field TOC|⟦table of contents/u.test(l.text));
   const removed = lists.map((l) => ({ remove: l.line }));
+  // A control right after the list, which no words of it can go on in.
+  const held = word(`<w:sdt><w:sdtPr><w:id w:val="80"/></w:sdtPr><w:sdtContent>${para(run("Harbour office"))}</w:sdtContent></w:sdt>${heading("Moorings")}`);
+  const first = [{ before: (await linesOf(held))[0]?.line ?? "", contents: {} }];
   const files = [
+    { was: held, tracked: (await changed(held, first, { tracked: true })).file, now: (await changed(held, first)).file },
     { was: given, tracked: (await changed(given, both, { tracked: true })).file, now: direct },
     { was: direct, tracked: (await changed(direct, removed, { tracked: true })).file, now: (await changed(direct, removed)).file },
   ];
@@ -91,13 +95,15 @@ test("the changes of a tracked list, or of its removal, are decided one at a tim
     for (const how of ["reject", "accept"] as const)
       for (const at of [0, -1]) {
         let file = tracked;
-        for (let left = await pendingIn(file); left.length > 0; left = await pendingIn(file)) {
-          const id = left.at(at) ?? "";
+        for (let k = 0; k < 40; k++) {
+          const id = (await pendingIn(file)).at(at);
+          if (id === undefined) break;
           ({ file } = await changed(file, [how === "reject" ? { reject: id } : { accept: id }]));
           let open = 0;
           for (const [, type] of partOf(file).matchAll(/w:fldCharType="(\w+)"/gu)) expect((open += type === "begin" ? 1 : type === "end" ? -1 : 0)).toBeGreaterThanOrEqual(0);
           expect(open).toBe(0);
         }
+        expect(await pendingIn(file)).toEqual([]);
         expect(await texts(file)).toEqual(await texts(how === "reject" ? was : now));
       }
 });
@@ -251,13 +257,13 @@ test("with onlyAsked false a list made before is brought up to date, and still s
   expect(told(other)).toEqual([["added", "By length.", 0]]);
 });
 
-/** A list of the headings with an instruction, its entry typed, in a control that a bookmark goes into from outside, or in a table's cell. */
+/** A list of the headings with an instruction, its entry typed, in a control that a bookmark goes out of, or in a table's cell. */
 const MADE = (instr: string, cell = false): string => {
   const [begin = "", end = ""] = field(instr, "|").split(/<w:r><w:t[^>]*>\|<\/w:t><\/w:r>/u);
-  const lines = `<w:bookmarkStart w:id="90" w:name="Top"/>${para(`${begin}${run("Moorings")}<w:bookmarkEnd w:id="90"/>`)}${para(end)}`;
+  const lines = `${para(`${begin}${run("Moorings")}`)}${para(end)}`;
   return cell
     ? `<w:tbl><w:tblPr/><w:tblGrid><w:gridCol w:w="3000"/></w:tblGrid><w:tr><w:tc><w:tcPr/>${lines}</w:tc></w:tr></w:tbl>`
-    : `<w:sdt><w:sdtPr><w:id w:val="79"/><w:docPartObj><w:docPartGallery w:val="Table of Contents"/></w:docPartObj></w:sdtPr><w:sdtContent>${lines}</w:sdtContent></w:sdt>`;
+    : `<w:sdt><w:sdtPr><w:id w:val="79"/><w:docPartObj><w:docPartGallery w:val="Table of Contents"/></w:docPartObj></w:sdtPr><w:sdtContent><w:bookmarkStart w:id="90" w:name="Top"/>${lines}</w:sdtContent></w:sdt><w:bookmarkEnd w:id="90"/>`;
 };
 
 test("a list that ao does not bring up to date says why where another is asked, and goes for a new one in the same call", async () => {
