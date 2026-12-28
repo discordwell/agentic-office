@@ -168,11 +168,11 @@ export function changesOf({ before, after, entries, lineNow, receipts, contents,
       const all = [...new Set(edits.flatMap((x) => [x, ...(written?.together.get(x) ?? [])]))].sort((a, b) => a - b);
       const together = all.length < 2 ? undefined : all;
       // A decision beside a line, or in its table, names it too where it leaves it as it was.
-      const still =
+      const still = (): boolean =>
         !moved.has(l) && !beside.has(l) && old !== undefined && now !== null && !revisions.has(l) &&
         (old.text === l.text || (PARAGRAPHS.has(l.kind) && unnumbered(unlooked(old)) === unnumbered(unlooked(l)))) && sameMarkup(before, old, after, l);
       const own: SaidChange[] =
-        t === undefined || still || decisions.some((d) => edit === undefined || edit === d.edit)
+        t === undefined || still() || decisions.some((d) => edit === undefined || edit === d.edit)
           ? []
           : [
               {
