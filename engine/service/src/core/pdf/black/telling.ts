@@ -1,16 +1,23 @@
 // Whether a text gives away words that are blacked out: all of those asked for, however they are written together; and of
 // words that stood under a box two of them together, one that stands alone, or a text that is nothing but some of them.
 
-/** Letters that are others with a mark through or beside them, which Unicode takes for letters of their own. */
-const PLAIN: Readonly<Record<string, string>> = { ß: "ss", ø: "o", ł: "l", đ: "d", ð: "d", þ: "th", æ: "ae", œ: "oe", ı: "i", ſ: "s" };
+import { UNSPACED } from "../../threeway/index.ts";
+
+/** Letters that are others with a mark through or beside them, or at a word's end, which Unicode takes for letters of their own. */
+const PLAIN: Readonly<Record<string, string>> = { ς: "σ", ß: "ss", ø: "o", ł: "l", đ: "d", ð: "d", þ: "th", æ: "ae", œ: "oe", ı: "i", ſ: "s" };
+/** Marks over and under letters without which a word is the same: accents, and the points of Hebrew and Arabic. Those of other scripts are vowels. */
+const ACCENTS = /[\u0300-\u036f\u0483-\u0487\u0591-\u05c7\u064b-\u065f\u0670\u1ab0-\u1aff\u1dc0-\u1dff\ufe20-\ufe2f\p{Default_Ignorable_Code_Point}]/gu;
 /** A text small, without accents and without what nobody sees of it. */
-const plain = (text: string): string =>
-  text.normalize("NFKD").replace(/[\p{M}\p{Default_Ignorable_Code_Point}]/gu, "").toLowerCase().replace(/[ßøłđðþæœıſ]/gu, (c) => PLAIN[c] ?? c);
+const plain = (text: string): string => text.normalize("NFKD").replace(ACCENTS, "").toLowerCase().replace(/[ςßøłđðþæœıſ]/gu, (c) => PLAIN[c] ?? c);
+
+/** Whether a letter is of a script that sets no blank between words, or puts others to a name: such a word has no end that can be seen. */
+export const isRunOn = (letter: string | undefined): boolean => letter !== undefined && (UNSPACED.test(letter) || /\p{Script=Hangul}/u.test(letter));
+const runsOn = (word: string): boolean => isRunOn([...word][0]) || isRunOn([...word].at(-1));
 
 /** The letters and figures of a text alone, small and without accents, as words are compared. */
-export const flat = (text: string): string => plain(text).replace(/[^\p{L}\p{N}]/gu, "");
+export const flat = (text: string): string => plain(text).replace(/[^\p{L}\p{M}\p{N}]/gu, "");
 /** The words of a text, small and without accents; a figure that stands at a word is one of its own. */
-export const wordsOf = (text: string): string[] => plain(text).match(/\p{L}+|\p{N}+/gu) ?? [];
+export const wordsOf = (text: string): string[] => plain(text).match(/[\p{L}\p{M}]+|\p{N}+/gu) ?? [];
 const has = (long: readonly string[], short: readonly string[]): boolean => long.some((_, i) => short.every((w, k) => long[i + k] === w));
 
 const unseen = (s: string): string => "\u200b".repeat(s.length);
@@ -30,13 +37,16 @@ function readings(text: string): string[] {
 /** Words of so many letters written together are found as they are; fewer are too often a part of others. */
 const GLUED = 6;
 
+/** What every program calls the states of a button. */
+const STATES: ReadonlySet<string> = new Set(["Yes", "On", "Off"]);
+
 /** The letters and figures of a text as words are compared, each with where it stands and with the word it is of. */
 function lettersOf(text: string): { readonly ch: string; readonly from: number; readonly to: number; readonly word: number }[] {
   const out: ReturnType<typeof lettersOf> = [];
   let [from, word, last] = [0, 0, ""];
   for (const c of text) {
     for (const ch of plain(c)) {
-      const kind = /\p{L}/u.test(ch) ? "letter" : /\p{N}/u.test(ch) ? "figure" : "";
+      const kind = /[\p{L}\p{M}]/u.test(ch) ? "letter" : /\p{N}/u.test(ch) ? "figure" : "";
       if (kind !== last) word++;
       last = kind;
       if (kind !== "") out.push({ ch, from, to: from + c.length, word });
@@ -69,11 +79,19 @@ export class Telling {
   those(text: string, apart = false): string[] {
     if (this.whole.length === 0) return [];
     const read = readings(text).map((t) => [wordsOf(t), flat(t)] as const);
-    return this.whole.filter(({ words }) => words.some((w) => read.some(([said, together]) => has(said, w) || (!apart && w.length > 1 && w.join("").length >= GLUED && together.includes(w.join("")))))).map((w) => w.text);
+    return this.whole.filter(({ words }) => words.some((w) => read.some(([said, together]) => has(said, w) || ((runsOn(w.join("")) || (!apart && w.length > 1 && w.join("").length >= GLUED)) && together.includes(w.join("")))))).map((w) => w.text);
   }
   /** Whether the text has any of them. */
   all(text: string): boolean {
     return this.those(text).length > 0;
+  }
+
+  /**
+   * Whether a name that a program gave to something says one of them: as all of it, or as a word of four letters or more.
+   * A figure or a short word stands in too many of them, as 12 in F12.
+   */
+  named(name: string): boolean {
+    return !STATES.has(name) && this.those(name, true).some((w) => flat(w) === flat(name) || (flat(w).match(/[\p{L}\p{M}]/gu) ?? []).length >= 4);
   }
 
   /** The text with "\u2026" for each of the words that tell as a whole, so that none of them stands in it. */
@@ -88,7 +106,7 @@ export class Telling {
           const end = letters[last];
           if (end === undefined || !want.every((ch, k) => letters[i + k]?.ch === ch)) return [];
           const apart = letters[i - 1]?.word !== l.word && letters[last + 1]?.word !== end.word;
-          if (apart) return [[l.from, end.to]];
+          if (apart || runsOn(words.join(""))) return [[l.from, end.to]];
           // Where they stand in a longer word, all of that goes.
           return words.length > 1 && want.length >= GLUED ? [[letters.find((x) => x.word === l.word)?.from ?? l.from, letters.findLast((x) => x.word === end.word)?.to ?? end.to]] : [];
         });

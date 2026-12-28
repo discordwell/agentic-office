@@ -68,11 +68,11 @@ const decoded = (doc: ObjectDoc, v: PdfValue | null | undefined): string => {
   const wide = Math.min(200, data.length) / 4;
   return new TextDecoder((zeros[0] ?? 0) > wide ? "utf-16be" : (zeros[1] ?? 0) > wide ? "utf-16le" : "utf-8").decode(data);
 };
-/** The words of a piece of XML, without its marks; any other text as it is. */
+/** The words of a piece of XML, those of its attributes among them, without its marks; any other text as it is. */
 export const saidIn = (xml: string): string =>
   !/[<&]/u.test(xml)
     ? xml
-    : `${xml.replace(/<[^>]*>/gu, " ")} ${xml.replace(/<[^>]*>/gu, "")}`
+    : `${xml.replace(/<[^>]*>/gu, " ")} ${xml.replace(/<[^>]*>/gu, "")} ${[...xml.matchAll(/<[^>?!][^>]*>/gu)].flatMap((m) => [...m[0].matchAll(/=\s*(?:"([^"]*)"|'([^']*)')/gu)].map((v) => v[1] ?? v[2])).filter((v) => !/^https?:\/\/(?:www\.w3\.org|ns\.adobe\.com|purl\.org|www\.aiim\.org)\//u.test(v ?? "")).join(" \n ")}`
         .replace(/&#(?:x([\da-f]{1,6})|(\d{1,7}));/giu, (_, hex: string | undefined, dec: string | undefined) => {
           const n = Number.parseInt(hex ?? dec ?? "", hex === undefined ? 10 : 16);
           return n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : " ";
@@ -159,7 +159,9 @@ export interface Said {
   readonly on: "field" | "mark" | "drawn" | "other";
 }
 
-const OWN_NAMES: ReadonlySet<string> = new Set(["SubFilter", "BaseFont", "FontName", "FontFamily"]);
+const OWN_NAMES: ReadonlySet<string> = new Set(["SubFilter", "BaseFont", "FontName", "FontFamily", "RoleMap", "ClassMap", "S"]);
+/** Entries whose strings a program makes for itself, of figures and names. */
+export const MADE_UP: ReadonlySet<string> = new Set(["T", "NM", "ID", "M", "CreationDate", "ModDate", "DA", "DS", "Ordering", "Registry", "Names", "Dests", "D", "Dest", "Panose"]);
 
 /** Where a file still says any of the words, as strings and names of its objects say them, and texts that are not pages'. */
 export function stillSaid(doc: ObjectDoc, tells: Telling, pages: ReadonlySet<ObjRef>): Said[] {
@@ -175,7 +177,7 @@ export function stillSaid(doc: ObjectDoc, tells: Telling, pages: ReadonlySet<Obj
     } else if (v.t === "str") {
       const least = key === "JS" ? 3 : 2;
       // The names of a typeface's letters are no text.
-      if (key !== "CharSet" && [textString(v.v), ...(v.v[0] === 0xfe ? [] : [new TextDecoder("utf-8").decode(v.v)])].some((t) => tells.by(t, least))) found.push({ key, on });
+      if (key !== "CharSet" && [textString(v.v), ...(v.v[0] === 0xfe ? [] : [new TextDecoder("utf-8").decode(v.v)])].some((t) => (MADE_UP.has(key) ? tells.named(t) || (key === "T" && on === "mark" && tells.by(t)) : tells.by(t, least)))) found.push({ key, on });
     } else if (v.t === "name") {
       if (named(v.v)) found.push({ key, on });
     } else if (v.t === "array") for (const x of v.v) look(x, key, on);
@@ -184,7 +186,7 @@ export function stillSaid(doc: ObjectDoc, tells: Telling, pages: ReadonlySet<Obj
       if (d === null) return;
       const here = d.has("FT") || (d.has("T") && d.has("Kids")) ? "field" : d.has("Subtype") && d.has("Rect") ? "mark" : on;
       for (const [k, x] of d) {
-        if (key === "Dests" ? tells.by(k) : named(k)) found.push({ key: k, on: here });
+        if (key === "Dests" ? tells.named(k) : named(k)) found.push({ key: k, on: here });
         // What a signature is made of is no text, and how it is packed is a name of the format's, as a typeface's is its own.
         if (!(k === "Contents" && d.has("ByteRange")) && !OWN_NAMES.has(k)) look(x, k, here);
       }
