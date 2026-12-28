@@ -120,5 +120,5 @@ export function withKeys(own: El, bag: Bag, keys: ReadonlySet<string>, from: { r
 
 export const elAt = (t: XmlTokens, el: number | undefined, qname: string): El => (el === undefined ? newEl(qname) : readEl(t, el));
 export const isBare = (el: El): boolean => el.attrs.length + el.kids.length === 0;
-export { writeEl };
+export { writeEl, type El };
 export const childNamed = (t: XmlTokens, el: number, name: string): number | undefined => childElements(t, el).find((c) => localName(tagName(t, c)) === name);

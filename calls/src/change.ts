@@ -2,7 +2,8 @@
 import type { FolderProblem } from "@agentic-office/contracts/folder";
 import { headerLinesPlaced, tracksChanges } from "@agentic-office/service/ao";
 import { giveWay } from "@agentic-office/contracts/turns";
-import type { AnchorId, CallId } from "@agentic-office/types";
+import { bindAnchors, viewOf } from "@agentic-office/service/core";
+import type { AnchorId, AnchorMap, CallId } from "@agentic-office/types";
 import { callUnread } from "./asked.ts";
 import { changesOf, toldChanges, type SaidChange, type Saved } from "./changes.ts";
 import { pairsOf } from "./compare/compare.ts";
@@ -186,6 +187,32 @@ async function linesSaved({ s, before }: Opened, asked: Written): Promise<LinesS
   return { report, receipts: result.receipts, base };
 }
 
+/** Where the blocks of the session, as `map` names them, are in the file given back. `whole`: the map names each of its blocks. */
+function placesNow(map: AnchorMap, after: Layout, whole: boolean): Pick<Saved, "lineNow" | "isOwn"> {
+  if (whole) {
+    const view = viewOf(after.doc);
+    const { at } = bindAnchors(view, map);
+    return {
+      lineNow: (a) => {
+        const on = at.get(a);
+        return on === undefined ? undefined : after.lineOn(on.story, on.block);
+      },
+      isOwn: (a, line) => {
+        const on = at.get(a);
+        return on !== undefined && view.stories[on.story]?.blocks[on.block]?.path.length === line.path.length;
+      },
+    };
+  }
+  const entries = new Map(map.entries.map((e) => [e.anchor, e] as const));
+  return {
+    lineNow: (a) => {
+      const e = entries.get(a);
+      return e === undefined ? undefined : after.lineAt(e.scope, e.path);
+    },
+    isOwn: (a, line) => entries.get(a)?.path.length === line.path.length,
+  };
+}
+
 /**
  * The edits saved in the session, with what follows from them, and what they changed; or why nothing of them stands. New
  * styles go first, as a line may name one, then the lines, what stands beside them, and what they hold.
@@ -222,17 +249,13 @@ async function saved(file: Uint8Array, { s, before }: Opened, { edits, texts, wr
   const again = contents === null ? now : await openedFile(last);
   if (!again.ok) return { ok: false, refused: [again.refused] };
   const after = await linesOf(again.file, writing.author);
-  const entries = new Map((contents?.map ?? map).entries.map((e) => [e.anchor, e] as const));
-  const lineNow = (a: AnchorId): Laid | undefined => {
-    const e = entries.get(a);
-    return e === undefined ? undefined : after.lineAt(e.scope, e.path);
-  };
+  const { lineNow, isOwn } = placesNow(contents?.map ?? map, after, contents === null);
   await giveWay();
   const { changes, made, was } = changesOf({
     before,
     after,
-    entries,
     lineNow,
+    isOwn,
     receipts,
     contents: contents === null || !contents.updated ? [] : linesBrought(contents, after),
     refresh: refresh?.edit,

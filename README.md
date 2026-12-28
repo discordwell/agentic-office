@@ -917,6 +917,14 @@ title, its axes' titles and each series are a change each; a box or a slide put 
 lines. Numbers of a list that follow from a line put in or taken out are no change: a note, `renumbered`, names them.
 Comments, movements, sections, the words and looks of masters and layouts, and the theme are compared and joined too.
 
+Where one side presses Enter in a line, or makes one line of two, each part has the words that the other wrote in it. The
+shapes of a SmartArt diagram are joined one by one, by their words. Words that somebody typed in a box stand, with the
+group or the slide it is in, where the other side took that out.
+
+`join` counts the words of the deck it made against the three it was given, on slides and in their tables, diagrams,
+notes, comments and alt texts. If one were lost, doubled or in another line, and no clash said so, it would give no file:
+the refusal has the code `words_lost` or `words_misplaced`, and the words in `words`.
+
 `{ base: after, theirs: before, now }` takes back what was done between `before` and `after`, all of it or `only` some,
 days later too. A slide copied from another deck brings its pictures, layout, master, theme and packed fonts, and takes
 them along when it is taken back. Where both sides put in a slide or a box under one number, that of `now` keeps it, and

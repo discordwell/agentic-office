@@ -3,9 +3,7 @@
 // from the base and the draft by word, a word of context kept when one side is empty.
 import type { NetChange } from "@agentic-office/contracts";
 import type { AnchorId } from "@agentic-office/types";
-import { bindAnchors, type BoundStory } from "../../core/anchors/index.ts";
-import { byAnchor, shownStories } from "../../core/checks/index.ts";
-import { viewOf } from "../../core/projection/index.ts";
+import { byAnchor, relabelled, shownStories } from "../../core/checks/index.ts";
 import type { WordView } from "./types.ts";
 
 const SIDE = 80;
@@ -41,12 +39,12 @@ export function wordChange(
  */
 export function recordChanges(view: WordView, changes: readonly NetChange[]): NetChange[] {
   const base = byAnchor(shownStories(view.base.doc) ?? []);
-  const labels = labelsOf(view);
+  const labels = relabelled(view.base.doc, view.state.doc);
   return changes.map((c) => {
     const was = base.get(c.anchor as AnchorId)?.text;
     if (c.now === null || was === undefined || was === "") return c;
     if (was !== c.now) return { ...c, ...wordChange(was, c.now) };
-    const n = labels.get(c.anchor);
+    const n = labels.get(c.anchor as AnchorId);
     return n === undefined ? c : { ...c, what: renumberedText(n) };
   });
 }
@@ -54,25 +52,6 @@ export function recordChanges(view: WordView, changes: readonly NetChange[]): Ne
 type Labels = { readonly was: string; readonly now: string };
 const renumberedText = (n: Labels): string =>
   `the list item now reads "${n.now}" (it read "${n.was}")`;
-
-const labelAt = (s: BoundStory | undefined, i: number): string | null => {
-  const body = s?.story.blocks[i]?.body;
-  return body?.k === "text" ? (body.list?.label ?? null) : null;
-};
-
-/** Each block whose list number differs between the base and the draft, by anchor. */
-function labelsOf(view: WordView): Map<string, Labels> {
-  const was = bindAnchors(viewOf(view.base.doc.doc), view.base.doc.anchors);
-  const now = bindAnchors(viewOf(view.state.doc.doc), view.state.doc.anchors);
-  const out = new Map<string, Labels>();
-  for (const [anchor, at] of now.at) {
-    const before = was.at.get(anchor);
-    const a = before === undefined ? null : labelAt(was.stories[before.story], before.block);
-    const b = labelAt(now.stories[at.story], at.block);
-    if (a !== null && b !== null && a !== b) out.set(anchor, { was: a, now: b });
-  }
-  return out;
-}
 
 /** The record's changes of a Word draft: in the line-marks notation the claim's phrases, with the plain words' change. */
 export function wordNetChanges(
@@ -96,7 +75,7 @@ export function wordNetChanges(
  * says it: 'the list item now reads "4." (it read "3.") {anchor}'.
  */
 export function renumbered(view: WordView, changed: ReadonlySet<string>): string[] {
-  return [...labelsOf(view)]
+  return [...relabelled(view.base.doc, view.state.doc)]
     .filter(([anchor]) => !changed.has(anchor))
     .map(([anchor, n]) => `${renumberedText(n)} {${anchor}}`);
 }

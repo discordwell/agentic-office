@@ -30,6 +30,7 @@ export function definitionsAdded(
       .map(([id]) => id),
   );
   const out: ChangeCard["notTracked"][number][] = [];
+  if (lists.size === 0 && styles.size === 0) return out;
   const listed = new Set<string>();
   for (const s of bound.stories) {
     const n = now.stories.find((x) => x.part === s.story.part)?.named;

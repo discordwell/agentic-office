@@ -68,6 +68,12 @@ const lineItem = (words: string, index: number): Item => ({ index, anchor: null,
 
 /** Lines whose words stand once in both first, wherever they stand; then equal ones, each at its own place or in order; then those alike in what is between. */
 function byWords(p: readonly string[], q: readonly string[], news: Said | null): Map<number, number> {
+  const filled = (w: string): number => w.split(BETWEEN).filter((c) => c.trim() !== "").length;
+  // Of a table without words the emptiest lines are those that were there.
+  if (p.length <= q.length && p.every((w) => filled(w) === 0)) {
+    const there = q.map((w, k) => [k, filled(w)] as const).sort((x, y) => x[1] - y[1] || x[0] - y[0]).slice(0, p.length);
+    return new Map(there.map(([k]) => k).sort((x, y) => x - y).map((k, i) => [i, k] as const));
+  }
   const pairs = new Map<number, number>();
   // A line that the other version put in is none of those before.
   const taken = new Set<number>(q.flatMap((w, j) => (news?.added.has(w) === true && !p.includes(w) ? [j] : [])));
