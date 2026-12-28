@@ -8,6 +8,7 @@ import { readDeckTheme, readNumbering, readStyles, readThemeFontLang } from "../
 import { blockReader, readBlocks, type BlockReader } from "./blocks.ts";
 import { asideEntries, readComments } from "./comments.ts";
 import { FieldReader } from "./fields.ts";
+import { keepStory, knownOf, type ReadBy } from "./known.ts";
 import type { CommentInfo, Story, WBlock, WDoc } from "./model.ts";
 import { attr, child, children, nameElements, relTypeIs, type Named } from "./names.ts";
 import { noteNumbers } from "./notes.ts";
@@ -39,16 +40,24 @@ function reader(doc: OpenDocument, part: PartName, n: Named, sheet: WDoc["sheet"
     const inks = file === null ? null : printedPart(doc, file);
     return inks === null ? null : printWords(inks);
   };
-  return blockReader(n, sheet, targets(rels), new FieldReader(n), colours);
+  return blockReader(n, sheet, targets(rels), new FieldReader(n), colours, knownOf(n.t, readBy(doc, part, sheet)));
+}
+
+/** A picture's words name its file's colours, so a story is read by the files its relationships lead to as well. */
+function readBy(doc: OpenDocument, part: PartName, sheet: WDoc["sheet"]): ReadBy {
+  const rels = relationshipsOf(doc, part);
+  return { sheet, rels: [rels, ...rels.flatMap((r) => (r.part !== null && relTypeIs(r.type, "image") ? [packagePart(doc, r.part)] : []))] };
 }
 
 function story(
+  doc: OpenDocument,
   scope: StoryScope,
   part: PartName,
   r: BlockReader,
   blocks: readonly WBlock[],
   shows?: readonly StoryPlace[],
 ): Story {
+  keepStory(r.n.t, readBy(doc, part, r.ctx.sheet), r.known);
   return {
     scope,
     part,
@@ -91,7 +100,7 @@ function partStories(
     if (n === null || n.name[n.t.root] !== `w:${prefix}`) continue;
     const r = reader(doc, part, n, sheet);
     const shows = places.get(part) ?? [];
-    out.push(story(`${prefix}${k + 1}`, part, r, readBlocks(r, n.t.root), shows));
+    out.push(story(doc, `${prefix}${k + 1}`, part, r, readBlocks(r, n.t.root), shows));
   }
   return out;
 }
@@ -117,7 +126,7 @@ function noteStory(
     blocks.push(...readBlocks(r, c));
   }
   r.note = null;
-  return story(kind, part, r, blocks);
+  return story(doc, kind, part, r, blocks);
 }
 
 function commentStory(
@@ -134,29 +143,54 @@ function commentStory(
   const ids = namedPart(doc, related(rels, "commentsIds"));
   const comments = readComments(r, extended, ids, asideEntries(doc));
   const blocks = [...comments.values()].flatMap((c) => c.blocks);
-  return { story: story("cmt", part, r, blocks), comments };
+  return { story: story(doc, "cmt", part, r, blocks), comments };
+}
+
+interface Sheet {
+  readonly theme: Named | null;
+  readonly lang: string;
+  readonly sheet: WDoc["sheet"];
+}
+/** A style sheet by its part, which few writes touch: what is read by one is kept by it. */
+const SHEETS = new WeakMap<Named, Sheet>();
+
+function sheetOf(styles: Named | null, themed: Named | null, settings: Named | null): WDoc["sheet"] {
+  const fontLang = readThemeFontLang(settings);
+  const lang = JSON.stringify(fontLang);
+  const had = styles === null ? undefined : SHEETS.get(styles);
+  if (had?.theme === themed && had.lang === lang) return had.sheet;
+  const theme = readDeckTheme(themed);
+  const linkColor = theme?.colors.get("hlink");
+  const sheet = {
+    ...readStyles(styles, theme?.fonts ?? null, fontLang),
+    ...(linkColor === undefined ? {} : { linkColor }),
+  };
+  if (styles !== null) SHEETS.set(styles, { theme: themed, lang, sheet });
+  return sheet;
+}
+
+const NUMBERINGS = new WeakMap<Named, WDoc["numbering"]>();
+
+function numberingOf(n: Named | null): WDoc["numbering"] {
+  const numbering = (n === null ? undefined : NUMBERINGS.get(n)) ?? readNumbering(n);
+  if (n !== null) NUMBERINGS.set(n, numbering);
+  return numbering;
 }
 
 /** Reads every story of the document. Pure; the caller caches it per document. */
 export function readStories(doc: OpenDocument): WDoc {
   const main = mainDocumentPart(doc);
   const rels = relationshipsOf(doc, main);
-  const theme = readDeckTheme(namedPart(doc, related(rels, "theme")));
-  const linkColor = theme?.colors.get("hlink");
   const settings = namedPart(doc, related(rels, "settings"));
-  const fontLang = readThemeFontLang(settings);
-  const sheet = {
-    ...readStyles(namedPart(doc, related(rels, "styles")), theme?.fonts ?? null, fontLang),
-    ...(linkColor === undefined ? {} : { linkColor }),
-  };
-  const numbering = readNumbering(namedPart(doc, related(rels, "numbering")));
+  const sheet = sheetOf(namedPart(doc, related(rels, "styles")), namedPart(doc, related(rels, "theme")), settings);
+  const numbering = numberingOf(namedPart(doc, related(rels, "numbering")));
   const n = namedPart(doc, main);
   const stories: Story[] = [];
   let comments: ReadonlyMap<string, CommentInfo> = new Map();
   const body = n === null ? -1 : child(n, n.t.root, "w:body");
   if (n !== null && body >= 0) {
     const r = reader(doc, main, n, sheet);
-    stories.push(story("body", main, r, readBlocks(r, body)));
+    stories.push(story(doc, "body", main, r, readBlocks(r, body)));
     const { hdr, ftr } = headerFooterParts(n, rels);
     const places = placesOf(n, rels, evenAndOddPages(settings));
     stories.push(

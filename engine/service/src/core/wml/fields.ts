@@ -48,6 +48,8 @@ export class FieldReader {
   private unended: ReadonlySet<number> | null = null;
   /** The run of the outermost field's separate marker, of the open field or the one that ended last; -1 for none. */
   separate = -1;
+  /** How many markers it met whose field does not begin, or does not end, in the story. */
+  loose = 0;
 
   constructor(n: Named) {
     this.n = n;
@@ -56,6 +58,7 @@ export class FieldReader {
   /** Whether the field that the begin marker at this token opens ever ends. */
   ends(begin: number): boolean {
     this.unended ??= new Set(unendedFields(this.n));
+    if (this.unended.has(begin)) this.loose++;
     return !this.unended.has(begin);
   }
 
@@ -102,7 +105,10 @@ export class FieldReader {
       }
       return null;
     }
-    if (f === null) return null;
+    if (f === null) {
+      this.loose++;
+      return null;
+    }
     if (event === "separate") {
       if (f.inner.length > 0) f.inner[f.inner.length - 1] = "result";
       else {

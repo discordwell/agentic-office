@@ -27,6 +27,7 @@ export { blockReader, collect, readBlocks } from "./blocks.ts";
 export { fieldName, FieldReader, unendedFields } from "./fields.ts";
 export type { FormField } from "./form-field.ts";
 export { holderOf } from "./held.ts";
+export { firstRead } from "./known.ts";
 export { outermost } from "./objects.ts";
 export { linkCodes, linkCodeTarget, retargetedCode } from "./link-field.ts";
 export { attr, child, children, nameElements, otherForm, relTypeIs, wVal, type Named } from "./names.ts";

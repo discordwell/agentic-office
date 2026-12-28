@@ -113,6 +113,9 @@ function nameNew(n: { readonly t: XmlTokens; readonly name: string[]; readonly s
 
 const BREAKS = /[\n\r]+/u;
 
+/** A text on its own, not as a part of the source it was cut from, which it would hold in memory after its draft is gone. */
+const apart = (text: string): string => (text.length < 13 ? text : ` ${text}`.slice(1));
+
 /**
  * The value of attribute `local` in the namespace whose canonical prefix is `ns` ("" for no namespace). One of a
  * namespace is a name, a number or a word of a list, as a style's, a reviewer's, a font's, a bookmark's and a content
@@ -128,7 +131,7 @@ export function attr(n: Named, i: number, ns: string, local: string): string | u
     const canon = prefix === null ? "" : (scope?.get(prefix) ?? "?");
     if (canon !== ns) continue;
     const value = decodeAttribute(a.raw);
-    return ns !== "" && BREAKS.test(value) ? value.split(BREAKS).join(" ").trim() : value;
+    return ns !== "" && BREAKS.test(value) ? value.split(BREAKS).join(" ").trim() : apart(value);
   }
   return undefined;
 }
@@ -161,7 +164,7 @@ export function otherForm(n: Named, i: number): boolean {
 
 /** An element's words as Word shows them: a line end in its markup, as an indented file has, is a space. */
 export function text(n: Named, i: number): string {
-  return textContent(n.t, i).replace(/\r\n?|\n/gu, " ");
+  return apart(textContent(n.t, i).replace(/\r\n?|\n/gu, " "));
 }
 
 /** A toggle property such as <w:b/>: on unless w:val says false, 0 or off (ECMA-376 17.17.4). */
@@ -190,6 +193,7 @@ export const REL_TYPES = {
   header: "/header",
   footer: "/footer",
   hyperlink: "/hyperlink",
+  image: "/image",
   theme: "/theme",
   settings: "/settings",
   fontTable: "/fontTable",

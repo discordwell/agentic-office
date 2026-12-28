@@ -1,0 +1,194 @@
+// The blocks of a story as they were read of an earlier draft. A write leaves nearly every block's markup as it was: such
+// a block says the same, and only its place among the part's tokens moves. So a story is read again where it changed.
+import type { CellStyle } from "../styles/index.ts";
+import { earlier, type Copied, type XmlTokens } from "../xml/index.ts";
+import type { ControlProps } from "./controls.ts";
+import type { Counted, Piece, Revision, ShapeProblem, WBlock, WPara, WSdtBlock, WTable } from "./model.ts";
+
+/** A block read whole: it began and ended with no field open, and no row's or cell's change was on what it stands in. */
+export interface Known {
+  readonly block: WBlock;
+  /** How many tokens further it stands than `block` says. */
+  readonly by: number;
+  /** What it was read in: the cell's look, and the note it is of. */
+  readonly cell: CellStyle | null;
+  readonly note: string | null;
+  /** What reading it counted outside every block. */
+  readonly counted: Counted;
+  /** It asked where a relationship leads. */
+  readonly led: boolean;
+}
+
+/** What a story's blocks are read by, besides its part: the same objects read the same. */
+export interface ReadBy {
+  readonly sheet: object;
+  /** Its relationships, and the pictures they lead to. */
+  readonly rels: readonly unknown[];
+}
+interface Story extends ReadBy {
+  readonly known: ReadonlyMap<number, Known>;
+}
+
+const STORIES = new WeakMap<XmlTokens, Story>();
+
+export function keepStory(t: XmlTokens, by: ReadBy, known: ReadonlyMap<number, Known>): void {
+  STORIES.set(t, { ...by, known });
+}
+
+/** Where a token of the old part is in the new one, less where it was; null for one that was not copied. */
+function movedBy(copied: readonly Copied[], from: number, to: number): number | null {
+  let [low, high] = [0, copied.length - 1];
+  while (low < high) {
+    const mid = (low + high + 1) >> 1;
+    if ((copied[mid]?.from ?? 0) <= from) low = mid;
+    else high = mid - 1;
+  }
+  const c = copied[low];
+  return c !== undefined && c.from <= from && to < c.to ? c.at - c.from : null;
+}
+
+/** What is known of the blocks of a part from an earlier draft of it, by the token each stands at now. */
+export function knownOf(t: XmlTokens, by: ReadBy): Map<number, Known> {
+  const out = new Map<number, Known>();
+  const from = earlier(t, (was) => {
+    const story = STORIES.get(was);
+    return story?.sheet === by.sheet ? { story, was } : undefined;
+  });
+  if (from === null) return out;
+  const { story, was } = from.was;
+  const led = story.rels.length === by.rels.length && story.rels.every((r, k) => r === by.rels[k]);
+  for (const [at, k] of story.known) {
+    const moved = k.led && !led ? null : movedBy(from.copied, at, was.pair[at] ?? at);
+    if (moved === null) continue;
+    out.set(at + moved, moved === 0 ? k : { ...k, by: k.by + moved });
+  }
+  return out;
+}
+
+/** The pieces that pieces moved were read as first: what is worked out of their words alone can be kept by these. */
+const FIRST = new WeakMap<readonly Piece[], readonly Piece[]>();
+export const firstRead = (pieces: readonly Piece[]): readonly Piece[] => FIRST.get(pieces) ?? pieces;
+
+/** The block `by` tokens further on. */
+export function moved(block: WBlock, by: number): WBlock {
+  return by === 0 ? block : new Mover(by).block(block);
+}
+
+class Mover {
+  private readonly by: number;
+  private readonly seen = new Map<Revision, Revision>();
+
+  constructor(by: number) {
+    this.by = by;
+  }
+
+  /** A place, where there is one. */
+  private at(i: number): number {
+    return i < 0 ? i : i + this.by;
+  }
+
+  block(b: WBlock): WBlock {
+    return b.k === "p" ? this.para(b) : b.k === "tbl" ? this.table(b) : this.sdt(b);
+  }
+
+  private revision(r: Revision): Revision {
+    const had = this.seen.get(r);
+    if (had !== undefined) return had;
+    const now = { ...r, at: r.at + this.by };
+    this.seen.set(r, now);
+    return now;
+  }
+  private mark(r: Revision | null): Revision | null {
+    return r === null ? null : this.revision(r);
+  }
+  private revs(revs: readonly Revision[]): readonly Revision[] {
+    return revs.length === 0 ? revs : revs.map((r) => this.revision(r));
+  }
+  private shapes(shapes: readonly ShapeProblem[]): readonly ShapeProblem[] {
+    return shapes.length === 0 ? shapes : shapes.map((s) => ({ ...s, at: s.at + this.by }));
+  }
+
+  private para(p: WPara): WPara {
+    return {
+      ...p,
+      at: p.at + this.by,
+      sect: this.at(p.sect),
+      mark: this.mark(p.mark),
+      markFormat: this.mark(p.markFormat),
+      pieces: this.pieces(p.pieces),
+      shapes: this.shapes(p.shapes),
+      ...(p.held === undefined ? {} : { held: this.sdt(p.held) }),
+    };
+  }
+
+  private table(t: WTable): WTable {
+    const rows = t.rows.map((r) => ({
+      ...r,
+      at: r.at + this.by,
+      mark: this.mark(r.mark),
+      cells: r.cells.map((c) => ({ ...c, at: c.at + this.by, mark: this.mark(c.mark), blocks: c.blocks.map((b) => this.block(b)) })),
+    }));
+    return { ...t, at: t.at + this.by, rows };
+  }
+
+  private sdt(s: WSdtBlock): WSdtBlock {
+    return { ...s, at: s.at + this.by, props: this.control(s.props), blocks: s.blocks.map((b) => this.block(b)) };
+  }
+
+  private control(c: ControlProps): ControlProps {
+    return {
+      ...c,
+      pr: this.at(c.pr),
+      showing: this.at(c.showing),
+      content: this.at(c.content),
+      box: c.box === null ? null : { ...c.box, at: this.at(c.box.at) },
+      date: c.date === null ? null : { ...c.date, at: this.at(c.date.at) },
+    };
+  }
+
+  private pieces(pieces: readonly Piece[]): readonly Piece[] {
+    if (pieces.length === 0) return pieces;
+    const now = pieces.map((p) => this.piece(p));
+    FIRST.set(now, firstRead(pieces));
+    return now;
+  }
+
+  private piece(p: Piece): Piece {
+    switch (p.k) {
+      case "text":
+      case "tab":
+      case "break":
+        return { ...p, run: p.run + this.by, el: p.el + this.by, revs: this.revs(p.revs), format: this.mark(p.format) };
+      case "object":
+        return {
+          ...p,
+          run: p.run + this.by,
+          el: p.el + this.by,
+          revs: this.revs(p.revs),
+          format: this.mark(p.format),
+          inner: p.inner.length === 0 ? p.inner : p.inner.map((b) => this.block(b)),
+          ...(p.within === undefined ? {} : { within: p.within.map((x) => ({ ...x, revs: this.revs(x.revs) })) }),
+        };
+      case "field":
+        return {
+          ...p,
+          at: p.at + this.by,
+          end: this.at(p.end),
+          revs: this.revs(p.revs),
+          result: this.pieces(p.result),
+          ...(p.form === undefined ? {} : { form: { ...p.form, at: p.form.at + this.by } }),
+        };
+      case "link":
+        return {
+          ...p,
+          at: p.at + this.by,
+          children: this.pieces(p.children),
+          ...(p.field === undefined ? {} : { field: { ...p.field, last: this.at(p.field.last), end: this.at(p.field.end) } }),
+        };
+      case "control":
+        return { ...p, at: p.at + this.by, props: this.control(p.props), children: this.pieces(p.children), revs: this.revs(p.revs) };
+      case "mark":
+        return { ...p, at: p.at + this.by };
+    }
+  }
+}
