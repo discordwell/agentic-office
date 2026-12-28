@@ -3,7 +3,8 @@
 // or alike (rows-alike.ts); the rows pair in turn where there are as many as the table has.
 import type { FolderLine } from "@agentic-office/contracts/folder";
 import type { AnchorId } from "@agentic-office/types";
-import { type Anchored, type BaseEntry, type BaseView, groupOf } from "./base.ts";
+import { type Anchored, type BaseEntry, type BaseView, groupOf, linesGone } from "./base.ts";
+import { mapped } from "./line.ts";
 import { alikeInOrder } from "./rows-alike.ts";
 
 type Lines = ReadonlyMap<string, readonly FolderLine[]>;
@@ -16,14 +17,13 @@ interface Table {
 
 /** The tables in cells that no line of the agent's names, nor any row of theirs. */
 function missingTables(view: BaseView, now: Lines): Table[] {
-  const held = new Set([...now.values()].flat().flatMap((l) => (l.kind === "attach" ? [] : [l.anchor])));
-  return [...view.groups].flatMap(([group, entries]) =>
-    entries.flatMap((line) => {
-      if (line.line.kind !== "fixed" || line.line.nested !== true || held.has(line.anchor)) return [];
-      const rows = entries.filter((r) => r.block.kind === "row" && r.block.table === line.anchor);
-      return rows.some((r) => held.has(r.anchor)) ? [] : [{ group, line, rows }];
-    }),
-  );
+  const gone = new Set(linesGone(view, now));
+  return [...gone].flatMap((line) => {
+    if (line.line.kind !== "fixed" || line.line.nested !== true) return [];
+    const { group } = line;
+    const rows = (view.groups.get(group) ?? []).filter((r) => r.block.kind === "row" && r.block.table === line.anchor);
+    return rows.some((r) => !gone.has(r)) ? [] : [{ group, line, rows }];
+  });
 }
 
 const isTyped = (l: FolderLine | undefined): l is Anchored =>
@@ -68,7 +68,7 @@ export function nestedLinesBack(view: BaseView, now: Lines): Lines {
       const run = lines.slice(k, endOf(lines, k)).filter(isTyped);
       for (const [line, a] of anchorsOf(run, left)) given.set(line, a);
     });
-    return lines.map((l) => {
+    return mapped(lines, (l) => {
       const anchor = given.get(l);
       return anchor === undefined || l.kind === "attach" ? l : { ...l, anchor };
     });

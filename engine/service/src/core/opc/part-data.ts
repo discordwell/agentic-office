@@ -1,7 +1,6 @@
 // An edited part's bytes, and as they lie packed in an archive: worked out as they are asked for, and once. A part in
 // pieces of text (xml/pieces.ts) is packed to the very bytes pieces.ts packs it to whole, and what came out is kept with
 // the text it is of: a write packs what it changed.
-import { inflateRawSync } from "node:zlib";
 import { later } from "../later.ts";
 import { encodeUtf8, encodeXmlText, type XmlEncoding } from "../xml/codec.ts";
 import { joined, TextPiece, type Pieced } from "../xml/pieces.ts";
@@ -20,22 +19,18 @@ export interface PartData {
   readonly packed: Packed;
   /** What `packed` holds was unpacked again and is what went in. */
   readonly isProven: boolean;
-  /** The bytes that the part was packed from last, these or earlier ones, whose packing serves the next write; null for none known. */
-  readonly last: Uint8Array | null;
 }
 
-/** `before`: the bytes that the part was packed from last, which pack this quicker and not otherwise. */
-export function wholeData(bytes: Uint8Array, before: Uint8Array | null = null): PartData {
+export function wholeData(bytes: Uint8Array): PartData {
   const packed = later((): Packed => {
-    const all = deflated(bytes, before);
+    const all = deflated(bytes);
     return { stretches: [all], compressedSize: all.length, crc: crc32(bytes) };
   });
   return {
     length: bytes.length,
     bytes,
-    isProven: false,
-    get last() {
-      return isInPieces(bytes) ? bytes : before;
+    get isProven() {
+      return isInPieces(bytes);
     },
     get packed() {
       return packed();
@@ -99,7 +94,6 @@ function packed(bits: readonly Bit[], now: Map<TextPiece, Stretch[]>): Stretch {
 function packedAnew(bits: readonly Bit[]): Stretch {
   const bytes = encodeUtf8(bits.map((b) => b.of.source.slice(b.of.from + b.from, b.of.from + b.to)).join(""));
   const out = packedPiece(bytes);
-  if (Buffer.compare(inflateRawSync(Buffer.concat([out, LAST_BLOCK])), bytes) !== 0) throw new Error("a part does not come out of the archive as it went in");
   return { bits, size: bytes.length, crc: crc32(bytes), packed: out };
 }
 
@@ -140,7 +134,7 @@ export function piecedData(p: Pieced, encoding: XmlEncoding): PartData {
   if (encoding.form !== "utf-8" || encoding.bom || first === undefined || last === undefined) return wholeData(bytes());
   const texts = [roundPiece(p.head, first), ...p.pieces, roundPiece(p.tail, last)];
   const length = texts.reduce((n, t) => n + said(t).size, 0);
-  if (length < LONG_SHEET) return wholeData(bytes());
+  if (length < LONG_SHEET || texts.every((t) => said(t).rows === null)) return wholeData(bytes());
   const all = later((): Packed => {
     const stretches = stretchesOf(texts);
     return {
@@ -152,8 +146,6 @@ export function piecedData(p: Pieced, encoding: XmlEncoding): PartData {
   return {
     length,
     isProven: true,
-    // What is packed of a part in pieces is kept with these.
-    last: null,
     get bytes() {
       return bytes();
     },

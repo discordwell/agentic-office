@@ -3,7 +3,7 @@
 // Its lines all left out delete it (deletions.ts).
 import type { BaseEntry, BaseView } from "./base.ts";
 import { isNested } from "./nested.ts";
-import type { Entry, Seq, Sink } from "./seq.ts";
+import { isWhole, type Entry, type Seq, type Sink } from "./seq.ts";
 
 const isNewRow = (e: Entry | undefined): boolean =>
   e !== undefined && e.base === null && !e.refused && e.line.kind === "row" && e.line.nested !== true;
@@ -22,6 +22,7 @@ function headOf(seq: Seq, t: BaseEntry): number {
 
 /** Puts back the line of each table of the sequence that has none among its lines, while rows of it do; the lines put back. */
 export function tableLinesBack(view: BaseView, seq: Seq, out: Sink): Entry[] {
+  if (isWhole(view, seq)) return [];
   const back: Entry[] = [];
   const there = new Set(seq.entries.flatMap((e) => (e.base === null ? [] : [e.base.anchor])));
   for (const t of view.groups.get(seq.group) ?? []) {

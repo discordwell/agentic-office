@@ -8,7 +8,7 @@ import { fieldLine, FIELD, setField, SHUT, valueFor, calledOf } from "./fields.t
 import type { Laid, Layout } from "./layout.ts";
 import type { Asks, Fault } from "./things.ts";
 import type { OpenPlace } from "./types.ts";
-import { passagesOf, piecesOf, readOf, seenOf, type Hit, type Passage } from "./words.ts";
+import { passagesIn, piecesOf, readOf, seenOf, type Hit, type Passage } from "./words.ts";
 
 /** One such place on a line. */
 export interface PlaceOn {
@@ -111,10 +111,10 @@ export function placesOn(layout: Layout): readonly PlaceOn[] {
   for (const [line, all] of merges)
     for (const p of all) if (p.k === "worked") for (const name of p.names) add({ name, place: "merge", mark: `«${name}»`, sure: true, open: false, line, is: null });
   const left = new Map([...merges].map(([line, all]) => [line, all.filter((p) => p.k === "merge" && !p.inCode)] as const));
-  for (const passage of passagesOf(layout)) {
-    const { line } = passage;
+  // Most lines have none, and nothing more is worked out for those.
+  for (const line of layout.lines) {
     if (line.kind === "table" || line.kind === "section_mark" || !(MARKED.test(line.text) || left.has(line))) continue;
-    for (const p of placesIn(passage, (left.get(line) ?? []) as Extract<Place, { k: "merge" }>[])) add(p);
+    for (const passage of passagesIn(line)) for (const p of placesIn(passage, (left.get(line) ?? []) as Extract<Place, { k: "merge" }>[])) add(p);
   }
   const out = layout.lines.flatMap((l) => by.get(l) ?? []);
   known.set(layout, out);

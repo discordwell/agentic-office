@@ -6,8 +6,8 @@
 // and block controls and the text boxes in them, in every story but the comments and those the document locks.
 import type { OpenDocument, Remarked } from "@agentic-office/contracts";
 import { ownStamp, type TurnStamp } from "@agentic-office/types";
-import { keptWith } from "../kept.ts";
-import type { DocView, StoryView, ViewBody } from "../projection/model.ts";
+import { joined, keptByRun, keptInPlace, keptWith } from "../kept.ts";
+import type { DocView, StoryView, ViewBlock, ViewBody } from "../projection/model.ts";
 import { viewOf } from "../projection/view.ts";
 import {
   carried,
@@ -39,18 +39,18 @@ export interface MarkedLanguage {
 
 const textsOf = (body: ViewBody): readonly string[] =>
   body.k === "text" ? [body.text] : body.k === "opaque" ? [...(body.held ?? []).map((h) => h.text), ...(body.words ?? [])] : [];
-const slotsOf = keptWith<readonly LanguageSlot[]>();
 const slotsIn = keptWith<readonly LanguageSlot[]>();
+const slotsByRun = keptByRun<readonly LanguageSlot[]>();
+const slotsAmong = (blocks: readonly ViewBlock[]): readonly LanguageSlot[] => {
+  const texts = blocks.flatMap((b) => textsOf(b.body));
+  return LANGUAGE_SLOTS.filter((x) => x !== "val" && texts.some((t) => SLOT_TEXT[x].test(t)));
+};
 
 /** The slots the document's text uses: Latin always, the East Asian and the complex-script one where it holds such. */
 export const slotsInUse = (view: DocView): readonly LanguageSlot[] =>
   slotsIn(view, [], () => {
-    const used = new Set<LanguageSlot>(["val"]);
-    for (const s of view.stories)
-      for (const { body } of s.blocks)
-        if (body.k === "text" || body.k === "opaque")
-          for (const slot of slotsOf(body, [], () => LANGUAGE_SLOTS.filter((x) => x !== "val" && textsOf(body).some((t) => SLOT_TEXT[x].test(t))))) used.add(slot);
-    return LANGUAGE_SLOTS.filter((s) => used.has(s));
+    const used = view.stories.flatMap((s) => [...slotsByRun(s.blocks, [], [], (from, to) => slotsAmong(s.blocks.slice(from, to)))].flat());
+    return LANGUAGE_SLOTS.filter((s) => s === "val" || used.includes(s));
   });
 
 /**
@@ -68,9 +68,11 @@ export interface LangRun {
 }
 
 /** The block of `blocks` whose paragraph is `el` or holds it, in a text box of its own too. */
-function blockAt(n: Named, el: number, blocks: ReadonlyMap<number, number>): number | undefined {
-  for (let p = el; p >= 0; p = n.t.parent[p] ?? -1)
-    if (n.name[p] === "w:p" && blocks.has(p)) return blocks.get(p);
+function blockAt(n: Named, el: number, blocks: ReturnType<typeof blocksOf>): number | undefined {
+  for (let p = el; p >= 0; p = n.t.parent[p] ?? -1) {
+    const at = n.name[p] === "w:p" ? blocks(p) : undefined;
+    if (at !== undefined) return at;
+  }
   return undefined;
 }
 
@@ -78,18 +80,25 @@ function blockAt(n: Named, el: number, blocks: ReadonlyMap<number, number>): num
  * Each paragraph of the story whose runs a change of language rewrites, by its token, with its block's index: its text
  * block's, else, where it holds no text, that of the box, the picture or the section break that stands alone in it.
  */
-function blocksOf(story: StoryView): Map<number, number> {
-  const out = new Map<number, number>();
-  story.blocks.forEach((b, i) => {
-    if (b.source.k === "p" && b.body.k === "text") out.set(b.source.para.at, i);
-    else if (b.source.k === "object" || b.source.k === "sect") {
-      if (!out.has(b.source.para.at)) out.set(b.source.para.at, i);
-    }
-    else if (b.body.k === "opaque")
-      for (const h of b.body.held ?? []) out.set(h.para.at, i);
+function blocksOf({ blocks }: StoryView): (para: number) => number | undefined {
+  const texts = blocksBy(blocks, [], [], (from, to) => {
+    const own = blocks.slice(from, to).entries();
+    return new Map(own.flatMap(([k, b]) => (b.source.k === "p" && b.body.k === "text" ? [[b.source.para.at, from + k] as const] : [])));
   });
-  return out;
+  const others = othersBy(blocks, [], [], (from, to) => {
+    const out = new Map<number, number>();
+    blocks.slice(from, to).forEach((b, k) => {
+      if (b.source.k === "object" || b.source.k === "sect") {
+        if (!out.has(b.source.para.at)) out.set(b.source.para.at, from + k);
+      } else if (b.body.k === "opaque") for (const h of b.body.held ?? []) out.set(h.para.at, from + k);
+    });
+    return out;
+  });
+  const [text, other] = [joined([...texts]), [...others].filter((o) => o.size > 0)];
+  return (para) => text.get(para) ?? other.find((o) => o.has(para))?.get(para);
 }
+const blocksBy = keptInPlace<ReadonlyMap<number, number>>();
+const othersBy = keptInPlace<ReadonlyMap<number, number>>();
 
 /** A run, or a paragraph for its mark, that a change of the whole document rewrites (rewrittenIn). */
 export interface Rewritten {

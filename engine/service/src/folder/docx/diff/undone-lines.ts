@@ -9,8 +9,8 @@ import { pendingLine } from "@agentic-office/contracts/view";
 import type { AnchorId } from "@agentic-office/types";
 import { readAttach } from "../parse/attach.ts";
 import { authorless } from "./attach-lines.ts";
-import type { BaseEntry, BaseView } from "./base.ts";
-import { lineText } from "./line.ts";
+import { asItWas, type BaseEntry, type BaseView } from "./base.ts";
+import { lineText, sameList } from "./line.ts";
 import { problem, type Refusal } from "./problems.ts";
 import { alike, leftBy } from "./reject-reading.ts";
 import { wordsOut } from "./reject-edit.ts";
@@ -236,9 +236,9 @@ export function undoneLines(view: BaseView, now: ReadonlyMap<string, readonly Fo
   const joined: (readonly LineAt[])[] = [];
   const spared = new Set<AnchorId>();
   for (const [path, lines] of now) {
-    if (view.readOnly.has(path)) continue;
+    if (view.readOnly.has(path) || asItWas(view, path, lines)) continue;
     const u = new Undone(view, lines);
-    out.set(path, u.read());
+    out.set(path, sameList(lines, u.read()));
     problems.push(...u.problems);
     joined.push(...u.joined);
     for (const a of u.spared) spared.add(a);

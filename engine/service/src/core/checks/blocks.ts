@@ -303,14 +303,31 @@ interface InTable {
   readonly members: readonly AnchorId[];
   readonly text: string;
 }
-const tablesBy = keptByRun<readonly (readonly [AnchorId, InTable])[]>();
 
-/** Each table and row of a draft: the blocks inside it, rows, cells and their paragraphs, and its text by row. */
-export function tablesIn(state: DocState): Map<AnchorId, InTable> {
+/**
+ * Each table and row of the tables of a draft that hold one of these blocks, or are one: the blocks inside it, rows,
+ * cells and their paragraphs, and its text by row.
+ */
+export function tablesRound(state: DocState, anchors: Iterable<AnchorId>): Map<AnchorId, InTable> {
   const bound = bindOrNull(state);
-  if (bound === null) return new Map();
+  const out = new Map<AnchorId, InTable>();
+  if (bound === null) return out;
   const shown = shownOf(bound);
-  return new Map(bound.stories.flatMap((s, k) => [...tablesBy(s.story.blocks, [s.anchors], [], (from, to) => tablesFrom(s.story.blocks, shown[k] ?? [], from, to))].flat()));
+  const read = new Set<string>();
+  for (const anchor of anchors) {
+    const at = bound.at.get(anchor);
+    const blocks = at === undefined ? [] : (bound.stories[at.story]?.story.blocks ?? []);
+    if (at === undefined) continue;
+    // What a table holds follows it, up to the next block of the story itself.
+    let from = at.block;
+    while (from > 0 && (blocks[from]?.path.length ?? 0) > 1) from--;
+    if (read.has(`${at.story} ${from}`)) continue;
+    read.add(`${at.story} ${from}`);
+    let to = from + 1;
+    while ((blocks[to]?.path.length ?? 0) > 1) to++;
+    for (const [a, x] of tablesFrom(blocks, shown[at.story] ?? [], from, to)) out.set(a, x);
+  }
+  return out;
 }
 
 /** The tables and rows of a story from one block to another, which hold them whole. */

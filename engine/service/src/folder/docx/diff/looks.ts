@@ -17,13 +17,14 @@ import { ALL, CELLS, isTableLook, LINES, TABLE_LOOK, tableWord } from "../parse/
 import { ownLookFields } from "./own-look.ts";
 import { isNewTableLine } from "./apart.ts";
 import type { BaseView } from "./base.ts";
+import { keptWith } from "../../../core/kept.ts";
 import { newFaceOps } from "./faces.ts";
 import { likeWords, newMarkOps, wordless } from "./mark-look.ts";
 import { rowsOfTable } from "../plan/ops.ts";
 import { SECTION_LINE } from "../parse/line.ts";
 import type { StyleTaken } from "./block.ts";
-import { rowsOf, spacingWord, stylesText, styleSpacing, type Written } from "./styles.ts";
-import type { Entry, Seq } from "./seq.ts";
+import { rowsOf, spacingWord, STYLES_FILE, stylesText, styleSpacing, type Written } from "./styles.ts";
+import { isOwn, type Entry, type Seq } from "./seq.ts";
 import { textAt } from "./row-new.ts";
 
 type OwnFields = Omit<SetParagraph, "op" | "anchor" | "toStyle" | "font" | "size">;
@@ -124,6 +125,8 @@ export function readLook(
   return { meta: table ? [] : rest, look };
 }
 
+/** By the words themselves, which a line keeps from save to save. */
+const lookBy = keptWith<ReturnType<typeof readLook>>();
 /**
  * Each line's look words read onto its entry. A table's line is left with none, before any step reads its [ ] as a
  * style; a text line keeps them, which no style tag reads (block.ts tagOf), so a line to write instead keeps its look.
@@ -132,10 +135,14 @@ export function readLooks(seq: Pick<Seq, "entries">): void {
   for (const e of seq.entries) {
     if (e.refused || (e.line.kind !== "block" && e.line.kind !== "fixed")) continue;
     // A section break's [ ] is its page setup, which diff/sections.ts reads; a new table's, table-line.ts.
-    if (e.line.kind === "fixed" && (SECTION_LINE.test(e.line.raw) || isNewTableLine(e))) continue;
-    const r = readLook(e.line.meta ?? [], e.line.kind === "fixed");
+    const { meta = [] } = e.line;
+    if (meta.length === 0 || (e.line.kind === "fixed" && (SECTION_LINE.test(e.line.raw) || isNewTableLine(e)))) continue;
+    const r = lookBy(meta, [e.line.kind], () => readLook(meta, e.line.kind === "fixed"));
     if (r.look === null) continue;
-    if (e.line.kind === "fixed") e.line = { ...e.line, meta: r.meta };
+    if (e.line.kind === "fixed") {
+      e.readOwn = isOwn(e);
+      e.line = { ...e.line, meta: r.meta };
+    }
     e.look = r.look;
   }
 }
@@ -279,7 +286,11 @@ const PLAIN: Written = {
  * The looks a save's styles.md changes on a style's line, by the field of a paragraph's own: a style's look may be the
  * one it is based on's, so a change on any line counts for every style.
  */
-export function movedLooks(base: FolderBase, text: string | undefined): ReadonlySet<string> {
+export const movedLooks = (base: FolderBase, text: string | undefined): ReadonlySet<string> =>
+  movedBy(base.files.find((f) => f.path === STYLES_FILE) ?? base, [text], () => movedIn(base, text));
+const movedBy = keptWith<ReadonlySet<string>>();
+
+function movedIn(base: FolderBase, text: string | undefined): ReadonlySet<string> {
   const had = text === undefined ? [] : rowsOf(stylesText(base));
   const rows = rowsOf(text ?? "");
   const moved = new Set<string>();

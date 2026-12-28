@@ -6,6 +6,7 @@
 import type { InlineToken } from "@agentic-office/contracts";
 import { CAPTION_NUMBERS, captionNumber, CHAPTER_NUMBERS } from "@agentic-office/contracts/marks";
 import type { FolderFile, FolderLine } from "@agentic-office/contracts/folder";
+import { keptWith } from "../../../core/kept.ts";
 
 /** A caption in a folder's text: its label, its chapter's number with the sign behind it, its own number and what stands behind that. */
 const CAPTION = new RegExp(
@@ -34,12 +35,13 @@ interface Label {
 
 export type Labels = ReadonlyMap<string, Label>;
 
+const shownBy = keptWith<readonly (readonly string[])[]>();
 /** The labels of a document's captions that number themselves, from its body's text. */
 export function captionLabels(files: readonly Pick<FolderFile, "path" | "text">[]): Labels {
   const out = new Map<string, Label>();
   for (const f of files) {
     if (f.path !== "body.md" && !f.path.startsWith("body/")) continue;
-    for (const [, label = "", chapter = "", of = "", sign = "", field = "", number = "", after = ""] of f.text.matchAll(CAPTION)) {
+    for (const [, label = "", chapter = "", of = "", sign = "", field = "", number = "", after = ""] of shownBy(f, [], () => [...f.text.matchAll(CAPTION)].map((m) => [...m]))) {
       const own = out.get(label) ?? { field, chapter, sign, numbers: [], after: new Set<string>() };
       own.numbers.push({ chapter: of, number });
       own.after.add(after);

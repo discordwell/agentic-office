@@ -519,11 +519,6 @@ export function savePackage(doc: OpenDocument, meter?: WorkMeter): Uint8Array {
 
 const NO_DATA = wholeData(new Uint8Array(0));
 
-/** The bytes that a part was packed from, by the part, which a file opened beside the one written has too. */
-const PACKED_FROM = new WeakMap<LazyXml, Uint8Array>();
-/** The bytes a slot's part had when it was packed last, some edits ago or in the file it was read from; null for none known. */
-export const lastPacked = ({ part, data }: Slot): Uint8Array | null => data?.last ?? (part.xml === null ? null : (PACKED_FROM.get(part.xml) ?? null));
-
 function written(doc: OpenDocument, meter: WorkMeter | undefined): Uint8Array {
   const m = model(doc);
   const entries = m.slots.map((s): WriteEntry =>
@@ -536,9 +531,7 @@ function written(doc: OpenDocument, meter: WorkMeter | undefined): Uint8Array {
           like: s.entry,
         },
   );
-  const bytes = writeZip(entries, m.comment, m.trailing, meter);
-  for (const { part, data } of m.slots) if (part.xml !== null && data !== null && data.last !== null) PACKED_FROM.set(part.xml, data.last);
-  return bytes;
+  return writeZip(entries, m.comment, m.trailing, meter);
 }
 
 /** The parts in archive order. */

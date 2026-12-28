@@ -280,6 +280,7 @@ export function diffAttach(
 ): void {
   const left = seq.attach.filter((a) => !seq.carried.has(`${a.at.file}:${a.at.line}`));
   const base = view.attach.get(seq.group) ?? [];
+  if (left.length + base.length === 0) return;
   const owners = new Map(seq.entries.map((e) => [e.base?.anchor ?? "", e] as const));
   const gone: AttachEntry[] = [];
   const seen = new Map<string, number>();
