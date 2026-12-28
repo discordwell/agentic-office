@@ -85,8 +85,9 @@ function definitionDiffs(a: Side, b: Side): Unwritable[] {
   for (const [type, table, kind] of kinds) {
     const pa = partFor(a.doc, type);
     const pb = partFor(b.doc, type);
-    const defsA = definitions(pa === null ? null : named(a.doc, pa), table);
-    const defsB = definitions(pb === null ? null : named(b.doc, pb), table);
+    const [na, nb] = [pa === null ? null : named(a.doc, pa), pb === null ? null : named(b.doc, pb)];
+    if (na === nb) continue;
+    const [defsA, defsB] = [definitions(na, table), definitions(nb, table)];
     for (const d of differing(defsA, defsB)) {
       const [element, id] = d.key.split("#");
       out.push({

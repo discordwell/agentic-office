@@ -1,7 +1,7 @@
 // The comments of a Word file: the line each is on, the edits that write one as operations, and how those of two files
 // differ. ao's own sessions keep a comment's w:id, so one id is one comment in the file given and in the one given back.
 import { matchText } from "@agentic-office/contracts/marks";
-import { commentsListed, expectSpans, present, struckRanges, underComments, type DocView } from "@agentic-office/service/core";
+import { commentsListed, expectSpans, present, struckRanges, underComments, viewOf, type DocView } from "@agentic-office/service/core";
 import type { ProjectedBlock } from "@agentic-office/contracts";
 import type { AnchorId, CommentKey, DocOp } from "@agentic-office/types";
 import type { SaidChange } from "./changes.ts";
@@ -57,6 +57,22 @@ export function commentsBy(view: DocView, lines: readonly Pick<Laid, "line" | "s
     }
   }
   return out;
+}
+
+/** The lines that read the same in both files and have the same comment on them, which only one line in each has: it is one line, wherever it stands. */
+export function commentedLines(before: Layout, after: Layout): (readonly [Laid, Laid])[] {
+  if ([before, after].some(({ doc }) => viewOf(doc).wdoc.comments.size === 0)) return [];
+  const key = (l: Laid, c: Comment): string => [l.scope, l.text, c.author, c.date, c.text, c.on].join("\u0000");
+  const by = (f: Layout): Map<string, Laid[]> => {
+    const out = new Map<string, Laid[]>();
+    for (const l of f.lines) for (const c of l.comments) out.set(key(l, c), [...(out.get(key(l, c)) ?? []), l]);
+    return out;
+  };
+  const [xs, ys] = [by(before), by(after)];
+  return [...xs].flatMap(([k, some]) => {
+    const [[x, ...more], [y, ...others]] = [some, ys.get(k) ?? []];
+    return x === undefined || y === undefined || more.length + others.length > 0 ? [] : [[x, y] as const];
+  });
 }
 
 /** A comment or an answer, with the comment it is of and the line that one is on. */
@@ -258,11 +274,25 @@ export function commentChanges(before: Layout, after: Layout, { nowOf, ids, aske
   return out;
 }
 
-/** Each comment of the older file with the one it is in the newer, by their ids: another program gives them other ones. */
+/** The name that Word gives a comment's own paragraph, which it keeps when it numbers the comments anew; empty for none. */
+const ownName = ({ doc }: Layout, { said }: Said): string => viewOf(doc).wdoc.comments.get(said.id.replace(/^cmt:/u, ""))?.paraId ?? "";
+
+/**
+ * Each comment of the older file with the one it is in the newer, by their ids: another program gives them other ones.
+ * Of those that say the same it is the one of the same name, else on the same words, else of the same number.
+ */
 export function commentPairs(before: Layout, after: Layout, nowOf: Between["nowOf"]): Map<string, string> {
   const [old, now] = [saidIn(before), saidIn(after)].map((all) => [...all.values()]) as [Said[], Said[]];
   const out = new Map<string, string>();
   const taken = new Set<Said>();
+  const [oldNames, nowNames] = [new Map(old.map((c) => [c, ownName(before, c)])), new Map(now.map((c) => [c, ownName(after, c)]))];
+  const nearest: ((c: Said, n: Said) => boolean)[] = [
+    (c, n) => oldNames.get(c) !== "" && oldNames.get(c) === nowNames.get(n),
+    (c, n) => c.of.on === n.of.on && c.said.id === n.said.id,
+    (c, n) => c.of.on === n.of.on,
+    (c, n) => c.said.id === n.said.id,
+    () => true,
+  ];
   const by = ({ said: x }: Said, { said: y }: Said): boolean => x.author === y.author && x.date === y.date;
   const alone = (some: readonly Said[], c: Said): boolean => some.filter((x) => by(x, c)).length === 1;
   const stays = (c: Said, n: Said): boolean => nowOf.get(c.line) === n.line;
@@ -276,13 +306,15 @@ export function commentPairs(before: Layout, after: Layout, nowOf: Between["nowO
     (c, n) => by(c, n) && stays(c, n),
     (c, n) => by(c, n) && alone(old, c) && alone(now, n),
     (c, n) => c.said.author === n.said.author && c.said.id === n.said.id && stays(c, n),
+    (c, n) => by(c, n) && (c.said.id === n.said.id || (oldNames.get(c) !== "" && oldNames.get(c) === nowNames.get(n))),
   ];
   for (const is of same)
-    for (const c of old) {
-      const to = out.has(c.said.id) ? undefined : now.find((x) => !taken.has(x) && is(c, x));
-      if (to === undefined) continue;
-      out.set(c.said.id, to.said.id);
-      taken.add(to);
-    }
+    for (const near of nearest)
+      for (const c of old) {
+        const to = out.has(c.said.id) ? undefined : now.find((x) => !taken.has(x) && is(c, x) && near(c, x));
+        if (to === undefined) continue;
+        out.set(c.said.id, to.said.id);
+        taken.add(to);
+      }
   return out;
 }

@@ -4,7 +4,7 @@
 import { DEFAULTS, keyOf, pairLines, styleLooks, turnsOf, turnsSaid, viewOf, type Item, type Look, type Turn } from "@agentic-office/service/core";
 import { giveWay } from "@agentic-office/contracts/turns";
 import { lineBefore, orderOf, toldChanges, type SaidChange } from "../changes.ts";
-import { commentChanges, commentPairs } from "../comments.ts";
+import { commentChanges, commentedLines, commentPairs } from "../comments.ts";
 import { openedFile } from "../file.ts";
 import { placed, unsectioned, unworded, type Laid, type Layout } from "../layout.ts";
 import { lastPageRevisions, newRevisions } from "../revisions.ts";
@@ -94,6 +94,8 @@ function pairsIn(before: Layout, after: Layout, known: readonly (readonly [strin
   const { there, gone } = revisionsKept(before, after);
   const fresh = freshIn(after, there);
   const [wereA, wereB] = fresh.size + gone.size === 0 ? [null, null] : [(u: Unit) => wordsWith(u, gone), (u: Unit) => wordsWith(u, fresh)];
+  // A line without a name of its own is known by a comment on it, however short it is.
+  const named = new Map(commentedLines(before, after).flatMap(([x, y], k) => (x.para !== null && y.para !== null ? [] : [x, y].map((l) => [l, `comment ${String(k)}`] as const))));
   for (const part of new Set([...a.keys(), ...b.keys()])) {
     const [xs, ys] = [a.get(part) ?? [], b.get(part) ?? []];
     for (const u of [...xs, ...ys]) units.set(u.line, u);
@@ -105,7 +107,7 @@ function pairsIn(before: Layout, after: Layout, known: readonly (readonly [strin
     if ((part === "header" || part === "footer") && known.length === 0) told.push(...headsPaired(xs, ys, (u) => itemOf(null, apart)(u)));
     const cuts = part === "body" && known.length + apart.size === 0 ? cutsBetween(xs, ys) : null;
     if (cuts !== null) told.push(...cuts.told);
-    const item = (were: ((u: Unit) => string) | null) => (u: Unit): Item => ({ ...itemOf(were, apart)(u), ...(cuts?.apart.has(u) === true ? { alone: true as const } : {}) });
+    const item = (were: ((u: Unit) => string) | null) => (u: Unit): Item => ({ ...itemOf(were, apart)(u), ...(named.has(u.line) ? { id: named.get(u.line) ?? null } : {}), ...(cuts?.apart.has(u) === true ? { alone: true as const } : {}) });
     const p = pairLines(xs.map(item(wereA)), ys.map(item(wereB)), told);
     for (const [i, j] of p.of) {
       const [x, y] = [xs[i]?.line, ys[j]?.line];
@@ -210,6 +212,19 @@ export interface Difference {
   /** What each style's look is otherwise, by its name. */
   readonly styles: StyleTurns;
 }
+const BREAK = "⟦page break⟧";
+/** `changes` without a new page that is said in another way: by a break at the end of a line, or by the look of the next line. */
+function withoutSamePage(changes: readonly SaidChange[]): SaidChange[] {
+  const same = new Set<SaidChange>();
+  for (const c of changes) {
+    if (c.kind !== "text" || c.was === null || c.now === null || c.revisions.length > 0) continue;
+    const turn = c.was === `${c.now}${BREAK}` ? "page break before off → on" : c.now === `${c.was}${BREAK}` ? "page break before on → off" : null;
+    const next = turn === null ? undefined : changes.find((x) => x.kind === "format" && x.what === turn && x.revisions.length === 0 && x.partName === c.partName && x.at === (c.at ?? -2) + 1 && x.oldAt === (c.oldAt ?? -2) + 1);
+    if (next !== undefined) same.add(c).add(next);
+  }
+  return same.size === 0 ? [...changes] : changes.filter((c) => !same.has(c));
+}
+
 /** `known`: what is known to be a program's doing before the two are looked at. */
 export function changesBetween(before: Layout, after: Layout, all: Pairs, known: (t: Turn) => boolean = () => false): Difference {
   const pairs = standing(all);
@@ -273,7 +288,7 @@ export function changesBetween(before: Layout, after: Layout, all: Pairs, known:
   const page = lastPageChange(before, after);
   const ofNoLine = [...(page === null && ofPage.length === 0 ? [] : [{ ...(page ?? PAGE), revisions: ofPage }]), ...stylesBeside(before, after, own, program === null).map((s) => s.change)];
   // What a program builds anew from the rest is nobody's change, if it wrote the whole file.
-  const told = toldMoves(built.size === 0 ? changes : changes.filter((c) => !built.has(c)), all);
+  const told = toldMoves(withoutSamePage(built.size === 0 ? changes : changes.filter((c) => !built.has(c))), all);
   const numbers = numbersBetween(before, after, all, told);
   const restarted = [...numbers.turned].flatMap(([l, what]): SaidChange[] => {
     const old = was.get(l);

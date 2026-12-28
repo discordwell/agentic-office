@@ -10,7 +10,7 @@ import { NO_EFFECT, withRefs, withRefsDecided } from "../ops/refs.ts";
 import { idFloor } from "../revisions/write/ids.ts";
 import { attr, child, children, namedPart, readDocument, related, sectionProps, type Named, type Story, type WDoc, type WPara } from "../wml/index.ts";
 import { mainDocumentPart, relationshipsOf, replaceParts } from "../opc/index.ts";
-import { elementRange, spliceXml, type XmlSplice } from "../xml/index.ts";
+import { decodeText, elementRange, spliceXml, type XmlSplice } from "../xml/index.ts";
 import { Blocks, type Kin, type Met, type Only, type Wishes } from "./blocks.ts";
 import { Carrying } from "./carry.ts";
 import { withData } from "./data.ts";
@@ -19,6 +19,7 @@ import { patched, elementsOf, type Kind, type Prop } from "./props.ts";
 import { referencesKept } from "../comments/kept-ref.ts";
 import { wholeBookmarks } from "./bookmarks.ts";
 import { roundMarks, wholeRemarks, withMoved, withRemarks, withStruck, type Remarks } from "./remarks.ts";
+import { withAnswers, withWholeMarks } from "./whole.ts";
 
 /** One part of the three files: its scope in each, null in one that has no such part, and which line is which. */
 export interface PartKin extends Kin {
@@ -304,7 +305,7 @@ export function putOnto(asked: OntoAsk): Onto {
   if (typeof marked === "string") return { ok: false, why: marked };
   // A comment that has living words left keeps its mark out of what is struck, so that it is there however that is decided.
   let made: OpenDocument | string = ask.stamp === null ? marked : referencesKept(marked, { mode: "tracked", stamp: ask.stamp, floor: idFloor(marked) }).doc;
-  for (const step of [withoutLostNotes, wholeRemarks, wholeBookmarks]) if (typeof made !== "string") made = step(ask.now, made);
+  for (const step of [withoutLostNotes, wholeRemarks, withAnswers, withWholeMarks, wholeBookmarks]) if (typeof made !== "string") made = step(ask.now, made);
   if (typeof made === "string") return { ok: false, why: made };
   return { ok: true, doc: tied(renumbers ? recounted(ask, made) : made), clashes, untracked: ask.stamp === null ? [] : [...untracked] };
 }
@@ -313,7 +314,7 @@ export function putOnto(asked: OntoAsk): Onto {
 function lostNotes(b: Story, t: Story | undefined, n: Story | undefined, part: PartKin): PlacedMet[] {
   const [side, s] = t === undefined ? (["now", n] as const) : (["theirs", t] as const);
   if (s === undefined || (part.only !== null && side === "theirs")) return [];
-  const reads = (of: Story, el: number): string => elementText(of.named, el).replace(/<[^>]*>/gu, "");
+  const reads = (of: Story, el: number): string => decodeText(elementText(of.named, el).replace(/<[^>]*>/gu, ""));
   return [...part.lines.base].flatMap((x): PlacedMet[] => {
     const y = part[side].get(x);
     if (y === undefined || reads(b, x) === reads(s, y)) return [];
@@ -325,7 +326,7 @@ function lostNotes(b: Story, t: Story | undefined, n: Story | undefined, part: P
 function noteWords(w: WDoc, kind: "fn" | "en", id: string): string {
   const n = storyOf(w, kind)?.named;
   const el = n === undefined ? undefined : containers(n, kind).get(`${kind}:${id}`);
-  return n === undefined || el === undefined ? id : elementText(n, el).replace(/<[^>]*>/gu, "").trim();
+  return n === undefined || el === undefined ? id : decodeText(elementText(n, el).replace(/<[^>]*>/gu, "")).trim();
 }
 
 /** `doc` without the notes whose mark in the text went: Word shows none, and other programs show it with no number. */

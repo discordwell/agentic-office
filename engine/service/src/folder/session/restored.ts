@@ -12,11 +12,13 @@ import {
   unspaced,
   withoutTypedLabel,
 } from "../docx/diff/index.ts";
+import { asItWas, baseView } from "../docx/diff/base.ts";
 import { mapLeaves } from "../docx/diff/leaves.ts";
 import type { ReadDoc } from "./read.ts";
 import type { TypedLabels } from "./read-lines.ts";
 
 const key = (at: LineAt): string => `${at.file}:${at.line}`;
+const fileOf = (key: string): string => key.slice(0, key.lastIndexOf(":"));
 
 /** A line read as the save read it (diff/lists.ts): "1. " is a numbered item, and a typed label it dropped is not text. */
 function unlabelled(l: FolderLine): FolderLine {
@@ -63,9 +65,13 @@ export function restored(d: ReadDoc): Map<string, readonly FolderLine[]> {
   for (const c of d.changes)
     if (c.c === "text" || c.c === "format")
       changed.set(key(c.at), d.doc.heldBy.get(c.anchor) ?? c.anchor);
+  // A file the agent left as it was, of which the save says nothing, reads as it stands.
+  const told = new Set([...dropped, ...copies, ...changed.keys(), ...[d.newNotes.lines, d.outlined, d.lettered, d.headed, d.given].flatMap((x) => [...x.keys()])].map(fileOf));
+  const view = baseView(d.doc.base);
   const out = new Map<string, readonly FolderLine[]>();
   for (const [path, lines] of d.lines)
-    out.set(
+    if (d.newNotes.dropped.size === 0 && !told.has(path) && asItWas(view, path, lines)) out.set(path, lines);
+    else out.set(
       path,
       lines
         .flatMap((l): FolderLine[] => (d.newNotes.lines.has(key(l.at)) ? [] : [unnoted(l, d)]))
@@ -94,7 +100,8 @@ export function typedLabels(d: ReadDoc): Map<string, string> {
   const out = new Map(
     d.notes.flatMap((n) => (n.note === "label_computed" ? [[key(n.at), n.typed] as const] : [])),
   );
-  for (const l of [...d.lines.values()].flat()) {
+  const files = new Set([...dropped].map(fileOf));
+  for (const l of [...d.lines].flatMap(([path, lines]) => (files.has(path) ? lines : []))) {
     if (l.kind !== "block" || !dropped.has(key(l.at))) continue;
     const typed = d.outlined.get(key(l.at))?.label ?? withoutTypedLabel(unspaced(l.text))?.label ?? l.label;
     if (typed !== null && typedForm(typed) !== undefined) out.set(key(l.at), typed);

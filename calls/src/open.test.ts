@@ -6,7 +6,7 @@ import { pdf } from "./pdf/testing/pdf.ts";
 import { book } from "./testing/books.ts";
 import { changed, NOW, reading } from "./testing/calls.ts";
 import { harbour } from "./testing/deck.ts";
-import { para, run, tracked, word } from "./testing/word.ts";
+import { ITEM, para, run, tracked, word } from "./testing/word.ts";
 import type { Edit, Reading } from "./types.ts";
 
 const FILE = (): Uint8Array =>
@@ -25,6 +25,19 @@ test("a file read again, or changed from one held open, answers as one opened an
   expect(anew).toEqual(held);
   forget();
   expect(await reading(anew.file)).toEqual(then);
+});
+
+test("a file's lines are the same whoever changed it before", async () => {
+  // The look of an item's number is a tracked change of one author, who alone is told it as their own.
+  const look = '<w:rPr><w:sz w:val="36"/><w:rPrChange w:id="901" w:author="Ann Teal" w:date="2027-01-02T03:04:05Z"><w:rPr/></w:rPrChange></w:rPr>';
+  const file = word(para(run("The gate is shut by noon.")) + para(run("The keeper pays the rent."), { props: `${ITEM}${look}` }));
+  const first = await reading(file);
+  forget();
+  const { file: then } = await changed(file, [{ find: "shut", text: "open" }], { author: "Ann Teal", tracked: true });
+  expect(await reading(file)).toEqual(first);
+  const held = await reading(then);
+  forget();
+  expect(held).toEqual(await reading(then));
 });
 
 test("what a caller does with its bytes, or with an answer, changes no later answer", async () => {

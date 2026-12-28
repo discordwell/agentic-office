@@ -21,6 +21,7 @@ import {
   readBorders,
   readStops,
   stopsOver,
+  styleChain,
   styleBorders,
   styleParaProps,
   styleStops,
@@ -92,10 +93,9 @@ const RUN_NAMES: Readonly<Record<string, string>> = {
   "w:bdr": "border of words",
 };
 const PARA_READ: ReadonlySet<string> = new Set(
-  "pStyle numPr spacing keepNext keepLines pageBreakBefore jc bidi pBdr shd ind tabs outlineLvl rPr sectPr pPrChange cnfStyle suppressAutoHyphens autoSpaceDE autoSpaceDN adjustRightInd snapToGrid overflowPunct topLinePunct kinsoku wordWrap textAlignment widowControl suppressLineNumbers".split(" ").map((x) => `w:${x}`),
+  "pStyle numPr spacing keepNext keepLines pageBreakBefore jc bidi pBdr shd ind tabs outlineLvl rPr sectPr pPrChange cnfStyle suppressAutoHyphens autoSpaceDE autoSpaceDN adjustRightInd snapToGrid overflowPunct topLinePunct kinsoku wordWrap textAlignment widowControl suppressLineNumbers contextualSpacing".split(" ").map((x) => `w:${x}`),
 );
 const PARA_NAMES: Readonly<Record<string, string>> = {
-  "w:contextualSpacing": "space between paragraphs of one style",
   "w:framePr": "frame",
   "w:textDirection": "text direction",
 };
@@ -282,6 +282,7 @@ function valuesOf(props: ParaProps, out: Map<string, string>): void {
   put(out, "keep with next", props.keepNext === true ? "on" : undefined);
   put(out, "keep lines together", props.keepLines === true ? "on" : undefined);
   put(out, "page break before", props.pageBreak === true ? "on" : undefined);
+  put(out, "~space between paragraphs of one style", props.close === true ? "none" : undefined);
   put(out, "right to left", props.bidi === true ? "on" : undefined);
   const edge = borderOf(props);
   if (edge.sides !== "none") out.set("border", inkOf(edge.color) === "auto" ? edge.sides : `${edge.sides} in ${edge.color}`);
@@ -302,7 +303,9 @@ export function ownLook({ wdoc, story }: LookIn, p: WPara): Look {
     out.set("list level", String(num.ilvl + 1));
     if (level !== undefined) out.set("numbers", level.fmt === "bullet" ? `bullet ${bulletOf(level.text)}` : `${level.fmt} ${level.text}`);
   }
-  if (p.outlineLvl !== null && p.outlineLvl < 9) out.set("outline level", String(p.outlineLvl + 1));
+  // Said once more, what the style says already is nothing of its own.
+  const ofStyle = styleChain(sheet, pStyle).findLast((s) => s.outlineLvl !== null)?.outlineLvl ?? 9;
+  if (p.outlineLvl !== null && p.outlineLvl !== ofStyle && p.outlineLvl < 9) out.set("outline level", String(p.outlineLvl + 1));
   valuesOf(mergePara(mergePara(styled, level?.indent ?? {}), p.para), out);
   const pPr = child(n, p.at, "w:pPr");
   const stops = stopsOver(styleStops(sheet, pStyle), readStops(n, pPr));

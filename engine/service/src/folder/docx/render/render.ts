@@ -13,10 +13,11 @@ import type {
 import type { Steps } from "@agentic-office/contracts/turns";
 import type { AnchorId, Sha256 } from "@agentic-office/types";
 import { HEADER_FOOTER_FILE, NOTES_FILE } from "../parse/file.ts";
-import { keptSteps, keptWith } from "../../../core/kept.ts";
+import { joined, keptSteps, keptWith } from "../../../core/kept.ts";
 import { numberedComments } from "./attach.ts";
-import { bodyUnits, cellDefaults, markerDefaults, nestedTables, type Unit } from "./body.ts";
-import { facesOf } from "./faces.ts";
+import { bodyUnits, nestedTables, type Unit } from "./body.ts";
+import { censusOf, markerDefaults } from "./census.ts";
+import { facesOf, type AllFaces } from "./faces.ts";
 import { manyOf, pendingOf } from "./holds.ts";
 import { factsOf, rowContent, type LineContext } from "./lines.ts";
 import { drawnParts, isHeaderFooter, noteCounts, renderHeaderFooter, renderNotes } from "./notes.ts";
@@ -120,19 +121,22 @@ const drawnBy = keptSteps<Drawn>();
 
 function* drawn(source: FolderSource, sw: FolderSwitches): Steps<Drawn> {
   const src = voiced(source, sw);
-  const ctx = yield* contextOf(src);
-  const units = yield* bodyUnits(src.blocks, ctx);
+  const faces = src.faces === undefined ? null : yield* facesOf(src.stretches);
   yield;
-  const counts = noteCounts(src.blocks);
+  const ctx = contextOf(src, faces);
+  const units = yield* bodyUnits(src.stretches.flatMap((stretch, k) => (stretch.scope === "body" ? [{ stretch, faces: faces?.each[k] ?? [] }] : [])), ctx);
+  yield;
+  const beside = src.stretches.flatMap((s) => (s.scope === "body" ? [] : s.blocks));
+  const counts = noteCounts(beside);
   const hasNotes = counts.footnotes + counts.endnotes > 0;
-  const hasParts = drawnParts(src.blocks, src.placement).length > 0;
+  const hasParts = drawnParts(beside, src.placement).length > 0;
   return {
     src,
     ctx,
     units,
     counts,
-    notes: hasNotes ? renderNotes(src.blocks, ctx) : null,
-    parts: hasParts ? renderHeaderFooter(src.blocks, src.placement, ctx, sw.everyLine === true) : noParts(src, sw),
+    notes: hasNotes ? renderNotes(beside, ctx) : null,
+    parts: hasParts ? renderHeaderFooter(beside, src.placement, ctx, sw.everyLine === true) : noParts(src, sw),
   };
 }
 
@@ -148,22 +152,38 @@ const stylesBy = keptWith<{ readonly styles: string; readonly unseen: ReturnType
 /** By the body's lines, for the same cut of them into files. */
 const placedBy = keptWith<PlacedAt>();
 
-function placed(body: readonly BodyFile[], src: FolderSource, ctx: LineContext, notes: Drawn["notes"], parts: Drawn["parts"]): PlacedAt {
+/** A file of the body as text, and where each block stands in it. */
+interface PlacedFile {
+  readonly blocks: ReadonlyMap<AnchorId, FolderBaseBlock>;
+  readonly at: ReadonlyMap<AnchorId, LineAt>;
+  readonly text: string;
+}
+const fileBy = keptWith<PlacedFile>();
+
+function placedFile({ path, units }: BodyFile): PlacedFile {
   const blocks = new Map<AnchorId, FolderBaseBlock>();
   const at = new Map<AnchorId, LineAt>();
-  for (const f of body) {
-    let line = 1;
-    for (const u of f.units) {
-      for (const p of u.placed) {
-        const where = { file: f.path, line: line + p.offset };
-        blocks.set(p.anchor, { at: where, block: p.block, cells: p.cells });
-        at.set(p.anchor, where);
-      }
-      line += u.lines.length;
+  let line = 1;
+  for (const u of units) {
+    for (const p of u.placed) {
+      const where = { file: path, line: line + p.offset };
+      blocks.set(p.anchor, { at: where, block: p.block, cells: p.cells });
+      at.set(p.anchor, where);
     }
+    line += u.lines.length;
   }
-  placeOthers(blocks, src.blocks, ctx, (a) => notes?.at.get(a) ?? parts?.at.get(a));
-  return { blocks, at, texts: body.map((f) => ({ path: f.path, text: f.units.flatMap((u) => u.lines.map((l) => `${l}\n`)).join("") })) };
+  return { blocks, at, text: units.flatMap((u) => u.lines.map((l) => `${l}\n`)).join("") };
+}
+
+function placed(body: readonly BodyFile[], src: FolderSource, ctx: LineContext, notes: Drawn["notes"], parts: Drawn["parts"]): PlacedAt {
+  const files = body.map((f) => fileBy(f.units[0] ?? f, [f.path, ...f.units], () => placedFile(f)));
+  const beside = new Map<AnchorId, FolderBaseBlock>();
+  placeOthers(beside, src.stretches.flatMap((s) => (s.scope === "body" ? [] : s.blocks)), ctx, (a) => notes?.at.get(a) ?? parts?.at.get(a));
+  return {
+    blocks: joined([...files.map((f) => f.blocks), beside]),
+    at: joined(files.map((f) => f.at)),
+    texts: body.map((f, k) => ({ path: f.path, text: files[k]?.text ?? "" })),
+  };
 }
 
 /**
@@ -216,13 +236,11 @@ export function* renderFolder(
   });
   yield;
   const stylesFacts = {
-    blocks: src.blocks,
+    stretches: src.stretches,
     at,
     // A marker only cells use gives their style, as a row line reads it (lines.ts cellForm).
     defaults: new Map([...(ctx.cellDefaults ?? []), ...ctx.defaults]),
     looks: src.looks,
-    styleMarks: src.styleMarks,
-    tableBorders: src.tableBorders,
     ...(sw.voice === undefined ? {} : { voice: sw.voice }),
     ...(src.unused === undefined ? {} : { unused: src.unused }),
     ...(src.unseen === undefined ? {} : { unseen: src.unseen }),
@@ -287,28 +305,30 @@ export function* renderFolder(
   };
 }
 
+const anchorsBy = keptWith<ReadonlyMap<AnchorId, ProjectedBlock>>();
+
 /** The lines' context: each style's marks, the marker defaults, the tables' looks, and the faces where shown. */
-function* contextOf(src: FolderSource): Steps<LineContext> {
+function contextOf(src: FolderSource, faces: AllFaces | null): LineContext {
+  const census = censusOf(src.stretches.map((s) => s.blocks));
   const ctx = {
     styleMarks: src.styleMarks,
-    defaults: markerDefaults(src.blocks),
-    byAnchor: new Map(src.blocks.map((b) => [b.anchor, b])),
+    defaults: markerDefaults(census),
+    byAnchor: joined(src.stretches.map(({ blocks }) => anchorsBy(blocks, [], () => new Map(blocks.map((b) => [b.anchor, b]))))),
     tableLooks: src.tableLooks,
     ...(src.rowHeights === undefined ? {} : { rowHeights: src.rowHeights }),
-    nested: nestedTables(src.blocks.filter((b) => b.scope === "body" || isHeaderFooter(b.scope))),
+    nested: new Set(src.stretches.flatMap((s) => (s.scope !== undefined && isHeaderFooter(s.scope) ? [...nestedTables(s.blocks)] : []))),
     ...(src.sections === undefined ? {} : { sections: src.sections }),
     end: src.end,
     many: src.changes.filter(manyOf),
   };
-  yield;
-  return src.faces === undefined
+  return faces === null
     ? ctx
     : {
         ...ctx,
-        faces: yield* facesOf(src.blocks, src.faces, src.markFaces),
+        faces: faces.all,
         paraLooks: src.paraLooks ?? new Map(),
         cellFills: src.cellFills ?? new Map(),
-        cellDefaults: cellDefaults(src.blocks),
+        cellDefaults: markerDefaults(census, true),
       };
 }
 
@@ -329,8 +349,11 @@ function facesShown(blocks: readonly ProjectedBlock[], ctx: LineContext): boolea
 }
 
 /** The source as the voice shows it: ao numbers the comments in reading order (attach.ts). */
-const voiced = (source: FolderSource, sw: FolderSwitches): FolderSource =>
-  sw.voice === "ao" ? { ...source, blocks: numberedComments(source.blocks) } : source;
+function voiced(source: FolderSource, sw: FolderSwitches): FolderSource {
+  if (sw.voice !== "ao") return source;
+  const stretches = numberedComments(source.stretches);
+  return { ...source, stretches, blocks: stretches.flatMap((s) => s.blocks) };
+}
 
 /** The captions a save keeps with their tables, when the source has any. */
 const captionsOf = (src: FolderSource): Pick<FolderBase, "captions"> =>

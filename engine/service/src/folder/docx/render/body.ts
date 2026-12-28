@@ -9,10 +9,11 @@ import type {
   TableBlock,
   TextBlock,
 } from "@agentic-office/contracts";
-import type { AnchorId } from "@agentic-office/types";
+import type { LineFaces } from "@agentic-office/contracts/folder";
+import type { AnchorId, RevisionKey } from "@agentic-office/types";
 import { TOKENS } from "@agentic-office/contracts/marks";
 import type { Steps } from "@agentic-office/contracts/turns";
-import { isNameStyle, isPlaceStyle } from "../../../core/styles/place-styles.ts";
+import { joined, keptWith } from "../../../core/kept.ts";
 import { endAttach, fixedAttach, rowAttach, rowKeys, textAttach } from "./attach.ts";
 import { ownWords } from "./faces.ts";
 import { END_LINE } from "../parse/line.ts";
@@ -21,10 +22,10 @@ import {
   blockContent,
   fixedContent,
   INDENT,
-  markerKey,
   rowContent,
   type LineContext,
 } from "./lines.ts";
+import type { Stretch } from "./stretch.ts";
 
 export interface Placed {
   readonly anchor: AnchorId;
@@ -43,50 +44,6 @@ export interface Unit {
     readonly words: string;
   } | null;
   readonly table: boolean;
-}
-
-/** The style most of the body's table cell paragraphs of each marker key have: it needs no tag in a cell. */
-export const cellDefaults = (blocks: readonly ProjectedBlock[]): Map<string, string> =>
-  markerDefaults(blocks, true);
-
-/** The words of a line numbered by hand between a list's items, "47A.⇥Words" (diff/lettered.ts). */
-const LETTERED = /^\(?\S*[0-9][A-Za-z]{1,2}[.)]{0,2}⇥/u;
-
-/**
- * Each style's count per marker key, and the one most body lines of that key have: it needs no tag. A line numbered by
- * hand in its list's style is left out, so a plain line written after a few of them takes no list's style and indent;
- * the style of a title, a contents list, a caption, a header or a note is no plain line's (place-styles.ts), however
- * few lines of another stand beside it. In a table's cells only a title's is none, as forms set theirs in any.
- */
-export function markerDefaults(
-  blocks: readonly ProjectedBlock[],
-  cells = false,
-): Map<string, string> {
-  const counts = new Map<string, Map<string, number>>();
-  const listed = new Set(blocks.flatMap((b) => (b.kind === "list_item" ? [b.style] : [])));
-  for (const b of blocks) {
-    if (!("text" in b) || (b.inCell !== null) !== cells || b.scope !== "body") continue;
-    const key = markerKey(b);
-    if (key === "" && listed.has(b.style) && LETTERED.test(b.text)) continue;
-    const per = counts.get(key) ?? new Map<string, number>();
-    per.set(b.style, (per.get(b.style) ?? 0) + 1);
-    counts.set(key, per);
-  }
-  const out = new Map<string, string>();
-  for (const [key, all] of counts) {
-    const apart = cells ? isNameStyle : isPlaceStyle;
-    const per = [...all].filter(([style]) => key !== "" || !apart(style));
-    let best: [string, number] | null = null;
-    // A tie goes to Normal, Word's own paragraph style (a new file's few lines, ao new).
-    for (const entry of per)
-      if (best === null || entry[1] > best[1] || (entry[1] === best[1] && entry[0] === "Normal"))
-        best = entry;
-    // A plain line's style is the default only when two lines share it, so a new file's one title line does not make
-    // every line written after it a title.
-    if (key === "" && (best === null || best[1] < 2)) out.set(key, "Normal");
-    else if (best !== null) out.set(key, best[0]);
-  }
-  return out;
 }
 
 /**
@@ -144,16 +101,86 @@ function headingOf(b: TextBlock): Unit["heading"] {
   };
 }
 
+/** What one stretch of the body's blocks makes: the rows of a table that began before it, and its units. */
+interface Cut {
+  readonly rows: Unit | null;
+  readonly units: readonly Unit[];
+}
+const cutBy = keptWith<Cut>();
+const wholeBy = keptWith<Unit>();
+
+/** Every change the rows of a stretch list, and those its texts have. */
+const rowKeysBy = keptWith<readonly RevisionKey[]>();
+const textKeysBy = keptWith<readonly RevisionKey[]>();
+
+/** A stretch of the body with what its lines need of the rest of it. */
+export interface Beside {
+  readonly stretch: Stretch;
+  /** The faces its lines show, by the lines they were read of. */
+  readonly faces: readonly ReadonlyMap<AnchorId, LineFaces>[];
+}
+
 /** The body's blocks as units, in order. */
-export function* bodyUnits(blocks: readonly ProjectedBlock[], ctx: LineContext): Steps<Unit[]> {
-  const body = blocks.filter((b) => b.scope === "body");
+export function* bodyUnits(body: readonly Beside[], ctx: LineContext): Steps<Unit[]> {
+  const listed = new Set(body.flatMap(({ stretch: { blocks } }) => rowKeysBy(blocks, [], () => [...rowKeys(blocks)])));
+  const defaults = JSON.stringify([[...ctx.defaults], [...(ctx.cellDefaults ?? [])]]);
+  const units: Unit[] = [];
+  let going: Unit[] = [];
+  const end = (): void => {
+    const [head, ...rows] = going;
+    if (head !== undefined && rows.length > 0) units.splice(-1, 1, wholeBy(head, rows, () => withRows(head, rows)));
+  };
+  for (const { stretch, faces } of body) {
+    yield;
+    const { blocks } = stretch;
+    const own = textKeysBy(blocks, [], () => blocks.flatMap((b) => ("text" in b ? b.pending.map((p) => p.key) : [])));
+    const sections = blocks.flatMap((b) => (b.kind === "section_mark" ? [JSON.stringify(ctx.sections?.marks.get(b.anchor))] : []));
+    const by = [ctx.faces === undefined, defaults, own.filter((k) => listed.has(k)).join(), ...sections, ...faces];
+    const cut = cutBy(stretch, by, () => cutOf(blocks, lineContext(stretch, faces, ctx), listed));
+    if (cut.rows !== null) going.push(cut.rows);
+    if (cut.units.length === 0) continue;
+    end();
+    for (const u of cut.units) units.push(u);
+    const last = cut.units.at(-1);
+    going = last?.table === true ? [last] : [];
+  }
+  end();
+  return [...units, ...endUnits(ctx)];
+}
+
+/** The context of a stretch's lines: what it and the lines' faces say of them. */
+const lineContext = (s: Stretch, faces: Beside["faces"], ctx: LineContext): LineContext => ({
+  styleMarks: s.styleMarks,
+  defaults: ctx.defaults,
+  byAnchor: new Map(s.blocks.map((b) => [b.anchor, b])),
+  tableLooks: s.tableLooks,
+  rowHeights: s.rowHeights,
+  nested: nestedTables(s.blocks),
+  ...(ctx.sections === undefined ? {} : { sections: ctx.sections }),
+  ...(ctx.faces === undefined
+    ? {}
+    : { faces: joined(faces), paraLooks: s.paraLooks, cellFills: s.cellFills, cellDefaults: ctx.cellDefaults ?? new Map() }),
+});
+
+/** A table's unit with the rows that later stretches hold of it. */
+function withRows(head: Unit, rows: readonly Unit[]): Unit {
+  const [lines, placed] = [[...head.lines], [...head.placed]];
+  for (const r of rows) {
+    const at = lines.length;
+    for (const p of r.placed) placed.push({ ...p, offset: p.offset + at });
+    for (const l of r.lines) lines.push(l);
+  }
+  return { ...head, lines, placed };
+}
+
+/** A stretch's blocks as units, in order. */
+function cutOf(body: readonly ProjectedBlock[], ctx: LineContext, listed: ReadonlySet<RevisionKey>): Cut {
   const nested = ctx.nested ?? new Set<AnchorId>();
   const inRow = enclosed(body, nested);
-  const listed = rowKeys(body);
   const units: Unit[] = [];
-  let table: Unit | null = null;
+  const rows: Unit | null = body[0]?.kind === "row" ? { lines: [], placed: [], heading: null, table: true } : null;
+  let table = rows;
   for (const b of body) {
-    yield;
     const line = inRow.get(b.anchor);
     if (line !== undefined) {
       const holder = table?.placed.findLast((p) => p.anchor === line);
@@ -202,7 +229,7 @@ export function* bodyUnits(blocks: readonly ProjectedBlock[], ctx: LineContext):
       });
     }
   }
-  return [...units, ...endUnits(ctx)];
+  return { rows, units };
 }
 
 /** A table's line after its anchor: its look words in [ ], then its ⟦table · …⟧. */

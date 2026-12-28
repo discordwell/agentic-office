@@ -10,7 +10,7 @@ import { canonical } from "../compare/format.ts";
 import type { Wrap } from "../bring/atoms.ts";
 import { relationshipsOf } from "../opc/index.ts";
 import { attr, child, children, namedPart, otherForm, sectionProps } from "../wml/index.ts";
-import { decodeAttribute, elementRange, spliceXml, TOKEN, type XmlSplice } from "../xml/index.ts";
+import { decodeAttribute, decodeText, elementRange, spliceXml, TOKEN, type XmlSplice } from "../xml/index.ts";
 import type { Carrying } from "./carry.ts";
 import { emptied, fitting, type Column } from "./columns.ts";
 import { heldIn, namesIn, openedAs, sameControls } from "./controls.ts";
@@ -91,6 +91,12 @@ const MARKED = /^<w:p\b[^>]*>\s*<w:pPr>(?:(?!<\/w:pPr>).)*?<w:rPr>\s*(<w:(?:ins|
 const MARKED_ROW = /^<w:tr\b[^>]*>\s*(?:<w:tblPrEx\b.*?<\/w:tblPrEx>\s*)?<w:trPr>(?:(?!<\/w:trPr>).)*?(<w:(?:ins|del)\b)/su;
 /** Two new lines at one place are one line, further on in one file, where they share more than this of the longer one's words. */
 const ONE_LINE = 0.6;
+/** So many words somebody can have written to the rest of a line that was cut, for it to be known however short it is. */
+const MORE = 3;
+/** A line that shares so many of its words with one that went stands in its place. */
+const KIN = 0.3;
+/** New lines by lines that went are held against each other up to so many. */
+const MOST = 2500;
 /** What a line weighs beside its letters where some keep their order and others moved (compare/pair-lines.ts). */
 const A_LINE = 5;
 /** So many letters tell that one paragraph holds the end of another. */
@@ -105,7 +111,7 @@ const BLOCKS: ReadonlySet<string> = new Set(["w:p", "w:tbl", "w:tr", "w:tc", "w:
 const NOISE = /\s(?:w:rsid\w*|w14:(?:paraId|textId))="[^"]*"|<w:(?:proofErr|lastRenderedPageBreak)\b[^>]*>/gu;
 const quiet = (xml: string): string => xml.replace(NOISE, "");
 /** The words of a paragraph or a row that a pending change strikes whole, as they read without it. */
-const struckWords = (xml: string): string => (xml.includes("<w:delText") ? [...xml.matchAll(/<w:delText\b[^>]*>([^<]*)<|<\/w:p>/gu)].map((m) => m[1] ?? "\u0002").join("") : "");
+const struckWords = (xml: string): string => (xml.includes("<w:delText") ? [...xml.matchAll(/<w:delText\b[^>]*>([^<]*)<|<\/w:p>/gu)].map((m) => (m[1] === undefined ? "\u0002" : decodeText(m[1]))).join("") : "");
 /** Halves of ranges that may begin in one block and end in another. */
 const RANGES = /<w:(bookmark|commentRange|moveFromRange|moveToRange|perm)(Start|End)\b[^>]*\sw:id="([^"]*)"[^>]*>/gu;
 
@@ -162,18 +168,23 @@ export class Blocks {
   #told(side: "base" | "theirs", el: number): boolean {
     return !this.#kin.lines[side].has(el) || this.#kin.touched[side].has(el);
   }
+  /** The name that Word gives a paragraph or a row; empty for none. */
+  #name(s: Side, el: number): string {
+    return attr(s.n, el, "w14", "paraId") ?? "";
+  }
   /** What a block reads: its words, and its objects by what they are. `struck`: with what pending changes strike. */
   #words(s: Side, el: number, struck = false): string {
     return this.#text(s.source(el), struck);
   }
   #text(xml: string, struck = false): string {
-    return quiet(xml)
+    // A sign can be written as itself or by its name or its number.
+    return decodeText(quiet(xml)
       .replace(/>\s*\n\s*</gu, "><")
       .replace(struck ? /<w:(?:instrText|delInstrText)\b.*?<\/w:(?:instrText|delInstrText)>/gsu : /<w:(?:del|moveFrom)\b[^>]*[^/]>.*?<\/w:(?:del|moveFrom)>|<w:instrText\b.*?<\/w:instrText>/gsu, "")
       .replace(/<\/w:p>|<w:p(?:\s[^>]*)?\/>/gu, "\u0002")
       .replace(/<w:(?:drawing|pict|object|footnoteReference|endnoteReference)\b/gu, "\u0003$&")
       .replace(/<w:tab\/>/gu, "\t")
-      .replace(/<[^>]*>/gu, "");
+      .replace(/<[^>]*>/gu, ""));
   }
   #same(x: Side, a: number, y: Side, b: number): boolean {
     return (this.#ask.anew || x.leads(a) === y.leads(b)) && (quiet(x.source(a)) === quiet(y.source(b)) || (this.#words(x, a) === this.#words(y, b) && heldIn(x.source(a)) === heldIn(y.source(b))));
@@ -354,6 +365,8 @@ export class Blocks {
     const fromN = new Map([...toN].map(([x, y]) => [y, x] as const));
     const lastEnd = this.#lastEnd(T, fromT, N, toN);
     const gone = new Set<number>();
+    /** By their lines in `base`, those of `now` that stand though `theirs` took them out. */
+    const standing = new Map<number, number>();
     const grouped = this.#groups({ B, T, N, toT, toN, fromT, fromN }, whole);
     for (const x of B) {
       const [y, z] = [toT.get(x), toN.get(x)];
@@ -362,7 +375,10 @@ export class Blocks {
       else if (y === undefined && z !== undefined && this.#told("base", x) && this.#asked(x, null, whole)) {
         if (this.#same(b, x, n, z) && !this.#ask.newer.now.has(z)) gone.add(z);
         // Words that somebody wrote stand, whoever took their line out, and so does a comment.
-        else this.clashes.push({ base: x, theirs: null, now: z, stands: "now" });
+        else {
+          this.clashes.push({ base: x, theirs: null, now: z, stands: "now" });
+          standing.set(x, z);
+        }
       }
     }
     // What `theirs` has elsewhere among the blocks that kept their order.
@@ -377,16 +393,34 @@ export class Blocks {
     const both = this.#bothPutIn(T, fromT, N, fromN);
     const after = new Map<number | null, string[]>();
     const taken = new Set<number>();
+    const around = this.#roundStanding(B, T, toT, fromT, standing);
+    // A line goes right behind the one before it, or, where that is not here any more, right before the one behind it.
     let anchor: number | null = null;
+    let beside = false;
+    const named = new Map(N.flatMap((z) => (fromN.has(z) ? [] : [[this.#name(n, z), z] as const])));
+    /** A line of `now` that has the name of one of `base`, and reads nothing like it: its place is that one's. */
+    const instead = (x: number | undefined): number | undefined => (x === undefined || toN.has(x) || this.#name(b, x) === "" ? undefined : named.get(this.#name(b, x)));
+    const stays = (y: number): number | undefined => {
+      const x = fromT.get(y);
+      return grouped.theirs.get(y) ?? (x !== undefined && stayT.has(x) && stayN.has(x) ? toN.get(x) : instead(x));
+    };
+    const placeOf = (y: number): number | null => {
+      if (beside) return anchor;
+      const next = T.slice((atT.get(y) ?? 0) + 1).find((o) => stays(o) !== undefined);
+      const k = atN.get(around.get(y)?.before ?? (next === undefined ? -1 : (stays(next) ?? -1))) ?? -1;
+      return k <= (anchor === null ? -1 : (atN.get(anchor) ?? -1)) ? anchor : (N[k - 1] ?? null);
+    };
     for (const y of T) {
       if (grouped.theirs.has(y)) {
         anchor = grouped.theirs.get(y) ?? anchor;
+        beside = true;
         continue;
       }
       const x = fromT.get(y);
       const z = x === undefined ? undefined : toN.get(x);
       if (x !== undefined && z !== undefined && (stayT.has(x) || !stayN.has(x) || !this.#asked(x, y, whole))) {
         anchor = stayN.has(x) ? z : anchor;
+        beside = stayN.has(x);
         continue;
       }
       let xml: string | null = null;
@@ -398,14 +432,29 @@ export class Blocks {
         if (k === undefined) return false;
         taken.add(k);
         anchor = k;
+        beside = true;
         return true;
       };
+      const last = around.get(y)?.after;
+      if (last !== undefined && (atN.get(last) ?? -1) > (anchor === null ? -1 : (atN.get(anchor) ?? -1))) [anchor, beside] = [last, true];
       if (x !== undefined && z !== undefined) {
+        // It stands there already, where what it passed is gone here or went the other way.
+        const before = this.#past(N, anchor, fromN, taken);
+        if (N[before === null ? 0 : N.indexOf(before) + 1] === z) {
+          anchor = z;
+          beside = true;
+          continue;
+        }
         xml = this.#movedWhole(z) ?? this.#stamped(this.#ask.stamp === null ? this.#moved(z) : this.#ask.again(this.#moved(z)));
         gone.add(z);
       } else if (x !== undefined) {
         // `now` took out what `theirs` has still. What somebody said there since keeps the line, as words do.
-        if (!this.#ask.newer.theirs.has(y) && (this.#same(b, x, t, y) || !this.#asked(x, y, whole))) continue;
+        if (!this.#ask.newer.theirs.has(y) && (this.#same(b, x, t, y) || !this.#asked(x, y, whole))) {
+          const there = instead(x);
+          beside = there !== undefined;
+          anchor = there ?? anchor;
+          continue;
+        }
         if (twin()) {
           // It stands elsewhere there: what `theirs` said on it goes along.
           if (anchor !== null && t.n.name[y] === "w:p" && this.#ask.newer.theirs.has(y)) this.#paragraph(x, y, anchor, true);
@@ -423,13 +472,20 @@ export class Blocks {
           if (m.xml !== null) this.splices.push({ ...elementRange(n.n.t, mine), text: m.xml });
           taken.add(mine);
           anchor = mine;
+          beside = true;
           continue;
         }
         xml = this.#brought(y, cn);
       }
       if (xml === null) continue;
-      const at = this.#past(N, anchor, fromN, taken);
-      after.set(at, [...(after.get(at) ?? []), xml]);
+      anchor = placeOf(y);
+      beside = true;
+      // The end that waits is that of the last new line, where others of `now` come behind it.
+      if (lastEnd.length > 0 && y === T.at(-1) && anchor !== N.at(-1)) {
+        const { open, pPr, rest } = headOf(xml);
+        xml = `${open}${markedWith(pPr, lastEnd.map((p) => ({ ...p, xml: this.#carry.loose(p.xml, t.story.part, n.story.part) })))}${rest}`;
+      }
+      after.set(anchor, [...(after.get(anchor) ?? []), xml]);
     }
     if (t.n.name[T.at(-1) ?? -1] === "w:p" || T.length === 0) this.#keepLast(cn, N, gone, after);
     if (gone.size + after.size > 0) this.renumbers = true;
@@ -468,7 +524,9 @@ export class Blocks {
       };
       const [common, share] = shares(whole.slice(head.length));
       // A line that is there whole is no half of itself.
-      return common > 1 && share > ONE_LINE && share >= shares(whole)[1];
+      if (common === 0 || share < shares(whole)[1]) return false;
+      // However short what was left is, it can be all there, with a few words more.
+      return (common > 1 && share > ONE_LINE) || (common === whole.length - head.length && tail.length <= common + MORE && head.length > 1);
     };
     /** Whether a paragraph has all the fields that another had: they tell it however few its words are. */
     const hasFields = (s: Side, el: number, of: Side, from: number): boolean => {
@@ -484,14 +542,19 @@ export class Blocks {
       const head = kids[(at.get(first) ?? 0) - 1];
       if (isP(s, head) && !from.has(head) && rest(s, head, first, x)) return [head, first];
       const out = [first];
-      // Those that read together as the whole did are its pieces, however short they are.
-      let all = bare(s, first);
-      for (let k = (at.get(first) ?? -1) + 1, some = [first]; k < kids.length && !of.includes(all); k++) {
-        const next = kids[k];
-        if (!isP(s, next) || from.has(next)) break;
-        all += bare(s, next);
-        some.push(next);
-        if (of.includes(all)) return some;
+      // Those that read together as the whole did are its pieces, however short they are, and whichever of them is taken for it.
+      for (let begin = at.get(first) ?? 0; !of.includes(bare(s, first)) && begin >= 0; begin--) {
+        const some = kids.slice(begin, (at.get(first) ?? 0) + 1);
+        if (some.some((el) => !isP(s, el) || (el !== first && from.has(el)))) break;
+        let all = some.map((el) => bare(s, el)).join("");
+        for (let k = (at.get(first) ?? 0) + 1; !of.includes(all) && of.some((text) => text.startsWith(all)); k++) {
+          const next = kids[k];
+          if (!isP(s, next) || from.has(next)) break;
+          all += bare(s, next);
+          some.push(next);
+        }
+        if (some.length > 1 && of.includes(all)) return some;
+        if (!of.some((text) => text.includes(all))) break;
       }
       for (let k = (at.get(first) ?? -1) + 1; k < kids.length; k++) {
         const next = kids[k];
@@ -584,6 +647,43 @@ export class Blocks {
       if (b === undefined) continue;
       used.add(b.el);
       out.set(a.el, b.el);
+    }
+    return out;
+  }
+
+  /**
+   * By new line of `theirs` that stands where it took out several, of these that stand here all the same the last one that
+   * it comes behind, and the first one that it comes before: by the name or the words it shares with them, or else as
+   * one in the place of those that are gone, in their order from the last.
+   */
+  #roundStanding(B: readonly number[], T: readonly number[], toT: ReadonlyMap<number, number>, fromT: ReadonlyMap<number, number>, standing: ReadonlyMap<number, number>): Map<number, { readonly after: number | undefined; readonly before: number | undefined }> {
+    const out = new Map<number, { readonly after: number | undefined; readonly before: number | undefined }>();
+    if (standing.size === 0) return out;
+    const words = (s: Side, el: number): Set<string> => new Set(this.#words(s, el).toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []);
+    for (let i = 0; i < T.length; i++) {
+      if (fromT.has(T[i] as number)) continue;
+      let j = i;
+      while (j < T.length && !fromT.has(T[j] as number)) j++;
+      const [before, next] = [fromT.get(T[i - 1] ?? -1), fromT.get(T[j] ?? -1)];
+      const news = T.slice(i, j);
+      const went = B.slice(before === undefined ? 0 : B.indexOf(before) + 1, next === undefined ? B.length : B.indexOf(next)).filter((x) => !toT.has(x));
+      i = j;
+      if (!went.some((x) => standing.has(x)) || news.length * went.length > MOST) continue;
+      const [ys, xs] = [news.map((y) => words(this.#t, y)), went.map((x) => words(this.#b, x))];
+      const one = (y: number | undefined, x: number | undefined): boolean => y !== undefined && x !== undefined && this.#name(this.#t, y) !== "" && this.#name(this.#t, y) === this.#name(this.#b, x);
+      const share = (p: ReadonlySet<string>, q: ReadonlySet<string>): number => [...p].filter((w) => q.has(w)).length / Math.max(p.size, q.size, 1);
+      const like = ys.map((p, k) => xs.map((q, l) => (one(news[k], went[l]) ? 2 : share(p, q) < KIN ? 0 : share(p, q))));
+      const none = like.every((row) => row.every((v) => v === 0));
+      const gone = went.flatMap((x, l) => (standing.has(x) ? [] : [l]));
+      let from = 0;
+      news.forEach((y, k) => {
+        const row = (like[k] ?? []).slice(from);
+        const most = Math.max(0, ...row);
+        const at = most > 0 ? from + row.indexOf(most) : none && gone.length > 0 ? (gone[Math.max(0, gone.length - news.length + k)] ?? 0) : none ? went.length - news.length + k : from - 1;
+        const here = (x: number | undefined): number | undefined => (x === undefined ? undefined : standing.get(x));
+        out.set(y, { after: here(went.slice(0, at + 1).findLast((x) => standing.has(x))), before: here(went.slice(at + 1).find((x) => standing.has(x))) });
+        if (most > 0) from = at;
+      });
     }
     return out;
   }
@@ -1277,7 +1377,8 @@ const PAGES: Readonly<Record<string, readonly string[]>> = {
 const SECTION = "headerReference footerReference footnotePr endnotePr type pgSz pgMar paperSrc pgBorders lnNumType pgNumType cols formProt vAlign noEndnote titlePg textDirection bidi rtlGutter docGrid printerSettings sectPrChange".split(" ").map((x) => `w:${x}`);
 
 /** The halves of ranges in a stretch whose other half is not in it: they stay where the stretch was. */
-export function halves(xml: string): string {
+export const halves = (xml: string): string => unclosed(xml).map((x) => x.xml).join("");
+function unclosed(xml: string): { readonly xml: string }[] {
   const all = [...xml.matchAll(RANGES)].map((m) => ({ kind: m[1] ?? "", half: m[2], id: m[3], xml: m[0] }));
-  return all.filter((x) => !all.some((y) => y.kind === x.kind && y.id === x.id && y.half !== x.half)).map((x) => x.xml).join("");
+  return all.filter((x) => !all.some((y) => y.kind === x.kind && y.id === x.id && y.half !== x.half));
 }
