@@ -16,21 +16,24 @@ import { openedEdits, StringTable, visibilityEdits, writeCells, type CellChange 
 import { colsSplice, layoutEdit, type LineHidden, type RowHeight } from "../sheet-write/layout.ts";
 import { readWorkbook, type CellModel, type DefinedName, type PrintFacts, type SheetModel } from "../sml/index.ts";
 import { relOfType } from "../sml/book-parts.ts";
-import { elementRange, spliceXml, type XmlSplice } from "../xml/index.ts";
-import { ledAreas, union, type Onto } from "./asks.ts";
+import { elementRange, escapeAttribute, spliceXml, type XmlSplice } from "../xml/index.ts";
+import { asksOf, calledNow, calledTheirs, isOne, ledAreas, meets, union, type Onto } from "./asks.ts";
 import { bringBeside } from "./beside.ts";
 import { Carrier } from "./carry.ts";
 import { commentsOf, hasWork, putOn, takeOff, type CommentWork } from "./comments.ts";
 import { ledFormula, united, type Routes } from "./formulas.ts";
-import { Frames, type FrameWhy } from "./frames.ts";
+import { Frames, TABLES, type FrameWhy } from "./frames.ts";
 import { grafted } from "./graft.ts";
 import { Looks } from "./ink.ts";
 import type { LeftOut, Spot, ThingClash } from "./join.ts";
 import type { MergedLines } from "./lines.ts";
+import { headed, resizedTables, untabled } from "./tables.ts";
 
 export interface ThingsAsk {
   readonly book: HolderBook;
+  readonly base: HolderBook;
   readonly theirs: HolderBook;
+  readonly now: HolderBook;
   readonly did: BookDiff;
   readonly meanwhile: BookDiff;
   readonly prefer: "now" | "theirs";
@@ -74,11 +77,13 @@ class ThingsJoin {
   }
 
   made(): HolderBook {
+    this.#ranges(this.#ontos());
     this.#bare();
     const ontos = this.#ontos();
     this.#looks();
     this.#sizes();
     if (ontos.length > 0) this.#standing(ontos);
+    this.#untabled(ontos);
     this.#names();
     this.#pivots();
     this.#shown();
@@ -104,7 +109,7 @@ class ThingsJoin {
   }
 
   /** Both sides changed one thing: told once, and which of the two stands. */
-  #clash(item: string, its: string, sheet: SheetKey | null, over: ThingClash["over"]): "now" | "theirs" {
+  #clash(item: string, its: string | null, sheet: SheetKey | null, over: ThingClash["over"]): "now" | "theirs" {
     const { prefer } = this.#ask;
     if (!this.#met.has(item)) this.clashes.push({ item, of: "thing", its, sheet, over, stands: prefer });
     this.#met.add(item);
@@ -130,6 +135,30 @@ class ThingsJoin {
       return sheet === undefined ? [] : [{ sheet, did: NOTHING, lines: null, isNew: () => true, meanwhile: null, key, routes, item: () => null }];
     });
     return [...kept, ...news];
+  }
+
+  /** The tables that both have over the cells of both, and a heading over each column of every one. */
+  #ranges(ontos: readonly Onto[]): void {
+    const asks = [];
+    for (const o of ontos) {
+      const made = this.#sheet(o.key);
+      for (const a of made === undefined ? [] : asksOf(TABLES, o)) {
+        const table = a.cut.flatMap((c) => made?.tables.find((x) => x.name === calledNow(o, c.name)) ?? [])[0];
+        const [area] = ledAreas(o.routes.theirs, o.sheet.key, a.put === null ? [] : [a.put.range]);
+        if (made === undefined || a.put === null || table === undefined || area === undefined || calledTheirs(o, a.put.name) !== table.name) continue;
+        const range = a.grew === "theirs" || (a.grew === null && a.its === null && !a.isLedNow) ? area : union(table.range, area);
+        if (isOne(range, table.range)) continue;
+        const others = made.tables.some((t) => t !== table && meets(t.range, range)) || made.merges.some((m) => meets(m, range) && !meets(m, table.range));
+        if (range.top !== table.range.top || range.left !== table.range.left || others) this.left.push({ item: a.item, sheet: o.key, at: spotOf(o, [range]), why: "over_another" });
+        else asks.push({ sheet: made, table, range });
+      }
+    }
+    this.#book = resizedTables(this.#book, asks);
+    for (const o of ontos) {
+      const s = this.#sheet(o.key);
+      // A sheet that nothing came to keeps what it has.
+      if (s !== undefined && s.tables.length > 0 && this.#ask.now.model.sheets.find((x) => x.key === o.key)?.cells !== s.cells) this.#book = headed(this.#book, o.key);
+    }
   }
 
   /** The last lines that `theirs` took out: emptied by now, they leave no size and no look behind. */
@@ -316,10 +345,14 @@ class ThingsJoin {
     if (colour !== undefined && childNamed(t, t.root, "sheetPr") === undefined) splices.push({ from: first, to: first, text: `<${p}sheetPr>${grafted(from, colour, { prefix: p })}</${p}sheetPr>` });
     const views = childNamed(from, from.root, "sheetViews");
     const [view, own] = [views === undefined ? undefined : childNamed(from, views, "sheetView"), childNamed(t, childNamed(t, t.root, "sheetViews") ?? t.root, "sheetView")];
-    if (view !== undefined && own !== undefined && attrAt(from, view, "showGridLines")?.value === "0") {
+    if (view !== undefined && own !== undefined) {
       const at = t.nameEnd[own] ?? 0;
-      splices.push({ from: at, to: at, text: ' showGridLines="0"' });
+      const shows = ["showGridLines", "showRowColHeaders", "showZeros", "rightToLeft", "zoomScale", "zoomScaleNormal", "view"].flatMap((name) => { const v = attrAt(from, view, name)?.value; return v === undefined || attrAt(t, own, name) !== null ? [] : [` ${name}="${escapeAttribute(v, '"')}"`]; });
+      if (shows.length > 0) splices.push({ from: at, to: at, text: shows.join("") });
     }
+    const lock = childNamed(from, from.root, "sheetProtection");
+    const data = childNamed(t, t.root, "sheetData");
+    if (lock !== undefined && data !== undefined && childNamed(t, t.root, "sheetProtection") === undefined) { const { to } = elementRange(t, data); splices.push({ from: to, to, text: grafted(from, lock, { prefix: p }) }); }
     if (splices.length > 0) this.#write([{ part: made.part, text: spliceXml(t.source, splices) }], "settings");
     const now = this.#sheet(key);
     if (now !== undefined) this.#printed(now, s.print);
@@ -328,23 +361,24 @@ class ThingsJoin {
   // What stands on the cells.
 
   #standing(ontos: readonly Onto[]): void {
-    const { theirs } = this.#ask;
+    const { base, theirs, now } = this.#ask;
+    const sides = { base, theirs, now };
     const plan = new PartPlan(this.#book.doc);
     const looks = new Looks(theirs, this.#book);
     const used: string[] = [];
     const outcomeOn = (o: Onto) => ({
-      clashed: (item: string, its: string, over: ThingClash["over"]) => this.#clash(item, its, o.key, over),
+      clashed: (item: string, its: string | null, over: ThingClash["over"]) => this.#clash(item, its, o.key, over),
       left: (item: string, why: FrameWhy, over: ThingClash["over"]) => void this.left.push({ item, sheet: o.key, at: spotOf(o, over), why }),
     });
-    const frames = new Frames(plan, this.#book, theirs, new Carrier(plan, theirs.doc, used), looks, used);
+    const frames = new Frames(plan, this.#book, sides, new Carrier(plan, theirs.doc, used), looks, used);
     const comments: CommentWork[] = [];
     const last: (() => void)[] = [];
     for (const o of ontos) {
       const outcome = outcomeOn(o);
-      const ext = bringBeside(plan, this.#book, theirs, o, looks, outcome);
+      const { last: ext, isFilterGone } = bringBeside(plan, this.#book, sides, o, looks, outcome);
       const part = this.#sheet(o.key)?.part;
       if (part != null) last.push(() => { for (const s of ext) plan.splice(part, s); });
-      frames.bring(o, outcome);
+      frames.bring(o, outcome, isFilterGone);
       comments.push(commentsOf(o, this.#book, outcome.clashed));
     }
     const work = comments.filter(hasWork);
@@ -359,6 +393,17 @@ class ThingsJoin {
     const next = new PartPlan(this.#book.doc);
     putOn(next, this.#book, theirs, work);
     this.#built(next, "comments");
+  }
+
+  /** Formulas of `theirs` that name a table which `now` has not, and which could not be put there, read its cells. */
+  #untabled(ontos: readonly Onto[]): void {
+    for (const o of ontos)
+      for (const table of o.sheet.tables) {
+        const name = calledTheirs(o, table.name);
+        const [on, [area]] = [this.#sheet(o.key), ledAreas(o.routes.theirs, o.sheet.key, [table.range])];
+        if (on === undefined || area === undefined || this.#book.model.sheets.some((s) => s.tables.some((t) => t.name.toLowerCase() === name.toLowerCase()))) continue;
+        this.#book = untabled(this.#book, on, name, table, area);
+      }
   }
 
   // Names.
@@ -388,6 +433,10 @@ class ThingsJoin {
       const standing = mine?.now != null && scoped(mine.now, routes.now) !== undefined ? find(mine.now.name, scoped(mine.now, routes.now) ?? null) : find(a.old?.name ?? a.put?.name ?? "", to);
       const led = a.put === null ? null : ledFormula(a.put.formula, host(a.put), routes.theirs);
       const el = standing === undefined ? undefined : els[model.names.indexOf(standing)];
+      if (a.put !== null && standing === undefined && model.sheets.some((s) => s.tables.some((x) => x.name.toLowerCase() === a.put?.name.toLowerCase()))) {
+        this.left.push({ item: a.item, sheet: null, at: null, why: "name_taken" });
+        continue;
+      }
       if (a.put !== null && led !== null && standing?.formula === led.text && standing.name === a.put.name) continue;
       if (a.grew) {
         const still = standing === undefined ? null : ledFormula(standing.formula, standing.scope ?? model.sheets[0]?.key ?? (0 as SheetKey), stillIn(this.#book));

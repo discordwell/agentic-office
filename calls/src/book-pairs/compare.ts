@@ -1,8 +1,8 @@
 // compare for workbooks: the changes between two files, whoever made them.
-import { diffBooks, thingsOf, type BookDiff, type BookThings, type LostKind } from "@agentic-office/service/core/book-pairs";
+import { diffBooks, thingsOf, unsaidIn, type BookDiff, type BookThings, type LostKind, type UnsaidKind } from "@agentic-office/service/core/book-pairs";
 import { cellKey } from "@agentic-office/service/ao/xlsx";
 import type { Note, Refused } from "../types.ts";
-import { bookIn } from "../book/open.ts";
+import { bookIn, type Book } from "../book/open.ts";
 import { changesOf, movedOf } from "./changes.ts";
 import { addressOf } from "./lines.ts";
 import type { BookCompared } from "../book/types.ts";
@@ -19,6 +19,23 @@ const LOST: Readonly<Record<LostKind, string>> = {
   pictures: "pictures and drawings",
   macros: "macro parts",
 };
+
+const UNSAID: Readonly<Record<UnsaidKind, string>> = {
+  pictures: "has other pictures or shapes",
+  protection: "is protected otherwise",
+  groups: "has other groups of rows or columns",
+  breaks: "ends its pages after other rows",
+  screen: "shows otherwise on the screen: its zoom, its grid, its tab's colour",
+  table_looks: "has a table of another style, or with other rows chosen by its buttons",
+  messages: "says something else to who types into a list of choices",
+  resolved: "has comments that were marked as done, or open again",
+  book_protection: "The workbook is protected otherwise",
+};
+
+/** What differs between two files that no line has a word for, `more` what that means to who asked. */
+export function unsaidNotes(old: Book, now: Book, d: BookDiff, more: string): Note[] {
+  return unsaidIn(old, now, d).map(({ kind, sheet }) => ({ code: "no_word", line: sheet, said: `${sheet === null ? "" : `${sheet} `}${UNSAID[kind]}. No line of a workbook has words for that${more}.` }));
+}
 
 /** What the program that wrote the newer file did all over it, which is nobody's change. */
 export function notesOf(d: BookDiff, things: BookThings): Note[] {
@@ -52,5 +69,5 @@ export async function compareBooks(old: Uint8Array, now: Uint8Array): Promise<Bo
   if (!b.ok) return { ok: false, refused: [b.refused] };
   const d = diffBooks(a.book.model, b.book.model);
   const things = thingsOf(d);
-  return { ok: true, format: "workbook", changes: changesOf(d, things), moved: movedOf(d), notes: notesOf(d, things) };
+  return { ok: true, format: "workbook", changes: changesOf(d, things), moved: movedOf(d), notes: [...notesOf(d, things), ...unsaidNotes(a.book, b.book, d, ", and no change tells it")] };
 }

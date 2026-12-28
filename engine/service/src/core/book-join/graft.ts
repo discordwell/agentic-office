@@ -23,6 +23,9 @@ export function grafted(t: XmlTokens, root: number, g: Grafting): string {
     const uri = prefix === "" || prefix === "xml" ? undefined : resolvePrefix(t, el, prefix);
     if (uri !== undefined) declared.set(prefix, uri);
   };
+  // An element written with no prefix is of the namespace that stands round it there.
+  const own = attributesOf(t, root).some((a) => a.name === "xmlns") ? "" : (resolvePrefix(t, root, "") ?? "");
+  const plain = g.prefix === null && own !== "" ? ` xmlns="${escapeAttribute(own, '"')}"` : "";
   if (g.prefix === null)
     for (let e = t.parent[root] ?? -1; e !== -1; e = t.parent[e] ?? -1)
       for (const a of attributesOf(t, e)) if (a.name.startsWith("xmlns:") && !declared.has(a.name.slice(6))) declared.set(a.name.slice(6), decodeAttribute(a.raw));
@@ -51,10 +54,21 @@ export function grafted(t: XmlTokens, root: number, g: Grafting): string {
     return `<${name}${el === root ? ROOT : ""}${attrs}${inside === "" ? "/>" : `>${inside}</${name}>`}`;
   };
   const all = written(root);
-  const own = new Set(attributesOf(t, root).flatMap((a) => (a.name.startsWith("xmlns:") ? [a.name.slice(6)] : [])));
-  return all.replace(ROOT, () => [...declared].flatMap(([p, uri]) => (own.has(p) ? [] : [` xmlns:${p}="${escapeAttribute(uri, '"')}"`])).join(""));
+  const bound = new Set(attributesOf(t, root).flatMap((a) => (a.name.startsWith("xmlns:") ? [a.name.slice(6)] : [])));
+  return all.replace(ROOT, () => plain + [...declared].flatMap(([p, uri]) => (bound.has(p) ? [] : [` xmlns:${p}="${escapeAttribute(uri, '"')}"`])).join(""));
 }
 const ROOT = "\u0000";
+
+/** What an element of a part says of itself and in what it holds, without the cells it is on and the formulas it has. */
+export function settingsSaid(t: XmlTokens, el: number, past: (local: string) => boolean = () => false): string {
+  const attrs = attributesOf(t, el)
+    .filter((a) => !a.name.startsWith("xmlns") && !OWN.test(a.name) && !/^(?:sqref|ref|priority|dxfId)$/u.test(a.name))
+    .map((a) => `${a.name}=${decodeAttribute(a.raw)}`)
+    .sort();
+  const kids = childElements(t, el).filter((k) => !PLACED.test(localName(tagName(t, k))) && !past(localName(tagName(t, k))));
+  return `${localName(tagName(t, el))}[${attrs.join()}](${kids.map((k) => settingsSaid(t, k, past)).join("")})`;
+}
+const PLACED = /^(?:f|formula\d?|sqref|cfvo|numCache|strCache|multiLvlStrCache|ptCount)$/u;
 
 /** What an element says, whichever prefix, order of attributes and ids of its own it is written with. */
 export function sayingOf(xml: string): string {

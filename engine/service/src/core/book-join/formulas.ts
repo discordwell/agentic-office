@@ -69,6 +69,8 @@ export function linesBy(at: (n: number) => number | null, end: number): Lines {
 /** One version's sheets, by their keys and by the names its formulas give them. */
 export interface Routes {
   readonly names: SheetNames;
+  /** What each of its tables, by its name in lower case, is called in the file made, where that is another name. */
+  readonly tables?: ReadonlyMap<string, string>;
   readonly sheets: ReadonlyMap<SheetKey, Route>;
 }
 
@@ -130,6 +132,14 @@ function within(t: Target, r: Omit<Rect, "sheet">): Target {
   return t;
 }
 
+/** A table by the name it has in the file made; null for one that keeps its own, and for a name of something else. */
+function calledThere({ prefix, target }: Extract<Token, { kind: "ref" }>, { tables }: Routes): string | null {
+  const own = target.kind === "structured" ? target.table : target.kind === "name" ? target.name : "";
+  const to = tables?.get(own.toLowerCase());
+  if (to === undefined || to === own) return null;
+  return target.kind === "structured" ? refText(prefix, { ...target, table: to }) : target.kind === "name" ? refText(prefix, { ...target, name: to }) : null;
+}
+
 /** `stored`, on the sheet `on` of a version, as the file made has it; null for one that does not read. */
 export function ledFormula(stored: string, on: SheetKey, routes: Routes): Led | null {
   const read = tokenizeFormula(stored);
@@ -139,7 +149,8 @@ export function ledFormula(stored: string, on: SheetKey, routes: Routes): Led | 
   const words = new Map<number, string>();
   const print = (t: Extract<Token, { kind: "ref" }>, k: number): string | null => {
     const p = t.prefix;
-    if ((p !== null && p.book !== null) || t.target.kind === "error" || t.target.kind === "structured") return null;
+    if (t.target.kind === "structured" || (t.target.kind === "name" && p === null)) return calledThere(t, routes);
+    if ((p !== null && p.book !== null) || t.target.kind === "error") return null;
     const key = p?.first == null ? on : routes.names.key(p.first);
     const route = key === null ? undefined : routes.sheets.get(key);
     if (route === undefined) return null;
@@ -209,7 +220,7 @@ export function growthsOf(base: Led, side: Led): readonly Growth[] | null {
     if (x === undefined || y === undefined || x.kind !== y.kind) return null;
     const [from, to] = [base.targets.get(i)?.rect, side.targets.get(j)?.rect];
     if (from === undefined || to === undefined) {
-      if (base.tokens.text.slice(x.start, x.end).toUpperCase() !== side.tokens.text.slice(y.start, y.end).toUpperCase()) return null;
+      if ((base.said.get(i) ?? base.tokens.text.slice(x.start, x.end)).toUpperCase() !== (side.said.get(j) ?? side.tokens.text.slice(y.start, y.end)).toUpperCase()) return null;
     } else if (same(from, to)) continue;
     else if (holds(to, from) && (from.top < from.bottom || from.left < from.right)) out.push({ from, to });
     else return null;

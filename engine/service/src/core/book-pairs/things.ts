@@ -113,7 +113,7 @@ class Things {
   }
 
   /** Each of `old` with the one of `now` that is the same thing: at its own cells, or else by what it says. */
-  #paired<T>(old: readonly T[], now: readonly T[], areas: (x: T) => readonly Area[], says: (x: T) => string): Both<T>[] {
+  #paired<T>(old: readonly T[], now: readonly T[], areas: (x: T) => readonly Area[], says: (x: T) => string, isOneAt: (a: T, b: T) => boolean = () => false): Both<T>[] {
     const out: Both<T>[] = [];
     // Most are the same at the same cells: a sheet may have fifty thousand merged ones.
     const at = Map.groupBy(now, (b) => `${says(b)}|${areasText(areas(b))}`);
@@ -135,7 +135,8 @@ class Things {
     for (const a of left) {
       const [first] = areas(a);
       const is = first === undefined ? null : areaNow(this.#s.map, first);
-      const here = (is === null ? [] : (starting.get(corner(is)) ?? [])).filter((b) => free.has(b) && this.#areas(areas(a), areas(b)) !== "other");
+      const at = (is === null ? [] : (starting.get(corner(is)) ?? [])).filter((b) => free.has(b));
+      const here = at.filter((b) => this.#areas(areas(a), areas(b)) !== "other").concat(at.filter((b) => isOneAt(a, b)));
       const b = here.find((x) => says(a) === says(x)) ?? here[0] ?? words.get(says(a))?.find((x) => free.has(x));
       if (b === undefined) rest.push(a);
       else {
@@ -337,7 +338,7 @@ class Things {
       lists: this.#differing(this.#paired(old.validations, now.validations, (v) => v.at, (v) => `${v.type} ${v.listValues?.join() ?? ""}`), old.validations, (a, b) => this.#lists(a, b)),
       notes: this.#notes(),
       links: this.#paired(old.hyperlinks, now.hyperlinks, (h) => [h.at], linkSays).filter((l) => l.grew === true || l.old === null || l.now === null || linkSays(l.old) !== linkSays(l.now)),
-      tables: this.#paired(old.tables, now.tables, (t) => [t.range], (t) => t.name.toLowerCase()).filter((t) => t.grew === true || t.old === null || t.now === null || t.old.name !== t.now.name || this.#areas([t.old.range], [t.now.range]) === "other"),
+      tables: this.#paired(old.tables, now.tables, (t) => [t.range], (t) => t.name.toLowerCase(), (a, b) => a.columns.length === b.columns.length && a.columns.every((c, k) => c.name === b.columns[k]?.name)).filter((t) => t.grew === true || t.old === null || t.now === null || t.old.name !== t.now.name || this.#areas([t.old.range], [t.now.range]) === "other"),
       charts: this.#charts(),
       shown: sheetSettings(old, now, this.#isAnew, (a, b) => this.#areas(a, b), ({ rows, cols }) => ({ rows: rows === 0 ? 0 : (linesNow(this.#s.map.rows, 1, rows)?.[1] ?? 0), cols: cols === 0 ? 0 : (linesNow(this.#s.map.cols, 1, cols)?.[1] ?? 0) })),
       bare: { rows: this.#bare("rows"), cols: this.#bare("cols") },

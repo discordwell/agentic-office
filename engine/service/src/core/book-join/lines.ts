@@ -197,9 +197,9 @@ function bring(a: LineAsk, head: Node, byBase: ReadonlyMap<number, Node>, fresh:
       clashes.push({ kind: "gone", base, by: "now" });
       if (a.prefer === "now") continue;
     } else if (!isNew) continue;
-    // A blank line that both put in at one place is one.
+    // A blank line is the room for the one that `now` put in at the same place, or the same one.
     const beside = node === undefined ? at.after : null;
-    if (base === null && !a.fillsTheirs(t) && beside !== null && beside.now !== null && beside.theirs === null && a.now.from(beside.now) === null && !a.fillsNow(beside.now)) {
+    if (base === null && !a.fillsTheirs(t) && beside !== null && beside.now !== null && beside.theirs === null && a.now.from(beside.now) === null) {
       beside.theirs = t;
       at = beside;
       continue;

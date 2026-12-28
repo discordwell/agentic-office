@@ -5,7 +5,7 @@ import { diffBooks, thingsOf } from "@agentic-office/service/core/book-pairs";
 import type { WorkbookModel } from "@agentic-office/service/core/sml";
 import type { JoinOptions, Note, Refused, Versions } from "../types.ts";
 import { changesOf, movedOf, toldOf } from "./changes.ts";
-import { notesOf } from "./compare.ts";
+import { notesOf, unsaidNotes } from "./compare.ts";
 import { bookIn } from "../book/open.ts";
 import { calculator } from "../book/calculator.ts";
 import { addressOf, cellLine, colsText, orderLine, rowLine, rowsText } from "./lines.ts";
@@ -39,6 +39,8 @@ const WHY: Readonly<Record<string, string>> = {
   kept_cell: "it belongs to an array, a data table or a PivotTable, which no single cell of is written",
   formula_unread: "its formula is one that ao does not write",
   over_another: "another one of its kind stands on these cells",
+  under_merge: "the file has merged this cell with others, which hide it",
+  holds_values: "some of these cells hold something in the file, which merged they would hide",
   name_taken: "the file has another thing of its name",
   pivot_made: "a PivotTable is made in Excel, over the list it counts",
   read_by_formulas: "formulas of the file name the table",
@@ -98,8 +100,9 @@ export async function joinWorkbooks({ base, theirs, now }: Versions, { prefer = 
     moved: movedOf(d),
     clashes: made.clashes.flatMap((c): BookClash[] => {
       if (c.of === "thing") {
-        const [its, own] = [byItem.get(c.item), byNow.get(c.its)];
-        return its === undefined || own === undefined ? [] : [{ id: its.id, part: its.part, ...placeOf(model, c, its), base: its.was, theirs: its.now, now: own.now, stands: c.stands }];
+        const [its, own] = [byItem.get(c.item), c.its === null ? null : byNow.get(c.its)];
+        // Something of it that its line has no word for is another in `now`: the line is as it was.
+        return its === undefined || own === undefined ? [] : [{ id: its.id, part: its.part, ...placeOf(model, c, its), base: its.was, theirs: its.now, now: own === null ? its.was : own.now, stands: c.stands }];
       }
       const at = c.made === null ? (c.theirs === null ? addressAt(b.model, c.base ?? { sheet: 0 as never, row: 0, col: 0 }) : addressAt(t.model, c.theirs)) : addressAt(model, c.made);
       const change = byItem.get(c.item);
@@ -107,6 +110,6 @@ export async function joinWorkbooks({ base, theirs, now }: Versions, { prefer = 
       return [{ id: change.id, part: change.part, ...at, base: textAt(b.model, c.base, c.of), theirs: textAt(t.model, c.theirs, c.of), now: textAt(n.model, c.now, c.of), stands: c.stands }];
     }),
     differs: changesOf(diffBooks(t.model, model)),
-    notes: [...notesOf(made.did, thingsOf(made.did)), ...made.left.map((l) => leftOut(t.model, l, byItem.get(l.item)))],
+    notes: [...notesOf(made.did, thingsOf(made.did)), ...unsaidNotes(b, t, made.did, ", and it did not come over"), ...made.left.map((l) => leftOut(t.model, l, byItem.get(l.item)))],
   };
 }

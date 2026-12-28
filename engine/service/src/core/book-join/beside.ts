@@ -1,22 +1,25 @@
 // What stands in a sheet's own part beside its cells, taken from `theirs` as its elements are: its filter, merged cells,
 // colour rules, lists of choices and links, each over the cells where they stand in the file made, its formulas led.
-import type { Area } from "@agentic-office/types";
+import type { Area, SheetKey } from "@agentic-office/types";
 import type { PartPlan } from "../deck-write/parts.ts";
 import { relationshipsOf } from "../opc/index.ts";
 import type { HolderBook } from "../refs/index.ts";
 import { descendantsNamed } from "../refs/parts/xml.ts";
 import { areaOfText, areaText, attrAt, attrSplice, childNamed, childrenNamed, listSplices, localOf, removal, sqrefAreas, textOf, textSplice, tokensOf } from "../refs/sheet-xml.ts";
+import { filterNames } from "../sheet-ops/filter-move.ts";
 import { AFTER_MERGES } from "../sheet-ops/merges.ts";
 import { PRINTING_ON, slot } from "../sheet-write/page-settings.ts";
 import { cellPrefix } from "../sheet-write/rows.ts";
 import type { SheetModel } from "../sml/index.ts";
 import { X14, XM } from "../sml/rules.ts";
 import { relId } from "../sml/xml.ts";
-import { attribute, childElements, elementRange, namespaceOf, textContent, type XmlSplice, type XmlTokens } from "../xml/index.ts";
-import { asksOf, isOne, ledAreas, meets, union, type Ask, type KindOf, type Onto } from "./asks.ts";
+import { attribute, attributesOf, childElements, escapeAttribute, elementRange, namespaceOf, textContent, type XmlSplice, type XmlTokens } from "../xml/index.ts";
+import { asksOf, calledNow, isOne, ledAreas, meets, union, type Ask, type KindOf, type Onto } from "./asks.ts";
 import { filledFormula, ledFormula, united } from "./formulas.ts";
-import { grafted, sayingOf } from "./graft.ts";
+import { TABLES } from "./frames.ts";
+import { grafted, sayingOf, settingsSaid } from "./graft.ts";
 import type { Looks } from "./ink.ts";
+import { isTableRead } from "./tables.ts";
 
 type Name = "filter" | "merges" | "colours" | "lists" | "links";
 interface Thing {
@@ -69,8 +72,13 @@ const EXT: Partial<Record<Name, { readonly uri: string; readonly list: string }>
 
 /** What came of the asks of one sheet: those both sides changed, and those that find no room. */
 export interface Outcome {
-  readonly clashed: (item: string, its: string, over: readonly Area[]) => "now" | "theirs";
-  readonly left: (item: string, why: "over_another", over: readonly Area[]) => void;
+  readonly clashed: (item: string, its: string | null, over: readonly Area[]) => "now" | "theirs";
+  readonly left: (item: string, why: "over_another" | "holds_values", over: readonly Area[]) => void;
+}
+/** What goes on the part after all else, and whether the sheet has its filter no more. */
+export interface Brought {
+  readonly last: readonly XmlSplice[];
+  readonly isFilterGone: boolean;
 }
 
 interface Put {
@@ -81,16 +89,21 @@ interface Put {
   readonly from: "main" | "x14";
   /** The element of the file made that it takes the place of. */
   readonly cut: readonly number[];
+  /** Attributes that `now` gave it and `theirs` left as they were. */
+  readonly kept: ReadonlyMap<string, string>;
 }
 
 /** Brings them on the parts of `plan`; `looks` takes the looks of the rules. What is given back goes on the part after all else. */
-export function bringBeside(plan: PartPlan, book: HolderBook, theirs: HolderBook, o: Onto, looks: Looks, outcome: Outcome): XmlSplice[] {
+export function bringBeside(plan: PartPlan, book: HolderBook, { base, theirs, now }: { readonly base: HolderBook; readonly theirs: HolderBook; readonly now: HolderBook }, o: Onto, looks: Looks, outcome: Outcome): Brought {
   const made = book.model.sheets.find((s) => s.key === o.key);
-  if (made?.part == null || o.sheet.part === null) return [];
+  if (made?.part == null || o.sheet.part === null) return { last: [], isFilterGone: false };
   const { part } = made;
   const last: XmlSplice[] = [];
   const [t, from] = [plan.tokens(made.part), tokensOf(theirs.doc, o.sheet.part)];
   const g = new Grafts(plan, theirs, o, looks, from, t, made);
+  // A table that `theirs` made a list again goes with this write.
+  const leaving = new Set(asksOf(TABLES, o).flatMap((a) => (a.put === null && a.its === null ? a.cut.map((c) => calledNow(o, c.name)) : [])));
+  const tables = made.tables.filter((x) => !leaving.has(x.name) || isTableRead(book, x));
   const puts: Put[] = [];
   const cuts = new Map<Name, Set<number>>();
   const grown: XmlSplice[] = [];
@@ -119,6 +132,8 @@ export function bringBeside(plan: PartPlan, book: HolderBook, theirs: HolderBook
         const same = el !== undefined && at[0] !== undefined && g.saying(k.name, el, areas) === g.standing(k.name, els[at[0]] ?? 0);
         if (same || outcome.clashed(a.item, a.its, over) === "now") continue;
       } else if (a.put === null && at.length === 0) continue;
+      // Something of it that no word is for: another gap between two bars, a message beside a list.
+      else if (a.old !== null && a.cut[0] !== undefined && k.name !== "lists" && isElsewise(k, o, a.old, a.cut[0], base, now) && outcome.clashed(a.item, null, over) === "now") continue;
       if (el === undefined) {
         for (const n of at) gone.add(n);
         continue;
@@ -126,17 +141,25 @@ export function bringBeside(plan: PartPlan, book: HolderBook, theirs: HolderBook
       // One whose cells are as they were has those that the lines of both sides gave it.
       const isSpread = a.cut.length === 1 && at[0] !== undefined && isStill(k, o, a);
       const wide = isSpread ? spread(areas, k.areas(all[at[0] ?? 0] as Thing)) : areas;
+      // A table has the buttons of a filter over its cells already.
+      if (k.name === "filter" && tables.some((x) => wide.every((c) => meets(x.range, c) && c.top >= x.range.top && c.bottom <= x.range.bottom && c.left >= x.range.left && c.right <= x.range.right))) continue;
       const others = k.alone ? all.flatMap((x, n) => (gone.has(n) || at.includes(n) || !k.areas(x).some((b) => wide.some((c) => meets(b, c))) ? [] : [n])) : [];
       const isSame = others.length === 1 && g.saying(k.name, el, wide) === g.standing(k.name, els[others[0] ?? 0] ?? 0);
       if (isSame) continue;
-      if (others.length > 0 || (k.name === "merges" && made.tables.some((x) => wide.some((c) => meets(x.range, c)))) || puts.some((p) => p.kind === k && k.alone && p.areas.some((b) => wide.some((c) => meets(b, c))))) {
+      if (others.length > 0 || ((k.name === "merges" || k.name === "filter") && tables.some((x) => wide.some((c) => meets(x.range, c)))) || puts.some((p) => p.kind === k && k.alone && p.areas.some((b) => wide.some((c) => meets(b, c))))) {
         outcome.left(a.item, "over_another", wide);
+        continue;
+      }
+      // Merged, they would show the first alone.
+      if (k.name === "merges" && wide.some((c) => isHiding(made, o.sheet, c, a.put as Area))) {
+        outcome.left(a.item, "holds_values", wide);
         continue;
       }
       // The same rule is there already.
       if (!k.alone && at.length === 0 && els.some((e, n) => !gone.has(n) && g.saying(k.name, el, wide) === g.standing(k.name, e))) continue;
       for (const n of at) gone.add(n);
-      puts.push({ kind: k, item: a.item, el, areas: wide, from: a.put?.from ?? "main", cut: at.map((n) => els[n] ?? 0) });
+      const kept = k.name === "lists" && a.old !== null && a.cut[0] !== undefined ? ownSettings(k, o, a.old, a.cut[0], el, base, now, from) : new Map<string, string>();
+      puts.push({ kind: k, item: a.item, el, areas: wide, from: a.put?.from ?? "main", cut: at.map((n) => els[n] ?? 0), kept });
     }
   }
   const splice = (x: XmlSplice): void => plan.splice(part, x);
@@ -149,11 +172,15 @@ export function bringBeside(plan: PartPlan, book: HolderBook, theirs: HolderBook
     const of = puts.filter((p) => p.kind === k);
     if (off.length + of.length === 0) continue;
     if (k.name === "links") g.unlink(off);
-    const texts = (which: "main" | "x14"): string[] => of.filter((p) => p.from === which).map((p) => g.text(k.name, p.el, p.areas, order.of));
+    const texts = (which: "main" | "x14"): string[] => of.filter((p) => p.from === which).map((p) => g.text(k.name, p.el, p.areas, order.of, p.kept));
     for (const s of listed(t, k.name, off, texts("main"))) splice(s);
     last.push(...extended(t, k.name, off, texts("x14")));
   }
-  return last;
+  const to = puts.find((p) => p.kind.name === "filter")?.areas[0] ?? null;
+  const isFilterGone = made.autoFilter !== null && to === null && (cuts.get("filter")?.size ?? 0) > 0;
+  // Excel keeps the cells of a filter under a name of its own.
+  if (to !== null || isFilterGone) for (const s of filterNames(plan.doc, book.model, new Map([[made, { from: made.autoFilter === null ? null : { ...made.autoFilter, sheet: made.key }, to: to === null ? null : { ...to, sheet: made.key } }]]))) plan.splice(book.model.part, s);
+  return { last, isFilterGone };
 }
 
 /** The thing of the file made that one of `now` is: over the same cells, or the first over some of them. */
@@ -167,6 +194,43 @@ function placeOf(k: Kind, o: Onto, all: readonly Thing[], x: Thing, gone: Readon
   // Among several over the same cells, the one with the same place among them.
   const rank = k.all(own).filter((y) => (y.from ?? "main") === (x.from ?? "main") && alike(ledAreas(o.routes.now, own.key, k.areas(y)))).indexOf(x);
   return same[Math.max(0, Math.min(rank, same.length - 1))] ?? free.find((n) => k.areas(all[n] as Thing).some((a) => areas.some((b) => meets(a, b)))) ?? -1;
+}
+
+/** The element that a thing of a version's sheet is, with the tokens it is in. */
+function elementOf(k: Kind, book: HolderBook, key: SheetKey, x: Thing): { readonly t: XmlTokens; readonly el: number } | null {
+  const s = book.model.sheets.find((y) => y.key === key);
+  if (s?.part == null) return null;
+  const t = tokensOf(book.doc, s.part);
+  const [all, els] = [k.all(s), k.elements(t)];
+  const el = all.length === els.length ? els[all.indexOf(x)] : undefined;
+  return el === undefined ? null : { t, el };
+}
+/** Whether `now` changed something of a thing that its cells, its test and its look do not say. */
+function isElsewise(k: Kind, o: Onto, old: Thing, its: Thing, base: HolderBook, now: HolderBook): boolean {
+  const m = o.meanwhile;
+  // A program that writes the file anew spells each its own way.
+  if (m === null || JSON.stringify(base.model.savedBy) !== JSON.stringify(now.model.savedBy)) return false;
+  const [a, b] = [elementOf(k, base, m.s.old.key, old), elementOf(k, now, m.s.now.key, its)];
+  return a !== null && b !== null && settingsSaid(a.t, a.el) !== settingsSaid(b.t, b.el);
+}
+/** The attributes of a list of choices that `now` changed or put in and `theirs` did not touch: its messages. */
+function ownSettings(k: Kind, o: Onto, old: Thing, its: Thing, el: number, base: HolderBook, now: HolderBook, from: XmlTokens): Map<string, string> {
+  const m = o.meanwhile;
+  const [a, b] = m === null ? [null, null] : [elementOf(k, base, m.s.old.key, old), elementOf(k, now, m.s.now.key, its)];
+  const out = new Map<string, string>();
+  if (a === null || b === null) return out;
+  for (const { name } of attributesOf(b.t, b.el)) {
+    const [was, is, theirs] = [attrAt(a.t, a.el, name)?.value, attrAt(b.t, b.el, name)?.value, attrAt(from, el, name)?.value];
+    if (is !== undefined && is !== was && theirs === was && !/^(?:sqref|ref|xmlns.*|\w+:.*)$/u.test(name)) out.set(name, is);
+  }
+  return out;
+}
+const isHeld = (s: SheetModel, row: number, col: number): boolean => { const c = s.cells.get(row, col); return c !== undefined && (c.input.kind !== "empty" || c.cached !== null); };
+/** Whether merging the cells `a` of a sheet would hide something in them that the merged ones of `theirs` do not hide there. */
+function isHiding(s: SheetModel, theirs: SheetModel, a: Area, its: Area): boolean {
+  for (let r = a.top; r <= a.bottom; r++)
+    for (const c of s.cells.row(r)) if (c.at.col >= a.left && c.at.col <= a.right && (r !== a.top || c.at.col !== a.left) && isHeld(s, r, c.at.col) && !isHeld(theirs, its.top + r - a.top, its.left + c.at.col - a.left)) return true;
+  return false;
 }
 
 /** Whether `theirs` left the cells of the thing as they were in base, but for lines. */
@@ -257,7 +321,7 @@ class Grafts {
     [this.#plan, this.#theirs, this.#o, this.#looks, this.#from, this.#t, this.#made] = [plan, theirs, o, looks, from, t, made];
   }
 
-  text(name: Name, el: number, areas: readonly Area[], order: ReadonlyMap<number, number> | null): string {
+  text(name: Name, el: number, areas: readonly Area[], order: ReadonlyMap<number, number> | null, kept: ReadonlyMap<string, string> = new Map()): string {
     const [t, o] = [this.#from, this.#o];
     const { theirs } = o.routes;
     const sheet = o.sheet.key;
@@ -266,9 +330,11 @@ class Grafts {
     // A rule's formula is written for its first cell, and reads as far from any other of its cells.
     const led = (f: string): string => (anchor === undefined || areas[0] === undefined ? null : filledFormula(f, sheet, anchor.top, areas[0].top, theirs)) ?? f;
     const x14 = namespaceOf(t, el) === X14;
-    return grafted(t, el, {
+    const more = [...kept].filter(([attr]) => attrAt(t, el, attr) === null).map(([attr, value]) => ` ${attr}="${escapeAttribute(value, '"')}"`).join("");
+    const text = grafted(t, el, {
       prefix: cellPrefix(this.#t),
       attr: (e, attr, value) => {
+        if (e === el && kept.has(attr)) return kept.get(attr) ?? value;
         if (attr === "sqref") return cells;
         if (attr === "ref") return e === el ? cells : (ledAreas(theirs, sheet, sqrefAreas(value) ?? []).map(areaText).join(" ") || value);
         if (attr === "dxfId" && !x14) return String(this.#looks.rule(Number(value)) ?? "") || null;
@@ -284,6 +350,7 @@ class Grafts {
         return local === "f" || /^formula\d?$/u.test(local) ? led(text) : text;
       },
     });
+    return more === "" ? text : text.replace(/^<[^\s/>]+/u, (tag) => tag + more);
   }
 
   /** What the element says there, to hold against one that stands. */
