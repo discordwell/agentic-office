@@ -251,3 +251,14 @@ test("a line that comes back because the other side changed its words brings the
   expect([await texts(r.file), await remarks(r.file)]).toEqual([["Boats and oars", "Tar is bought in Ayr.", "That is all."], ["Which shed?"]]);
   expect(r.clashes).toMatchObject([{ base: TAR, now: null, stands: "theirs" }]);
 });
+
+test("a new comment comes over onto words that the other side wrote anew, with its mark behind its beginning", async () => {
+  const from = word(para(run(BOATS)) + para(run(TAR)));
+  const theirs = await said(from, { comment: await lineOf(from, "bought"), text: "Is it?", on: "bought" });
+  for (const now of [{ find: "is bought", text: "comes" }, { find: "bought", text: "sold" }])
+    for (const tracked of [false, true]) {
+      const r = await joined({ base: from, theirs, now: await said(from, now) }, { tracked });
+      expect(await remarks(r.file)).toEqual(["Is it?"]);
+      expect(partOf(r.file)).toMatch(/commentRangeStart.*commentRangeEnd.*commentReference/su);
+    }
+});
