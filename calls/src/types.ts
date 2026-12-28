@@ -667,6 +667,8 @@ export interface WordCompared extends ComparedBase {
 export interface WordClash extends ClashBase {
   readonly part: Part | null;
   readonly para: string | null;
+  /** The words of the new comments for which a line stands that the other side took out; left out where there is none. */
+  readonly comments?: readonly string[];
 }
 
 export interface WordJoined extends JoinedBase {

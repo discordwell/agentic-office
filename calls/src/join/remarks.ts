@@ -54,16 +54,16 @@ export function remarksOf(B: Layout, T: Layout, N: Layout, theirs: Pairs, now: P
   const inNow = new Map(commentsBetween(B, N, now).pairs.map((p) => [p.was.id, p.is] as const));
   // One that both put in is there already.
   const there = news.length === 0 ? new Set<string>() : new Set(commentsBetween(T, N, mine()).pairs.flatMap((p) => (p.was.text === p.is.text && !p.elsewhere && !p.shifted ? [p.was.id] : [])));
-  const moved = changed.filter(({ was, elsewhere }) => elsewhere && inNow.has(was.id));
-  const stays = changed.flatMap(({ was, is, elsewhere }) => {
+  const both = changed.flatMap(({ was, is, elsewhere }) => {
     const to = inNow.get(was.id);
-    return elsewhere || to === undefined ? [] : [{ was, theirs: is, now: to }];
+    return to === undefined ? [] : [{ was, theirs: is, now: to, elsewhere }];
   });
   return {
-    added: [...news.filter((n) => !there.has(n.id)), ...moved.map(({ is }) => is)].map((n) => n.id),
-    gone: [...gone, ...moved.map(({ was }) => was)].flatMap((c) => inNow.get(c.id)?.id ?? []),
-    changed: stays.filter((x) => x.was.text !== x.theirs.text && x.now.text === x.was.text).map((x) => ({ theirs: x.theirs.id, now: x.now.id })),
-    settled: stays.filter((x) => x.was.resolved !== x.theirs.resolved && x.now.resolved === x.was.resolved).map((x) => ({ now: x.now.id, done: x.theirs.resolved })),
+    added: news.filter((n) => !there.has(n.id)).map((n) => n.id),
+    gone: gone.flatMap((c) => inNow.get(c.id)?.id ?? []),
+    moved: both.filter((x) => x.elsewhere).map((x) => ({ theirs: x.theirs.id, now: x.now.id })),
+    changed: both.filter((x) => x.was.text !== x.theirs.text && x.now.text === x.was.text).map((x) => ({ theirs: x.theirs.id, now: x.now.id })),
+    settled: both.filter((x) => x.was.resolved !== x.theirs.resolved && x.now.resolved === x.was.resolved).map((x) => ({ now: x.now.id, done: x.theirs.resolved })),
     same: did.pairs.flatMap(({ was, is, elsewhere, shifted }) => {
       const to = inNow.get(was.id);
       return elsewhere || to === undefined ? [] : [{ base: was.id, theirs: is.id, now: to.id, shifted: shifted && takes(was, is) }];
