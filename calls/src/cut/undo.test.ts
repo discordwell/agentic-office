@@ -297,7 +297,7 @@ test("a line that comes back beside one with a blank line in front, a link to an
 });
 
 test("where one of two lines that read alike is taken out of a cut, the other stays where it is in the file", async () => {
-  const [asks, sends] = ["The yard shall ask for a copy of the list in writing.", "The yard asks for a copy of the list at its own cost."];
+  const [asks, sends] = ["The yard also asks for a copy of the list in writing.", "The yard asks for a copy of the list at its own cost."];
   const [fee, keys] = ["Each side pays the fee within six years.", "The keys are sent back in writing."];
   for (const ids of [true, false])
     for (const all of [[asks, fee, keys, sends], [fee, asks, keys, sends], [sends, fee, asks, keys]])

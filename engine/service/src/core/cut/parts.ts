@@ -62,6 +62,16 @@ function stretch(c: Named, a: readonly number[], j: Named, b: readonly number[],
     const first = a.findIndex((_x, i) => isOf(i, k));
     return first < 0 ? null : first;
   });
+  // Two lines that read alike have words in common, and the first of them went: a line that has all its words from a later
+  // one is that one, and none of both.
+  const alone = (i: number, k: number): number => sharedBy((x[i] ?? []).map((t) => ({ ...t, line: 0 })), (y[k] ?? []).map((t) => ({ ...t, line: 0 })))?.get("0 0") ?? 0;
+  for (const [k, h] of home.entries()) {
+    if (h === null) continue;
+    const next = home.slice(k + 1).find((o) => o !== null) ?? a.length;
+    const [own, has] = a.slice(h, Math.max(h + 1, next)).map((_, i) => [h + i, alone(h + i, k)] as const).reduce((best, one) => (one[1] > best[1] ? one : best));
+    const all = weightOf(y[k] ?? []);
+    if (own !== h && 2 * (all - has) < Math.min(weightOf(x[h] ?? []), all)) home[k] = own;
+  }
   const before = (k: number): number | null => home.slice(0, k).findLast((h) => h !== null) ?? null;
   const after = (k: number): number | null => home.slice(k + 1).find((h) => h !== null) ?? null;
   const [ids, marks] = [a.map(idOf.was), a.map((el) => marksIn(c, el))];
