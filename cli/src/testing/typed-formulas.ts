@@ -3,7 +3,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { expect } from "vitest";
 import { runAo } from "../cli.ts";
-import { modelOf } from "../xlsx/layout.ts";
+import { modelOf } from "@agentic-office/service/folder/xlsx";
 import { written } from "./files.ts";
 
 const NO_RENDERER = { PATH: "" };

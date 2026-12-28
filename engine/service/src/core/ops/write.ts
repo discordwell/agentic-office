@@ -260,7 +260,7 @@ function writeDelete(w: Writer, wdoc: WDoc, plan: DeletePlan): void {
 }
 
 const isComment = (p: Plan): p is CommentPlan =>
-  p.k === "add" || p.k === "reply" || p.k === "resolve" || p.k === "unthread";
+  p.k === "add" || p.k === "reply" || p.k === "resolve" || p.k === "unthread" || p.k === "reword";
 
 /** A batch of comment writes (plan.ts keeps them apart from text changes): no revisions, only comment effects. */
 function writeCommentPlans(

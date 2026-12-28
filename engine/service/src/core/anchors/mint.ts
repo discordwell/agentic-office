@@ -15,6 +15,7 @@ import {
   type ProposalId,
 } from "@agentic-office/types";
 import { pathKey } from "../projection/model.ts";
+import { entriesAt } from "./bind.ts";
 import { viewOf } from "../projection/view.ts";
 
 /** A mint that misses this many times in a row has a broken source, not bad luck: 25 bits hold 33 million. */
@@ -90,6 +91,9 @@ export function mintForOp(
  * row's anchor and its place, so every load of the map gives the same ones. Every anchor it had stays.
  */
 export function withCellAnchors(doc: OpenDocument, map: AnchorMap): AnchorMap {
+  const blocks = viewOf(doc).stories.flatMap((s) => s.blocks);
+  const named = entriesAt(map.entries, blocks);
+  if (blocks.every((b, k) => b.kind !== "cell" || named[k] !== undefined)) return map;
   const byPath = new Map(map.entries.map((e) => [pathKey(e.scope, e.path), e.anchor]));
   const missing = viewOf(doc).stories.flatMap((s) =>
     s.blocks.filter((b) => b.kind === "cell" && !byPath.has(pathKey(b.scope, b.path))),

@@ -36,8 +36,9 @@ export interface Again {
   readonly tokens: XmlTokens;
   /** In order. An element is as it was where its start and its end tag are in one of these. */
   readonly copied: readonly Copied[];
-  /** The new text between them, each an element or more, whole. */
+  /** The new text between them, each an element or more, whole, and the old text that stood there. */
   readonly fresh: readonly string[];
+  readonly gone: readonly string[];
 }
 
 /** An element of more text than this is looked through for the children that are as they were. */
@@ -47,9 +48,9 @@ const TELLING = 100;
 /** So many changed children that no later one is found of are looked for, each through the text that is left. */
 const LOST = 50;
 
-/** The start tag of the innermost element whose content holds the stretch, or -1. */
-function holderOf(t: XmlTokens, s: Stretch): number {
-  let el = tokenAt(t, s.from);
+/** The start tag of the innermost element whose content holds the stretch, `from` or one round it; -1 for none. */
+function holderOf(t: XmlTokens, s: Stretch, from: number): number {
+  let el = from;
   while (el >= 0) {
     const holds = t.kind[el] === TOKEN.start && (t.start[el + 1] ?? 0) <= s.from && s.was <= (t.start[t.pair[el] ?? el] ?? 0);
     if (holds) return el;
@@ -120,8 +121,16 @@ function runsOf(t: XmlTokens, source: string, a: number, b: number, at: number, 
  */
 export function tokenizeAgain(t: XmlTokens, source: string): Again | null {
   const s = changedIn(t.source, source);
-  const el = holderOf(t, s);
-  if (el < 0) return null;
+  // A word struck in a run ends the run before it and starts one after it: the new text is whole one or two elements out.
+  for (let el = holderOf(t, s, tokenAt(t, s.from)); el >= 0; el = holderOf(t, s, t.parent[el] ?? -1)) {
+    const again = againIn(t, source, s, el);
+    if (again !== null) return again;
+  }
+  return null;
+}
+
+/** tokenizeAgain by the children of `el`, whose content holds the change; null where the new ones are not whole. */
+function againIn(t: XmlTokens, source: string, s: Stretch, el: number): Again | null {
   const close = t.pair[el] ?? el;
   const moved = s.now - s.was;
   const a = s.from === t.start[el + 1] ? el + 1 : childAt(t, el, s.from - 1);
@@ -204,7 +213,11 @@ export function tokenizeAgain(t: XmlTokens, source: string): Again | null {
   }
   copy(b, t.count, next, moved);
   start[count] = source.length;
-  return { tokens: { source, count, kind, start, nameEnd, pair, parent, root: t.root }, copied, fresh };
+  const gone = copied.flatMap((c, k) => {
+    const [from, to] = [c.to, copied[k + 1]?.from ?? t.count];
+    return from < to ? [t.source.slice(t.start[from], t.start[to])] : [];
+  });
+  return { tokens: { source, count, kind, start, nameEnd, pair, parent, root: t.root }, copied, fresh, gone };
 }
 
 interface From {

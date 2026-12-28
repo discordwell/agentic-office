@@ -6,7 +6,7 @@ import { joinedOn, stoodOf, type Joined, type Point } from "@agentic-office/serv
 import { packagePart } from "@agentic-office/service/core";
 import { comeByClicks } from "@agentic-office/service/core/pml";
 import type { Box } from "@agentic-office/types";
-import { slideFit, type Placed } from "../deck/drawn.ts";
+import { slideFit, type Placed } from "@agentic-office/deck/drawn";
 import type { DeckLook } from "./parts.ts";
 import { quoted, slidesOf, type Spot } from "./said-once.ts";
 

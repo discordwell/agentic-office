@@ -1,6 +1,6 @@
 // What a save that writes speaker notes says of all the deck's: how many words they are, and how long they take aloud,
 // as deck.md's second line does; nothing where the save leaves every slide's notes as they were.
-import type { DeckBase } from "./folder.ts";
+import type { DeckBase } from "@agentic-office/deck/folder";
 
 type Files = Pick<DeckBase, "slides" | "files">;
 

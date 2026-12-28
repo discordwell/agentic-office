@@ -32,6 +32,7 @@ export interface SheetDraft {
   readonly heightsByHand: ReadonlySet<number>;
   readonly breaks: readonly number[];
   readonly cols: ReadonlyMap<number, LineProps>;
+  readonly fitted: ReadonlySet<number>;
   readonly merges: readonly RangeAt[];
   readonly frozen: { readonly rows: number; readonly cols: number } | null;
   readonly defaultWidth: number;
@@ -59,6 +60,7 @@ export const EMPTY_DRAFT: SheetDraft = {
   heightsByHand: new Set(),
   breaks: [],
   cols: new Map(),
+  fitted: new Set(),
   merges: [],
   frozen: null,
   defaultWidth: DEFAULT_WIDTH,
@@ -87,7 +89,7 @@ export interface SheetContext {
   readonly rel: (id: string) => Relationship | undefined;
 }
 
-function colsOf(t: XmlTokens, cols: number): Map<number, LineProps> {
+function colsOf(t: XmlTokens, cols: number, fitted: Set<number>): Map<number, LineProps> {
   const out = new Map<number, LineProps>();
   for (const c of kids(t, cols, "col")) {
     const min = int(attr(t, c, "min")) ?? 0;
@@ -99,7 +101,11 @@ function colsOf(t: XmlTokens, cols: number): Map<number, LineProps> {
       xf: style === null ? null : (style as XfIndex),
       size: num(attr(t, c, "width")),
     };
-    for (let k = Math.max(1, min); k <= max; k++) out.set(k, props);
+    const fits = bool(attr(t, c, "bestFit"), false);
+    for (let k = Math.max(1, min); k <= max; k++) {
+      out.set(k, props);
+      if (fits) fitted.add(k);
+    }
   }
   return out;
 }
@@ -159,6 +165,7 @@ interface Parts {
   heightsByHand: ReadonlySet<number>;
   breaks: number[];
   cols: Map<number, LineProps>;
+  fitted: Set<number>;
   merges: RangeAt[];
   frozen: SheetDraft["frozen"];
   defaultWidth: number;
@@ -183,7 +190,7 @@ function child(t: XmlTokens, el: number, name: string, ctx: SheetContext, p: Par
       return;
     }
     case "cols":
-      for (const [k, v] of colsOf(t, el)) p.cols.set(k, v);
+      for (const [k, v] of colsOf(t, el, p.fitted)) p.cols.set(k, v);
       return;
     case "sheetViews":
       p.frozen = frozenOf(t, el);
@@ -252,6 +259,7 @@ export function readSheet(t: XmlTokens, ctx: SheetContext): SheetDraft {
     heightsByHand: new Set(),
     breaks: [],
     cols: new Map(),
+    fitted: new Set(),
     merges: [],
     frozen: null,
     defaultWidth: DEFAULT_WIDTH,

@@ -17,7 +17,7 @@ import {
   lineForm,
   NEW_TABLE_LINE,
   newTableForm,
-  readContent,
+  readKept,
   readPlaced,
   type Content,
   type Read,
@@ -365,7 +365,7 @@ export function parseFolderFile(file: FolderFile, text: string): FolderParse {
   if (file.path === HEADER_FOOTER_FILE)
     return new Reader(file.path, readPlaced).run(tagsJoined(text), file.text);
   const spans = spansJoined(text, anchorsIn(file.text));
-  const read = new Reader(file.path, readContent).run(spans, file.text);
+  const read = new Reader(file.path, readKept).run(spans, file.text);
   const lines = read.lines.map((l, i) => tableHead(l, read.lines[i + 1]));
   // A table's line takes its rows' height, which a paragraph's own refuses (line.ts readContent).
   const takes = (l: FolderLine): boolean =>

@@ -4,13 +4,8 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { filesUnder } from "@agentic-office/host/store";
+import type { LaidFile } from "@agentic-office/service/folder/xlsx";
 import { isScratch } from "./working.ts";
-
-export interface LaidFile {
-  readonly text: string;
-  /** Whether the agent may change it. */
-  readonly editable: boolean;
-}
 
 let temps = 0;
 function put(folder: string, path: string, text: string, editable: boolean): void {

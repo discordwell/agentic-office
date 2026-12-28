@@ -9,7 +9,7 @@ import type { Anchored, BaseView } from "./base.ts";
 import { quotesIn, withQuotes } from "./box-lines.ts";
 import type { Collect } from "./collect.ts";
 import type { HeadingLinks } from "./heading-links.ts";
-import { lineText } from "./line.ts";
+import { lineText, mapped, untyped } from "./line.ts";
 import { picturesRead } from "./new-picture.ts";
 import { problem } from "./problems.ts";
 import { unitsOf } from "./units.ts";
@@ -157,6 +157,7 @@ export function checkedLinks(
   };
   const lineOf = (typed: Anchored): FolderLine => {
     const base = typed.anchor === "new" ? undefined : view.entries.get(typed.anchor)?.line;
+    if (untyped(typed, base)) return typed;
     const l = withPictures(typed, base);
     const targets = leadsTo(l);
     if (targets.every(known)) return l;
@@ -196,7 +197,7 @@ export function checkedLinks(
     [...now].map(([path, lines]) => [
       path,
       files.has(path) || !view.readOnly.has(path)
-        ? lines.map((l) => (l.kind === "attach" ? l : lineOf(l)))
+        ? mapped(lines, (l) => (l.kind === "attach" ? l : lineOf(l)))
         : lines,
     ]),
   );

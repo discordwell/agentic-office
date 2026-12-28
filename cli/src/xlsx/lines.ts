@@ -8,7 +8,7 @@ import type { Paths } from "@agentic-office/host/state";
 import { numbered, openedSaid, size, within, type Shown } from "../open-print.ts";
 import type { Said } from "../verbs.ts";
 import { workingLine } from "../working.ts";
-import type { WorkbookLayout } from "./layout.ts";
+import type { WorkbookLayout } from "@agentic-office/service/folder/xlsx";
 
 /** A block's rows printed at its start; its last row is printed too. */
 const FIRST_ROWS = 5;

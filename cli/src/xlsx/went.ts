@@ -9,7 +9,7 @@ import {
   type SheetLayout,
 } from "@agentic-office/service/ao/xlsx";
 import { formatA1, parseA1 } from "@agentic-office/types";
-import type { WorkbookLayout } from "./layout.ts";
+import type { WorkbookLayout } from "@agentic-office/service/folder/xlsx";
 
 /** Cells named one by one in a line; past this many the rest are counted. */
 const NAMED = 3;

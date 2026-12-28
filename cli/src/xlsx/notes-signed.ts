@@ -2,7 +2,7 @@
 import { mapped, linesMoved, type SheetEdit } from "@agentic-office/service/ao/xlsx";
 import type { WorkbookModel } from "@agentic-office/service/core/sml";
 import { parseA1 } from "@agentic-office/types";
-import { placedAt } from "./again.ts";
+import { placedAt } from "@agentic-office/service/folder/xlsx";
 
 type NoteEdit = Extract<SheetEdit, { kind: "note" }>;
 

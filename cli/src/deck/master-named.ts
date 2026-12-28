@@ -1,8 +1,8 @@
 // master.md in one line of what ao open prints, where the masters draw something: its pieces are in no slide's file, and
 // a read of the whole file is worth its words only when the request is about them.
-import { masterOwn } from "./held-master.ts";
-import type { MasterFacts } from "./master-facts.ts";
-import { MASTER_MD } from "./master-text.ts";
+import { masterOwn } from "@agentic-office/deck/held-master";
+import type { MasterFacts } from "@agentic-office/deck/master-facts";
+import { MASTER_MD } from "@agentic-office/deck/master-text";
 
 const count = (n: number, one: string): string[] => (n === 0 ? [] : [`${n} ${one}${n === 1 ? "" : "s"}`]);
 

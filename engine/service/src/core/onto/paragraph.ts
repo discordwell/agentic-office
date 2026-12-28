@@ -1,0 +1,307 @@
+// One paragraph in three versions made one: what `theirs` did to its words, to their looks, to the tracked changes and
+// links they stand in, and to the paragraph's own look, put onto `now`'s, whose every other run stays as it is.
+import type { TurnStamp } from "@agentic-office/types";
+import type { PartName } from "@agentic-office/types";
+import { atomsOf, paraOf, type Atom, type Rev, type Run, type Wrap } from "../bring/atoms.ts";
+import { Writer } from "../bring/emit.ts";
+import { keyOf as lookKey, turnsOf, type Look, type Turn } from "../compare/look.ts";
+import type { Named } from "../wml/index.ts";
+import type { Carrying } from "./carry.ts";
+import { elementsOf, outright, patched, propsIn, withProp, wrapped, type Prop } from "./props.ts";
+import { boxesOf, diffOf, planOf, revsKey, revsOf, rowOf, type Token } from "./words.ts";
+
+/** A paragraph of one version: its element, the looks of its runs, and what its objects are. */
+export interface Version {
+  readonly n: Named;
+  readonly el: number;
+  readonly part: PartName;
+  /** The look of a run by its element. */
+  readonly look: (run: number) => Look;
+  readonly own: Look;
+  /** The look of words of a character style, and of the paragraph, that set nothing themselves: in a style, or its own. */
+  readonly plain: (pStyle: string | null, rStyle: string | null) => Look;
+  /** What an object looks like beside that: its size, what is cut off it, how it is turned, its words for the blind. */
+  readonly shape: (xml: string, anew: boolean) => string;
+  /** What an object is, so that another picture reads otherwise. */
+  readonly object: (xml: string, key: string) => string;
+}
+export interface Asking {
+  readonly prefer: "now" | "theirs";
+  /** Whose tracked changes what `theirs` did directly becomes; null: it is written as it is. */
+  readonly stamp: TurnStamp | null;
+  /** A program did this to every line, and no person to this one. */
+  readonly habit: (t: Turn) => boolean;
+  readonly anew: boolean;
+  /** The revisions asked for alone, by their w:id in `base` or in `theirs`; null: everything. */
+  readonly only: ReadonlySet<string> | null;
+}
+export interface MergedParagraph {
+  /** The paragraph as `now` holds it then; null where nothing of it changes. */
+  readonly xml: string | null;
+  readonly clash: boolean;
+  readonly beside: boolean;
+}
+
+const runEl = (r: Run): number => Number(r.key.slice(r.key.indexOf(":") + 1));
+const boxKey = (a: Atom): string => boxesOf(a).map((w) => w.name).join("|");
+const NO_LOOK: Look = new Map();
+
+export function mergedParagraph(base: Version, theirs: Version, now: Version, carry: Carrying, ask: Asking): MergedParagraph {
+  const row = (v: Version, side: string) => rowOf(atomsOf(v.n, v.el, side), (a) => v.object(a.xml, a.key));
+  const [B, T, N] = [row(base, "b"), row(theirs, "t"), row(now, "n")];
+  const [toTheirs, toNow] = [diffOf(B.tokens, T.tokens), diffOf(B.tokens, N.tokens)];
+  const { only, stamp } = ask;
+  const revised = (some: readonly Token[], from: number, to: number): boolean =>
+    only === null || some.slice(from, to).some((t) => t.atoms.some((a) => revsOf(a).some((w) => only.has(w.rev?.id ?? ""))));
+  const plan = planOf({ base: B.tokens, theirs: T.tokens, now: N.tokens }, toTheirs, toNow, ask.prefer, (e) => revised(B.tokens, e.from, e.to) || revised(T.tokens, e.a, e.b));
+  let clash = plan.clashes > 0;
+  let changed = plan.gone.size > 0 || plan.put.size > 0;
+
+  const dress = new Dress(theirs, now, carry, ask);
+  const { boxes } = dress;
+  const [pb, pt, pn] = [paraOf(base.n, base.el), paraOf(theirs.n, theirs.el), paraOf(now.n, now.el)];
+  let { pPr } = pn;
+  if (only === null) {
+    const turns = turnsOf(base.own, theirs.own).filter((t) => !ask.habit(t));
+    const p = patched("pPr", { base: pb.pPr, theirs: pt.pPr, now: pPr }, elementsOf("pPr", turns), ask.prefer, dress.mapped);
+    if (p.clash) clash = true;
+    let xml = p.xml;
+    if (!p.clash) xml = outright("pPr", xml, turns, now.plain(styleIn(xml), null));
+    // The mark of a paragraph with no words gives it its height.
+    const size = turns.filter((t) => t.name === "size" && t.now !== null);
+    if (size.length > 0) {
+      const mark = (x: string): string => propsIn(x).find((q) => q.name === "w:rPr")?.xml ?? "";
+      const m = patched("rPr", { base: mark(pb.pPr), theirs: mark(pt.pPr), now: mark(xml) }, elementsOf("rPr", size), ask.prefer, dress.mapped);
+      const rPr = outright("rPr", m.xml, size, now.plain(styleIn(xml), null));
+      if (rPr !== mark(xml)) xml = rPr === "" ? wrapped("pPr", propsIn(xml).filter((q) => q.name !== "w:rPr"), xml) : withProp("pPr", xml, { name: "w:rPr", xml: rPr });
+    }
+    dress.style = styleIn(xml);
+    if (xml !== pPr) pPr = stamp === null ? xml : recordedPara(pPr, xml, stamp, () => carry.next());
+  }
+  // By token of `theirs` that `now` has: that one, and the one it was in `base`.
+  const kept = new Map<number, number>();
+  const older = new Map<number, number>();
+  B.tokens.forEach((_, i) => {
+    const [j, k] = [toTheirs.at[i] ?? -1, toNow.at[i] ?? -1];
+    if (j < 0 || k < 0) return;
+    kept.set(j, k);
+    older.set(j, i);
+    const [t, n] = [T.tokens[j]?.atoms[0], N.tokens[k]?.atoms[0]];
+    if (t === undefined || n === undefined || boxKey(t) !== boxKey(n)) return;
+    const [bt, bn] = [boxesOf(t), boxesOf(n)];
+    bt.forEach((w, d) => boxes.set(w.key, bn[d] as Wrap));
+  });
+
+  /** The words `theirs` put in, each like the words beside it there where those are alike. */
+  const brought = (a: number, b: number): Atom[] => {
+    let near = -1;
+    for (let d = 1; near < 0 && (a - d >= 0 || b - 1 + d < T.tokens.length); d++) near = kept.has(a - d) ? a - d : kept.has(b - 1 + d) ? b - 1 + d : -1;
+    // Told from the look the words beside them had, so that what `theirs` changed on both is on the new ones too.
+    const [beside, like] = near < 0 ? [firstRun(B.tokens), firstRun(N.tokens)] : [firstRun(B.tokens.slice(older.get(near))), firstRun(N.tokens.slice(kept.get(near)))];
+    return dress.brought(T.tokens.slice(a, b), beside === null ? null : { run: beside, look: base.look(runEl(beside)) }, like);
+  };
+
+  const baseOf = new Map<number, number>();
+  toNow.at.forEach((k, i) => void (k >= 0 && baseOf.set(k, i)));
+  const out: Atom[] = [];
+  const lay = (k: number): void => {
+    for (const [a, b] of plan.put.get(k) ?? []) out.push(...brought(a, b));
+  };
+  /** By token of `now`, the marks of new comments that `theirs` has before what is that token there. */
+  const remarks = new Map<number, Atom[]>();
+  const inserted = new Set([...plan.put.values()].flat().flatMap(([a, b]) => Array.from({ length: b - a }, (_, k) => a + k)));
+  let waiting: Atom[] = [];
+  T.tokens.forEach((t, j) => {
+    if (inserted.has(j)) return;
+    waiting.push(...dress.remarks(t.marks));
+    const k = kept.get(j);
+    if (k === undefined || plan.gone.has(k)) return;
+    remarks.set(k, [...(remarks.get(k) ?? []), ...waiting]);
+    waiting = [];
+  });
+  const tail = [...waiting, ...dress.remarks(T.tail)];
+  if (remarks.values().some((some) => some.length > 0) || tail.length > 0) changed = true;
+  N.tokens.forEach((token, k) => {
+    out.push(...token.marks);
+    lay(k);
+    out.push(...(remarks.get(k) ?? []));
+    const i = baseOf.get(k) ?? -1;
+    if (plan.gone.has(k)) {
+      const pending = B.tokens[i]?.atoms.some((a) => revsOf(a).length > 0) === true;
+      const own = token.atoms.some((a) => revsOf(a).some((w) => w.rev?.kind === "ins" && w.rev.author === stamp?.author));
+      if (stamp !== null && !pending && !own) out.push(...token.atoms.map((a) => (revsOf(a).some((w) => w.rev?.kind === "del") ? a : { ...a, chain: [...a.chain, ...dress.mine("del")] })));
+      return;
+    }
+    const [b, t] = [B.tokens[i], T.tokens[i < 0 ? -1 : (toTheirs.at[i] ?? -1)]];
+    if (b === undefined || t === undefined) return void out.push(...token.atoms);
+    const states = b.atoms[0] !== undefined && t.atoms[0] !== undefined && token.atoms[0] !== undefined ? [revsKey(b.atoms[0]), revsKey(t.atoms[0]), revsKey(token.atoms[0])] : ["", "", ""];
+    const linked = b.atoms[0] !== undefined && t.atoms[0] !== undefined && (boxKey(b.atoms[0]) !== boxKey(t.atoms[0]) || linkOf(lookAt(base, b.atoms[0]), base, b.atoms[0]) !== linkOf(lookAt(theirs, t.atoms[0]), theirs, t.atoms[0]));
+    const decided = states[0] !== states[1] && states[1] !== states[2] && (only === null || [...revsOf(b.atoms[0] as Atom), ...revsOf(t.atoms[0] as Atom)].some((w) => only.has(w.rev?.id ?? "")));
+    token.atoms.forEach((a, c) => {
+      const [x, y] = [b.atoms[c], t.atoms[c]];
+      let made: Atom = a;
+      if (y !== undefined && decided) made = { ...made, chain: [...boxesOf(made), ...revsOf(y).map((w) => dress.revision(w.key, w.name, w.rev as Rev))] };
+      if (y !== undefined && linked && only === null) made = { ...made, chain: [...dress.chained({ ...y, chain: boxesOf(y) } as Atom), ...revsOf(made)] };
+      if (x !== undefined && y !== undefined && only === null && made.k !== "split" && made.run !== null && x.k !== "split" && y.k !== "split" && x.run !== null && y.run !== null) {
+        const run = dress.runAs(made.run, { rPr: x.run.rPr, look: lookAt(base, x) }, { rPr: y.run.rPr, look: lookAt(theirs, y) }, ask.prefer);
+        if (run !== made.run) made = { ...made, run } as Atom;
+      }
+      if (x?.k === "item" && y?.k === "item" && made.k === "item" && only === null) {
+        const [p, q, r] = [x, y, made].map((o) => now.shape(o.xml, ask.anew)) as [string, string, string];
+        if (p !== q && q !== r && !(ask.anew && [p, q].includes(""))) {
+          if (p !== r) clash = true;
+          if (p === r || ask.prefer === "theirs") made = { ...made, xml: carry.piece(y.xml, theirs.n, theirs.part, now.part) };
+        }
+      }
+      if (made !== a) changed = true;
+      out.push(made);
+    });
+  });
+  lay(N.tokens.length);
+  out.push(...tail, ...N.tail);
+
+  const marked = markKey(pb.mark) !== markKey(pt.mark) && markKey(pt.mark) !== markKey(pn.mark) && (only === null || only.has(pb.mark?.id ?? "") || only.has(pt.mark?.id ?? ""));
+  if (marked) pPr = withMark(pPr, pt.mark, () => carry.next());
+  if (dress.clash) clash = true;
+  if (pPr !== pn.pPr) changed = true;
+  if (!changed) return { xml: null, clash, beside: plan.beside };
+  const writer = new Writer({ next: () => carry.next() });
+  const name = /^<([^\s/>]+)/u.exec(pn.open)?.[1] ?? "w:p";
+  return { xml: `${pn.open.replace(/\s*\/>$/u, ">")}${pPr}${writer.content(out)}</${name}>`, clash, beside: plan.beside };
+}
+
+const lookAt = (v: Version, a: Atom): Look => (a.k === "split" || a.run === null ? NO_LOOK : v.look(runEl(a.run)));
+const firstRun = (tokens: readonly Token[]): Run | null => {
+  for (const t of tokens) for (const a of t.atoms) if ((a.k === "char" || a.k === "item") && a.run !== null) return a.run;
+  return null;
+};
+
+/** What `theirs` has on its way into `now`: its runs as `now` writes runs, its links and revisions. */
+class Dress {
+  clash = false;
+  /** The style of the paragraph the words go into. */
+  style: string | null = null;
+  readonly boxes = new Map<string, Wrap>();
+  readonly #fresh = new Map<string, Wrap>();
+  readonly #runs = new Map<string, Run>();
+  readonly #theirs: Version;
+  readonly #now: Version;
+  readonly #carry: Carrying;
+  readonly #ask: Pick<Asking, "stamp" | "habit">;
+
+  constructor(theirs: Version, now: Version, carry: Carrying, ask: Pick<Asking, "stamp" | "habit">) {
+    [this.#theirs, this.#now, this.#carry, this.#ask] = [theirs, now, carry, ask];
+  }
+  readonly mapped = (p: Prop): string => this.#carry.loose(p.xml, this.#theirs.part, this.#now.part);
+
+  /** A revision of `theirs`, new in `now`; words between two of its own stand in one. */
+  revision(key: string, name: string, rev: Rev): Wrap {
+    const had = this.#fresh.get(key) ?? { name, open: "", close: `</${name}>`, key: `0|${key}`, rev };
+    this.#fresh.set(key, had);
+    return had;
+  }
+  chained(a: Atom): Wrap[] {
+    return a.chain.map((w) => {
+      if (w.rev !== null) return this.revision(w.key, w.name, w.rev);
+      const had = this.boxes.get(w.key) ?? { ...w, open: this.#carry.loose(w.open, this.#theirs.part, this.#now.part), key: `t|${w.key}` };
+      this.boxes.set(w.key, had);
+      return had;
+    });
+  }
+  mine(kind: "ins" | "del"): Wrap[] {
+    const { stamp } = this.#ask;
+    return stamp === null ? [] : [this.revision(`own ${kind}`, `w:${kind}`, { kind, author: stamp.author, date: stamp.date, id: "" })];
+  }
+  /** A run of `now` with what differs between two runs of the other versions. */
+  runAs(n: Run, from: { rPr: string; look: Look }, to: { rPr: string; look: Look }, prefer: "now" | "theirs", stamp = this.#ask.stamp): Run {
+    const turns = turnsOf(from.look, to.look).filter((t) => t.name !== "link to" && !this.#ask.habit(t));
+    if (turns.length === 0) return n;
+    const key = [n.key, from.rPr, to.rPr, prefer, stamp === null].join("\u0000");
+    const had = this.#runs.get(key);
+    if (had !== undefined) return had;
+    const p = patched("rPr", { base: from.rPr, theirs: to.rPr, now: n.rPr }, elementsOf("rPr", turns), prefer, this.mapped);
+    if (p.clash) this.clash = true;
+    const rStyle = /<w:rStyle\s+w:val="([^"]*)"/u.exec(p.xml)?.[1] ?? null;
+    const xml = p.clash ? p.xml : outright("rPr", p.xml, turns, this.#now.plain(this.style, rStyle));
+    const made = xml === n.rPr ? n : { ...n, key: `${n.key}/${String(this.#runs.size)}`, rPr: stamp === null ? xml : recorded(n.rPr, xml, stamp, () => this.#carry.next()) };
+    this.#runs.set(key, made);
+    return made;
+  }
+  /** The marks among some of a comment that is brought. */
+  remarks(marks: readonly Atom[]): Atom[] {
+    return marks.flatMap((a): Atom[] => {
+      const xml = a.k !== "mark" || !["start", "end", "ref"].includes(a.kind) ? null : this.#carry.mark(a.xml);
+      if (xml === null || a.k !== "mark") return [];
+      const run = a.run === null ? null : { ...a.run, key: `t|${a.run.key}`, open: "<w:r>", rPr: this.mapped({ name: "w:rPr", xml: a.run.rPr }) };
+      return [{ ...a, xml, run, chain: [] }];
+    });
+  }
+  /** Words of `theirs`: `beside` is a run whose look they are told from, and `like` what that run is in `now`. */
+  brought(tokens: readonly Token[], beside: { readonly run: Run; readonly look: Look } | null, like: Run | null): Atom[] {
+    const runOf = (r: Run): Run =>
+      beside === null || like === null
+        ? { ...r, key: `t|${r.key}`, open: "<w:r>", rPr: this.mapped({ name: "w:rPr", xml: r.rPr }) }
+        : this.runAs(like, { rPr: beside.run.rPr, look: beside.look }, { rPr: r.rPr, look: this.#theirs.look(runEl(r)) }, "theirs", null);
+    return tokens.flatMap((t) => [
+      ...this.remarks(t.marks),
+      ...t.atoms.flatMap((x): Atom[] => {
+        if (x.k === "split" || x.k === "mark") return [];
+        const chain = [...this.chained(x), ...(revsOf(x).length === 0 ? this.mine("ins") : [])];
+        if (x.k === "char") return [{ ...x, chain, run: runOf(x.run) }];
+        return [{ ...x, chain, xml: this.#carry.piece(x.xml, this.#theirs.n, this.#theirs.part, this.#now.part), run: x.run === null ? null : runOf(x.run) }];
+      }),
+    ]);
+  }
+}
+
+const styleIn = (pPr: string): string | null => /<w:pStyle\s+w:val="([^"]*)"/u.exec(pPr)?.[1] ?? null;
+
+/**
+ * A new paragraph of `theirs` in the look that `now` gives one it looks like there; tracked by its caller. `like`: that
+ * one in `base`, so that what `theirs` changed on both is on the new one too.
+ */
+export function paragraphLike(made: Version, like: Version, now: Version, carry: Carrying, ask: Pick<Asking, "habit">): string | null {
+  const row = (v: Version, side: string) => rowOf(atomsOf(v.n, v.el, side), (a) => v.object(a.xml, a.key));
+  const [M, L, N] = [row(made, "t"), row(like, "l"), row(now, "n")];
+  const [beside, run] = [firstRun(L.tokens), firstRun(N.tokens)];
+  if (beside === null || run === null || [...M.tokens.flatMap((t) => t.marks), ...M.tail].some((a) => a.k === "mark" && a.kind === "bookmark")) return null;
+  const dress = new Dress(made, now, carry, { ...ask, stamp: null });
+  dress.style = styleIn(paraOf(now.n, now.el).pPr);
+  const atoms = dress.brought(M.tokens, { run: beside, look: like.look(runEl(beside)) }, run);
+  const [pm, pn] = [paraOf(made.n, made.el), paraOf(now.n, now.el)];
+  const turns = turnsOf(like.own, made.own).filter((t) => !ask.habit(t));
+  const plain = wrapped("pPr", propsIn(pn.pPr).filter((p) => p.name !== "w:sectPr" && p.name !== "w:pPrChange"), pn.pPr);
+  const p = patched("pPr", { base: paraOf(like.n, like.el).pPr, theirs: pm.pPr, now: plain }, elementsOf("pPr", turns), "theirs", dress.mapped);
+  const pPr = withMark(outright("pPr", p.xml, turns, now.plain(styleIn(p.xml), null)), pm.mark, () => carry.next());
+  const writer = new Writer({ next: () => carry.next() });
+  return `${carry.opening(pm.open)}${pPr}${writer.content([...atoms, ...dress.remarks(M.tail)])}</w:p>`;
+}
+
+const linkOf = (look: Look, _v: Version, a: Atom): string => look.get("link to") ?? boxesOf(a).map((w) => w.name).join("|");
+const markKey = (r: Rev | null): string => (r === null ? "" : [r.kind, r.author, r.date].join("\u0001"));
+
+/** A paragraph's properties with its mark inserted or deleted as `rev` says, or as neither. */
+export function withMark(pPr: string, rev: Rev | null, next: () => number): string {
+  const rPr = propsIn(pPr).find((p) => p.name === "w:rPr");
+  const kept = propsIn(rPr?.xml ?? "").filter((p) => !/^w:(?:ins|del|moveFrom|moveTo)$/u.test(p.name));
+  const mark = rev === null ? [] : [{ name: `w:${rev.kind}`, xml: `<w:${rev.kind} w:id="${String(next())}" w:author="${escaped(rev.author)}" w:date="${escaped(rev.date)}"/>` }];
+  const props = [...mark, ...kept];
+  if (props.length === 0) return wrapped("pPr", propsIn(pPr).filter((p) => p.name !== "w:rPr"), pPr);
+  return withProp("pPr", pPr, { name: "w:rPr", xml: `<w:rPr>${props.map((p) => p.xml).join("")}</w:rPr>` });
+}
+export const escaped = (s: string): string => s.replace(/&/gu, "&amp;").replace(/</gu, "&lt;").replace(/"/gu, "&quot;");
+
+/** New run properties with the old ones recorded as a tracked change of format; one pending already stays. */
+function recorded(was: string, now: string, stamp: TurnStamp, next: () => number): string {
+  if (now.includes("<w:rPrChange")) return now;
+  const old = propsIn(was).filter((p) => !/^w:(?:ins|del|moveFrom|moveTo)$/u.test(p.name));
+  const xml = `<w:rPrChange w:id="${String(next())}" w:author="${escaped(stamp.author)}" w:date="${escaped(stamp.date)}"><w:rPr>${old.map((p) => p.xml).join("")}</w:rPr></w:rPrChange>`;
+  return `${now === "" ? "<w:rPr>" : now.replace(/<\/w:rPr>$/u, "")}${xml}</w:rPr>`;
+}
+function recordedPara(was: string, now: string, stamp: TurnStamp, next: () => number): string {
+  if (now.includes("<w:pPrChange")) return now;
+  const old = propsIn(was).filter((p) => p.name !== "w:rPr" && p.name !== "w:sectPr");
+  const xml = `<w:pPrChange w:id="${String(next())}" w:author="${escaped(stamp.author)}" w:date="${escaped(stamp.date)}"><w:pPr>${old.map((p) => p.xml).join("")}</w:pPr></w:pPrChange>`;
+  return `${now === "" ? "<w:pPr>" : now.replace(/<\/w:pPr>$/u, "")}${xml}</w:pPr>`;
+}
+export { lookKey };

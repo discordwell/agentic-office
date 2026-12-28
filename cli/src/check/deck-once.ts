@@ -1,7 +1,7 @@
 // The faults of a slide as a person would count them: a piece that runs into many others is one fault, said once with
 // how many it meets; and a move that would only set a piece on another one, or off the slide, is not offered.
-import type { DrawnDeck } from "../deck/drawn.ts";
-import { pairOf } from "../deck/overlaps.ts";
+import type { DrawnDeck } from "@agentic-office/deck/drawn";
+import { pairOf } from "@agentic-office/deck/overlaps";
 import type { StillFault } from "../still-faults.ts";
 import { aboveInk } from "./deck-above-ink.ts";
 import { apart, ELSEWHERE } from "./deck-apart.ts";

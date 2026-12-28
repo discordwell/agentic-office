@@ -2,7 +2,7 @@
 // section starts, and the header and footer kinds it names itself. A missing w:pgSz or w:pgMar reads as Word's own
 // default, a Letter page with 1-inch margins (ECMA-376 17.6.13).
 import type { SectionStart } from "@agentic-office/types";
-import { attr, child, children, intAttr, toggleOn, wVal, type Named } from "./names.ts";
+import { attr, child, children, intAttr, placesOf, toggleOn, wVal, type Named } from "./names.ts";
 
 export interface Margins {
   readonly top: number;
@@ -58,12 +58,8 @@ const REFERENCES: Readonly<Record<string, string>> = {
 };
 
 /** Every section's properties in document order: each paragraph's w:sectPr, then the body's last one. */
-export function sectionProps(n: Named): number[] {
-  const out: number[] = [];
-  for (let i = 0; i < n.t.count; i++)
-    if (n.name[i] === "w:sectPr" && n.name[n.t.parent[i] ?? -1] !== "w:sectPrChange") out.push(i);
-  return out;
-}
+export const sectionProps = (n: Named): number[] =>
+  placesOf(n, "w:sectPr").filter((i) => n.name[n.t.parent[i] ?? -1] !== "w:sectPrChange");
 
 /** The references of a section's properties, by token. */
 export const referencesOf = (n: Named, sect: number): number[] =>

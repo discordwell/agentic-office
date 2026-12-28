@@ -4,11 +4,11 @@ import { packagePart } from "@agentic-office/service/core";
 import { contrast } from "@agentic-office/service/core/checks";
 import { blended } from "@agentic-office/service/core/pml";
 import type { Emu } from "@agentic-office/types";
-import { paintIn } from "../deck/behind.ts";
-import { colorsOf } from "../deck/departs.ts";
-import type { DrawnDeck } from "../deck/drawn.ts";
-import { atFoot } from "../deck/gradient-at.ts";
-import { pixelsIn } from "../deck/image-parts.ts";
+import { paintIn } from "@agentic-office/deck/behind";
+import { colorsOf } from "@agentic-office/deck/departs";
+import type { DrawnDeck } from "@agentic-office/deck/drawn";
+import { atFoot } from "@agentic-office/deck/gradient-at";
+import { pixelsIn } from "@agentic-office/deck/image-parts";
 import type { Slide } from "./drawn-slide.ts";
 
 /** Below this contrast an edge does not show; a light grey card on white, F0F0F0, has 1.14. */

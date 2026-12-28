@@ -1,5 +1,6 @@
 // renderFolder: the Word folder of a draft for the person shape, and the base the save compares with. A pure
 // function of its source and switches, so the same draft renders the same bytes.
+import { remembering } from "@agentic-office/contracts/marks";
 import { digest } from "@agentic-office/crypto/keyless";
 import type { ProjectedBlock, ViewContext } from "@agentic-office/contracts";
 import type {
@@ -45,9 +46,17 @@ const notesFile = (notes: { readonly text: string } | null, sw: FolderSwitches):
     ? []
     : [file(NOTES_FILE, notes.text, sw.notes === "edit" ? null : why(NOTES_FILE))];
 
+const filesOf = remembering(() => new Map<string, FolderFile>());
+
+/** A file of the folder: the one a rendering before made, where it reads the same, with what was read of it. */
 function file(path: string, text: string, why: string | null): FolderFile {
+  const files = filesOf(text);
+  const had = files.get(`${path}\n${why}`);
+  if (had !== undefined) return had;
   const sha256 = digest("sha256", new TextEncoder().encode(text)).slice("sha256:".length) as Sha256;
-  return { path, editable: why === null, why, text, sha256 };
+  const made = { path, editable: why === null, why, text, sha256 };
+  files.set(`${path}\n${why}`, made);
+  return made;
 }
 
 /**
@@ -62,9 +71,8 @@ function placeOthers(
 ): void {
   for (const b of all) {
     const where = at(b.anchor);
-    const cells = b.kind === "row" ? rowContent(b, ctx).cells : null;
     if (where !== undefined && !blocks.has(b.anchor))
-      blocks.set(b.anchor, { at: where, block: b, cells });
+      blocks.set(b.anchor, { at: where, block: b, cells: b.kind === "row" ? rowContent(b, ctx).cells : null });
   }
 }
 

@@ -3,10 +3,9 @@
 // nested in its result is part of that result, and one nested in its code is { its code } there, as Word shows codes.
 // One that has not ended where its story does is no field, by the same clause, and what stands after it is read as if its
 // markers were not there.
-import { TOKEN } from "../xml/index.ts";
 import type { FormData } from "./form-field.ts";
 import type { Piece, Revision } from "./model.ts";
-import { attr, type Named } from "./names.ts";
+import { attr, placesOf, type Named } from "./names.ts";
 
 interface OpenField {
   /** The code read so far, then one entry for each field nested in it that is still open, the innermost last. */
@@ -33,8 +32,7 @@ const append = (f: OpenField, text: string): void => {
 /** The begin markers whose field never ends, by their tokens. */
 export function unendedFields(n: Named): readonly number[] {
   const open: number[] = [];
-  for (let i = 0; i < n.t.count; i++) {
-    if (n.name[i] !== "w:fldChar" || (n.t.kind[i] !== TOKEN.start && n.t.kind[i] !== TOKEN.empty)) continue;
+  for (const i of placesOf(n, "w:fldChar")) {
     const type = attr(n, i, "w", "fldCharType");
     if (type === "begin") open.push(i);
     else if (type === "end") open.pop();
@@ -48,6 +46,8 @@ export class FieldReader {
   private unended: ReadonlySet<number> | null = null;
   /** The run of the outermost field's separate marker, of the open field or the one that ended last; -1 for none. */
   separate = -1;
+  /** How many markers it met whose field does not begin, or does not end, in the story. */
+  loose = 0;
 
   constructor(n: Named) {
     this.n = n;
@@ -56,6 +56,7 @@ export class FieldReader {
   /** Whether the field that the begin marker at this token opens ever ends. */
   ends(begin: number): boolean {
     this.unended ??= new Set(unendedFields(this.n));
+    if (this.unended.has(begin)) this.loose++;
     return !this.unended.has(begin);
   }
 
@@ -102,7 +103,10 @@ export class FieldReader {
       }
       return null;
     }
-    if (f === null) return null;
+    if (f === null) {
+      this.loose++;
+      return null;
+    }
     if (event === "separate") {
       if (f.inner.length > 0) f.inner[f.inner.length - 1] = "result";
       else {

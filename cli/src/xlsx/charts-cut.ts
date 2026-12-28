@@ -5,7 +5,7 @@ import { printEstimate } from "@agentic-office/service/core/printing";
 import type { WorkbookModel } from "@agentic-office/service/core/sml";
 import { formatA1, parseA1 } from "@agentic-office/types";
 import { savedNumber } from "./charts-over.ts";
-import type { Sent } from "./send.ts";
+import type { Sent } from "@agentic-office/service/folder/xlsx";
 
 /** The receipt's line for each chart the save added or moved that prints across two pages or more down. */
 export function chartsCut(sent: Sent, before: WorkbookModel, after: WorkbookModel): string[] {

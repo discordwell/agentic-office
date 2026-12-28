@@ -5,7 +5,7 @@ import type { Calculator } from "@agentic-office/contracts";
 import { nowNamed, rulesMade, type SheetEdit } from "@agentic-office/service/ao/xlsx";
 import type { WorkbookModel } from "@agentic-office/service/core/sml";
 import type { Limit } from "../limit.ts";
-import { modelOf } from "./layout.ts";
+import { modelOf } from "@agentic-office/service/folder/xlsx";
 
 /** The share of the call's time left the count may take: the layout and the receipt come after it. */
 const SHARE = 3;

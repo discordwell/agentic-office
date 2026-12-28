@@ -87,19 +87,8 @@ export function revisionProblem(
   path: string,
 ): RefusalReason | null {
   const own = ownBy(c.stamp);
-  const r = revs[0];
-  if (r === undefined) return null;
-  if (!own(r))
-    return {
-      code: "overlaps_foreign_revision",
-      anchor: t.anchor,
-      revision: pendingChange(r, text),
-    };
-  return issue(
-    `${path}.name`,
-    "the slot holds your own pending change",
-    "doc.revert of the op that wrote it, then the fill",
-  );
+  const r = revs.find((x) => !own(x));
+  return r === undefined ? null : { code: "overlaps_foreign_revision", anchor: t.anchor, revision: pendingChange(r, text) };
 }
 
 /** The pending changes inside a laid-out slot, the first one's text. */
