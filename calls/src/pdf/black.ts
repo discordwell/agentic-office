@@ -9,6 +9,7 @@ import type { Box, Note, Refusal } from "../types.ts";
 import { boxOf, linesOf, pageName } from "./lines.ts";
 import { shown, type Raw } from "./marks.ts";
 import { readOf, type Read } from "./open.ts";
+import { facesOf, pairPages, unlike } from "./same-pages.ts";
 import { namesOf, refusalOf, refuse } from "./said.ts";
 
 /** What one edit blacks out; `page`: of the file given, from 0. */
@@ -141,7 +142,8 @@ export async function blackedOut(file: Uint8Array, last: Read, { asked }: Black,
     return { ...none, refused: made.refused.map((r) => refuse(black.find((b) => "page" in r && b.page === r.page)?.k ?? first?.k ?? null, ...said(r))) };
   }
   // Every other page is drawn from what it was, and was searched.
-  engine.only = alone && only === undefined ? made.pages : only;
+  const [, written] = unlike(doc, made.doc, pairPages(facesOf(doc, []), facesOf(made.doc, [])));
+  engine.only = alone && only === undefined ? written.union(made.pages) : only;
   const again = await readOnce(made.doc, engine);
   if (!again.ok) return { ...none, refused: [refuse(null, "check_failed", "The file does not read again")] };
   const still = await stillOn(readOf(again.state, engine), asked.flatMap((a) => ("words" in a && a.page === null ? [a] : [])), made.pages);
