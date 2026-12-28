@@ -83,7 +83,8 @@ export function pdfiumEngine(
     return reads;
   };
   return {
-    start: () => void host.call({ kind: "close", id: NO_ID }, START_MS),
+    // One that cannot start is told of by the first call, which starts another.
+    start: () => void host.call({ kind: "close", id: NO_ID }, START_MS).catch(() => undefined),
     async open(bytes, deadlineMs) {
       const id = ++ids;
       const r = await host.call({ kind: "open", id, pdf: bytes }, deadlineMs);
