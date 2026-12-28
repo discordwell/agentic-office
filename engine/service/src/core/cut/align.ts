@@ -58,6 +58,10 @@ export function aligned(c: Named, was: readonly number[], j: Named, now: readonl
   ];
 }
 
+/** As `aligned`, of elements that have nothing beside them. */
+export const alignedAlone = (c: Named, was: readonly number[], j: Named, now: readonly number[]): Pair[] =>
+  between(c, was, was.map((el) => markupOf(c, el)), j, now, now.map((el) => markupOf(j, el)));
+
 function between(c: Named, a: readonly number[], x: readonly string[], j: Named, b: readonly number[], y: readonly string[]): Pair[] {
   const pair = (i: number, k: number): Pair => ({ was: a[i] ?? null, now: b[k] ?? null, same: x[i] === y[k] });
   if (a.length * b.length > MOST) return Array.from({ length: Math.max(a.length, b.length) }, (_, k) => pair(k, k));

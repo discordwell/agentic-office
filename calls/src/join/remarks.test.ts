@@ -57,3 +57,26 @@ test("a comment that somebody put into a header is left out and told with all it
   const differs = await compare(theirs, whole.ok ? whole.file : file);
   expect(whole.ok && differs.ok && [whole.differs.map((c) => c.id), whole.differs.map((c) => c.kind)]).toEqual([differs.ok && differs.changes.map((c) => c.id), ["uncommented"]]);
 });
+
+test("the sign of a note that its file has not is refused with the line and the number, and one that came so is let stand", async () => {
+  const file = word(para(run("The beds are dug.") + noteMark(1)) + para(run("Roses grow.")), { footnotes: { 1: "At dusk." } });
+  const signed = (f: Uint8Array): Uint8Array => replaced(f, "/word/document.xml", (x) => x.replace(run("Roses grow."), run("Roses grow.") + noteMark(7)));
+  const base = await cutOf(file, "Roses");
+  for (const r of [await join({ base: file, theirs: signed(file), now: file }, BY), await join({ base, theirs: signed(base.file), now: file }, BY)]) {
+    expect(r.ok ? [] : r.refused.map((x) => x.code)).toEqual(["marks_broken"]);
+    expect(r.ok ? "" : r.refused[0]?.said).toMatch(/footnote 7 in "Roses grow\./u);
+  }
+  const came = signed(file);
+  const typed = await join({ base: came, theirs: replaced(came, "/word/document.xml", (x) => x.replace("beds", "borders")), now: came }, BY);
+  expect(typed.ok && (await texts(typed.file))[0]).toMatch(/^The borders are dug\./u);
+});
+
+test("the first comment comes over also where a part of comments that nothing leads to lies in the file", async () => {
+  const plain = word(para(run("The beds are dug.")) + para(run("Roses grow.")));
+  const file = replaced(plain, "/word/comments.xml", () => '<w:comments xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"/>');
+  const base = await cutOf(file, "The beds");
+  const asked = async (f: Uint8Array): Promise<Uint8Array> => (await changed(f, [{ comment: (await linesOf(f))[0]?.line ?? "", text: "Which beds?" }])).file;
+  expect(await saidIn((await joined({ base, theirs: await asked(base.file), now: file })).file)).toEqual(["body: Which beds?"]);
+  const whole = await join({ base: file, theirs: await asked(file), now: file }, BY);
+  expect(whole.ok && (await saidIn(whole.file))).toEqual(["body: Which beds?"]);
+});

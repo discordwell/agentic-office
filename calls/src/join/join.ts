@@ -14,6 +14,7 @@ import type { Answer, Comment, JoinOptions, Note, Refusal, Refused, Versions, Wo
 import { askedIn, type Chosen } from "./asked.ts";
 import { lostValue, lostWords, strayWords, type Joined } from "./counted.ts";
 import { inMargins, marginNote, remarksOf, type RemarkMet } from "./remarks.ts";
+import { signAlone } from "./signs.ts";
 
 const refusal = (code: string, said: string): Refused => ({ ok: false, refused: [{ edit: null, code, said }] });
 
@@ -27,6 +28,8 @@ export async function joinWord({ base, theirs, now }: Versions, options: JoinOpt
   const refused: Refusal[] = [["base", b] as const, ["theirs", t] as const, ["now", n] as const].flatMap(([name, x]) => (x.ok ? [] : [{ ...x.refused, said: `\`${name}\`: ${x.refused.said}` }]));
   if (!b.ok || !t.ok || !n.ok) return { ok: false, refused };
   const [B, given, N] = [b.layout, t.layout, n.layout];
+  const alone = signAlone(B, given);
+  if (alone !== null) return refusal("marks_broken", alone);
   // Word has no comment in a head or a foot, and LibreOffice does not open a file with one: what `theirs` put there stays out.
   const margins = inMargins(B, given);
   const T = margins.length === 0 ? given : await without(given, margins);

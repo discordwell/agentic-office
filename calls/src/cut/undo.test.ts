@@ -270,3 +270,28 @@ test("a blank line that Enter makes behind a line of the cut stands there, thoug
   const typed = await joined({ base: entered.cut, theirs: swap(entered.cut.file, /(<w:p w14:paraId="2222000A">|<w:p w14:paraId="2222000A"\/>)(?:<\/w:p>)?/u, para(run("New."), { id: "2222000A" })), now: entered.file });
   expect((await texts(typed.file)).filter((t) => t !== "")).toEqual(["One.", "New.", "Two.", "Three.", "Four."]);
 });
+
+test("a line that comes back beside one with a blank line in front, a link to another line, and one of two pictures are where and what they were", async () => {
+  const at = (k: number): { id: string } => ({ id: `1111000${k}` });
+  const names = ["One.", "Two boats.", "Three men.", "Four ropes.", "Five."];
+  const file = word(names.map((t, k) => para(run(t), at(k))).join(""));
+  const base = await cut(file, [{ at: 1 }, { at: 3 }, { at: 4 }]);
+  if (!base.ok) throw new Error("no cut");
+  const one = await joined({ base, theirs: swap(base.file, para(run("Two boats."), at(1)) + para(run("Four ropes."), at(3)), para(run("Two boats.") + run("Four ropes."), at(1))), now: file });
+  const line = parasOf(one.cut.file).find((p) => p.includes("Four")) ?? "";
+  const two = await joined({ base: asKept(one.cut), theirs: swap(swap(one.cut.file, line, para(run("Two boats."), at(1)) + para(run("Four ropes."))), para(run("Five."), at(4)), para("", at(4)) + para(run("Five."))), now: one.file });
+  expect(parasOf(two.file).map((p) => p.replace(/<[^>]*>/gu, ""))).toEqual(["One.", "Two boats.", "Three men.", "Four ropes.", "", "Five."]);
+
+  const linked = word(para(run("See ") + `<w:hyperlink w:anchor="Aim">${run("the aim")}</w:hyperlink>`, at(1)) + para(run("Two."), at(2)) + para(`<w:bookmarkStart w:id="7" w:name="Aim"/>${run("Aim.")}<w:bookmarkEnd w:id="7"/>`, at(3)));
+  const some = await cut(linked, [{ at: 0 }, { at: 1 }]);
+  if (!some.ok) throw new Error("no cut");
+  const out = await joined({ base: some, theirs: holding(some.file, parasOf(some.file).slice(1)), now: linked });
+  expect(bodyOf((await joined({ base: asKept(out.cut), theirs: some.file, now: out.file })).file)).toBe(bodyOf(linked));
+
+  const picture = (id: number): string => `<w:r><w:drawing><wp:inline xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"><wp:extent cx="9" cy="9"/><wp:docPr id="${id}" name="p${id}"/></wp:inline></w:drawing></w:r>`;
+  const shown = word(para(run("One.")) + para(picture(1)) + para(run("Two.")) + para(picture(2)) + para(run("Three.")));
+  const both = await cut(shown, [{ at: 1 }, { at: 3 }]);
+  if (!both.ok) throw new Error("no cut");
+  const left = await joined({ base: both, theirs: holding(both.file, parasOf(both.file).slice(1)), now: shown });
+  expect(parasOf(left.file).map((p) => /docPr id="(\d)"/u.exec(p)?.[1] ?? p.replace(/<[^>]*>/gu, ""))).toEqual(["One.", "Two.", "2", "Three."]);
+});
