@@ -319,6 +319,15 @@ test("calls run at once in one process, each on its own file and under its own n
   });
 });
 
+test("a call that tracks nothing needs no name, but for a comment", async () => {
+  const [sweep, gate] = [await named(rules, "swept"), await named(rules, "gate")];
+  const NOBODY = { author: "", tracked: false };
+  const r = await changed(rules, [{ line: sweep, text: "The loft is swept daily." }, { remove: gate }], NOBODY);
+  expect(partOf(r.file)).not.toContain("w:author");
+  expect((await texts(r.file)).filter((t) => /swept|gate/u.test(t))).toEqual(["The loft is swept daily."]);
+  expect(await change(rules, [{ remove: gate }, { comment: sweep, text: "Since when?" }], NOBODY)).toMatchObject({ refused: [{ edit: 1, code: "author_missing" }] });
+});
+
 test("another format is refused, and no edit is looked at", async () => {
   expect(await change(new TextEncoder().encode("The beam."), [{ remove: "a1b2c3" }], BY)).toMatchObject({ ok: false, refused: [{ edit: null, code: "format_not_served" }] });
 });
