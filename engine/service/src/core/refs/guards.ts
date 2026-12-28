@@ -2,6 +2,7 @@
 // shape, the sheet's limits after an insert, a delete's expect against each line's label or header, and no legacy
 // array, spill or data table cut by the line. The holders and keptGuard give the rest: kept_part_refers,
 // formula_unparsed, three_d_reference and would_break_references.
+import { most } from "../extent.ts";
 import type { RefusalReason, ShownCell } from "@agentic-office/contracts";
 import { foldLookalikes } from "@agentic-office/contracts/fold";
 import { formatA1, MAX_COLS, MAX_ROWS, type CellAt } from "@agentic-office/types";
@@ -40,8 +41,8 @@ export function insertProblem(sheet: SheetModel, c: HolderChange, whole: boolean
   const rows = sheet.cells.rowNumbers();
   const last =
     c.axis === "row"
-      ? Math.max(0, rows.at(-1) ?? 0, ...sheet.rows.keys())
-      : Math.max(0, ...rows.map((r) => sheet.cells.row(r).at(-1)?.at.col ?? 0));
+      ? most(sheet.rows.keys(), rows.at(-1) ?? 0)
+      : most(rows.map((r) => sheet.cells.row(r).at(-1)?.at.col ?? 0), 0);
   if (last >= c.at && last + c.delta > max)
     return { code: "limit_exceeded", limit: "sheet_size", max, got: last + c.delta };
   return null;

@@ -1,6 +1,7 @@
 // Three versions of a workbook made into one: what `theirs` did to `base` done to `now`, sheet by sheet, first the sheets
 // themselves, then the rows and columns, then the cells. Whatever cannot be done is left out and told, and the rest is
 // done without it.
+import { least, most as mostOf } from "../extent.ts";
 import type { RecalcFacts, RefusalReason } from "@agentic-office/contracts";
 import { MAX_COLS, MAX_ROWS, type Area, type CellAt, type OpId, type SheetKey, type XfIndex } from "@agentic-office/types";
 import { diffBooks, isWithin, itemOf, lookPairs, namesOf, nextRowOf, sameResult, signOf, thingsOf, unsaidIn, type AxisMap, type BookDiff, type CellDiff, type SheetDiff, type ThingsDiff, type Unsaid } from "../book-pairs/index.ts";
@@ -457,7 +458,7 @@ class Joiner {
         /** The lines of the run where a file has them. */
         const lines = (s: SheetModel, to: Lines["at"], at?: Lines["at"]): Spot => {
           const all = range(run.first, run.last, most).flatMap((k) => to(k) ?? []);
-          return { ...line(s, Math.min(...all), at), last: Math.max(...all) };
+          return { ...line(s, least(all), at), last: mostOf(all) };
         };
         const mine = n.map[axis];
         this.#clash({ item: itemOf.order(t, axis, run), of: "order", base: lines(t.old, STILL.at), theirs: lines(t.now, (k) => t.map[axis].to(k)), now: lines(n.now, (k) => mine.to(k)), made: lines(n.now, (k) => { const is = mine.to(k); return is === null ? null : m.ofNow(is); }, col), stands: prefer });

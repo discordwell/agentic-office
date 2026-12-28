@@ -8,6 +8,7 @@ export { formatCode } from "./numfmt-builtin.ts";
 export { formatKind, generalText, renderNumber, showsHours, type Rendered } from "./numfmt.ts";
 export { elementAlone, elementOf, PieceSplices, sheetXml, splicedPieces, withElements } from "./elements.ts";
 export { readWorkbook, withSheets, workbookSteps, type WorkbookRead } from "./read.ts";
+export { least, most } from "../extent.ts";
 export { cellWith } from "./cell.ts";
 export { FORMULA, HOLDS, HOLDS_BITS, type Columns } from "./columns.ts";
 export { cellRowsApart, earlierSheets, rowPropsApart } from "./earlier.ts";

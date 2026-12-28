@@ -97,6 +97,21 @@ test("a sheet of more rows than a call takes arguments is read and changed", asy
   expect(c.ok && c.changes.map((x) => [x.line, x.now])).toEqual([["Log!A70000", "A70000: 5"]]);
 });
 
+test("rows go into and out of a sheet that has more of them, each with a height, than a call takes arguments", async () => {
+  const last = 130_000;
+  const file = book([{ name: "Log", height: 16, rows: Array.from({ length: last }, (_, k) => (k === 0 ? [k, { f: `SUM(A1:A${last})`, v: ((last - 1) * last) / 2 }] : [k])) }]);
+  const c = await change(file, [{ remove: "Log!20:20" }, { into: "Log", text: "insert 1 row after 70000" }, { cell: "Log!C70000", value: 0.5 }], { author: "Mara" });
+  if (!c.ok || c.format !== "workbook") throw new Error(JSON.stringify(c));
+  expect(c.changes.map((x) => [x.kind, x.line, x.now])).toEqual([
+    ["text", "Log!B1", `B1: =SUM(A1:A${last}) → ${((last - 1) * last) / 2 - 19}`],
+    ["removed", "Log!20:20", null],
+    ["added", "Log!C69999", "C69999: 0.5"],
+    ["added", "Log!70000:70000", "70000 |"],
+  ]);
+  const r = await reading(c.file, { part: `Log!A69999:C${last}` });
+  expect([r.cells[0], r.cells[1], r.cells[2], r.cells.at(-1)].map((x) => [x?.cell, x?.value])).toEqual([["A69999", 69_999], ["C69999", 0.5], ["A70001", 70_000], [`A${last}`, last - 1]]);
+});
+
 test("a part of a large sheet reads as it does among all of it, with what its rules and formulas say of other cells", async () => {
   const kinds = '<dataValidations count="1"><dataValidation type="list" sqref="B2:B3001"><formula1>Kinds!$A$1:$A$2</formula1></dataValidation></dataValidations>';
   const rows = Array.from({ length: 3000 }, (_, k): Given[] => [`Boat ${k}`, k % 2 === 0 ? "gig" : "yawl", k, k / 8, k + 0.5, k * 3, { v: k, s: MONEY }, { f: `C${k + 2}*2`, v: k * 2 }]);

@@ -182,7 +182,7 @@ function blocksIn(sheet: SheetModel, model: WorkbookModel): Block[] {
     if (held === null) return [];
     const [left, right] = held;
     const formulas: ColumnRun[] = [];
-    for (let col = left; col <= right; col++) formulas.push(...columnRuns(sheet, col, span));
+    for (let col = left; col <= right; col++) for (const run of columnRuns(sheet, col, span)) formulas.push(run);
     return [
       {
         top: span.top,

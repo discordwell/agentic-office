@@ -2,6 +2,7 @@
 // what moved and where the total row is now; and each reference it rewrote, counted once. A formula cell whose text
 // changed counts, but a moved row of a column's fill does not: a fill counts once, and only when its formula,
 // written for the first data row, changed. Rule and validation ranges count when their text did.
+import { most } from "../../core/extent.ts";
 import { later } from "../../core/later.ts";
 import type { StructureFact } from "@agentic-office/contracts";
 import {
@@ -296,7 +297,7 @@ function netMoved(was: SheetModel, c: HolderChange, changes: readonly HolderChan
   const last =
     c.axis === "row"
       ? (was.cells.rowNumbers().at(-1) ?? 0)
-      : Math.max(0, ...was.cells.rowNumbers().map((r) => was.cells.row(r).at(-1)?.at.col ?? 0));
+      : most(was.cells.rowNumbers().map((r) => was.cells.row(r).at(-1)?.at.col ?? 0), 0);
   const start = c.delta > 0 ? c.at : c.at - c.delta;
   const edges = changes
     .filter((x) => x.sheet === c.sheet && x.axis === c.axis)

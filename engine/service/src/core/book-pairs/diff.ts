@@ -298,7 +298,7 @@ class SheetReader {
       if (!shows(a, r) && a.row(r).some(fills) && !this.#across("now", is, (x) => x.to(r)).some(fills) && (is === null || (!shows(b, is) && !b.row(is).some(fills)))) rowsRemoved.push(r);
     }
     const told = new Set(rowsRemoved);
-    cells.push(...this.#goneIn((r, c) => told.has(r) || skipOld.has(c), (r) => shows(b, r) || b.row(r).some(fills)));
+    for (const d of this.#goneIn((r, c) => told.has(r) || skipOld.has(c), (r) => shows(b, r) || b.row(r).some(fills))) cells.push(d);
     const last = (s: SheetModel): number => s.used?.bottom ?? 0;
     if (!rows.same) {
       const [news, gone] = [new Set(rowsAdded), new Set(rowsRemoved)];

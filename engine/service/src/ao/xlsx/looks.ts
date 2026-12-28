@@ -3,6 +3,7 @@
 // columns and rows with a look of their own read `B:C: italic` and `4:4: bold`, and a cell with its line's look is
 // left out, as are cells of the workbook's default look but under such a line, where Excel draws them plain: those
 // read `B5: plain`. A save writes a changed or added line as a sheet.format target.
+import { most } from "../../core/extent.ts";
 import {
   columnLetters,
   formatA1,
@@ -314,7 +315,7 @@ export function looksLayout(model: WorkbookModel, sheets: readonly SheetModel[] 
     const shown = (r: Block): void => line(formatA1(r.area, null), wordsOf(r));
     for (const r of folded.length === 0 ? rects : rects.slice(0, half)) shown(r);
     if (folded.length > 0) {
-      const [a, z] = [folded[0]?.area.top ?? 0, Math.max(...folded.map((r) => r.area.bottom))];
+      const [a, z] = [folded[0]?.area.top ?? 0, most(folded.map((r) => r.area.bottom))];
       lines.push(
         `# and ${folded.length} more ranges with a look of their own in rows ${a} to ${z}`,
       );

@@ -2,6 +2,7 @@
 // fill, and the header row of each table the save made, in the font and fill Excel draws it in (its own where it has
 // them, else its table style's, else its font's colour on white), from the file's own theme, where their contrast is
 // below 4.5 to 1.
+import { least, most } from "../../core/extent.ts";
 import { contrast, headerFill, inkHex, styleInks } from "../../core/checks/sheet-look.ts";
 import type { CellModel, SheetModel, TableModel, WorkbookModel } from "../../core/sml/index.ts";
 import type { FormatTargetInput } from "@agentic-office/contracts";
@@ -149,7 +150,7 @@ export function faintStyled(
 export function boxAt(sheet: SheetModel, cells: readonly CellModel[]): string {
   const rows = cells.map((c) => c.at.row);
   const cols = cells.map((c) => c.at.col);
-  const box = { top: Math.min(...rows), left: Math.min(...cols), bottom: Math.max(...rows), right: Math.max(...cols) };
+  const box = { top: least(rows), left: least(cols), bottom: most(rows), right: most(cols) };
   return formatA1(box, sheet.name);
 }
 

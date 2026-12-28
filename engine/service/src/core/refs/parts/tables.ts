@@ -161,14 +161,14 @@ function lines(p: TablePass, c: HolderChange): RefusalReason | null {
   }
   if (m.untotalled === true) {
     p.out.splice(x.part, ...untotalled(p.t));
-    p.out.broken.push(...totalsReaders(p.book.model, x));
+    for (const b of totalsReaders(p.book.model, x)) p.out.broken.push(b);
   }
   autoFilter(p, c, m);
   if (c.axis === "col") {
     const s = columnSplices(p.t, x, c);
     if (!Array.isArray(s)) return s;
     p.out.splice(x.part, ...s);
-    if (c.delta < 0) p.out.broken.push(...structuredReaders(p.book.model, x, c));
+    if (c.delta < 0) for (const b of structuredReaders(p.book.model, x, c)) p.out.broken.push(b);
   }
   return null;
 }

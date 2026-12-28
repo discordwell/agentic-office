@@ -1,7 +1,7 @@
 // What two workbooks differ in, as the changes a caller gets: each cell, row, column, sorted list and sheet once, in the
 // order of the newer file, and where the rows, columns and sheets of the older one went.
 import { itemOf, orderBoth, thingsOf, type BookDiff, type BookThings, type CellDiff, type LineMap, type Run, type SheetDiff, type Span, type Strip } from "@agentic-office/service/core/book-pairs";
-import type { CellModel, Habits, SheetModel } from "@agentic-office/service/core/sml";
+import { least, most, type CellModel, type Habits, type SheetModel } from "@agentic-office/service/core/sml";
 import { cellKey, linePlaces } from "@agentic-office/service/ao/xlsx";
 import { formatA1, MAX_COLS, MAX_ROWS } from "@agentic-office/types";
 import { withIds } from "../change-id.ts";
@@ -178,10 +178,10 @@ class SheetChanges {
     const { old, now } = this.#s;
     const went = Array.from({ length: old.used?.bottom ?? 0 }, (_, k) => k + 1).filter((n) => rows.to(n) !== null && rows.to(n) !== n);
     const isSorted = rows.reordered.length > 0;
-    const [first, last] = isSorted ? [Math.min(...rows.reordered.map((r) => r.first)), Math.max(...rows.reordered.map((r) => r.last))] : [went[0] ?? 0, went.at(-1) ?? -1];
+    const [first, last] = isSorted ? [least(rows.reordered.map((r) => r.first)), most(rows.reordered.map((r) => r.last))] : [went[0] ?? 0, went.at(-1) ?? -1];
     const to = Array.from({ length: Math.max(0, last - first + 1) }, (_, k) => rows.to(first + k)).filter((n) => n !== null);
     if (to.length === 0) return [];
-    const [was, is] = [{ top: first, bottom: last, ...filledIn(old, x.old) }, { top: Math.min(...to), bottom: Math.max(...to), ...filledIn(now, x.now) }];
+    const [was, is] = [{ top: first, bottom: last, ...filledIn(old, x.old) }, { top: least(to), bottom: most(to), ...filledIn(now, x.now) }];
     const [oldCells, cells] = [formatA1(was, null), formatA1(is, null)];
     return [
       {

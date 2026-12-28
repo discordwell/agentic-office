@@ -412,7 +412,8 @@ class Plan {
   }
 
   #remove(name: string): void {
-    const line = this.#laidLine(name);
+    // An address alone says what goes: no line is looked for, as all of them would be laid out for that.
+    const line = /^(?:note|link|looks|rules|charts|names):/u.test(name) ? this.#laidLine(name) : undefined;
     if (line !== undefined && line.part !== "cells" && line.part !== "sheets") {
       const own = this.#known(name);
       return this.#file(this.#path(own)).write(own.at, this.#edit, null);

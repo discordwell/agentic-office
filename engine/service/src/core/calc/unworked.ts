@@ -44,7 +44,7 @@ export function withoutUnworked(now: WorkbookModel, was: WorkbookModel): Workboo
     const c = now.sheets.find((s) => s.key === at?.sheet)?.cells.get(at.row, at.col);
     if (c?.formula == null || without.has(keyOf(at))) continue;
     without.set(keyOf(at), cellWith(c, { cached: null, formula: { ...c.formula, stored: formerly(c)?.formula?.stored ?? knownForm(c.formula.stored) } }));
-    queue.push(...graph.dependents({ sheet: at.sheet, top: at.row, left: at.col, bottom: at.row, right: at.col }));
+    for (const reader of graph.dependents({ sheet: at.sheet, top: at.row, left: at.col, bottom: at.row, right: at.col })) queue.push(reader);
   }
   return { ...now, sheets: now.sheets.map((s) => withOthers(s, without)) };
 }
