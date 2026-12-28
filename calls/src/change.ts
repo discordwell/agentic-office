@@ -125,7 +125,7 @@ async function blamed(outcome: Extract<Outcome, { ok: false }>, edits: Numbered,
 
 /** The notes for the caller. An edit that left its line as it was has one, with why where the save says it. */
 function noted(edits: Numbered, changes: readonly SaidChange[], notes: readonly Told[]): Note[] {
-  const idle = new Set(edits.map(([k]) => k).filter((k) => !changes.some((c) => c.edit === k)));
+  const idle = new Set(edits.map(([k]) => k).filter((k) => !changes.some((c) => c.edit === k || c.edits?.includes(k) === true)));
   const why = Map.groupBy(notes, (n) => (n.edit !== undefined && idle.has(n.edit) ? n.edit : null));
   return [
     ...(why.get(null) ?? []).map(({ code, line, said }) => ({ code, line, said })),

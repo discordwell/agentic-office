@@ -100,6 +100,7 @@ export function changesOf({ before, after, entries, lineNow, receipts, contents,
       // A new note's line is written with the line its mark is on, which is all the save says of it.
       const note = old === undefined ? written?.editNew(l.text) : undefined;
       const edit = (old === undefined ? undefined : written?.named.get(old)) ?? at ?? note ?? (old === undefined ? undefined : lines.get(old));
+      const together = edit === undefined ? undefined : written?.together.get(edit);
       // A decision beside a line, or in its table, names it too where it leaves it as it was.
       const still = (): boolean => old !== undefined && now !== null && old.text === l.text && !revisions.has(l) && sameMarkup(before, old, after, l);
       const own: SaidChange[] =
@@ -111,6 +112,7 @@ export function changesOf({ before, after, entries, lineNow, receipts, contents,
                 ...place,
                 revisions: revisions.get(l) ?? [],
                 ...(edit === undefined ? { followed: true as const } : { edit }),
+                ...(together === undefined ? {} : { edits: together }),
               },
             ];
       return [...own, ...Map.groupBy(decisions, (d) => d.edit).values().map((of) => decision(of, place)), ...(comments.get(l) ?? [])];

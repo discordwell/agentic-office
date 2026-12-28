@@ -328,9 +328,22 @@ export interface WordReading extends ReadingBase {
   readonly facts: WordFacts;
 }
 
+/**
+ * Words that stand in one place of the file, or of its `part`, become others; the rest of their line stays, and the new
+ * words look as those they replace. `find` is given as a reader sees the words, or as a line writes them. It is the words
+ * whole: "rent" is not found in "current" where it also stands alone. `text` is in the notation of a line's text, and ""
+ * takes the words out. Several such edits may be of one line.
+ */
+export interface FindEdit {
+  readonly find: string;
+  readonly text: string;
+  readonly part?: Part;
+}
+
 /** `remove` takes the id of a comment too, which goes with its answers, or of one answer alone. */
 export type WordEdit =
   | LineEdit
+  | FindEdit
   /** The id of a pending change. */
   | { readonly accept: string }
   | { readonly reject: string }
@@ -423,6 +436,8 @@ export interface WordChange extends ChangeBase {
   readonly oldAt: number | null;
   /** Of an added or a moved line, the line of the newer file that it stands after; null for the first of its part. */
   readonly after?: string | null;
+  /** Where several edits by words changed the line: all of them, of which `edit` is the first. */
+  readonly edits?: readonly number[];
   /** What changed where the two texts do not show it, as "12 pt before → 6 pt before". */
   readonly what?: string;
   /**
@@ -442,6 +457,11 @@ export interface Note extends Reason {
 export interface Refusal extends Reason {
   /** The edit, by its place in `edits`, from 0; null where the file or the whole call is refused. */
   readonly edit: number | null;
+  /**
+   * Of an edit by words that do not stand in one place: with "words_in_places" the lines that hold them, with
+   * "words_not_found" the nearest ones, the nearest first.
+   */
+  readonly lines?: readonly LineBase[];
 }
 
 export interface Refused {
