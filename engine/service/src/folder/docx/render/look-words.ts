@@ -8,6 +8,8 @@ export interface SpacingLook {
   readonly before: number;
   readonly after: number;
   readonly line: number | null;
+  /** No space shows between its paragraphs. */
+  readonly close?: boolean | undefined;
   readonly keep: boolean;
   readonly pageBreak: boolean;
   /** Keep lines together (w:keepLines). */
@@ -60,13 +62,17 @@ export function ownLookWords(para: WPara["para"], style: SpacingLook): string[] 
   );
 }
 
-/** Its own space before and after, and its line spacing where it is in lines. */
+/**
+ * Its own space before and after, and its line spacing where it is in lines. The space its style gives as well is its
+ * own where the style's paragraphs show none between them and this one does.
+ */
 function spaceWords(
-  para: { readonly [K in "before" | "after" | "line" | "lineRule"]?: WPara["para"][K] | undefined },
-  style: Pick<SpacingLook, "before" | "after" | "line">,
+  para: { readonly [K in "before" | "after" | "line" | "lineRule" | "close"]?: WPara["para"][K] | undefined },
+  style: Pick<SpacingLook, "before" | "after" | "line" | "close">,
 ): (string | null)[] {
+  const parted = style.close === true && para.close === false;
   const pt = (twips: number | undefined, base: number, word: string): string | null =>
-    twips === undefined || twips / 20 === base ? null : `${sizeWords(twips / 20) ?? ""} pt ${word}`;
+    twips === undefined || (twips / 20 === base && !parted) ? null : `${sizeWords(twips / 20) ?? ""} pt ${word}`;
   const lines =
     para.line === undefined || (para.lineRule ?? "auto") !== "auto"
       ? null
@@ -87,13 +93,13 @@ export type SharedSpace = Pick<WPara["para"], "before" | "after" | "line">;
  */
 export function cellSpaceWords(
   para: WPara["para"],
-  style: Pick<SpacingLook, "before" | "after" | "line">,
+  style: Pick<SpacingLook, "before" | "after" | "line" | "close">,
   shared: SharedSpace | undefined,
 ): (string | null)[] {
   const own = (k: keyof SharedSpace, none: number): number | undefined =>
     para[k] === none || para[k] === shared?.[k] ? undefined : para[k];
   const space = { before: own("before", 0), after: own("after", 0), line: own("line", 240) };
-  return spaceWords({ ...space, lineRule: para.lineRule }, style);
+  return spaceWords({ ...space, lineRule: para.lineRule, close: para.close }, style);
 }
 
 /** Its own alignment's word, as the page shows it, where it differs from its style's; null where none does or no word says it. */

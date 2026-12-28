@@ -291,6 +291,11 @@ export interface WordLine extends LineBase {
   readonly at: number;
   /** Its words as ao's folder writes them: "# " before a heading, "- " before an item, "| a | b |" for a row. */
   readonly text: string;
+  /**
+   * The number that Word shows before it while the tracked changes are open, where that is another than the one in
+   * `text`: Word counts a clause that is struck until its change is accepted. `text` has the number it will have then.
+   */
+  readonly numberNow?: string;
   /** The name of its paragraph's style, as Word shows it; null for a table, a row and an object. */
   readonly style: string | null;
   readonly pending: readonly Pending[];
@@ -469,7 +474,7 @@ export interface Note extends Reason {
 }
 
 export interface Refusal extends Reason {
-  /** The edit, by its place in `edits`, from 0; null where the file or the whole call is refused. */
+  /** The edit, by its place in `edits`, or the line, by its place in `lines`, from 0; null where the file or the whole call is refused. */
   readonly edit: number | null;
   /**
    * Of an edit by words that do not stand in one place: with "words_in_places" the lines that hold them, with
@@ -486,6 +491,46 @@ export interface Refused {
 export interface WordChanged extends ChangedBase {
   readonly format: "word";
   readonly changes: readonly WordChange[];
+}
+
+/** Where a stretch of paragraphs of a cut stands in the file it was cut from: those of one line, or of one row or table. */
+export interface Place {
+  /** The line, by its name in the long file. */
+  readonly line: string;
+  /** The XML part, the same in both files. */
+  readonly partName: string;
+  /** The number of its first paragraph in the long file, as a `WordLine.at` counts. */
+  readonly at: number;
+  /** The number of its first paragraph in the cut. */
+  readonly cutAt: number;
+  /** How many paragraphs it has, in both. */
+  readonly count: number;
+}
+
+/** Where the paragraphs of a cut stand in the file it was cut from: plain data, to be kept with the cut. */
+export interface Places {
+  /** The SHA-256 of the long file, in hex. */
+  readonly of: string;
+  /**
+   * In the order of the cut. A paragraph of the cut that is in none of them is the cut's own: one that ends a section,
+   * parts two tables, or holds the start or the end of a field.
+   */
+  readonly blocks: readonly Place[];
+  /**
+   * The lists that the cut has beside the file's: where it leaves items out between two it has, those after the gap are
+   * in a list of their own, which goes on at their number. `list` is its w:numId, `of` that of the file's list.
+   */
+  readonly lists: readonly { readonly list: number; readonly of: number }[];
+}
+
+/** A small Word file of some lines of a long one. */
+export interface Cut {
+  readonly ok: true;
+  readonly format: "word";
+  readonly file: Uint8Array;
+  readonly places: Places;
+  /** "note_numbers": a footnote or an endnote has another number in the cut. */
+  readonly notes: readonly Note[];
 }
 
 export interface WordCompared extends ComparedBase {
