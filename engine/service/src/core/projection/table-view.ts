@@ -40,6 +40,8 @@ export interface TableHost {
   ): number;
   setBody(at: number, body: ViewBody): void;
   carry(pending: readonly RawPending[]): void;
+  /** Counts the list items of a row a pending change deletes, which Word counts until it is decided. */
+  countGone(blocks: readonly WBlock[]): void;
   /** Paragraphs deleted whole: the next text block lists their comments and names them (ViewText.gone). */
   carryGone(paras: readonly WPara[]): void;
   /** Paragraphs deleted whole that text block `at` lists, with their comments. */
@@ -166,6 +168,7 @@ function carryRow(h: TableHost, row: WRow): void {
   const held: RawPending[] = [];
   h.carry([rowDeletion(row, pendingOf(row.mark, rowText(row, h.wdoc, held)), []), ...held]);
   h.carryGone(cellParas([row]));
+  for (const c of row.cells) h.countGone(c.blocks);
 }
 
 /** The paragraphs of rows' cells, those of a table in a cell left out. */
@@ -308,6 +311,7 @@ export function viewTable(
     if (w.mark !== null && rowDeleted(w)) {
       dropped.push(leftOut(h.wdoc, w, w.mark));
       droppedRows.push(w);
+      for (const c of w.cells) h.countGone(c.blocks);
       continue;
     }
     // The rows left out before this one: its first cell's first paragraph lists their comments.
