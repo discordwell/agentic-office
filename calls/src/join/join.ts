@@ -12,7 +12,10 @@ import { remarksOf } from "./remarks.ts";
 
 const refusal = (code: string, said: string): Refused => ({ ok: false, refused: [{ edit: null, code, said }] });
 
-export async function joinWord({ base, theirs, now }: Versions, options: JoinOptions): Promise<WordJoined | Refused> {
+/** Three versions, each a whole file. */
+export type WholeFiles = Omit<Versions, "base"> & { readonly base: Uint8Array };
+
+export async function joinWord({ base, theirs, now }: WholeFiles, options: JoinOptions): Promise<WordJoined | Refused> {
   const { author, prefer = "now", only, date = new Date() } = (options ?? {}) as JoinOptions;
   if (typeof author !== "string" || (author.trim() === "" && options.tracked !== false)) return refusal("author_missing", "`author` is the name that the tracked changes carry.");
   if (!(date instanceof Date) || Number.isNaN(date.getTime())) return refusal("date_unread", "`date` is a Date.");

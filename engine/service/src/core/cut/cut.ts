@@ -163,6 +163,12 @@ export function cutDocument(doc: OpenDocument, asked: readonly Asked[]): CutOutc
     texts.set(fonts.name, without(fonts.n, (c) => fonts.n.name[c] !== "w:font" || used.has((attr(fonts.n, c, "w", "name") ?? "").toLowerCase())));
   }
 
+  if (settings !== null && sections.shown.size === 0) {
+    const name = rels.find((r) => relTypeIs(r.type, "settings"))?.part ?? null;
+    const text = without(settings, (c) => settings.name[c] !== "w:evenAndOddHeaders");
+    if (name !== null && text !== settings.t.source) texts.set(name, text);
+  }
+
   // Only what the small file names, or is served by, stays related; what nothing leads to any more goes.
   const bound = boundData(doc, [...made.values()]);
   const serves = (r: Relationship): boolean =>

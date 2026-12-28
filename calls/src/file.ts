@@ -46,13 +46,22 @@ export function openedFile(bytes: Uint8Array): Opened {
   return open.held("word file", () => openedAnew(open));
 }
 
+const wordFile = (open: OpenFile, doc: OpenDocument): WordFile => {
+  for (const p of packageParts(doc)) open.weight += p.xml?.text.length ?? 0;
+  return { open, id: newId<"file">({ now: () => new Date(0) }, ENTROPY), doc };
+};
+
+/** Holds a file that a call wrote open, as the document it was written from. */
+export function holdFile(bytes: Uint8Array, doc: OpenDocument): OpenFile {
+  const open = openFile(bytes);
+  open.held("word file", (): Opened => ({ ok: true, file: wordFile(open, doc) }));
+  return open;
+}
+
 function openedAnew(open: OpenFile): Opened {
   const { bytes } = open;
   const read = openPackage(bytes, DEFAULT_LIMITS);
-  if (read.ok) {
-    for (const p of packageParts(read.doc)) open.weight += p.xml?.text.length ?? 0;
-    return { ok: true, file: { open, id: newId<"file">({ now: () => new Date(0) }, ENTROPY), doc: read.doc } };
-  }
+  if (read.ok) return { ok: true, file: wordFile(open, read.doc) };
   const { reason, detail } = read.refusal;
   const refused = (code: string, said: string): Opened => ({ ok: false, refused: { edit: null, code, said } });
   if (reason === "encrypted") return refused("encrypted", "The file is encrypted: only its password opens it.");

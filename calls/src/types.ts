@@ -124,8 +124,11 @@ export interface ComparedBase {
 
 /** Three versions of one document, all of one format. */
 export interface Versions {
-  /** The file that both others come from. */
-  readonly base: Uint8Array;
+  /**
+   * The file that both others come from. Of Word files also a cut, as `cut` or an earlier `join` gave it: `theirs` is then
+   * what somebody made of the small file, and `now` the whole one, as it was or changed since.
+   */
+  readonly base: Uint8Array | CutFile;
   /** What somebody made of it, in any program: what they changed goes onto `now`. */
   readonly theirs: Uint8Array;
   /** The file it goes onto. All that `theirs` did not change stays in it as it is. */
@@ -506,12 +509,19 @@ export interface Places {
   readonly sections: readonly (number | null)[];
 }
 
-/** A small Word file of some lines of a long one. */
-export interface Cut {
-  readonly ok: true;
-  readonly format: "word";
+/** A small Word file of some lines of a long one, and where they stand there. */
+export interface CutFile {
   readonly file: Uint8Array;
   readonly places: Places;
+  /**
+   * For `join`: the small file as the program that shows it writes it before anybody changed anything there. A program
+   * that writes a file whole anew writes much of it its own way; against this one, only what somebody changed is left.
+   */
+  readonly shown?: Uint8Array;
+}
+export interface Cut extends CutFile {
+  readonly ok: true;
+  readonly format: "word";
   /** "note_numbers": a footnote or an endnote has another number in the cut. */
   readonly notes: readonly Note[];
 }
@@ -531,4 +541,11 @@ export interface WordJoined extends JoinedBase {
   readonly changes: readonly WordChange[];
   readonly clashes: readonly WordClash[];
   readonly differs: readonly WordChange[];
+  /**
+   * Where `base` was a cut: the same lines as they stand in `file`, a small file and its places, which is the `base` of
+   * the next `join`. The answer then speaks of small files alone: the lines and places that `changes`, `clashes`,
+   * `differs` and `notes` name are those of `cut.file`, `cut.places` says where these stand in `file`, and `differs` is
+   * what a program that shows `theirs` has to change to show `cut.file`.
+   */
+  readonly cut?: CutFile;
 }

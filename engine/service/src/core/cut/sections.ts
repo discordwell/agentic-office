@@ -55,6 +55,8 @@ export class CutSections {
     for (const s of this.sects)
       source.add(children(b.n, s).filter((c) => HEADS.has(b.n.name[c] ?? "") || b.n.name[c] === "w:printerSettings").map((c) => goneAt(b.n, c)));
     source.add(this.references(refs));
+    // A page of its own look, with no header or footer to show for it, is one that programs drop.
+    if (this.shown.size === 0) source.add(this.sects.flatMap((s) => children(b.n, s).filter((c) => b.n.name[c] === "w:titlePg").map((c) => goneAt(b.n, c))));
     source.add(this.noteStarts());
   }
 
