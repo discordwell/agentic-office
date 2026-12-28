@@ -2,7 +2,9 @@
 import type { FolderProblem } from "@agentic-office/contracts/folder";
 import { headerLinesPlaced, tracksChanges } from "@agentic-office/service/ao";
 import type { AnchorId, CallId } from "@agentic-office/types";
-import { changesOf } from "./changes.ts";
+import { changeId, changesOf } from "./changes.ts";
+import { pairsOf } from "./compare/compare.ts";
+import { toldMoves } from "./compare/moves.ts";
 import { contentsBrought } from "./contents.ts";
 import { written, type Written } from "./edits.ts";
 import { isSigned, openedFile } from "./file.ts";
@@ -25,6 +27,8 @@ interface Made {
   readonly file: Uint8Array;
   readonly changes: readonly Change[];
   readonly notes: readonly Told[];
+  /** The changes with each line that was taken out in one place and put in at another told as one that moved. */
+  readonly moves: (changes: readonly Change[]) => readonly Change[];
 }
 type Outcome =
   | { readonly ok: true; readonly made: Made }
@@ -59,9 +63,9 @@ export async function change(file: Uint8Array, edits: readonly Edit[], options: 
   while (left.length > 0) {
     const outcome = await tried(left);
     if (outcome.ok) {
-      const { file: bytes, changes, notes } = outcome.made;
+      const { file: bytes, changes, notes, moves } = outcome.made;
       const broken = isSigned(given.doc) && bytes !== file ? [SIGNATURE_BROKEN] : [];
-      return { ok: true, file: bytes, changes, notes: [...noted(left, changes, notes), ...broken], refused: told() };
+      return { ok: true, file: bytes, changes: moves(changes), notes: [...noted(left, changes, notes), ...broken], refused: told() };
     }
     refused.push(...(await blamed(outcome, left, tried)));
     if (allOrNothing) return { ok: false, refused: told() };
@@ -161,7 +165,7 @@ async function saved(file: Uint8Array, { s, before }: Opened, asked: Written, wr
   if (!(await closed(s))) return { ok: false, refused: [] };
   const bytes = s.bytes();
   const wrote = s.store.over;
-  if (report.changes === 0) return { ok: true, made: { file, changes: [], notes: notesOf({ report, base, wrote, before, written: asked, lineNow: before.lineOf }) } };
+  if (report.changes === 0) return { ok: true, made: { file, changes: [], moves: () => [], notes: notesOf({ report, base, wrote, before, written: asked, lineNow: before.lineOf }) } };
   const map = await s.anchors();
   const contents = writing.onlyAsked ? null : await contentsBrought(file, bytes, map, writing);
   const last = contents?.bytes ?? bytes;
@@ -190,8 +194,21 @@ async function saved(file: Uint8Array, { s, before }: Opened, asked: Written, wr
     ...notesOf({ report, base, wrote, before, written: asked, lineNow }),
     ...untrackedNotes(report.lines, before, after, lineNow),
   ];
-  return { ok: true, made: { file: last, changes, notes: [...notes, ...(writing.onlyAsked ? contentsLeft(before, changes) : [])] } };
+  const moves = (some: readonly Change[]): readonly Change[] =>
+    ["added", "removed"].every((kind) => some.some((c) => c.kind === kind))
+      ? toldMoves(some, pairsOf(before, after, stayed(before, after, lineNow)), changeId)
+      : some;
+  return { ok: true, made: { file: last, changes, moves, notes: [...notes, ...(writing.onlyAsked ? contentsLeft(before, changes) : [])] } };
 }
+
+/** The lines that the save's own session knows to be one in both files, by their names. */
+const stayed = (before: Layout, after: Layout, lineNow: (a: AnchorId) => Laid | undefined): (readonly [string, string])[] => {
+  const there = new Set(after.lines);
+  return before.lines.flatMap((l) => {
+    const now = lineNow(l.line);
+    return now === undefined || !there.has(now) || now.kind !== l.kind ? [] : [[l.line, now.line] as const];
+  });
+};
 
 /** Whether a line is a heading, or holds a caption's number. */
 const LISTED = /^(?:\[[^\]]*\] )?#{1,9} |⟦field SEQ/u;

@@ -8,6 +8,7 @@ import { layoutOf, type Laid, type Layout } from "../layout.ts";
 import { idsIn, newRevisions, storiesOf } from "../revisions.ts";
 import { openSession, READING } from "../session.ts";
 import type { Change, Compared, Note, Pending, Refusal, Refused } from "../types.ts";
+import { standing, toldMoves } from "./moves.ts";
 import { pairLines, type Item } from "./pair.ts";
 import { revisionsKept, wordsWith } from "./pending.ts";
 import { lookOf, unitsOf, type Unit, type UnitLook } from "./units.ts";
@@ -39,9 +40,10 @@ export function pairsOf(before: Layout, after: Layout, known: readonly (readonly
   for (const part of new Set([...a.keys(), ...b.keys()])) {
     const [xs, ys] = [a.get(part) ?? [], b.get(part) ?? []];
     for (const u of [...xs, ...ys]) units.set(u.line, u);
+    const [atX, atY] = [xs, ys].map((some) => new Map(some.map((u) => [u.line.line as string, u.at] as const)));
     const told = known.flatMap(([x, y]) => {
-      const [i, j] = [xs.findIndex((u) => u.line.line === x), ys.findIndex((u) => u.line.line === y)];
-      return i < 0 || j < 0 ? [] : [[i, j] as const];
+      const [i, j] = [atX?.get(x), atY?.get(y)];
+      return i === undefined || j === undefined ? [] : [[i, j] as const];
     });
     const p = pairLines(xs.map(itemOf(wereA)), ys.map(itemOf(wereB)), told);
     for (const [i, j] of p.of) {
@@ -92,8 +94,9 @@ interface Decision {
   readonly kind: "accepted" | "rejected";
 }
 
-export function changesBetween(before: Layout, after: Layout, pairs: Pairs): Change[] {
-  const { was, nowOf, moved, units } = pairs;
+export function changesBetween(before: Layout, after: Layout, all: Pairs): Change[] {
+  const pairs = standing(all);
+  const { was, nowOf, units } = pairs;
   const gone = before.lines.filter((l) => !nowOf.has(l));
   const kept = revisionsKept(before, after);
   const revisions = newRevisions(before, after, was, gone, true, kept.there);
@@ -102,27 +105,28 @@ export function changesBetween(before: Layout, after: Layout, pairs: Pairs): Cha
     const [p, q] = [units.get(x), y === null ? undefined : units.get(y)];
     return p !== undefined && q !== undefined && sameLook(lookOf(before, p), lookOf(after, q));
   };
-  return orderOf(before, after, nowOf).flatMap((l): Change[] => {
-    const isGone = !after.lines.includes(l);
+  const news = new Set(after.lines);
+  const changes = orderOf(before, after, nowOf).flatMap((l): Change[] => {
+    const isGone = !news.has(l);
     const old = isGone ? l : was.get(l);
     const now = isGone ? null : l;
-    const stands = old === undefined || moved.has(l) ? { after: lineBefore(after, l) } : {};
     const place = {
       part: l.part,
       line: l.line,
       para: l.para,
       oldLine: old?.line ?? null,
       oldPara: old?.para ?? null,
-      ...stands,
+      ...(old === undefined ? { after: lineBefore(after, l) } : {}),
       was: old?.text ?? null,
       now: now?.text ?? null,
     };
     const decisions = old === undefined ? [] : decisionsOf(old, now, pairs, kept.gone, () => look(old, now));
     const decided = decisions.map((d) => made({ kind: d.kind, ...place, revisions: d.pending.id.split("+").map(Number) }));
-    const own = ownKind(before, after, old, now, moved.has(l), pairs, decisions, revisions.has(l));
+    const own = ownKind(before, after, old, now, pairs, decisions, revisions.has(l));
     if (own === null) return decided;
     return [made({ kind: own.kind, ...place, ...(own.what === undefined ? {} : { what: own.what }), revisions: revisions.get(l) ?? [] }), ...decided];
   });
+  return toldMoves(changes, all, changeId);
 }
 
 /** What a line's own change is, beside the pending ones decided on it; null for none. */
@@ -131,7 +135,6 @@ function ownKind(
   after: Layout,
   old: Laid | undefined,
   now: Laid | null,
-  moved: boolean,
   { units }: Pairs,
   decisions: readonly Decision[],
   revised: boolean,
@@ -140,7 +143,6 @@ function ownKind(
   const x = units.get(old);
   const rejected = new Set(decisions.filter((d) => d.kind === "rejected").flatMap((d) => d.pending.id.split("+")));
   if (now === null) return x !== undefined && rejected.size > 0 && wordsWith(x, rejected) === "" ? null : { kind: "removed" };
-  if (moved) return { kind: "moved" };
   const y = units.get(now);
   if (x === undefined || y === undefined) return null;
   const same = rejected.size === 0 ? x.words === y.words : wordsWith(x, rejected) === wordsWith(y, new Set());

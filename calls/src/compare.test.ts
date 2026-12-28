@@ -1,0 +1,103 @@
+// What two files differ in, told line by line whoever made one of the other.
+import { xlsxStarter } from "@agentic-office/service/core";
+import { expect, test } from "vitest";
+import { compare, type Change } from "./index.ts";
+import { changed, named, texts } from "./testing/calls.ts";
+import { field, HEADING, ITEM, marked, para, run, table, tracked, word } from "./testing/word.ts";
+
+async function between(old: Uint8Array, now: Uint8Array): Promise<readonly Change[]> {
+  const r = await compare(old, now);
+  if (!r.ok) throw new Error(JSON.stringify(r.refused));
+  return r.changes;
+}
+const brief = (changes: readonly Change[]): unknown[] => changes.map((c) => [c.kind, c.was, c.now]);
+/** A change without what only `change` can say: which edit asked for it. */
+const plain = (changes: readonly Change[]): unknown[] => changes.map(({ edit: _e, followed: _f, what: _w, ...c }) => c);
+
+const HEAD = para(run("Loft rules"), { props: HEADING });
+const LINES = ["The loft is swept weekly.", "The needles are kept dry.", "The gate is shut at dusk.", "The tar is kept outside."];
+const rules = word(HEAD + LINES.map((l) => para(run(l))).join(""));
+const clauses = word(
+  para(run("Dues are paid monthly."), { props: ITEM }) +
+    para(run("The club keeps a list."), { props: ITEM }) +
+    para(marked("_Ref1", 1, run("A berth may not be let.")), { props: ITEM }) +
+    para(run("A breach of clause ") + field("REF _Ref1 \\r \\h", "3") + run(" ends the licence.")) +
+    table([["Boat", "Berth"], ["Tern", "9"], ["Skiff", "4"]]),
+);
+
+test("a file and itself differ in nothing", async () => {
+  expect(await between(clauses, clauses)).toEqual([]);
+});
+
+test("what change did to a file is what compare finds in it, tracked or not", async () => {
+  const at = (words: string): Promise<string> => named(clauses, words);
+  const edits = [
+    { line: await at("Dues"), text: "- Dues are paid **yearly**." },
+    { remove: await at("keeps a list") },
+    { after: await at("breach"), text: "The secretary keeps the list." },
+    { line: await at("Tern"), text: "| Tern | 11 |" },
+    { remove: await at("Skiff") },
+  ];
+  for (const how of [false, true]) {
+    const r = await changed(clauses, edits, { tracked: how });
+    expect(r.changes.map((c) => c.kind)).toEqual(["text", "removed", "text", "added", "text", "removed"]);
+    expect(plain(await between(clauses, r.file))).toEqual(plain(r.changes));
+  }
+});
+
+test("a change has one id in both directions", async () => {
+  const r = await changed(rules, [
+    { line: await named(rules, "swept"), text: "The loft is swept daily." },
+    { remove: await named(rules, "gate") },
+    { after: await named(rules, "tar is"), text: "The beam is mended in May." },
+  ]);
+  const [there, back] = [await between(rules, r.file), await between(r.file, rules)];
+  expect(back.map((c) => c.id).sort()).toEqual(there.map((c) => c.id).sort());
+  expect(back.map((c) => c.kind).sort()).toEqual(["added", "removed", "text"]);
+});
+
+test("a line that stands elsewhere is one change, for change and compare alike", async () => {
+  const edits = [{ remove: await named(rules, "swept") }, { after: await named(rules, "gate"), text: LINES[0] ?? "" }];
+  for (const how of [false, true]) {
+    const r = await changed(rules, edits, { tracked: how });
+    expect(r.changes).toMatchObject([{ kind: "moved", was: LINES[0], now: LINES[0], edit: 1, after: await named(r.file, "gate") }]);
+    expect(r.notes).toEqual([]);
+    expect(plain(await between(rules, r.file))).toEqual(plain(r.changes));
+    if (!how) continue;
+    const back = await changed(r.file, [{ reject: r.changes[0]?.id ?? "" }]);
+    expect(await texts(back.file)).toEqual(await texts(rules));
+  }
+});
+
+test("a table that stands elsewhere is one change, its rows with it", async () => {
+  const [one, two] = [table([["Boat", "Berth"], ["Tern", "9"]]), para(run("The gate is shut at dusk."))];
+  const mid = para(run("The needles are kept dry."));
+  const r = await between(word(one + mid + two), word(mid + two + one + para("")));
+  expect(r.map((c) => c.kind)).toEqual(["moved", "added"]);
+});
+
+test("a look that changed under the same words is told in words", async () => {
+  const look = (props: string, rPr: string): Uint8Array =>
+    word(para(`<w:r>${rPr}<w:t>The gate is shut at dusk.</w:t></w:r>`, { props }) + para(run("The tar is kept outside.")));
+  const r = await between(look("", ""), look('<w:spacing w:before="240"/><w:jc w:val="center"/>', "<w:rPr><w:b/></w:rPr>"));
+  expect(r).toHaveLength(1);
+  expect(r[0]).toMatchObject({ kind: "format", what: "left → centered · space before 0 pt → 12 pt · not bold → bold" });
+});
+
+test("a pending change that was accepted or rejected is told as that", async () => {
+  const text = (beam: string, loft: string): Uint8Array => word(para(run("The beam is ") + beam + run(".")) + para(run("The loft is swept") + loft + run(".")));
+  const old = text(tracked("del", 11, "oiled") + tracked("ins", 12, "tarred"), tracked("ins", 13, " daily"));
+  const now = text(run("tarred"), "");
+  expect((await between(old, now)).map((c) => [c.kind, c.id])).toEqual([["accepted", "11"], ["accepted", "12"], ["rejected", "13"]]);
+});
+
+test("lines that read alike keep their places when one of them goes", async () => {
+  const rows = (some: readonly string[]): Uint8Array => word(some.map((l) => para(run(l))).join(""));
+  const r = await between(rows(["Yes", "No", "Yes", "No", "Yes"]), rows(["Yes", "No", "No", "Yes"]));
+  expect(brief(r)).toEqual([["removed", "Yes", null]]);
+});
+
+test("a file that is no Word document is refused by name", async () => {
+  const r = await compare(rules, xlsxStarter());
+  expect(r).toMatchObject({ ok: false, refused: [{ edit: null, code: "format_not_served" }] });
+});
