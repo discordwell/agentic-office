@@ -25,15 +25,17 @@ test("lines taken out one by one come back one by one, in every order, each wher
     const file = word(names.map((t, k) => para(run(t), { ...(ids ? { id: `1111000${k + 1}` } : {}), props: props[k] ?? "" }) + (k % 2 === 0 ? para("") : "")).join(""));
     for (const out of [["Beta.", "Gamma."], ["Beta.", "Gamma.", "Delta."], ["Gamma.", "Epsilon."]])
       for (const elsewhere of [false, true])
-        for (const back of orders(out)) {
+        for (const back of orders(out))
+          for (const isKept of [true, false]) {
           const first = await cutOf(file, ...out);
           const paras = parasOf(first.file);
           const gone = new Set<string>();
-          // An editor cannot take the last paragraph out: it is emptied, and is so until its words come back.
+          // An editor cannot take the last paragraph out: it is emptied, and is so until its words come back, or another line's.
           let emptied = "";
           let [base, now]: [CutFile, Uint8Array] = [first, file];
           const step = async (): Promise<void> => {
-            if (!gone.has(emptied)) emptied = gone.size === out.length ? ([...gone].at(-1) ?? "") : "";
+            if (gone.size === out.length) emptied ||= [...gone].at(-1) ?? "";
+            else if (!isKept || !gone.has(emptied)) emptied = "";
             const kept = paras.flatMap((p) => (emptied !== "" && p.includes(emptied) ? [p.replace(/<w:r>.*<\/w:r>/su, "")] : [...gone].some((t) => p.includes(t)) ? [] : [p]));
             const r = await joined({ base, theirs: holding(base.file, kept), now });
             [base, now] = [asKept(r.cut), r.file];
@@ -196,6 +198,15 @@ test("a comment that reaches beyond the cut is answered, settled, taken off or l
       }
     }
   }
+});
+
+test("a comment on a line whose words were all deleted is on them again when they come back", async () => {
+  const file = word(para(run("One.")) + para(commented(1, run("Two."))) + para(run("Three.")), { comments: { 1: "Is this right?" } });
+  const base = await cutOf(file, "Two.");
+  const out = await joined({ base, theirs: swap(base.file, run("Two."), ""), now: file });
+  expect(await texts(out.file)).toEqual(["One.", "", "Three."]);
+  const back = await joined({ base: asKept(out.cut), theirs: base.file, now: out.file });
+  expect(await remarksOf(back.file)).toEqual(["Is this right? | Two. | "]);
 });
 
 test("a file that came with half a mark is still joined with, and a whole one is told from it", async () => {

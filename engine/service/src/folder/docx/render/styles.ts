@@ -7,19 +7,19 @@ import { faceWords } from "@agentic-office/contracts/marks";
 import { plural } from "@agentic-office/contracts/view";
 import type { AnchorId } from "@agentic-office/types";
 import { keptWith } from "../../../core/kept.ts";
-import { factsOf, markerKey } from "./lines.ts";
+import { enclosed, nestedTables } from "./body.ts";
+import { censusOf, type Count } from "./census.ts";
+import { factsOf } from "./lines.ts";
 import { ALIGNED, borderWords, sizeWords } from "./look-words.ts";
 import { propertiesLine, type Properties } from "./properties.ts";
+import type { Stretch } from "./stretch.ts";
 import type { StyleLook } from "./style-look.ts";
 
 export interface StylesFacts {
-  readonly blocks: readonly ProjectedBlock[];
+  readonly stretches: readonly Stretch[];
   readonly at: ReadonlyMap<AnchorId, LineAt>;
   readonly defaults: ReadonlyMap<string, string>;
   readonly looks: ReadonlyMap<string, StyleLook>;
-  readonly styleMarks: ReadonlyMap<AnchorId, readonly Mark[]>;
-  /** Each table's borders in words (source.ts). */
-  readonly tableBorders: ReadonlyMap<AnchorId, string>;
   /** "ao": a style's colour shows on its line, and the first line names the face words too. */
   readonly voice?: "ao";
   /** Body lines show their hand-set faces, so "other formatting" is only a mark a word lacks. */
@@ -79,32 +79,36 @@ function keyName(key: string): string {
   return key === "" ? "no marker" : key;
 }
 
+/** Counts of one marker key and one style as one, the first number they show with them. */
+const together = (all: readonly Count[]): { readonly n: number; readonly label: string | null } => ({
+  n: all.reduce((n, c) => n + c.n, 0),
+  label: all.filter((c) => c.label !== null).sort((a, b) => a.labelled - b.labelled)[0]?.label ?? null,
+});
+
 /** One row per marker key: its default style, look, the label its lines start with, and how many lines have it. */
-function defaultRows(lines: readonly TextBlock[], facts: StylesFacts): string[] {
-  const keys = [...new Set(lines.map(markerKey))].sort(
+function defaultRows(lines: readonly Count[], facts: StylesFacts): string[] {
+  const keys = [...new Set(lines.map((c) => c.key))].sort(
     (a, b) => (a === "-" ? 99 : a.length) - (b === "-" ? 99 : b.length),
   );
   return keys.flatMap((key) => {
     const style = facts.defaults.get(key);
-    const own = lines.filter((b) => markerKey(b) === key && b.style === style);
-    if (style === undefined || own.length === 0) return [];
-    const label = own.find((b) => (b.list?.label ?? "") !== "")?.list?.label;
+    const { n, label } = together(lines.filter((c) => c.key === key && c.style === style));
+    if (style === undefined || n === 0) return [];
     const look = lookWords(facts.looks.get(style), facts.voice === "ao");
     const items =
       key === "-"
-        ? [label === undefined ? "list" : `list ⟨${label}⟩`, ...look]
-        : [...look, ...(key !== "" && label !== undefined ? [`numbered ⟨${label}⟩`] : [])];
-    return [`${pad(keyName(key))}${[style, ...items, plural(own.length, "line")].join(" · ")}`];
+        ? [label === null ? "list" : `list ⟨${label}⟩`, ...look]
+        : [...look, ...(key !== "" && label !== null ? [`numbered ⟨${label}⟩`] : [])];
+    return [`${pad(keyName(key))}${[style, ...items, plural(n, "line")].join(" · ")}`];
   });
 }
 
-function tagRows(lines: readonly TextBlock[], facts: StylesFacts): string[] {
-  const tagged = lines.filter((b) => facts.defaults.get(markerKey(b)) !== b.style);
-  const styles = [...new Set(tagged.map((b) => b.style))];
-  return styles.map((style) => {
-    const n = tagged.filter((b) => b.style === style).length;
+/** `lines`: in the order their first lines stand in. */
+function tagRows(lines: readonly Count[], facts: StylesFacts): string[] {
+  const tagged = lines.filter((c) => facts.defaults.get(c.key) !== c.style);
+  return [...Map.groupBy(tagged, (c) => c.style)].map(([style, own]) => {
     const look = lookWords(facts.looks.get(style), facts.voice === "ao");
-    return `${pad(`[${style}]`)}${[...look, plural(n, "line")].join(" · ")}`;
+    return `${pad(`[${style}]`)}${[...look, plural(together(own).n, "line")].join(" · ")}`;
   });
 }
 
@@ -143,16 +147,18 @@ function marginRows(
   });
 }
 
+const tablesBy = keptWith<readonly string[]>();
 /** The tables by style and the borders they draw: a style's name alone read as no borders. */
-function tableRows(blocks: readonly ProjectedBlock[], facts: StylesFacts): string[] {
-  const counts = new Map<string, number>();
-  for (const b of blocks) {
-    if (b.kind !== "table") continue;
-    const borders = facts.tableBorders.get(b.anchor);
-    const key = borders === undefined ? b.style : `${b.style} · ${borders}`;
-    counts.set(key, (counts.get(key) ?? 0) + 1);
-  }
-  return [...counts].map(([look, n]) => `${pad("table")}${look} · ${plural(n, "table")}`);
+function tableRows(body: readonly Stretch[]): string[] {
+  const looks = body.flatMap((s) =>
+    tablesBy(s, [], () =>
+      s.blocks.flatMap((b) => {
+        const borders = s.tableBorders.get(b.anchor);
+        return b.kind !== "table" ? [] : [borders === undefined ? b.style : `${b.style} · ${borders}`];
+      }),
+    ),
+  );
+  return [...Map.groupBy(looks, (l) => l)].map(([look, all]) => `${pad("table")}${look} · ${plural(all.length, "table")}`);
 }
 
 /** The marks a block's words print beyond its style's, each set of them once, in order; spaces alone print none. */
@@ -165,50 +171,57 @@ function handMarks(b: TextBlock, style: readonly Mark[]): Mark[][] {
     .filter((marks) => marks.length > 0);
 }
 
+/** What the texts on one line print by hand. */
 interface Hand {
+  /** The first text on the line. */
+  readonly first: TextBlock;
   readonly sets: ReturnType<typeof handMarks>;
   readonly other: boolean;
 }
-const handOf = keptWith<Hand>();
+const handsBy = keptWith<readonly Hand[]>();
 const NO_MARKS: readonly Mark[] = [];
+
+/** The lines of a stretch with a word formatted beyond its style: a row's texts are on its line. */
+function handsIn(s: Stretch, faced: boolean): Hand[] {
+  const inRow = enclosed(s.blocks, nestedTables(s.blocks));
+  const lines = Map.groupBy(
+    s.blocks.filter((b) => "text" in b),
+    (b) => inRow.get(b.anchor) ?? b.anchor,
+  );
+  return [...lines.values()].flatMap((texts): Hand[] => {
+    const [first] = texts;
+    const marks = (b: TextBlock): readonly Mark[] => s.styleMarks.get(b.anchor) ?? NO_MARKS;
+    const sets = texts.flatMap((b) => handMarks(b, marks(b)));
+    const other = texts.some((b) => factsOf(b, marks(b), faced).includes("other formatting"));
+    return first === undefined || (sets.length === 0 && !other) ? [] : [{ first, sets, other }];
+  });
+}
 
 /**
  * What a line's words print by hand: "line 4 has bold words; Normal is not bold". It quotes none of them: the body's
  * line shows them in their marks, and a name taken out there would still be found here until the save.
  */
-function handLine(blocks: readonly TextBlock[], where: string, facts: StylesFacts): string | null {
-  const hands = blocks.map((b): Hand => {
-    const marks = facts.styleMarks.get(b.anchor) ?? NO_MARKS;
-    const faced = facts.faced === true;
-    return handOf(b.inline, [marks, b.facts, faced], () => ({ sets: handMarks(b, marks), other: factsOf(b, marks, faced).includes("other formatting") }));
-  });
-  const sets = hands.flatMap((h) => h.sets);
-  const other = hands.some((h) => h.other);
-  if (sets.length === 0) return other ? `${where} has other formatting` : null;
+function handLine({ first, sets, other }: Hand, { file, line }: LineAt): string {
+  const where = file === "body.md" ? `line ${line}` : `${file} line ${line}`;
+  if (sets.length === 0) return `${where} has other formatting`;
   const marks = [...new Set(sets.flat())].map((m) => WORDS[m]);
   const kinds = new Set(sets.map((s) => andList(s.map((m) => WORDS[m]), "and")));
   const said = [...kinds].map((k) => `${k} words`).join(", ");
-  const style = blocks[0]?.style ?? "";
-  return `${where} has ${said}; ${style} is not ${andList(marks, "or")}${other ? "; it has other formatting" : ""}`;
+  return `${where} has ${said}; ${first.style} is not ${andList(marks, "or")}${other ? "; it has other formatting" : ""}`;
 }
 
 /** Each body line with a word formatted beyond its style, in order. */
-function byHand(texts: readonly TextBlock[], facts: StylesFacts): string | null {
-  const byLine = new Map<string, TextBlock[]>();
-  for (const b of texts) {
-    const at = facts.at.get(b.anchor);
-    if (at === undefined) continue;
-    const where = at.file === "body.md" ? `line ${at.line}` : `${at.file} line ${at.line}`;
-    byLine.set(where, [...(byLine.get(where) ?? []), b]);
-  }
-  const lines = [...byLine].flatMap(([where, blocks]) => {
-    const line = handLine(blocks, where, facts);
-    return line === null ? [] : [line];
+function byHand(body: readonly Stretch[], facts: StylesFacts): string | null {
+  const faced = facts.faced === true;
+  const hands = body.flatMap((s) => handsBy(s, [faced], () => handsIn(s, faced)));
+  if (hands.length === 0) return null;
+  const lines = hands.slice(0, BY_HAND_LINES).flatMap((h) => {
+    const at = facts.at.get(h.first.anchor);
+    return at === undefined ? [] : [handLine(h, at)];
   });
-  if (lines.length === 0) return null;
-  const more = lines.length - BY_HAND_LINES;
+  const more = hands.length - BY_HAND_LINES;
   const tail = more > 0 ? ` · and ${plural(more, "more line")}` : "";
-  return `Set by hand: ${lines.slice(0, BY_HAND_LINES).join(" · ")}${tail}`;
+  return `Set by hand: ${lines.join(" · ")}${tail}`;
 }
 
 const LOOK_LINE =
@@ -235,19 +248,18 @@ const PROPERTIES_HINT =
   " · the last line is the file's properties: change the words in its quotes, or empty them";
 
 export function renderStyles(facts: StylesFacts): string {
-  const body = facts.blocks.filter((b) => b.scope === "body");
-  const texts = body.filter((b): b is TextBlock => "text" in b);
-  // A cell's paragraphs count with the body's lines where they show their own style (source.ts ownCell).
-  const lines = facts.faced === true ? texts : texts.filter((b) => b.inCell === null);
-  const hand = byHand(texts, facts);
+  const body = facts.stretches.filter((s) => s.scope === "body");
+  // A cell's paragraphs count with the body's lines where they show their own style (stretch.ts ownCell).
+  const lines = censusOf(body.map((s) => s.blocks)).counts.filter((c) => facts.faced === true || !c.inCell).sort((a, b) => a.first - b.first);
+  const hand = byHand(body, facts);
   const props = facts.properties === undefined ? null : propertiesLine(facts.properties);
   return [
     `${HEADING} · a line with no [tag] has the style its marker gives${props === null ? "" : PROPERTIES_HINT}`,
     facts.voice === "ao" ? LOOK_LINE_AO : LOOK_LINE,
     ...defaultRows(lines, facts),
     ...tagRows(lines, facts),
-    ...marginRows(facts.blocks, new Set(lines.map((b) => b.style)), facts),
-    ...tableRows(body, facts),
+    ...marginRows(facts.stretches.filter((s) => s.scope !== "body").flatMap((s) => s.blocks), new Set(lines.map((c) => c.style)), facts),
+    ...tableRows(body),
     ...((facts.unused ?? []).length === 0
       ? []
       : [`${UNUSED} ${(facts.unused ?? []).join(" · ")}`]),

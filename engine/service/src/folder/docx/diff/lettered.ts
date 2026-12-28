@@ -119,6 +119,6 @@ function read(seq: Seq, k: number, e: Entry): boolean {
 export function readLettered(seq: Seq, lines: Map<string, readonly InlineToken[]>): void {
   if (seq.group !== "body") return;
   for (const [k, e] of seq.entries.entries())
-    if (read(seq, k, e) && e.line.kind === "block")
+    if (e.base === null && read(seq, k, e) && e.line.kind === "block")
       lines.set(`${e.line.at.file}:${e.line.at.line}`, e.line.text);
 }

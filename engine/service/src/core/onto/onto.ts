@@ -10,7 +10,7 @@ import { NO_EFFECT, withRefs, withRefsDecided } from "../ops/refs.ts";
 import { idFloor } from "../revisions/write/ids.ts";
 import { attr, child, children, namedPart, readDocument, related, sectionProps, type Named, type Story, type WDoc, type WPara } from "../wml/index.ts";
 import { mainDocumentPart, relationshipsOf, replaceParts } from "../opc/index.ts";
-import { elementRange, spliceXml, type XmlSplice } from "../xml/index.ts";
+import { decodeText, elementRange, spliceXml, type XmlSplice } from "../xml/index.ts";
 import { Blocks, type Kin, type Met, type Only, type Wishes } from "./blocks.ts";
 import { Carrying } from "./carry.ts";
 import { withData } from "./data.ts";
@@ -314,7 +314,7 @@ export function putOnto(asked: OntoAsk): Onto {
 function lostNotes(b: Story, t: Story | undefined, n: Story | undefined, part: PartKin): PlacedMet[] {
   const [side, s] = t === undefined ? (["now", n] as const) : (["theirs", t] as const);
   if (s === undefined || (part.only !== null && side === "theirs")) return [];
-  const reads = (of: Story, el: number): string => elementText(of.named, el).replace(/<[^>]*>/gu, "");
+  const reads = (of: Story, el: number): string => decodeText(elementText(of.named, el).replace(/<[^>]*>/gu, ""));
   return [...part.lines.base].flatMap((x): PlacedMet[] => {
     const y = part[side].get(x);
     if (y === undefined || reads(b, x) === reads(s, y)) return [];
@@ -326,7 +326,7 @@ function lostNotes(b: Story, t: Story | undefined, n: Story | undefined, part: P
 function noteWords(w: WDoc, kind: "fn" | "en", id: string): string {
   const n = storyOf(w, kind)?.named;
   const el = n === undefined ? undefined : containers(n, kind).get(`${kind}:${id}`);
-  return n === undefined || el === undefined ? id : elementText(n, el).replace(/<[^>]*>/gu, "").trim();
+  return n === undefined || el === undefined ? id : decodeText(elementText(n, el).replace(/<[^>]*>/gu, "")).trim();
 }
 
 /** `doc` without the notes whose mark in the text went: Word shows none, and other programs show it with no number. */

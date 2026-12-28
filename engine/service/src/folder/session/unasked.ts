@@ -6,6 +6,8 @@
 import type { Applied, ChangedUnit } from "@agentic-office/contracts";
 import type { FolderBase, FolderProblem } from "@agentic-office/contracts/folder";
 import type { AnchorId, StoryScope } from "@agentic-office/types";
+import { keptWith } from "../../core/kept.ts";
+import { blocksIn } from "../docx/diff/base.ts";
 import type { Untouched } from "../docx/diff/index.ts";
 import { problem } from "./problems.ts";
 
@@ -29,7 +31,8 @@ interface Saved {
  */
 const sectionsAsked = (s: Saved): boolean =>
   s.receipts.some((r) => r.asked.some((a) => a.kind === "set_section")) ||
-  [...s.before.blocks.values()].some(({ block: b }) => b.kind === "section_mark" && !s.untouched.blocks.has(b.anchor));
+  blocksIn(s.before).some((part) => marksBy(part, [], () => part.flatMap((b) => (b.kind === "section_mark" ? [b.anchor] : []))).some((a) => !s.untouched.has(a)));
+const marksBy = keptWith<readonly AnchorId[]>();
 
 /** Whether a change of a block nobody touched follows from what the save was asked elsewhere. */
 function follows(u: ChangedUnit, r: Applied, s: Saved, sections: boolean): boolean {
@@ -54,25 +57,27 @@ const partOf = (story: StoryScope): string =>
 /** The refusal of a save that changed what no line asks for, by the first such place; none where there is none. */
 export function unasked(s: Saved): FolderProblem[] {
   const sections = sectionsAsked(s);
-  const { blocks, lines } = s.untouched;
+  const { has, line } = s.untouched;
   const scopeOf = (a: AnchorId): StoryScope | undefined => s.before.blocks.get(a)?.block.scope;
   const units = s.receipts.flatMap((r) => r.changed.map((u) => ({ u, r })));
-  const stray = units.find(({ u, r }) => blocks.has(u.anchor) && !follows(u, r, s, sections));
+  const stray = units.find(({ u, r }) => has(u.anchor) && !follows(u, r, s, sections));
   if (stray !== undefined) {
-    const at = lines.get(stray.u.anchor);
+    const at = line(stray.u.anchor);
     const part = partOf(scopeOf(stray.u.anchor) ?? "body");
     return [changedUnasked(at === undefined ? part : `${part} (${at.file} line ${at.line})`)];
   }
   // A story all of whose blocks nobody touched, changed though no unit names a block of it.
-  const whole = new Map<StoryScope, boolean>();
-  for (const [a, { block }] of s.before.blocks) whole.set(block.scope, (whole.get(block.scope) ?? true) && blocks.has(a));
+  const whole = (story: StoryScope): boolean => {
+    const own = blocksIn(s.before).flatMap((part) => part.filter((b) => b.scope === story));
+    return own.length > 0 && own.every((b) => has(b.anchor));
+  };
   const named = new Set(units.map(({ u }) => scopeOf(u.anchor)));
   const decided = s.receipts.some((r) => r.asked.some((a) => a.kind === "review_revisions"));
   if (s.styled || sections || decided) return [];
   for (const r of s.receipts)
     for (const f of r.surfaces) {
-      if (!("story" in f.surface) || whole.get(f.surface.story) !== true || named.has(f.surface.story)) continue;
-      if (f.state === "proven_unchanged" && f.proof === "bytes_equal") continue;
+      if (!("story" in f.surface) || (f.state === "proven_unchanged" && f.proof === "bytes_equal")) continue;
+      if (named.has(f.surface.story) || !whole(f.surface.story)) continue;
       const { story } = f.surface;
       if (r.asked.some((a) => a.anchors.some((x) => scopeOf(x) === story))) continue;
       if (isNotes(story) && units.some(({ u }) => u.change === "inserted" || u.change === "deleted")) continue;

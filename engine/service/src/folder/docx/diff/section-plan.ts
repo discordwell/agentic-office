@@ -67,11 +67,11 @@ function linksOf(line: Anchored | undefined): Links {
 
 /** What names the last part, which entry `start` ends the one before: SectionPlan.last. */
 function lastPart(seq: Seq, start: number): SectionPlan["last"] {
-  const after = seq.entries.slice(start + 1).filter((e) => real(e) && !isSectionLine(e.line));
-  const keep = after.find(kept)?.base;
+  const at = (is: (e: Entry) => boolean): number => seq.entries.findIndex((e, k) => k > start && real(e) && !isSectionLine(e.line) && is(e));
+  const keep = seq.entries[at(kept)]?.base;
   if (keep !== undefined && keep !== null) return { anchor: keep.anchor };
-  const made = after.find((e) => e.base === null);
-  if (made !== undefined) return { entry: seq.entries.indexOf(made) };
+  const made = at((e) => e.base === null);
+  if (made >= 0) return { entry: made };
   const mark = seq.entries[start]?.base;
   return mark === undefined || mark === null ? null : { anchor: mark.anchor, after: true };
 }
@@ -79,6 +79,9 @@ function lastPart(seq: Seq, start: number): SectionPlan["last"] {
 export function sectionPlan(view: BaseView, seq: Seq, sw: FolderSwitches): SectionPlan {
   const links = new Map<number, Links>();
   if (seq.group !== "body") return { links, last: null };
+  // With no new break among the lines every link word stays as it is.
+  if (!seq.entries.some((e) => e.base === null && isSectionLine(e.line)))
+    return { links, last: lastPart(seq, seq.entries.findLastIndex((e) => kept(e) && e.base?.block.kind === "section_mark")) };
   const of = new Map<AnchorId, number>();
   const said: Links[] = [];
   for (const b of view.groups.get("body") ?? []) {

@@ -13,6 +13,7 @@ import { atomText } from "@agentic-office/contracts/marks";
 import { remarked } from "../note-marks.ts";
 import { NOTES_FILE } from "../parse/file.ts";
 import type { BaseView } from "./base.ts";
+import { mapped } from "./line.ts";
 import { mapLeaves } from "./leaves.ts";
 import { baseNotes, marksIn, ownMark, readMarks, type Shown } from "./note-readings.ts";
 import { withAnchors } from "./note-retyped.ts";
@@ -38,7 +39,8 @@ export interface NoteNames {
 export function withMarks(l: FolderLine, marks: Marks): FolderLine {
   const to = (t: InlineToken): InlineToken =>
     t.t === "atom" && marks.has(t.token) ? { ...t, token: marks.get(t.token) ?? t.token } : t;
-  if (marks.size === 0) return l;
+  const has = (ts: readonly InlineToken[]): boolean => ts.some((t) => (t.t === "link" ? has(t.children) : t.t === "atom" && marks.has(t.token)));
+  if (marks.size === 0 || !(l.kind === "block" ? has(l.text) : l.kind === "row" && l.cells.flat().some(has))) return l;
   if (l.kind === "block") return { ...l, text: mapLeaves(l.text, to) };
   return l.kind === "row" ? { ...l, cells: l.cells.map((c) => c.map((p) => mapLeaves(p, to))) } : l;
 }
@@ -123,7 +125,7 @@ export function nameNotes(
     return free === undefined ? reads(at) : new Map([...reads(at), free]);
   };
   const named = new Map(
-    [...parted.lines].map(([p, ls]) => [p, ls.map((l) => withMarks(l, reads(l.at)))] as const),
+    [...parted.lines].map(([p, ls]) => [p, mapped(ls, (l) => withMarks(l, reads(l.at)))] as const),
   );
   return { lines: named, on, unread, unsure: read.unsure, restored };
 }

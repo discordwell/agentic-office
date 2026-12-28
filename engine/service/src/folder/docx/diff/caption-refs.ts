@@ -3,9 +3,11 @@
 // Each is therefore led by its caption's place among those of its label in the text as typed, a new caption before an
 // old one that shows the same number: that is the one the new words are about.
 import { captionLead, refShown, TOKENS, tokensMatchText, wordPlaces } from "@agentic-office/contracts/marks";
+import type { ProjectedBlock } from "@agentic-office/contracts";
 import type { FolderLine } from "@agentic-office/contracts/folder";
 import type { SetRef } from "@agentic-office/types";
-import { isBody, type BaseView } from "./base.ts";
+import { keptWith } from "../../../core/kept.ts";
+import { blocksIn, isBody, readOfFile, type BaseView } from "./base.ts";
 import { anotherBefore, ELSEWHERE, OF_ANOTHER } from "./pointer-words.ts";
 
 export interface CaptionTyped {
@@ -28,34 +30,50 @@ export const NO_CAPTIONS: CaptionFacts = { named: new Map(), live: new Set() };
 const spaced = (s: string): string => s.replaceAll("\u00a0", " ").trim();
 
 /** The labels whose captions the text refers to by fields, more often than by words. */
-function liveLabels(texts: readonly string[], labels: Iterable<string>): Set<string> {
-  const live = texts.flatMap((t) => (t.match(/⟦[^⟦⟧]*⟧/gu) ?? []).flatMap((x) => refShown(x) ?? []));
+function liveLabels(view: BaseView, labels: readonly string[]): Set<string> {
+  const each = blocksIn(view.base).map((blocks) => morelyLive(blocks, [labels.join("\n")], () => liveMore(blocks, labels)));
+  return new Set(labels.filter((_, k) => each.reduce((n, own) => n + (own[k] ?? 0), 0) > 0));
+}
+const morelyLive = keptWith<readonly number[]>();
+
+/** By label, how much oftener the texts of the blocks refer to its captions by fields than by words. */
+function liveMore(blocks: readonly ProjectedBlock[], labels: readonly string[]): number[] {
+  const texts = blocks.flatMap((b) => ("text" in b ? [b.text] : []));
+  const live = texts.flatMap((t) => (t.match(/⟦[^⟦⟧]*⟧/gu) ?? []).flatMap((x) => refShown(x) ?? [])).map(spaced);
   const plain = texts.map((t) => spaced(t.replace(TOKENS, "\uFFFC")));
   const said = (label: string, all: readonly string[]): number =>
     all.reduce((n, t) => n + t.split(new RegExp(`(?<!\\p{L})${label} (?=\\d)`, "u")).length - 1, 0);
-  return new Set([...labels].filter((l) => said(l, live.map(spaced)) > said(l, plain)));
+  return labels.map((l) => said(l, live) - said(l, plain));
 }
 
-export function captionFacts(view: BaseView, now: ReadonlyMap<string, readonly FolderLine[]>): CaptionFacts {
-  const byLabel = new Map<string, { readonly shown: string; readonly fresh: boolean }[]>();
-  const body = view.base.files.filter((f) => isBody(f.path));
-  for (const line of body.flatMap((f) => now.get(f.path) ?? [])) {
+/** A caption's label and the words it is known by, and whether its line is new. */
+interface Lead {
+  readonly label: string;
+  readonly shown: string;
+  readonly fresh: boolean;
+}
+const leadsBy = readOfFile<readonly Lead[]>();
+const leadsIn = (lines: readonly FolderLine[]): Lead[] =>
+  lines.flatMap((line) => {
     const lead = line.kind === "block" ? captionLead(tokensMatchText(line.text)) : null;
-    if (lead === null || line.kind !== "block") continue;
-    const label = spaced(lead.label);
-    byLabel.set(label, [...(byLabel.get(label) ?? []), { shown: spaced(lead.shown), fresh: line.anchor === "new" }]);
-  }
+    return lead === null || line.kind !== "block" ? [] : [{ label: spaced(lead.label), shown: spaced(lead.shown), fresh: line.anchor === "new" }];
+  });
+
+export function captionFacts(view: BaseView, now: ReadonlyMap<string, readonly FolderLine[]>): CaptionFacts {
+  const byLabel = new Map<string, Lead[]>();
+  const body = view.base.files.filter((f) => isBody(f.path));
+  for (const lead of body.flatMap((f) => leadsBy(view, f.path, now.get(f.path) ?? [], [], () => leadsIn(now.get(f.path) ?? []))))
+    byLabel.set(lead.label, [...(byLabel.get(lead.label) ?? []), lead]);
   const named = new Map<string, CaptionTyped>();
   for (const [label, all] of byLabel)
     for (const fresh of [false, true]) {
-      const own = all.flatMap((c, k) => (c.fresh === fresh ? [{ ...c, label, place: { nth: k + 1, of: all.length } }] : []));
+      const own = all.flatMap((c, k) => (c.fresh === fresh ? [{ shown: c.shown, fresh: c.fresh, label, place: { nth: k + 1, of: all.length } }] : []));
       for (const [shown, [one, ...more]] of Map.groupBy(own, (c) => c.shown))
         if (one !== undefined && more.length === 0) named.set(shown, one);
         else named.delete(shown);
     }
   if (named.size === 0) return NO_CAPTIONS;
-  const texts = [...view.base.blocks.values()].flatMap(({ block }) => ("text" in block ? [block.text] : []));
-  return { named, live: liveLabels(texts, byLabel.keys()) };
+  return { named, live: liveLabels(view, [...byLabel.keys()]) };
 }
 
 /** The caption that a reference's token on a new line, or among new words, is about; `copied`: it is one the text has. */

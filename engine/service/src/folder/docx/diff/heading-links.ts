@@ -4,7 +4,7 @@
 import type { FolderChange, FolderLine, LineAt } from "@agentic-office/contracts/folder";
 import { tokensMatchText } from "@agentic-office/contracts/marks";
 import { BOOKMARK_NAME, type AddBookmark, type AnchorId } from "@agentic-office/types";
-import { isBody, type BaseView } from "./base.ts";
+import { isBody, readOfFile, type BaseView } from "./base.ts";
 import type { Collect } from "./collect.ts";
 import type { Places } from "./places.ts";
 
@@ -54,21 +54,28 @@ function bookmarkOf(name: string): string {
   return BOOKMARK_NAME.test(kept) ? kept : "heading";
 }
 
+const headingsBy = readOfFile<readonly BlockLine[]>();
+
 export class HeadingLinks {
   private readonly headings: readonly BlockLine[];
   private readonly led = new Map<string, Led>();
   private readonly view: BaseView;
-  private readonly taken: Map<string, string>;
+  /** The names of the document's bookmarks and of those a save puts in, in small letters: read once one is asked for. */
+  private names: Map<string, string> | null = null;
 
   /** `now`: the agent's lines, by file. */
   constructor(view: BaseView, now: ReadonlyMap<string, readonly FolderLine[]>) {
     this.view = view;
-    this.taken = new Map((view.base.bookmarks ?? []).map((n) => [n.toLowerCase(), n]));
     this.headings = [...now]
       .filter(([path]) => isBody(path) && !view.readOnly.has(path))
-      .flatMap(([, lines]) =>
-        lines.flatMap((l) => (l.kind === "block" && l.marker?.m === "heading" ? [l] : [])),
+      .flatMap(([path, lines]) =>
+        headingsBy(view, path, lines, [], () => lines.flatMap((l) => (l.kind === "block" && l.marker?.m === "heading" ? [l] : []))),
       );
+  }
+
+  private get taken(): Map<string, string> {
+    this.names ??= new Map((this.view.base.bookmarks ?? []).map((n) => [n.toLowerCase(), n]));
+    return this.names;
   }
 
   /** The lines of the headings that `target`, "#" and a name, fits; one's words without its typed number, if none. */

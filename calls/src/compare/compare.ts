@@ -212,6 +212,19 @@ export interface Difference {
   /** What each style's look is otherwise, by its name. */
   readonly styles: StyleTurns;
 }
+const BREAK = "⟦page break⟧";
+/** `changes` without a new page that is said in another way: by a break at the end of a line, or by the look of the next line. */
+function withoutSamePage(changes: readonly SaidChange[]): SaidChange[] {
+  const same = new Set<SaidChange>();
+  for (const c of changes) {
+    if (c.kind !== "text" || c.was === null || c.now === null || c.revisions.length > 0) continue;
+    const turn = c.was === `${c.now}${BREAK}` ? "page break before off → on" : c.now === `${c.was}${BREAK}` ? "page break before on → off" : null;
+    const next = turn === null ? undefined : changes.find((x) => x.kind === "format" && x.what === turn && x.revisions.length === 0 && x.partName === c.partName && x.at === (c.at ?? -2) + 1 && x.oldAt === (c.oldAt ?? -2) + 1);
+    if (next !== undefined) same.add(c).add(next);
+  }
+  return same.size === 0 ? [...changes] : changes.filter((c) => !same.has(c));
+}
+
 /** `known`: what is known to be a program's doing before the two are looked at. */
 export function changesBetween(before: Layout, after: Layout, all: Pairs, known: (t: Turn) => boolean = () => false): Difference {
   const pairs = standing(all);
@@ -275,7 +288,7 @@ export function changesBetween(before: Layout, after: Layout, all: Pairs, known:
   const page = lastPageChange(before, after);
   const ofNoLine = [...(page === null && ofPage.length === 0 ? [] : [{ ...(page ?? PAGE), revisions: ofPage }]), ...stylesBeside(before, after, own, program === null).map((s) => s.change)];
   // What a program builds anew from the rest is nobody's change, if it wrote the whole file.
-  const told = toldMoves(built.size === 0 ? changes : changes.filter((c) => !built.has(c)), all);
+  const told = toldMoves(withoutSamePage(built.size === 0 ? changes : changes.filter((c) => !built.has(c))), all);
   const numbers = numbersBetween(before, after, all, told);
   const restarted = [...numbers.turned].flatMap(([l, what]): SaidChange[] => {
     const old = was.get(l);

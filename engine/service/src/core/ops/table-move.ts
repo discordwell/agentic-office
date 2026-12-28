@@ -11,7 +11,7 @@ import { present } from "../projection/present.ts";
 import { heldByRuns, tableCopy } from "../revisions/write/index.ts";
 import type { WDoc, WTable } from "../wml/index.ts";
 import { elementRange } from "../xml/index.ts";
-import { goAsTheyStand } from "./paragraph-move.ts";
+import { goesAsItStands } from "./paragraph-move.ts";
 import { placeSaid, type Place } from "./place.ts";
 import { lastParagraph } from "./table-drops.ts";
 import { under } from "./table-grid.ts";
@@ -97,7 +97,7 @@ export function resolveTableMove(
 const paragraphGoes = (c: Context, t: Target): boolean => {
   const n = c.wdoc.stories.find((s) => s.part === t.story.story.part)?.named;
   const s = t.block.source;
-  return c.tracked !== true && n !== undefined && s.k === "p" && goAsTheyStand(n).has(s.para.at);
+  return c.tracked !== true && n !== undefined && s.k === "p" && goesAsItStands(n, s.para.at);
 };
 
 /** The copy's blocks declared as the table's or the row's own are drawn, each under its parent's copy; its own anchor. */
