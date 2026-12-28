@@ -45,35 +45,36 @@ function readsRows(s: SheetModel, { data }: Rows, own: readonly number[], cols: 
 }
 
 /**
- * The columns of each table in a region. Past a column with nothing in any row a table of its own begins, where it begins
- * with its rows' names or days, or with what the first table begins with, or where it ends on another row; other figures
- * there are more of the same rows', as is whatever stands in rows that read each other's.
+ * The columns of each table in a region. Past a column with nothing in any row a table of its own begins, also of one
+ * column. Two things say that the rows go on past it: formulas that read each other's rows, and a table laid out with
+ * empty columns between its own, where figures that end on the same row follow names or days alone, or follow twice.
  */
 export function tablesIn(s: SheetModel, model: WorkbookModel, r: Rows): number[][] {
   const rows = rowsFrom(r.top, r.bottom);
-  const runs: number[][] = [];
+  const runs: number[][] = [[]];
   for (let col = r.left; col <= r.right; col++) {
-    if (!rows.some((row) => isFilled(s.cells.get(row, col)))) runs.push([]);
-    else (runs.at(-1) ?? runs[runs.push([]) - 1])?.push(col);
+    if (rows.some((row) => isFilled(s.cells.get(row, col)))) runs.at(-1)?.push(col);
+    else if (runs.at(-1)?.length !== 0) runs.push([]);
   }
   const data = rowsFrom(r.data.first, r.data.last);
-  /** What all of a column holds; null for a mix, and for nothing. */
-  const kindOf = (col: number): string | null => {
-    const kinds = new Set(data.flatMap((row) => { const c = s.cells.get(row, col); return c === undefined || !isFilled(c) ? [] : [typingKind(c, model.styles)]; }));
-    return kinds.size === 1 ? ([...kinds][0] ?? null) : null;
-  };
+  /** What a column holds. */
+  const kindsOf = (col: number | undefined): Set<string> =>
+    new Set(col === undefined ? [] : data.flatMap((row) => { const c = s.cells.get(row, col); return c === undefined || !isFilled(c) ? [] : [typingKind(c, model.styles)]; }));
+  const isFigures = (col: number | undefined): boolean => { const kinds = kindsOf(col); return kinds.size === 1 && kinds.has("number"); };
   const endOf = (cols: readonly number[]): number => data.findLast((row) => cols.some((col) => isFilled(s.cells.get(row, col)))) ?? 0;
+  /** Whether a run may be more figures of the rows of `first`: it begins with no name and no day, nor do both begin with figures. */
+  const isMore = (run: readonly number[], first: readonly number[]): boolean => {
+    const kinds = kindsOf(run[0]);
+    return !kinds.has("text") && !kinds.has("date") && !(isFigures(run[0]) && isFigures(first[0])) && endOf(run) === endOf(first);
+  };
   const tables: number[][] = [];
-  for (const run of runs) {
-    const [first] = run;
-    const last = tables.at(-1);
-    if (first === undefined) continue;
-    const isOwn = (before: readonly number[]): boolean => {
-      const kind = kindOf(first);
-      return kind === "text" || kind === "date" || (kind !== null && kind === kindOf(before[0] ?? first)) || endOf(run) !== endOf(before);
-    };
-    if (last === undefined || (run.length > 1 && isOwn(last))) tables.push([...run]);
-    else last.push(...run);
+  const held = runs.filter((run) => run.length > 0);
+  while (held.length > 0) {
+    const first = held.shift() ?? [];
+    const next = held.findIndex((run) => !isMore(run, first));
+    const more = next < 0 ? held.length : next;
+    const isSpaced = more > 1 || !first.some(isFigures);
+    tables.push([...first, ...held.splice(0, isSpaced ? more : 0).flat()]);
   }
   for (let j = 1; j < tables.length; j++) {
     const own = tables[j] ?? [];
@@ -88,13 +89,13 @@ export function tablesIn(s: SheetModel, model: WorkbookModel, r: Rows): number[]
 /** Functions that make one figure of the rows over them. */
 const OVER_ALL = /^=(?:SUM|SUBTOTAL|AGGREGATE|AVERAGE|COUNT|COUNTA|MAX|MIN|MEDIAN|PRODUCT)\(/iu;
 
-/** Whether a row of a list from row `first` to `end` is its total by what it holds, where no word says so: each cell a figure of the rows over it. */
+/** Whether a row of a list from row `first` to `end` is its total by what it holds, where no word says so: each cell a figure of the rows over it, and one at least with none but in a list of one column. */
 export function sumsUp(sheet: SheetModel, row: number, first: number, end: number, cols: readonly number[]): boolean {
   const held = cols.flatMap((col) => sheet.cells.get(row, col) ?? []).filter(isFilled);
   return (
     row - first > 1 &&
     held.length > 0 &&
-    held.length < cols.length &&
+    (held.length < cols.length || cols.length === 1) &&
     held.every((c) => c.input.kind === "formula" && OVER_ALL.test(c.input.text) && c.formula?.refs.some((r) => r.kind === "range" && r.sheet === null && r.range.left === c.at.col && r.range.right === c.at.col && r.range.top <= first && (r.range.bottom === end || r.range.bottom === row - 1)) === true)
   );
 }

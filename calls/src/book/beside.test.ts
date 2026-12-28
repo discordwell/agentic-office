@@ -115,3 +115,45 @@ test("a sort asked for by a line sorts the list whose column it names, and the o
     expect([column("A"), column("E")]).toEqual([["Gig 4", "Gig 3", "Gig 2", "Gig 1"], ["Pier 1", "Pier 2", "Pier 3", "Pier 4"]]);
   }
 });
+
+/** Four boats and their fees, and from the column `gap` further on what stands beside them. */
+const moored = (gap: number, ...more: readonly (readonly Given[])[]): Uint8Array =>
+  book([{ name: "Quay", rows: [["Boat", "Fee"], ["Gig", 300], ["Punt", 100], ["Raft", 200], ["Skiff", 50]].map((boat, k): Given[] => [...boat, ...more.flatMap((column) => [...Array<null>(gap).fill(null), column[k] ?? null])]) }]);
+const lists = async (file: Uint8Array): Promise<unknown> => {
+  const r = await read(file);
+  return r.ok && r.format === "workbook" ? r.lists.map((l) => l.cells) : r;
+};
+const columnOf = async (file: Uint8Array, col: string): Promise<unknown[]> => {
+  const r = await read(file);
+  return r.ok && r.format === "workbook" ? r.cells.filter((c) => new RegExp(`^${col}\\d+$`, "u").test(c.cell)).map((c) => c.value) : [];
+};
+
+test("one column past an empty one is a list of its own, of words or of figures: a sort, a filter and new rows leave it alone", async () => {
+  for (const [gap, col, beside] of [[1, "D", ["Item", "Rope", "Oar", "Bell", "Lamp"]], [1, "D", ["Item", 4, 3, 2, 1]], [2, "E", ["Item", "Rope", "Oar", "Bell", "Lamp"]], [2, "E", ["Item", 4, 3, 2, 1]], [1, "D", ["Item", 4, 3]]] as const) {
+    const file = moored(gap, beside);
+    const end = beside.length;
+    expect(await lists(file)).toEqual(["A1:B5", `${col}1:${col}${end}`]);
+    const sorted = await changed(file, [{ sort: "Quay!A1", by: "Fee" }]);
+    expect([await columnOf(sorted.file, "A"), await columnOf(sorted.file, col)]).toEqual([["Boat", "Skiff", "Punt", "Raft", "Gig"], [...beside]]);
+    expect(sheetOf((await changed(file, [{ filter: "Quay!A1" }])).file)).toContain('<autoFilter ref="A1:B5"');
+    const longer = await changed(file, [{ rows: [["Dory", 70]], into: "Quay!A1" }]);
+    expect(longer.changes.map((c) => [c.kind, c.now])).toEqual([["added", "6 | Dory | 70"]]);
+    // Between two rows, the list that has a column for each value takes them.
+    const among = await changed(file, [{ rows: [["Dory", 70]], after: "Quay!3:3" }]);
+    expect(among.changes.map((c) => [c.kind, c.now])).toEqual([["added", "4 | Dory | 70"]]);
+  }
+});
+
+test("a list of one column has its own total, and stands beside the list whose rows go in over theirs", async () => {
+  const file = book([{ name: "Quay", rows: [["Boat", "Fee", null, "Spent"], ["Gig", 300, null, 4], ["Punt", 100, null, 3], ["Total", { f: "SUM(B2:B3)", v: 400 }, null, { f: "SUM(D2:D3)", v: 7 }]] }]);
+  const r = await changed(file, [{ rows: [["Dory", 70]], into: "Quay!A1" }]);
+  const cells = await read(r.file);
+  if (!cells.ok || cells.format !== "workbook") throw new Error("unread");
+  expect(cells.lists.map((l) => [l.cells, l.total])).toEqual([["A1:B4", 5], ["D1:D3", 4]]);
+  expect(cells.cells.filter((c) => c.formula !== null).map((c) => [c.cell, c.formula, c.value])).toEqual([["D4", "=SUM(D2:D3)", 7], ["B5", "=SUM(B2:B4)", 470]]);
+});
+
+test("a table laid out with empty columns between its own is one list, and so is one whose rows read each other's", async () => {
+  expect(await lists(moored(1, ["Paid", 1, 2, 3, 4], ["Left", 5, 6, 7, 8]))).toEqual(["A1:F5"]);
+  expect(await lists(moored(1, ["Twice", ...[2, 3, 4, 5].map((row) => ({ f: `B${row}*2`, v: 0 }))]))).toEqual(["A1:D5"]);
+});

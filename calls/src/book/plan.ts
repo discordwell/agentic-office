@@ -682,6 +682,16 @@ class Plan {
     });
   }
 
+  /** Whether a list has a column for each value of the rows. */
+  #fits(list: List, rows: readonly BookRow[]): boolean {
+    try {
+      return this.#byColumn(list, rows).length > 0;
+    } catch (error) {
+      if (error instanceof Unread) return false;
+      throw error;
+    }
+  }
+
   #rowsInto(rows: readonly BookRow[], into: string, once: unknown): void {
     const list = this.#list(into);
     const values = this.#onceOnly(list, this.#byColumn(list, rows), once);
@@ -728,7 +738,9 @@ class Plan {
       throw new Unread("row_unknown", `\`after\` names one row, as ${addressOf(sheet.name, "5:5")}.`);
     const row = area.top;
     const lists = listsOf(this.#model, sheet).filter((l) => (l.header ?? l.first) <= row && row <= l.last);
-    const [list, second] = lists;
+    // Of two side by side it is the only one whose headings, or as many columns, the rows have.
+    const fitting = lists.length > 1 ? lists.filter((l) => this.#fits(l, rows)) : lists;
+    const [list, second] = fitting.length > 0 ? fitting : lists;
     if (list === undefined || second !== undefined) {
       const ends = lists.find((l) => l.last === row);
       const how = ends === undefined ? `put it in with { into: "${sheet.name}", text: "insert 1 row after ${row}" } and write its cells` : `rows go to the end of one of them with { rows, into: "${addressOf(sheet.name, ends.cells)}" }`;

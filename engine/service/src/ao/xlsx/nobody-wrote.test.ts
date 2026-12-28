@@ -16,9 +16,9 @@ test("a formula that only a line as laid out asks for is refused, and one of a l
     kind: "fill", sheet: "Fees", range: "C2:C5", formula, expect: null,
     from: { file: "sheets/Fees.md", lines: [line], before: "", after: formula },
   });
-  const over = (text: string): { edits: SheetEdit[]; problems: Problem[] } => {
+  const over = (text: string, readAs = text): { edits: SheetEdit[]; problems: Problem[] } => {
     const c = { path: "sheets/Fees.md", base, edits: [fill("=B2/$B$4", 2)], problems: [] as Problem[] };
-    nobodyWrote(c, parseSheet(text));
+    nobodyWrote(c, parseSheet(text), parseSheet(readAs));
     return c;
   };
   const laid = over("insert 1 row before 4\nC2:C6: =B2/$B$5\n");
@@ -27,4 +27,6 @@ test("a formula that only a line as laid out asks for is refused, and one of a l
   const written = over("insert 1 row before 4\nC2:C6: =B2/$B$4\n");
   expect(written.edits).toHaveLength(1);
   expect(written.problems).toEqual([]);
+  // One in the numbers after the insert, which the save reads back into those of the layout.
+  expect(over("insert 1 row before 4\nC2:C6: =B2/$B$6\n", "insert 1 row before 4\nC2:C6: =B2/$B$5\n").problems).toEqual([]);
 });

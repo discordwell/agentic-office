@@ -3,7 +3,7 @@
 import type { SideList } from "../../core/regions/index.ts";
 import { columnLetters } from "@agentic-office/types";
 
-const columns = (l: SideList): string => `${columnLetters(l.left)} to ${columnLetters(l.right)}`;
+const columns = (l: SideList): string => (l.left === l.right ? columnLetters(l.left) : `${columnLetters(l.left)} to ${columnLetters(l.right)}`);
 const listed = (xs: readonly string[]): string =>
   xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1) ?? ""}`;
 
@@ -14,10 +14,10 @@ export function listsSaid(lists: readonly SideList[], bottom: number): string[] 
   if (first === undefined) return [];
   const one = beside.length === 1;
   const past = one ? `the empty column ${columnLetters(first.left - 1)}` : "an empty column each";
-  const own = `${listed(beside.map(columns))}, past ${past}, are ${one ? "a list" : "lists"} of their own: a row put in or deleted moves ${one ? "its" : "their"} cells too, and a sort is of the list whose column it names`;
+  const own = `${listed(beside.map(columns))}, past ${past}, ${one && first.left === first.right ? "is a list of its" : `are ${one ? "a list" : "lists"} of their`} own: a row put in or deleted moves ${one ? "its" : "their"} cells too, and a sort is of the list whose column it names`;
   const ends = lists
     .filter((l) => l.last < bottom && !l.totalled)
-    .map((l) => `; ${columns(l)} end on row ${l.last}, so their next row is written on row ${l.last + 1}'s line`);
+    .map((l) => `; ${columns(l)} ${l.left === l.right ? "ends" : "end"} on row ${l.last}, so their next row is written on row ${l.last + 1}'s line`);
   return [`# ${own}${ends.join("")}`];
 }
 

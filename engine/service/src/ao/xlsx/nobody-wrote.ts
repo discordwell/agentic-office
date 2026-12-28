@@ -10,9 +10,16 @@ import type { Parsed } from "./parse.ts";
 const writesFormula = (e: SheetEdit): boolean =>
   e.kind === "fill" || (e.kind === "set" && typeof e.value === "string" && e.value.startsWith("="));
 
-/** Takes out the edits of formulas that only lines of `parsed` as the folder laid them out ask for, each line a problem. */
-export function nobodyWrote(c: Pick<Ctx, "path" | "base" | "edits" | "problems">, parsed: readonly Parsed[]): void {
-  const own = new Map(parsed.flatMap((p) => (keyed(p) && laidOut(p, c.base) ? [[p.line, lineKey(p)] as const] : [])));
+/**
+ * Takes out the edits of formulas that only lines nobody wrote ask for, each line a problem: `parsed` names the same line
+ * of the layout as the file does, `read`, and both say what it says there. A line in the numbers that the save's own
+ * inserts give its rows is one somebody wrote.
+ */
+export function nobodyWrote(c: Pick<Ctx, "path" | "base" | "edits" | "problems">, read: readonly Parsed[], parsed: readonly Parsed[]): void {
+  const keysOf = (ps: readonly Parsed[]): Map<number, string> =>
+    new Map(ps.flatMap((p) => (keyed(p) && laidOut(p, c.base) ? [[p.line, lineKey(p)] as const] : [])));
+  const written = keysOf(read);
+  const own = new Map([...keysOf(parsed)].filter(([line, key]) => written.get(line) === key));
   const isAnew = (e: SheetEdit): boolean =>
     writesFormula(e) && e.from.gone !== true && e.from.lines.length > 0 && e.from.lines.every((l) => own.has(l));
   const anew = c.edits.filter(isAnew);

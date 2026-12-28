@@ -47,10 +47,11 @@ describe("a list beside a table", () => {
     );
   });
 
-  it("is not told of a table alone, nor of figures past an empty column in the same rows", async () => {
+  it("is told of figures past an empty column, and not of a table alone or of one laid out with empty columns between its own", async () => {
     expect(heading(await boats(0))).toMatch(/header row 1\n1 \|/u);
-    const figures = ["F1: Paid", "G1: Left", "F2: 1", "F3: 2", "F4: 3", "F5: 4", "G2: 2", "G3: 2", "G4: 2", "G5: 2"];
-    expect(heading(await boats(0, figures))).toMatch(/^## A1:G5: .*header row 1\n1 \|/u);
+    const [paid, left] = ["F", "H"].map((col) => [`${col}1: ${col === "F" ? "Paid" : "Left"}`, ...[2, 3, 4, 5].map((row) => `${col}${row}: ${row - 1}`)]);
+    expect(heading(await boats(0, paid ?? []))).toContain("\n# F, past the empty column E, is a list of its own");
+    expect(heading(await boats(0, [...(paid ?? []), ...(left ?? [])]))).toMatch(/^## A1:H5: .*header row 1\n1 \|/u);
   });
 
   it("keeps a new row from going under the list's rows, with the line to write", async () => {

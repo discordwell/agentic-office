@@ -352,7 +352,7 @@ export function sheetEdits(
   wordsTaken(c, writtenWhole(c));
   inDeletedLines(c);
   splitMerges(c);
-  nobodyWrote(c, parsed.filter((p) => !nl.fills.has(p.line)));
+  nobodyWrote(c, read, parsed.filter((p) => !nl.fills.has(p.line)));
   const bold = boldSigns(c.edits);
   return { edits: linksParted(bold.edits), problems: c.problems, notes: [...c.notes, ...bold.notes], sorts: c.sorts };
 }
