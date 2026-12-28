@@ -61,7 +61,9 @@ function homes(doc: OpenDocument): Homes {
 function stops(was: OpenDocument | null, now: OpenDocument): Finding[] {
   const stop = wordStops(now);
   const said = stop.some((f) => f.key === "stops Word link") ? /^leads nowhere (?:notes|link)/u : /^leads nowhere notes/u;
-  return [...stop, ...leadsNowhere(was === null ? null : homes(was), homes(now)).filter((f) => !said.test(f.key))];
+  // What stood in the old file already is no work of the change; the whole of a file that does not open is told once.
+  const had = new Set(was === null || stop.length === 0 ? [] : wordStops(was).map((f) => `${f.key} ${f.at}`));
+  return [...stop.filter((f) => !had.has(`${f.key} ${f.at}`)), ...leadsNowhere(was === null ? null : homes(was), homes(now)).filter((f) => !said.test(f.key))];
 }
 
 /** What a file with no old one says that is not so, by itself: words that say openly that something is not known yet are no fault of it. */

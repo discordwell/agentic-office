@@ -13,7 +13,7 @@ import type { Standing } from "../deck/faults.ts";
 import { inkOf, wordsIn } from "@agentic-office/deck/onto-nothing";
 import { drawingsBehind, inkWhere, type Behind } from "@agentic-office/deck/over";
 import { fadesOut } from "./deck-faded.ts";
-import { leaves, type Piece, type Slide } from "./drawn-slide.ts";
+import { leaves, type Piece, type Slide } from "@agentic-office/deck/found/drawn-slide";
 import { inOwnFace } from "./own-face.ts";
 
 /** Letters that meet by less than this, 0.03 in, are not seen to. */

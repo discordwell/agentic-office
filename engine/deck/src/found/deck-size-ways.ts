@@ -3,7 +3,7 @@ import type { Box } from "@agentic-office/types";
 import { packMetrics } from "@agentic-office/service/core/fit";
 import { bodyWays, sizedRuns } from "@agentic-office/service/core/pieces";
 import type { TextBody } from "@agentic-office/service/core/pml";
-import type { DrawnDeck } from "@agentic-office/deck/drawn";
+import type { DrawnDeck } from "../drawn.ts";
 import type { Slide } from "./drawn-slide.ts";
 
 export interface Words {

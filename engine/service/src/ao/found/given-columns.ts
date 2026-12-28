@@ -1,15 +1,15 @@
-// The columns that a sheet's values may come from, as they are written there: those of the lists (.csv, .tsv) that lie
-// with the workbook or were given with the request, and those of the workbook as it was. Each under its heading, with
+// The columns that a sheet's values may come from, as they are written there: those of the lists (.csv, .tsv) that were
+// given with the workbook, and those of the workbook as it was. Each under its heading, with
 // what its values mean: a list tells by the rest of a column whether 04/12 is in April or in December.
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
-import { basename, join, resolve } from "node:path";
-import { readColumn, readList, type DayOrder, type ListCell, type ListRead, type ListSettings } from "@agentic-office/service/ao/from-list";
-import { isFilled } from "@agentic-office/service/core/regions";
-import { formatKind, type CellModel, type SheetModel, type WorkbookModel } from "@agentic-office/service/core/sml";
-import { dateOfSerial } from "@agentic-office/service/workbook";
-import { codeOf, once } from "@agentic-office/service/ao/found";
-import { notesHere } from "./copy-of.ts";
+import { readColumn, readList, type DayOrder, type ListCell, type ListRead, type ListSettings } from "../from-list/index.ts";
+import { isFilled } from "../../core/regions/index.ts";
+import { formatKind, type CellModel, type SheetModel, type WorkbookModel } from "../../core/sml/index.ts";
+import { dateOfSerial } from "../../workbook/index.ts";
+import type { Beside } from "./look.ts";
+import { codeOf } from "./book-columns.ts";
+import { once } from "./look.ts";
 
+type List = ReturnType<Beside["lists"]>[number];
 interface Days {
   readonly each: readonly (string | null)[];
   /** What comes first in them, the day or the month; null where each tells it itself, "unknown" where nothing does. */
@@ -30,10 +30,6 @@ export type Given = ReadonlyMap<string, readonly GivenColumn[]>;
 export const headingKey = (heading: string): string => heading.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
 
 const PLAIN: ListSettings = { separator: null, order: null, decimal: null, header: true };
-const LIST = /\.[ct]sv$/iu;
-/** Lists read, and the most bytes of one. */
-const LISTS = 20;
-const LIST_BYTES = 4_000_000;
 
 const isDay = (c: ListCell | null): boolean => c !== null && /yy/u.test(c.format ?? "");
 const dayIn = (c: ListCell | null): string | null => (isDay(c) && typeof c?.value === "number" ? dateOfSerial(c.value, false) : null);
@@ -46,9 +42,8 @@ function daysOf(cells: readonly (ListCell | null)[], notes: ListRead["columns"][
 }
 
 /** The columns of a list with headings; none for a file that is no such list. */
-function ofList(path: string): (readonly [string, GivenColumn])[] {
-  const bytes = new Uint8Array(readFileSync(path));
-  const usual = /\.csv$/iu.test(path) ? "comma" : "tab";
+function ofList({ name: list, bytes }: List): (readonly [string, GivenColumn])[] {
+  const usual = /\.csv$/iu.test(list) ? "comma" : "tab";
   const read = readList(bytes, usual, PLAIN);
   if (read === null || read.header === null) return [];
   const [from, by] = [read.header + 1, new Map<DayOrder, ListRead | null>()];
@@ -61,20 +56,13 @@ function ofList(path: string): (readonly [string, GivenColumn])[] {
     if (name === null) return [];
     const cells = columnIn(read, k);
     const column: GivenColumn = {
-      list: basename(path),
+      list,
       raws: once(() => cells.map((c) => c?.raw.trim() ?? "")),
       numbers: once(() => cells.map((c) => (typeof c?.value === "number" && !isDay(c) ? c.value : null))),
       days: once(() => daysOf(cells, notes, (order) => columnIn(inOrder(order), k))),
     };
     return [[headingKey(name), column] as const];
   });
-}
-
-/** The lists beside the workbook at `file`, and those of the folders that a session's request came with. */
-export function givenLists(file: string | null, env: NodeJS.ProcessEnv): string[] {
-  const folder = file === null ? null : resolve(file, "..");
-  const beside = folder === null || !existsSync(folder) ? [] : readdirSync(folder, { withFileTypes: true }).flatMap((e) => (e.isFile() && LIST.test(e.name) ? [join(folder, e.name)] : []));
-  return [...new Set([...beside, ...notesHere(env).filter((at) => LIST.test(at))])].filter((at) => statSync(at).size <= LIST_BYTES).slice(0, LISTS);
 }
 
 /** What a cell holds, as a list would write it. */
@@ -129,8 +117,8 @@ function ofBook(model: WorkbookModel): (readonly [string, GivenColumn])[] {
   });
 }
 
-/** The columns of the lists at `lists` and of the workbook as it was, by heading. */
-export function givenColumns(lists: readonly string[], was: WorkbookModel | null): Given {
+/** The columns of the lists and of the workbook as it was, by heading. */
+export function givenColumns(lists: readonly List[], was: WorkbookModel | null): Given {
   const all = [...lists.flatMap(ofList), ...(was === null ? [] : ofBook(was))];
   return new Map([...Map.groupBy(all, ([key]) => key)].map(([key, cs]) => [key, cs.map(([, c]) => c)] as const));
 }

@@ -6,7 +6,7 @@ import { bodyWords, every, some, type DeckRead, type Finding } from "@agentic-of
 import { MOST_LEFT, leftIn } from "@agentic-office/service/ao";
 import { plainText } from "@agentic-office/service/core/pieces";
 import type { PieceModel, SlideModel } from "@agentic-office/service/core/pml";
-import type { DeckLook } from "./parts.ts";
+import type { DeckLook } from "@agentic-office/service/ao/found";
 import { quoted, slidesOf, type Spot } from "@agentic-office/service/ao/found";
 
 /** What programs ask for on an empty slide, by the word it starts with, what is to be added there, and that it is. */

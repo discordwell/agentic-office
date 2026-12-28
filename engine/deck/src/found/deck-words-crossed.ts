@@ -6,8 +6,8 @@ import { joinedOn, stoodOf, type Joined, type Point } from "@agentic-office/serv
 import { packagePart } from "@agentic-office/service/core";
 import { comeByClicks } from "@agentic-office/service/core/pml";
 import type { Box } from "@agentic-office/types";
-import { slideFit, type Placed } from "@agentic-office/deck/drawn";
-import type { DeckLook } from "./parts.ts";
+import { slideFit, type Placed } from "../drawn.ts";
+import type { DeckLook } from "@agentic-office/service/ao/found";
 import { quoted, slidesOf, type Spot } from "@agentic-office/service/ao/found";
 
 /** The part of a line's height its letters fill, from its top; and how much of its ends is left out, 0.05 in. */

@@ -1,7 +1,7 @@
 // A table shaded by turns, one row light and the next dark, whose turns a change broke: a row put in with its
 // neighbour's shade, or with none, leaves two alike beside each other. Said only where the old table kept its turns.
 import { listed, slidesNow, type DeckRead, type Finding } from "@agentic-office/service/ao/check";
-import type { DeckLook } from "./parts.ts";
+import type { DeckLook } from "@agentic-office/service/ao/found";
 import { quoted } from "@agentic-office/service/ao/found";
 import { nameOf, tablesOf, type TableRead } from "./table-read.ts";
 

@@ -2,13 +2,15 @@
 // number format Excel shows one of twelve digits and more in powers of ten, "5.0E+12", and a shorter one too where its
 // column is too narrow for its digits. LibreOffice draws the first in full, so a picture made with it shows nothing
 // wrong. And of a number with more than fifteen digits Excel keeps fifteen, whatever its format.
-import type { Finding } from "@agentic-office/service/ao/check";
-import { cellNeed, columnWidth, PADDING, widthFor } from "@agentic-office/service/core/regions";
-import type { CellModel, SheetModel, WorkbookModel } from "@agentic-office/service/core/sml";
+import type { Finding } from "../check/index.ts";
+import { cellNeed, columnWidth, PADDING, widthFor } from "../../core/regions/index.ts";
+import type { CellModel, SheetModel, WorkbookModel } from "../../core/sml/index.ts";
 import { columnLetters } from "@agentic-office/types";
-import { cellsOn, codeOf, listed, once, plain } from "@agentic-office/service/ao/found";
+import { codeOf, plain } from "./book-columns.ts";
+import { cellsOn, listed } from "./book-places.ts";
+import { once } from "./look.ts";
 import { withoutZeros } from "./book-lost-in-reading.ts";
-import { type BookLook } from "./parts.ts";
+import { type BookLook } from "./look.ts";
 
 /** Digits that Excel shows of a number in a cell without a format, and keeps of any. */
 const SHOWN = 11;

@@ -1,12 +1,12 @@
 // The picture of a deck's first slide that PowerPoint keeps in the file, for a list of files to show, left from the deck
 // that another was made of: a program that rewrites the slides copies the picture as it is, and whoever gets the new
 // deck sees the old one's title there, and the name of the person who gave that talk.
-import { bodyLines, every, slideLines, type Finding } from "@agentic-office/service/ao/check";
-import { partBytes, relationshipsOf } from "@agentic-office/service/core/opc";
+import { bodyLines, every, slideLines, type Finding } from "../check/index.ts";
+import { partBytes, relationshipsOf } from "../../core/opc/index.ts";
 import type { OpenDocument } from "@agentic-office/contracts";
 import { isDeepStrictEqual } from "node:util";
-import type { DeckLook } from "./parts.ts";
-import { quoted } from "@agentic-office/service/ao/found";
+import type { DeckLook } from "./look.ts";
+import { quoted } from "./said-once.ts";
 
 const PREVIEW = /\/metadata\/thumbnail$/u;
 /** Letters from which on a word tells one deck from another. */

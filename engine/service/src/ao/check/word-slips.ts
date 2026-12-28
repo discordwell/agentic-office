@@ -36,14 +36,24 @@ const LEAST = 4;
 /** Finds the line that stood where a new one stands: the one of those gone that shares the most words with it. */
 function stoodThere(gone: readonly string[]): (text: string) => string | undefined {
   const all = gone.map((t) => new Set(words(t)));
-  const having = Map.groupBy(all.flatMap((of, k) => [...of].map((word) => ({ word, k }))), ({ word }) => word);
+  const having = new Map<string, number[]>();
+  all.forEach((of, k) => {
+    for (const word of of) having.set(word, having.get(word) ?? []).get(word)?.push(k);
+  });
+  /** How many words each of the lines gone shares with the one that is looked for: counted in place, as a long file asks for thousands. */
+  const shared = new Uint32Array(all.length);
   return (text) => {
     const own = new Set(words(text));
     if (own.size < LEAST) return undefined;
-    const shared = new Map<number, number>();
-    for (const word of own) for (const { k } of having.get(word) ?? []) shared.set(k, (shared.get(k) ?? 0) + 1);
-    const [best, next] = [...shared].map(([k, n]) => ({ k, by: n / Math.max(own.size, all[k]?.size ?? 0) })).toSorted((a, b) => b.by - a.by);
-    return best === undefined || best.by < SAME || next?.by === best.by ? undefined : gone[best.k];
+    shared.fill(0);
+    for (const word of own) for (const k of having.get(word) ?? []) shared[k] = (shared[k] ?? 0) + 1;
+    let [best, by, isTwice] = [-1, 0, false];
+    shared.forEach((n, k) => {
+      const part = n / Math.max(own.size, all[k]?.size ?? 0);
+      if (part > by) [best, by, isTwice] = [k, part, false];
+      else if (part === by) isTwice = true;
+    });
+    return best < 0 || by < SAME || isTwice ? undefined : gone[best];
   };
 }
 

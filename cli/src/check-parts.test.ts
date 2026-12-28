@@ -3,7 +3,7 @@
 import type { Finding } from "@agentic-office/service/ao/check";
 import { expect, it, vi } from "vitest";
 import { fresh, type Look } from "@agentic-office/service/ao/found";
-import { foundBy } from "./check/parts.ts";
+import { foundBy } from "./check/found-by.ts";
 
 const NONE = new Uint8Array();
 const look = (was: readonly string[] | null, now: readonly string[]): Look<readonly string[]> => ({ was, now, bytes: { was: null, now: NONE } });

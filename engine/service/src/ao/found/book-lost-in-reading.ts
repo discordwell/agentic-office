@@ -3,12 +3,14 @@
 // "NA", which pandas takes for no value, the point that parts thousands ("1.234" is 1.234), and a column of numbers with a gap, whose
 // texts are "101.0" then. Each is known by the
 // column of the same heading that the values came from, and shows as nothing wrong in the workbook itself.
-import type { Finding } from "@agentic-office/service/ao/check";
-import { shownText } from "@agentic-office/service/core/regions";
-import { formatKind, type CellModel, type WorkbookModel } from "@agentic-office/service/core/sml";
-import { cellsOn, codeOf, figuresAsTexts, listed } from "@agentic-office/service/ao/found";
-import { givenColumns, givenLists, headingKey, tableColumns, written, type GivenColumn, type TableColumn } from "./given-columns.ts";
-import type { BookLook } from "./parts.ts";
+import type { Finding } from "../check/index.ts";
+import { shownText } from "../../core/regions/index.ts";
+import { formatKind, type CellModel, type WorkbookModel } from "../../core/sml/index.ts";
+import { codeOf } from "./book-columns.ts";
+import { cellsOn, listed } from "./book-places.ts";
+import { figuresAsTexts } from "./book-text-figures.ts";
+import { givenColumns, headingKey, tableColumns, written, type GivenColumn, type TableColumn } from "./given-columns.ts";
+import type { BookLook } from "./look.ts";
 
 /** A column, with those under its heading in the files its values may come from. */
 interface Column extends TableColumn {
@@ -151,7 +153,7 @@ const holds = (model: WorkbookModel, form: RegExp): boolean =>
   model.sheets.some((s) => s.cells.rowNumbers().some((r) => s.cells.row(r).some((c) => c.input.kind === "text" && form.test(c.input.s.trim()))));
 
 /** The columns of the workbook whose headings the files share that its values may come from. */
-function columnsIn({ was, now }: BookLook, lists: readonly string[]): Column[] {
+function columnsIn({ was, now }: BookLook, lists: ReturnType<BookLook["beside"]["lists"]>): Column[] {
   if (lists.length === 0 && was === null) return [];
   const given = givenColumns(lists, was?.model ?? null);
   return tableColumns(now.model).flatMap((c): Column[] => {
@@ -162,12 +164,12 @@ function columnsIn({ was, now }: BookLook, lists: readonly string[]): Column[] {
 
 /** The cells whose codes lost their zeros: they are to be texts, whatever else a number there would need. */
 export const withoutZeros = (look: BookLook): ReadonlySet<CellModel | null | undefined> =>
-  new Set(columnsIn(look, givenLists(look.file, look.env)).flatMap((c) => lostZeros(look.now.model, c).map(({ row }) => c.cells()[row - c.top])));
+  new Set(columnsIn(look, look.beside.lists()).flatMap((c) => lostZeros(look.now.model, c).map(({ row }) => c.cells()[row - c.top])));
 
 /** The values that came to be others as they were read, by the headings that the files they came from share with this workbook. */
 export function lostInReading(look: BookLook): Finding[] {
-  const { was, now, file, env } = look;
-  const lists = givenLists(file, env);
+  const { was, now, beside } = look;
+  const lists = beside.lists();
   const columns = columnsIn(look, lists);
   const wrong = <L extends Lost>(find: (model: WorkbookModel, c: Column) => L[], needs: RegExp | null = null): Wrong<L>[] =>
     lists.length === 0 && was !== null && needs !== null && !holds(was.model, needs) ? [] : columns.flatMap((column) => {

@@ -18,7 +18,7 @@ import { aoPorts } from "../ports.ts";
 import type { StillFault } from "@agentic-office/service/ao/found";
 import { meantIn } from "./deck-meant.ts";
 import { ownOf, toldOnce } from "./deck-once.ts";
-import { slidesOf, type Slide } from "./drawn-slide.ts";
+import { slidesOf, type Slide } from "@agentic-office/deck/found/drawn-slide";
 
 export interface DeckLaid {
   /** The deck as it was; null where none is known. */
