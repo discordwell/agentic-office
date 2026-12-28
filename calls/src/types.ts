@@ -148,6 +148,13 @@ export interface Field {
   readonly day?: string;
   /** The most characters it takes. */
   readonly longest?: number;
+  /**
+   * What the file keeps its value in beside the text, as "the file's title" or "<Tenant> in customXml/item1.xml". A new
+   * value goes there, and into every field tied to the same.
+   */
+  readonly tied?: string;
+  /** The words the text shows still where that holds another value, which Word puts in their place as it opens the file. */
+  readonly shows?: string;
   /** False: it takes no value here, as one its maker locked or one Word works out. */
   readonly open: boolean;
 }

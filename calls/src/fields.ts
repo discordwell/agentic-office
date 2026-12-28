@@ -1,6 +1,7 @@
 // The fields of a form in a Word file: what each is and holds, on the line that shows it, and an edit that gives one a
 // value, read for the field's kind before anything is written.
-import { dateOf, formFields, nthOf, numberOf, numberShown, type DocView, type FormField, type Shut } from "@agentic-office/service/core";
+import type { OpenDocument } from "@agentic-office/contracts";
+import { dateOf, formFields, heldFor, nthOf, numberOf, numberShown, viewOf, type FormField, type Shut } from "@agentic-office/service/core";
 import type { AnchorId } from "@agentic-office/types";
 import { atPlace, type Laid, type Layout } from "./layout.ts";
 import type { Asks, Fault } from "./things.ts";
@@ -19,26 +20,27 @@ const fieldOf = (f: FormField): Field => ({
   ...(f.pattern === null ? {} : { pattern: f.pattern }),
   ...(f.day === null ? {} : { day: f.day }),
   ...(f.max === null ? {} : { longest: f.max }),
+  ...(f.tie === null ? {} : { tied: f.tie.name, ...(f.stale === null ? {} : { shows: f.stale }) }),
   open: f.shut === null,
 });
 
 /** The fields that each of these lines shows, by its name. */
-export function fieldsBy(view: DocView, lines: readonly Pick<Laid, "line" | "scope" | "path">[]): Map<AnchorId, Field[]> {
+export function fieldsBy(doc: OpenDocument, lines: readonly Pick<Laid, "line" | "scope" | "path">[]): Map<AnchorId, Field[]> {
   const out = new Map<AnchorId, Field[]>();
-  const all = formFields(view);
+  const all = formFields(doc);
   if (all.length === 0) return out;
   const lineAt = atPlace(lines);
   for (const f of all) {
-    const line = lineOf(view, f, lineAt)?.line;
+    const line = lineOf(doc, f, lineAt)?.line;
     if (line !== undefined) out.set(line, [...(out.get(line) ?? []), fieldOf(f)]);
   }
   return out;
 }
 
-const blockAt = (view: DocView, { sites: [site] }: FormField) =>
-  view.stories.find((s) => s.scope === site?.scope)?.blocks[site?.block ?? -1];
-function lineOf<L extends Pick<Laid, "scope" | "path">>(view: DocView, f: FormField, lineAt: ReturnType<typeof atPlace<L>>): L | undefined {
-  const b = blockAt(view, f);
+const blockAt = (doc: OpenDocument, { sites: [site] }: FormField) =>
+  viewOf(doc).stories.find((s) => s.scope === site?.scope)?.blocks[site?.block ?? -1];
+function lineOf<L extends Pick<Laid, "scope" | "path">>(doc: OpenDocument, f: FormField, lineAt: ReturnType<typeof atPlace<L>>): L | undefined {
+  const b = blockAt(doc, f);
   return b === undefined ? undefined : lineAt(b.scope, b.path);
 }
 
@@ -48,6 +50,7 @@ const SHUT: { readonly [K in Shut]: string } = {
   holds_more: "it holds more than words, as a picture, a table or another field",
   picture: "it holds a picture",
   two_forms: "the file holds its text box in two forms that differ",
+  formatted: "it is tied to text with its formats that the file keeps elsewhere, which Word puts in its place",
   cell: "it stands round several paragraphs of a table's cell, which the text of the row's line changes",
 };
 
@@ -59,7 +62,7 @@ const untracked = (f: FormField): string | null =>
 export function fieldAsked(e: Readonly<Record<string, unknown>>, before: Layout): Asks | Fault | null {
   if (typeof e["field"] !== "string" || !("value" in e) || Object.keys(e).length !== 2) return null;
   const [id, given] = [e["field"], e["value"]];
-  const all = formFields(before.view);
+  const all = formFields(before.doc);
   const f = id.startsWith(FIELD) ? all.find((x) => x.key === id.slice(FIELD.length)) : undefined;
   if (f === undefined) return { code: "field_unknown", said: `The file has no field ${id}.` };
   const called = f.title !== "" || f.tag !== "" ? `The field "${f.title === "" ? f.tag : f.title}" (${id})` : `The field ${id}`;
@@ -67,7 +70,7 @@ export function fieldAsked(e: Readonly<Record<string, unknown>>, before: Layout)
   const read = valueFor(f, given);
   if ("code" in read) return { ...read, said: `${called} ${read.said}` };
   const [value, nth, kept] = [read.value, nthOf(all, f), untracked(f)];
-  const b = blockAt(before.view, f);
+  const b = blockAt(before.doc, f);
   const line = b === undefined ? undefined : before.lineAt(b.scope, b.path);
   const anchor = b === undefined ? undefined : before.anchorAt(b.scope, b.path);
   if (line === undefined || anchor === undefined) return { code: "field_unknown", said: `The file has no field ${id}.` };
@@ -75,10 +78,12 @@ export function fieldAsked(e: Readonly<Record<string, unknown>>, before: Layout)
     line,
     of: { thing: id, within: id },
     does: "fills",
+    ...(f.tie === null ? {} : { tied: { key: f.tie.key, held: heldFor(f, value, read.day) } }),
+    ...tieNote(f, all, called),
     ...(kept === null ? {} : { untracked: `Word tracks no change of ${kept}, so \`reject\` leaves ${called.replace(/^T/u, "t")} as it is now: ${typeof value === "boolean" ? (value ? "ticked" : "not ticked") : `"${value}"`}.` }),
     ops: (now) => {
       if (now.blockOf(line.line) === undefined || now.takenOut(line)) return { code: "line_removed", said: `Another edit takes the field ${id} out with its line.` };
-      if (value === f.value) return [];
+      if (value === f.value && all.every((x) => x.stale === null || x.tie?.key !== f.tie?.key)) return [];
       return [{ op: "set_field", anchor, field: f.raw, ...(nth === 1 ? {} : { nth }), value, ...(read.day === undefined ? {} : { day: read.day }) }];
     },
   };
@@ -91,6 +96,13 @@ interface Read {
 }
 const no = (code: string, said: string): Fault => ({ code, said });
 const choicesOf = (f: FormField): string => f.choices.map((c) => `"${c}"`).join(", ");
+
+/** What a note says of a field tied to data that the text did not agree with before. */
+function tieNote(f: FormField, all: readonly FormField[], called: string): Pick<Asks, "found"> {
+  const apart = f.tie === null ? undefined : [f, ...all].find((x) => x.tie?.key === f.tie?.key && x.stale !== null);
+  if (f.tie === null || apart === undefined) return {};
+  return { found: `${called} showed "${apart.stale}" where ${f.tie.name} held "${f.tie.held}": Word goes by what that holds as it opens the file.` };
+}
 
 /** The value read for the field's kind, or why it takes none such. */
 function valueFor(f: FormField, given: unknown): Read | Fault {

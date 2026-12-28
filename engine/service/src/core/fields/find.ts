@@ -1,13 +1,15 @@
 // The fields of a form that a person fills in, wherever they stand: a content control among words or round a paragraph,
 // a cell or several paragraphs, and an older form field (w:ffData), in the body, a head, a note, a text box or another
 // control. One in a text box stands in each form the file holds the box in, and is one field.
+import type { OpenDocument } from "@agentic-office/contracts";
 import type { StoryScope } from "@agentic-office/types";
 import { dateOf } from "../constructs/date.ts";
 import { isHintStyle } from "../constructs/write-fill.ts";
 import { boxBlocks } from "../projection/box-words.ts";
-import type { DocView, ViewBlock } from "../projection/model.ts";
+import type { ViewBlock } from "../projection/model.ts";
 import { present } from "../projection/present.ts";
 import { rowDeleted } from "../projection/table-view.ts";
+import { viewOf } from "../projection/view.ts";
 import { removes } from "../revisions/read/shape.ts";
 import { toggleOn } from "../wml/names.ts";
 import {
@@ -25,6 +27,7 @@ import {
   type WPara,
   type WSdtBlock,
 } from "../wml/index.ts";
+import { tieOf, type Tie } from "./data.ts";
 
 export type ControlPiece = Extract<Piece, { k: "control" }>;
 export type OlderPiece = Extract<Piece, { k: "field" }>;
@@ -41,8 +44,10 @@ export interface FieldSite {
 }
 
 export type FieldKind = "words" | "choice" | "tick" | "date" | "number" | "picture";
-/** Why a field takes no value: its owner locked it, Word works it out, it holds more than words or several of a cell's paragraphs. */
-export type Shut = "locked" | "worked_out" | "holds_more" | "picture" | "two_forms" | "cell";
+/**
+ * Why a field takes no value: its owner locked it, Word works it out, it holds more than words or several of a cell's
+ * paragraphs, or is tied to text with its formats (w15:dataBinding). */
+export type Shut = "locked" | "worked_out" | "holds_more" | "picture" | "two_forms" | "cell" | "formatted";
 
 export interface FormField {
   /** Its own name in the file, with its number after "~" where the file gives that to several. */
@@ -68,6 +73,10 @@ export interface FormField {
   /** The most characters it takes; null for any number. */
   readonly max: number | null;
   readonly shut: Shut | null;
+  /** The data it is tied to, which Word puts in its place as it opens the file: `value` is what that holds. */
+  readonly tie: Tie | null;
+  /** The words the file shows still, where the data says otherwise; null where they agree. */
+  readonly stale: string | null;
   readonly sites: readonly FieldSite[];
 }
 
@@ -82,11 +91,13 @@ const plain = (text: string): string => text.replaceAll("↵", "\n").replaceAll(
 
 class Finder {
   readonly found: Found[] = [];
+  private readonly doc: OpenDocument;
   private readonly wdoc: WDoc;
   private readonly at: Pick<FieldSite, "scope" | "block" | "n">;
 
-  constructor(wdoc: WDoc, at: Pick<FieldSite, "scope" | "block" | "n">) {
-    this.wdoc = wdoc;
+  constructor(doc: OpenDocument, at: Pick<FieldSite, "scope" | "block" | "n">) {
+    this.doc = doc;
+    this.wdoc = viewOf(doc).wdoc;
     this.at = at;
   }
 
@@ -116,7 +127,7 @@ class Finder {
     const story = this.wdoc.stories.find((s) => s.scope === this.at.scope);
     if (story === undefined || piece.inner.length === 0) return;
     const [first = [], ...beside] = boxBlocks(story, this.wdoc, piece).map((blocks) => {
-      const form = new Finder(this.wdoc, this.at);
+      const form = new Finder(this.doc, this.at);
       form.blocks(blocks);
       return form.found;
     });
@@ -128,7 +139,7 @@ class Finder {
 
   /** What stands in a control; whether that holds fields of its own, and the control is only their frame. */
   private frames(look: (inner: Finder) => void): boolean {
-    const inner = new Finder(this.wdoc, this.at);
+    const inner = new Finder(this.doc, this.at);
     look(inner);
     this.found.push(...inner.found);
     return inner.found.length > 0;
@@ -145,7 +156,7 @@ class Finder {
   cell(cell: WCell): void {
     if (cell.control === undefined || !VALUES.has(cell.control.props.kind)) return;
     const { at, props } = cell.control;
-    const inner = new Finder(this.wdoc, this.at);
+    const inner = new Finder(this.doc, this.at);
     inner.blocks(cell.blocks);
     const is: WSdtBlock = { k: "sdt", at, tag: props.tag ?? "", props, blocks: cell.blocks };
     if (inner.found.length === 0) this.add(props, { ...this.at, para: null, is }, cell.blocks.flatMap((b) => (b.k === "p" ? [b.pieces] : [])), "cell");
@@ -172,7 +183,9 @@ class Finder {
     const kind = KINDS[props.kind] ?? "words";
     const value = props.box !== null ? props.box.checked : hint === null ? words : "";
     const locked = props.lock === "content" || props.lock === "both";
-    this.found.push({
+    const tie = tieOf(this.doc, n, props.pr);
+    const formatted = props.pr >= 0 && child(n, props.pr, "w15:dataBinding") >= 0;
+    const f: Found = {
       raw: id < 0 ? "" : (wVal(n, id) ?? ""),
       kind,
       title: props.title ?? "",
@@ -186,9 +199,15 @@ class Finder {
       lid: props.date?.lid ?? null,
       day: kind === "date" && typeof value === "string" ? dayOf(value, props.date?.format ?? null, props.date?.lid ?? null, props.date?.full ?? null) : null,
       max: null,
-      shut: locked ? "locked" : kind === "picture" ? "picture" : (why ?? (more && props.box === null ? "holds_more" : null)),
+      shut: locked ? "locked" : kind === "picture" ? "picture" : formatted ? "formatted" : (why ?? (more && props.box === null ? "holds_more" : null)),
+      tie,
+      stale: null,
       sites: [site],
-    });
+    };
+    // Word goes by the data. An empty place it leaves to what stands there.
+    const said = tie === null || tie.held === "" || kind === "picture" ? null : shownFrom(f, tie.held);
+    const differs = said !== null && (typeof said.value === "boolean" ? said.value !== value : bare(said.value) !== bare(words) && !(said.day !== null && namesDay(words, said.day)));
+    this.found.push(said !== null && differs ? { ...f, value: said.value, hint: null, day: said.day, stale: typeof value === "boolean" ? (value ? "☒" : "☐") : words } : f);
   }
 
   private older(p: OlderPiece, para: WPara): void {
@@ -220,6 +239,8 @@ class Finder {
       day: kind === "date" ? dayOf(words, pattern, lid, null) : null,
       max: input?.max ?? null,
       shut: olderShut(n, p.at) ? "locked" : worked ? "worked_out" : (form === undefined && p.box === undefined) || p.end < 0 || read.inline.some((t) => t.t === "atom") ? "holds_more" : null,
+      tie: null,
+      stale: null,
       sites: [{ ...this.at, para, is: p }],
     });
   }
@@ -265,12 +286,45 @@ function dayOf(words: string, pattern: string | null, lid: string | null, stored
   return (whole ? dateOf(words, { format: pattern ?? "", lid }) : null)?.full.slice(0, 10) ?? stored?.slice(0, 10) ?? null;
 }
 
+/** Whether words name a day in whatever pattern: by its year and its number, or by its year alone. */
+function namesDay(words: string, day: string): boolean {
+  const [y = 0, , d = 0] = day.split("-").map(Number);
+  const numbers = (words.match(/\d+/gu) ?? []).map(Number);
+  return (numbers.includes(y) || numbers.includes(y % 100)) && (numbers.length === 1 || numbers.includes(d));
+}
+
+const bare = (words: string): string => words.replace(/\s+/gu, " ").trim();
+
+/** What a field shows of its data: an item's words for its value, a date in its own pattern, a tick. */
+export function shownFrom(f: Pick<FormField, "kind" | "pattern" | "lid"> & Pick<FormField, "sites">, held: string): { readonly value: string | boolean; readonly day: string | null } {
+  const [site] = f.sites;
+  if (f.kind === "tick") return { value: /^(?:1|true)$/iu.test(held.trim()), day: null };
+  if (f.kind === "choice" && site !== undefined && site.is.k !== "field") return { value: site.is.props.items.find((i) => i.value === held)?.display ?? held, day: null };
+  const day = f.kind === "date" ? /^\d{4}-\d\d-\d\d(?=T|Z|$)/u.exec(held.trim())?.[0] : undefined;
+  if (day === undefined) return { value: held, day: null };
+  return { value: (f.pattern === null ? null : dateOf(day, { format: f.pattern, lid: f.lid })?.shown) ?? day, day };
+}
+
+/** What the data takes where a field tied to it is given a value (w:storeMappedDataAs, 17.5.2.41, for a date). */
+export function heldFor(f: FormField, value: string | boolean, day: string | undefined): string {
+  const [site] = f.sites;
+  if (typeof value === "boolean") return /^[01]$/u.test(f.tie?.held ?? "") ? (value ? "1" : "0") : `${value}`;
+  if (value === "" || site === undefined || site.is.k === "field") return value;
+  const { props } = site.is;
+  if (f.kind === "choice") return props.items.find((i) => i.display === value)?.value ?? value;
+  if (f.kind !== "date" || day === undefined) return value;
+  const as = props.date === null ? -1 : child(site.n, props.date.at, "w:storeMappedDataAs");
+  const kind = as < 0 ? "dateTime" : (wVal(site.n, as) ?? "dateTime");
+  return kind === "text" ? value : kind === "date" ? day : `${day}T00:00:00`;
+}
+
 /** The fields one block's line shows. */
-function fieldsOn(view: DocView, story: number, block: number, b: ViewBlock): Found[] {
+function fieldsOn(doc: OpenDocument, story: number, block: number, b: ViewBlock): Found[] {
+  const view = viewOf(doc);
   const { wdoc } = view;
   const held = wdoc.stories.find((s) => s.scope === b.scope);
   if (held === undefined || view.stories[story] === undefined) return [];
-  const all = new Finder(wdoc, { scope: b.scope, block, n: held.named });
+  const all = new Finder(doc, { scope: b.scope, block, n: held.named });
   if (b.source.k === "p" && b.body.k === "text") all.pieces(b.source.para.pieces, b.source.para, false);
   else if (b.source.k === "sdt") all.sdt(b.source.sdt);
   else if (b.source.k === "object") all.object(b.source.piece);
@@ -289,23 +343,33 @@ function once(all: readonly Found[]): Found[] {
   });
 }
 
-const known = new WeakMap<DocView, readonly FormField[]>();
+const known = new WeakMap<OpenDocument, readonly FormField[]>();
 
 /** Every field of the document, in the order of its stories' blocks. */
-export function formFields(view: DocView): readonly FormField[] {
-  const had = known.get(view);
+export function formFields(doc: OpenDocument): readonly FormField[] {
+  const had = known.get(doc);
   if (had !== undefined) return had;
-  const all = once(view.stories.flatMap((s, story) => (s.scope === "cmt" ? [] : s.blocks.flatMap((b, k) => fieldsOn(view, story, k, b)))));
+  const all = once(viewOf(doc).stories.flatMap((s, story) => (s.scope === "cmt" ? [] : s.blocks.flatMap((b, k) => fieldsOn(doc, story, k, b)))));
   const seen = new Map<string, number>();
   const out = all.map((f): FormField => {
     const nth = (seen.get(f.raw) ?? 0) + 1;
     seen.set(f.raw, nth);
     return { key: nth === 1 && f.raw !== "" ? f.raw : `${f.raw}~${nth}`, ...f };
   });
-  known.set(view, out);
+  known.set(doc, out);
   return out;
 }
 
 /** Fields of the same own name that one block shows, in order: which of them a field is, from 1. */
 export const nthOf = (all: readonly FormField[], f: FormField): number =>
   all.filter((x) => x.raw === f.raw && x.sites[0]?.scope === f.sites[0]?.scope && x.sites[0]?.block === f.sites[0]?.block).indexOf(f) + 1;
+
+/** The field that a control at this token of its story is, where it is tied to data. */
+export const tiedField = (doc: OpenDocument, scope: StoryScope, at: number): FormField | undefined =>
+  formFields(doc).find((f) => f.tie !== null && f.sites.some((s) => s.scope === scope && s.is.at === at));
+
+/** What the text of a field reads in the file, whatever its data says. */
+export const textIn = (f: FormField): string | boolean => (f.stale === null ? f.value : f.kind === "tick" ? f.value !== true : f.stale);
+
+/** A field its maker locked shows its data all the same; one that holds more than words is Word's to bring up to date. */
+export const WRITTEN: ReadonlySet<Shut | null> = new Set([null, "locked"]);

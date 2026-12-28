@@ -95,6 +95,8 @@ export interface Made {
   readonly comments?: Readonly<Record<number, string>>;
   /** Each footnote's words, by its id. */
   readonly footnotes?: Readonly<Record<number, string>>;
+  /** A custom XML part, "/customXml/item1.xml", and the id fields are tied to it by. */
+  readonly data?: { readonly id: string; readonly xml: string };
   /** Each link's address, by the id of its relationship. */
   readonly links?: Readonly<Record<string, string>>;
 }
@@ -102,7 +104,7 @@ export interface Made {
 const REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 
 /** A Word file of these blocks and one A4 section. */
-export function word(blocks: string, { header, settings, rels, comments, footnotes, links = {} }: Made = {}): Uint8Array {
+export function word(blocks: string, { header, settings, rels, comments, footnotes, data, links = {} }: Made = {}): Uint8Array {
   const doc = opened(docxStarter("a4"));
   const textOf = (part: string): string => {
     const read = partXml(doc, part);
@@ -141,6 +143,17 @@ export function word(blocks: string, { header, settings, rels, comments, footnot
     ...parts.map(({ name, kind, id }) => `<Relationship Id="${id}" Type="${REL}/${kind}" Target="${name}.xml"/>`),
     ...Object.entries(links).map(([id, to]) => `<Relationship Id="${id}" Type="${REL}/hyperlink" Target="${to}" TargetMode="External"/>`),
   ];
+  if (data !== undefined) {
+    const props = `<ds:datastoreItem ds:itemID="${data.id}" xmlns:ds="http://schemas.openxmlformats.org/officeDocument/2006/customXml"><ds:schemaRefs/></ds:datastoreItem>`;
+    const rel = `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${REL}/customXmlProps" Target="itemProps1.xml"/></Relationships>`;
+    edits.push(
+      { part: "/customXml/item1.xml" as PartName, text: data.xml },
+      { part: "/customXml/itemProps1.xml" as PartName, text: `${XML_DECLARATION}${props}` },
+      { part: "/customXml/_rels/item1.xml.rels" as PartName, text: `${XML_DECLARATION}${rel}` },
+    );
+    types.push('<Override PartName="/customXml/itemProps1.xml" ContentType="application/vnd.openxmlformats-officedocument.customXmlProperties+xml"/>');
+    relations.push(`<Relationship Id="rIdData" Type="${REL}/customXml" Target="../customXml/item1.xml"/>`);
+  }
   if (types.length > 0) edits.push(adding(CONTENT_TYPES_PART, types.join("")));
   if (relations.length > 0) edits.push(adding(`${DIR}/_rels/document.xml.rels`, relations.join("")));
   if (settings !== undefined) {

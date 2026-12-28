@@ -132,15 +132,17 @@ function splicesOf(s: ConstructState, item: FieldItem, plan: FieldPlan): { reado
 }
 
 export function writeField(s: ConstructState, plan: FieldPlan): void {
-  for (const item of plan.items) {
-    const { splices, at, shows } = splicesOf(s, item, plan);
-    s.host.part(item.target.story.story.part).splices.push(...splices);
-    const had = s.shown.get(item.target.anchor) ?? { target: item.target, op: plan.op, now: new Map<number, string | boolean>() };
-    if (at >= 0) had.now.set(at, shows);
-    s.shown.set(item.target.anchor, had);
-    const [before, after] = [String(plan.field.value), String(item.k === "tick" ? item.checked : item.k === "block" ? item.blocks.map((b) => b.text).join("\n") : item.text)];
-    s.declare({ op: plan.op, kind: item.k === "tick" ? "control" : "fill", on: item.target.anchor, key: plan.field.tag, before, after });
-  }
+  if (plan.data !== null) s.propertyEdit(plan.data.part, plan.data.splice);
+  for (const { field, items } of plan.filled)
+    for (const item of items) {
+      const { splices, at, shows } = splicesOf(s, item, plan);
+      s.host.part(item.target.story.story.part).splices.push(...splices);
+      const had = s.shown.get(item.target.anchor) ?? { target: item.target, op: plan.op, now: new Map<number, string | boolean>() };
+      if (at >= 0) had.now.set(at, shows);
+      s.shown.set(item.target.anchor, had);
+      const [before, after] = [String(field.value), String(item.k === "tick" ? item.checked : item.k === "block" ? item.blocks.map((b) => b.text).join("\n") : item.text)];
+      s.declare({ op: plan.op, kind: item.k === "tick" ? "control" : "fill", on: item.target.anchor, key: field.tag, before, after });
+    }
 }
 
 /** What each block the fields' plans wrote in reads now, whole. */

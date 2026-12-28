@@ -1,8 +1,9 @@
 // set_field resolved: the field its key names, and at each place it stands what its kind and its place take: an inline
 // control's words, an older field's, a control's paragraphs, or a box's tick. A change somebody else has pending inside
-// it is refused, as every edit over one is; the author's own is written over.
-import type { ReceiptNote, RefusalReason } from "@agentic-office/contracts";
-import type { AnchorId, OpId, SetField } from "@agentic-office/types";
+// it is refused, as every edit over one is; the author's own is written over. A field tied to data in the file takes that
+// along, and every other field tied to it.
+import type { OpenDocument, ReceiptNote, RefusalReason } from "@agentic-office/contracts";
+import type { AnchorId, OpId, PartName, SetField } from "@agentic-office/types";
 import type { BoxPiece } from "../constructs/check.ts";
 import { listProblem, pendingIn, type FillItem } from "../constructs/fill.ts";
 import { resolveOlder } from "../constructs/older.ts";
@@ -10,17 +11,26 @@ import { issue } from "../constructs/words.ts";
 import { layoutOf } from "../ops/layout.ts";
 import { found, ownBy, pendingChange, refuse, type Context, type Found, type Target } from "../ops/targets.ts";
 import type { Named, Revision, WPara } from "../wml/index.ts";
-import { formFields, type FieldSite, type FormField } from "./find.ts";
+import type { XmlSplice } from "../xml/index.ts";
+import { formFields, heldFor, shownFrom, textIn, WRITTEN, type FieldSite, type FormField } from "./find.ts";
 
 export type FieldItem = FillItem | { readonly k: "tick"; readonly target: Target; readonly n: Named; readonly box: BoxPiece; readonly checked: boolean };
+
+/** One field given a value: the one asked for, or one tied to the same data. */
+export interface FieldFilled {
+  readonly field: FormField;
+  readonly items: readonly FieldItem[];
+}
 
 export interface FieldPlan {
   readonly k: "field";
   readonly index: number;
   readonly op: OpId;
   readonly notes: readonly ReceiptNote[];
-  readonly field: FormField;
-  readonly items: readonly FieldItem[];
+  /** The field asked for first. */
+  readonly filled: readonly FieldFilled[];
+  /** What the data takes that they are tied to; null where they are tied to none. */
+  readonly data: { readonly part: PartName; readonly splice: XmlSplice } | null;
 }
 
 function targetOf(c: Context, site: FieldSite): Target | null {
@@ -36,7 +46,13 @@ function foreignIn(c: Context, t: Target, revs: readonly Revision[], text: strin
   return r === undefined ? null : { code: "overlaps_foreign_revision", anchor: t.anchor, revision: pendingChange(r, text) };
 }
 
-function itemAt(c: Context, f: FormField, site: FieldSite, { value, day }: SetField, path: string): Found<FieldItem> {
+/** A value as a field shows it, and the day a date's is. */
+interface Given {
+  readonly value: string | boolean;
+  readonly day?: string | undefined;
+}
+
+function itemAt(c: Context, f: FormField, site: FieldSite, { value, day }: Given, path: string): Found<FieldItem> {
   const target = targetOf(c, site);
   if (target === null) return refuse({ code: "core_fault", guard: "post_write_check", id: `field ${f.key}` });
   const { is, n, para } = site;
@@ -61,28 +77,53 @@ function itemAt(c: Context, f: FormField, site: FieldSite, { value, day }: SetFi
 }
 
 /** The field an op names, by its name on the block whose line shows it. */
-export function fieldNamed({ view, stories }: Context["bound"], { anchor, field, nth = 1 }: SetField): FormField | undefined {
+export function fieldNamed(doc: OpenDocument, { stories }: Context["bound"], { anchor, field, nth = 1 }: SetField): FormField | undefined {
   const on = ({ sites: [site] }: FormField): AnchorId | undefined => stories.find((s) => s.story.scope === site?.scope)?.anchors[site?.block ?? -1];
-  return formFields(view).filter((f) => f.raw === field && on(f) === anchor)[nth - 1];
+  return formFields(doc).filter((f) => f.raw === field && on(f) === anchor)[nth - 1];
 }
 
 export function resolveField(c: Context, op: SetField, index: number, id: OpId): Found<FieldPlan> {
   const path = `ops[${index}].value`;
-  const f = fieldNamed(c.bound, op);
+  const f = fieldNamed(c.state.doc, c.bound, op);
   if (f === undefined) return refuse(issue(`ops[${index}].field`, `there is no field "${op.field}" on {${op.anchor}}`, "the name of a field of the block"));
-  if (f.shut === "locked") return refuse({ code: "protected_part", anchor: op.anchor, part: "locked_control" });
-  if (f.shut !== null || (f.kind === "tick") !== (typeof op.value === "boolean"))
+  return fillField(c, f, op, index, id);
+}
+
+/** A field given a value, and with it the data it is tied to and every other field tied to that. */
+export function fillField(c: Context, f: FormField, given: Given & { readonly anchor: AnchorId }, index: number, id: OpId): Found<FieldPlan> {
+  const path = `ops[${index}].value`;
+  const { value, day } = given;
+  if (f.shut === "locked") return refuse({ code: "protected_part", anchor: given.anchor, part: "locked_control" });
+  if (f.shut !== null || (f.kind === "tick") !== (typeof value === "boolean"))
     return refuse(issue(path, `the field "${f.key}" does not take this value`, f.kind === "tick" ? "true or false" : "words"));
-  if (typeof op.value === "string" && op.value !== "" && f.kind === "choice" && !f.free && !f.choices.includes(op.value))
-    return refuse(listProblem(op.value, f.title, f.choices, path));
-  if (f.value === op.value) return refuse({ code: "no_change", index, why: "already_filled" });
-  const items: FieldItem[] = [];
-  for (const site of f.sites) {
-    const item = itemAt(c, f, site, op, path);
-    if (!item.ok) return item;
-    items.push(item.value);
+  if (typeof value === "string" && value !== "" && f.kind === "choice" && !f.free && !f.choices.includes(value))
+    return refuse(listProblem(value, f.title, f.choices, path));
+  const held = f.tie === null ? null : heldFor(f, value, day);
+  const tied = f.tie === null || held === null ? [] : formFields(c.state.doc).filter((x) => x !== f && x.tie?.key === f.tie?.key && WRITTEN.has(x.shut));
+  const all = [{ field: f, given }, ...tied.map((field) => ({ field, given: givenBy(field, held ?? "") }))];
+  const filled: FieldFilled[] = [];
+  for (const { field, given: own } of all) {
+    if (textIn(field) === own.value && (field.hint === null || own.value !== "")) continue;
+    const items: FieldItem[] = [];
+    for (const site of field.sites) {
+      const item = itemAt(c, field, site, own, path);
+      if (!item.ok) return item;
+      items.push(item.value);
+    }
+    filled.push({ field, items });
   }
-  return found({ k: "field", index, op: id, notes: [], field: f, items });
+  const data = f.tie === null || held === null || held === f.tie.held ? null : { part: f.tie.part, splice: f.tie.splice(held) };
+  if (filled.length === 0 && data === null) return refuse({ code: "no_change", index, why: "already_filled" });
+  const anchorOf = (site: FieldSite): AnchorId | undefined => c.bound.stories.find((s) => s.story.scope === site.scope)?.anchors[site.block];
+  const others = new Set(filled.flatMap((x) => (x.field === f ? [] : x.field.sites.flatMap((site) => anchorOf(site) ?? []))));
+  others.delete(given.anchor);
+  const notes: ReceiptNote[] = f.tie === null ? [] : [{ note: "tied_followed", name: f.tie.name, anchors: [...others] }];
+  return found({ k: "field", index, op: id, notes, filled, data });
+}
+
+function givenBy(f: FormField, held: string): Given {
+  const { value, day } = shownFrom(f, held);
+  return { value, day: day ?? undefined };
 }
 
 /** The blocks whose line shows a field. */

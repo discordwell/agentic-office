@@ -280,6 +280,12 @@ await change(
 A value that the field does not take is refused with what it takes. Its line's text is changed with it, and that is the
 change the answer tells. Word tracks no tick and no choice of an older list: a note, `not_tracked`, says so.
 
+A field can be `tied` to data the file keeps beside its text: its own title or company, or an element of an XML part that
+another program wrote. Word goes by that data as it opens the file. So `read` gives what the data holds as the field's
+value, and in `shows` the words the text has still where they differ. A new value goes into the data and into every field
+tied to the same place, in the text, the heads and the notes; the lines of those others are changes with `followed`, and a
+rejection takes the data back too.
+
 The text of an edit is in the same notation as the lines of `read`. Words that a person typed go through `plain` first,
 which writes them so that they read as those words: `{ after: line, text: plain("12. March is a Friday") }` adds a
 paragraph and no item 12, and `` `- ${plain("5 * 3")}` `` an item with two figures and a star. It takes the words of one

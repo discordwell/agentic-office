@@ -25,6 +25,10 @@ export interface Asks {
   /** The thing it is about, and the one that holds it, as an answer's comment does; null for a new one. */
   readonly of: { readonly thing: string; readonly within: string } | null;
   readonly does: "adds" | "rewords" | "settles" | "removes" | "fills";
+  /** The data a field is tied to, and what that takes with its value. */
+  readonly tied?: { readonly key: string; readonly held: string };
+  /** What a note says of the file as it was found. */
+  readonly found?: string;
   /** What a note says of a tracked call, for a change Word keeps no revision of. */
   readonly untracked?: string;
   /** Its operations; none where the file has already what it asks for. */
@@ -32,6 +36,8 @@ export interface Asks {
 }
 export interface Thing extends Asks {
   readonly edit: number;
+  /** An edit before it gives its data the same value, and it with that. */
+  readonly echoes: boolean;
 }
 
 /** The edits that ask something of a thing, read, and those left, which are of lines. */
@@ -43,7 +49,13 @@ export function thingsIn(edits: Numbered, before: Layout, author: string): { rea
     if (asks === null) left.push([edit, given]);
     else if ("code" in asks) refused.push({ edit, ...asks });
     else if (things.some((x) => clash(x, asks))) refused.push({ edit, code: "thing_named_twice", said: `Another edit asks the same or the opposite of ${asks.of?.thing} already.` });
-    else things.push({ ...asks, edit });
+    else {
+      const { tied } = asks;
+      const same = tied === undefined ? undefined : things.find((x) => x.tied?.key === tied.key);
+      if (same !== undefined && same.tied?.held !== tied?.held)
+        refused.push({ edit, code: "thing_named_twice", said: `Another edit gives ${same.of?.thing}, which is tied to the same data as ${asks.of?.thing}, another value already: Word shows one value in both.` });
+      else things.push({ ...asks, edit, echoes: same !== undefined });
+    }
   }
   return { things, refused, left };
 }
@@ -124,8 +136,8 @@ async function phaseWritten(s: Session, things: readonly Thing[], before: Layout
   const refused: Refusal[] = [];
   const all: { readonly edit: number; readonly op: DocOp }[] = [];
   const now: Now = { ...s.folder, takenOut: (line) => removed.has(line) };
-  for (const { edit, ops, does, line, of, untracked } of things) {
-    const made = ops(now);
+  for (const { edit, ops, does, line, of, untracked, echoes, found } of things) {
+    const made = echoes ? [] : ops(now);
     if ("code" in made) {
       refused.push({ edit, ...made });
       continue;
@@ -137,7 +149,9 @@ async function phaseWritten(s: Session, things: readonly Thing[], before: Layout
       done.asked.set(askedKey("uncommented", of.thing), edit);
       done.did.add(edit);
     }
-    if (does !== "fills" || made.length === 0) continue;
+    if (echoes) done.did.add(edit);
+    if (does !== "fills" || (made.length === 0 && !echoes)) continue;
+    if (found !== undefined && !echoes) done.notes.push({ code: "data_differed", anchor: line.line, said: found });
     if (!done.lines.has(line)) done.lines.set(line, edit);
     if (tracked && untracked !== undefined) done.notes.push({ code: "not_tracked", anchor: line.line, said: untracked });
   }
