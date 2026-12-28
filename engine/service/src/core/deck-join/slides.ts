@@ -8,7 +8,7 @@ import { relKind } from "../deck-compare/side.ts";
 import type { BodyAt } from "../deck-compare/text.ts";
 import { goneWith } from "../deck-refs/timing.ts";
 import { relationshipsOf } from "../opc/index.ts";
-import type { SlideModel } from "../pml/index.ts";
+import type { DeckModel, SlideModel } from "../pml/index.ts";
 import { slideEntries } from "../pml/presentation.ts";
 import { attr, descendants, isEl, kid, MC, P, P14, R, nsAttr } from "../pml/xml.ts";
 import { childElements, elementRange, isElement, localName, tagName } from "../xml/access.ts";
@@ -298,7 +298,7 @@ export class Slides {
    */
   sections(theirsCome: boolean): void {
     const [now, theirs] = [this.m.now.s.deck, this.m.theirs.s.deck];
-    const list = theirsCome ? theirs.sections : now.sections;
+    const list = theirsCome ? theirs.sections : this.#withTheirs(now.sections);
     if (list.length === 0 && now.sections.length === 0) return;
     const theirsOf = new Map([...this.m.t.diff.slidePairs].flatMap(([a, b]) => (this.nowOf(a) === null ? [] : [[this.nowOf(a), b] as const])));
     const homeOf = (o: ListedSlide): number => {
@@ -349,6 +349,20 @@ export class Slides {
   }
 
   /** The links of now's slides that lead to one that goes. */
+  /** Now's sections with those of theirs that come with a slide, each behind the one before it there. */
+  #withTheirs(own: DeckModel["sections"]): DeckModel["sections"] {
+    const { deck } = this.m.theirs.s;
+    const out = [...own];
+    if (own.length === 0) return out;
+    const came = new Set(this.#order.flatMap((o) => (o.theirs === null ? [] : [deck.slides[o.theirs]?.key])));
+    for (const [k, s] of deck.sections.entries()) {
+      if (out.some((x) => x.name === s.name) || !s.slides.some((id) => came.has(id))) continue;
+      const before = deck.sections.slice(0, k).findLast((x) => out.some((y) => y.name === x.name));
+      out.splice(before === undefined ? 0 : out.findIndex((y) => y.name === before.name) + 1, 0, s);
+    }
+    return out;
+  }
+
   #unlink(gone: PartName): void {
     const { deck, doc } = this.m.now.s;
     for (const s of deck.slides) {

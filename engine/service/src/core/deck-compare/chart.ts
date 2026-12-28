@@ -16,7 +16,12 @@ export interface ChartFigures {
   readonly title: string | null;
   readonly axes: readonly (string | null)[];
   readonly categories: readonly (string | number | null)[];
-  readonly series: readonly { readonly name: string; readonly values: readonly (string | number | null)[] }[];
+  readonly series: readonly {
+    readonly name: string;
+    readonly values: readonly (string | number | null)[];
+    /** Of a scatter or a bubble chart: where each point stands across and how large it is, as one word. */
+    readonly points?: string;
+  }[];
 }
 /**
  * One thing of a chart's figures that differs: its title, an axis's, one series, or its data all together where its
@@ -41,13 +46,16 @@ export interface ChartDiff {
 export const chartPart = (p: PieceModel): PartName | null => (p.kind === "chart" ? (p.kept?.parts[0] ?? null) : null);
 
 function figuresOf(r: ChartRead): ChartFigures {
+  const [title, axes] = [r.titleDeleted ? null : (r.title?.text ?? null), r.axes.map((a) => a.title?.text ?? null)];
+  if (r.plots.some((p) => /^(?:scatter|bubble)/u.test(p.local)))
+    return { title, axes, categories: [], series: r.series.map((s) => ({ name: s.name?.text ?? "", values: s.values.points, points: JSON.stringify([s.categories.points, s.sizes?.points ?? []]) })) };
   const labels = r.series[0]?.categories.points ?? [];
   // A point for each category, and a category for each point, whatever the chart states of them.
   const count = Math.max(labels.length, ...r.series.map((s) => s.values.points.length));
   const whole = <T>(of: readonly (T | null)[]): (T | null)[] => Array.from({ length: count }, (_, k) => of[k] ?? null);
   return {
-    title: r.titleDeleted ? null : (r.title?.text ?? null),
-    axes: r.axes.map((a) => a.title?.text ?? null),
+    title,
+    axes,
     categories: whole<string | number>(labels),
     series: r.series.map((s) => ({ name: s.name?.text ?? "", values: whole<string | number>(s.values.points) })),
   };
@@ -90,7 +98,7 @@ function figuresBetween(a: ChartFigures, b: ChartFigures): FigureDiff[] {
     ...a.series.flatMap((s, i): FigureDiff[] => {
       const j = pairs[i] ?? null;
       const other = j === null ? undefined : b.series[j];
-      return other !== undefined && s.name === other.name && sameList(s.values, other.values) ? [] : [{ of: "series", a: i, b: j }];
+      return other !== undefined && s.name === other.name && s.points === other.points && sameList(s.values, other.values) ? [] : [{ of: "series", a: i, b: j }];
     }),
     ...b.series.flatMap((_, j): FigureDiff[] => (pairs.includes(j) ? [] : [{ of: "series", a: null, b: j }])),
   ];

@@ -145,6 +145,15 @@ export function mergeChart(m: Merge, d: ChartDiff, n: ChartDiff | null, look: Ac
     const figure = (v: string | number | null): number | null => (typeof v === "number" ? v : v === null || v.trim() === "" || Number.isNaN(Number(v)) ? null : Number(v));
     return { slide, shape: now.piece.fileId, categories: isSame(labels, was.categories) ? null : labels.map((v) => String(v ?? "")), series: series.map((s) => ({ ...s, values: s.values.map(figure) })), at: at("box") };
   };
+  // The writer sets no point of a scatter or a bubble chart: where both changed some, the points of one stand, whole.
+  const ofPoints = (f: FigureDiff): boolean => f.of === "series" || f.of === "data";
+  if (nowIs.series.some((s) => s.points !== undefined) && d.figures.some((f) => ofPoints(f) && isWanted(f))) {
+    const acts = d.figures.flatMap((f) => (ofPoints(f) ? (act(f) ?? []) : []));
+    const [others, part] = [(n?.looks.length ?? 0) + (n?.figures.filter(ofPoints).length ?? 0), whole()];
+    if (part === null || rel === undefined || (others > 0 && !acts.map((a) => m.clash(a, at("box"))).includes(true))) return asked(own, { ...nowIs, categories: merged.categories.map((c) => c.label), series: merged.series }, (s) => merged.series.indexOf(s), m.theirs.tokens(d.partB), (xml) => m.carrier.markup(xml, d.partB, own));
+    m.plan.retarget(now.piece.src.part, rel, part);
+    return asked(part, { ...d.b, categories: merged.categories.map((c) => c.label), series: merged.series }, (s) => merged.series.indexOf(s), m.now.tokens(own), (xml) => xml);
+  }
   // Both gave the chart another look: one of them stands, whole.
   if (look !== null && d.looks.length > 0 && (n === null || n.looks.length === 0 || m.clash(look, at("box")))) {
     const part = whole();

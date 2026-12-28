@@ -117,7 +117,8 @@ export function mergeTable(m: Merge, d: TableDiff, n: TableDiff | null, format: 
     const [act, to] = [m.act(d.cols, `gone ${c}`), colNow(c)];
     if (act === null || to === null) continue;
     const own = (n?.cells ?? []).filter((x) => x.col === c);
-    if (own.length > 0 && !m.clash(act, { slide, unit: "column", path: now[1].path, at: to }, own.some((x) => wroteInBody(x.body)) ? "now" : null)) continue;
+    const isIn = (n?.rows.added ?? []).some((r) => wordsOf(gn, r, to).trim() !== "");
+    if ((own.length > 0 || isIn) && !m.clash(act, { slide, unit: "column", path: now[1].path, at: to }, own.some((x) => wroteInBody(x.body)) ? "now" : null)) continue;
     goneCols.add(to);
   }
   // A row or a column that now put in by itself, as when this join was made before, stands there already.
@@ -126,6 +127,16 @@ export function mergeTable(m: Merge, d: TableDiff, n: TableDiff | null, format: 
     const to = rowNow(a);
     return to === null ? [] : [[b, to]];
   });
+  // The words that a new row of theirs has in a column now took out, and a new column in a row.
+  for (const [axis, lines, wordsAt, others, isGone] of [
+    ["row", d.rows, (b: number, k: number) => wordsOf(gt, b, k), d.cols.pairs, (a: number) => colNow(a) === null],
+    ["column", d.cols, (b: number, k: number) => wordsOf(gt, k, b), d.rows.pairs, (a: number) => rowNow(a) === null],
+  ] as const)
+    for (const b of lines.added) {
+      const act = m.act(lines, `added ${b}`);
+      const lost = act === null ? [] : [...others].filter(([a, k]) => isGone(a) && wordsAt(b, k).trim() !== "").map(([, k]) => k);
+      if (act !== null && lost.length > 0 && m.clash(act, null)) for (const k of lost) (axis === "row" ? colsBack : rowsBack).add(k);
+    }
   const ownCols = new Set((n?.cols.added ?? []).map((c) => colWords(gn, c, sharedRows, 1)));
   const newCols = [...d.cols.added.filter((c) => m.act(d.cols, `added ${c}`) !== null && !ownCols.has(colWords(gt, c, sharedRows, 0))), ...[...colsBack].filter((c) => !ownCols.has(colWords(gt, c, sharedRows, 0)))].sort((x, y) => x - y);
   const sharedCols = [...d.cols.pairs].flatMap(([a, b]): [number, number][] => {
@@ -170,7 +181,8 @@ export function mergeTable(m: Merge, d: TableDiff, n: TableDiff | null, format: 
     const [act, to] = [m.act(d.rows, `gone ${r}`), rowNow(r)];
     if (act === null || to === null) continue;
     const own = (n?.cells ?? []).filter((x) => x.row === r);
-    if (own.length > 0 && !m.clash(act, { slide, unit: "row", path: now[1].path, at: to }, own.some((x) => wroteInBody(x.body)) ? "now" : null)) continue;
+    const isIn = (n?.cols.added ?? []).some((c) => wordsOf(gn, to, c).trim() !== "");
+    if ((own.length > 0 || isIn) && !m.clash(act, { slide, unit: "row", path: now[1].path, at: to }, own.some((x) => wroteInBody(x.body)) ? "now" : null)) continue;
     goneRows.add(to);
   }
   if (goneRows.size < gn.rows.length) for (const r of goneRows) e.cut(gn.rows[r] ?? -1);

@@ -173,7 +173,9 @@ export function deckProperties(side: SideCtx, apart: ReadonlySet<number>): Prope
     return at < 0 || apart.has(at) ? [] : [side.slideName.get(deck.slides[at]?.part ?? ("" as PartName)) ?? ""];
   };
   const stated = new Map<string, string>([["size", `${deck.size.cx} ${deck.size.cy}`]]);
-  if (deck.sections.length > 0) stated.set("sections", deck.sections.map((s) => `${s.name}: ${s.slides.flatMap(name).join(" ")}`).join("\n"));
+  // A section comes and goes with the slides in it, when none that both decks have is in it.
+  const sections = deck.sections.map((s) => ({ name: s.name, slides: s.slides.flatMap(name) })).filter((s) => s.slides.length > 0);
+  if (sections.length > 0) stated.set("sections", sections.map((s) => `${s.name}: ${s.slides.join(" ")}`).join("\n"));
   const props = coreProps(doc);
   for (const [k, v] of Object.entries(props ?? {})) if (v !== null) stated.set(k, v);
   return { stated, seen: new Map() };
