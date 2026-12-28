@@ -22,7 +22,7 @@ export type Target =
 /** "[1]Rates!", "'FY 27'!", "Jan:Dec!", "[1]!". book is written with its brackets. */
 export interface Prefix {
   readonly book: string | null;
-  /** null: a name of the other book itself, [1]!Rate. */
+  /** null: a name of the other book itself, [1]!Rate; "": the sheet of the cell that uses the name, !A1. */
   readonly first: string | null;
   /** The last sheet of a 3D reference. */
   readonly last: string | null;

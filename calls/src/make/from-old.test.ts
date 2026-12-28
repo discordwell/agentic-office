@@ -2,6 +2,7 @@
 import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
 import { make, type Converter, type FromOld, type MadeFromOld } from "../index.ts";
+import { over } from "../testing/over.ts";
 import { para, run, word } from "../testing/word.ts";
 
 const old = (name: string): Uint8Array => new Uint8Array(readFileSync(new URL(`../../../cli/src/testing/from-old/${name}`, import.meta.url)));
@@ -41,6 +42,23 @@ test("what the new file lacks is named", async () => {
   expect(r.apart).toEqual(expect.arrayContaining(["2 of its 2 tables", "1 of its 1 picture"]));
 });
 
+const rtf = (text: string): Uint8Array => new TextEncoder().encode(`{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Arial;}{\\f1\\fnil\\fcharset2 Symbol;}}${text}}`);
+const PICTURE = "{\\shp{\\*\\shpinst{\\sp{\\sn shapeType}{\\sv 75}}{\\sp{\\sn pib}{\\sv {\\pict\\pngblip 89504e47}}}}{\\shprslt a picture for old programs}}";
+
+test("a picture that the text of an RTF runs round is counted, and signs of a symbol font are no other words", async () => {
+  const kept = await made("word", rtf(`Boats ${PICTURE} at the quay {\\f1 a}\\par`), giving(word(para(run("Boats at the quay \uf061")))));
+  expect(kept.apart).toEqual(["1 of its 1 picture"]);
+});
+
+test("a header that no page has any more is named as lost", async () => {
+  const old = rtf("{\\header Heron yard}Rules\\par");
+  const header = '<w:hdr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:p><w:r><w:t>Heron yard</w:t></w:r></w:p></w:hdr>';
+  const today = word(para(run("Rules")), { header });
+  expect((await made("word", old, giving(today))).apart).toEqual([]);
+  const off = over(today, { "/word/document.xml": (xml) => xml.replace(/<w:headerReference\b[^>]*\/>/u, "") });
+  expect((await made("word", old, giving(off))).apart).toEqual(['2 words of its headers and footers: "Heron yard"']);
+});
+
 test("a page of the web or a kind that ao does not read is made and said to be uncounted, and a file of today's kind under an old name is given back", async () => {
   const page = await made("word", new TextEncoder().encode("<html><body>Winch rules</body></html>"), giving(old("winch.docx")));
   expect(page.uncounted).toMatch(/web page/u);
@@ -54,4 +72,5 @@ test("another kind, no file, and a converter that fails or gives another kind ar
   expect(await code("word", old("tides.xls"), giving(old("winch.docx")))).toBe("wrong_kind");
   expect(await code("word", old("winch.doc"), giving(old("tides.xlsx")))).toBe("not_converted");
   expect(await code("word", old("winch.doc"), () => Promise.reject(new Error("no soffice")))).toBe("not_converted");
+  expect(await code("word", old("winch.doc"), () => Promise.reject(Object.create(null)))).toBe("not_converted");
 });

@@ -125,15 +125,15 @@ function partsOf([B, T, N]: readonly [Layout, Layout, Layout], theirs: Pairs, no
       }
       return out;
     };
-    const all = (p: Pairs, to: Laid["scope"] | null): Set<number> => new Set([...p.units.keys()].flatMap((l) => (l.scope === to && l.el >= 0 && !own.has(l) ? [l.el] : [])));
+    const all = (p: Pairs, of: Layout, to: Laid["scope"] | null): Set<number> => new Set(of.lines.flatMap((l) => (l.scope === to && l.el >= 0 && p.units.has(l) ? [l.el] : [])));
     const kin: PartKin = {
       scope: { base: scope, theirs: t, now: n },
       theirs: elements(theirs, t),
       now: elements(now, n),
-      lines: { base: new Set(lines.map((l) => l.el)), theirs: all(theirs, t), now: all(now, n) },
+      lines: { base: new Set(lines.map((l) => l.el)), theirs: all(theirs, T, t), now: all(now, N, n) },
       touched: {
         base: new Set(lines.flatMap((l) => (gone.has(l.line) ? [l.el] : []))),
-        theirs: new Set([...theirs.units.keys()].flatMap((l) => (l.scope === t && !own.has(l) && came.has(l.line) ? [l.el] : []))),
+        theirs: new Set(T.lines.flatMap((l) => (l.scope === t && l.el >= 0 && came.has(l.line) ? [l.el] : []))),
       },
       only: chosen === null ? null : onlyIn(chosen, scope, t),
     };
@@ -169,6 +169,8 @@ function clashesOf(
     const line = (n === undefined ? undefined : fromN.nowOf.get(n)) ?? (t === undefined ? undefined : fromT.nowOf.get(t));
     const c = changes.find((x) => (t !== undefined && x.line === t.line && x.now !== null) || (b !== undefined && x.oldLine === b.line));
     const id = c?.id ?? "";
+    const had = new Set(b?.comments.map((x) => `${x.author} ${x.text}`));
+    const comments = t !== undefined && n !== undefined ? [] : ((t ?? n)?.comments ?? []).filter((x) => !had.has(`${x.author} ${x.text}`)).map((x) => x.text);
     out.set(`${id} ${b?.line ?? ""}`, {
       id,
       part: (line ?? t ?? n ?? b)?.part ?? null,
@@ -178,6 +180,7 @@ function clashesOf(
       theirs: t?.text ?? null,
       now: n?.text ?? null,
       stands: m.stands ?? prefer,
+      ...(comments.length === 0 ? {} : { comments }),
     });
   }
   return [...out.values()];

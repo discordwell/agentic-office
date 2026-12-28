@@ -2,7 +2,7 @@
 // does: the file then states its whole place, with 0 for the rest of it. Its words run out of a box with no height in
 // the slide's corner, and no text size mends that.
 import type { StillFault } from "@agentic-office/service/ao/found";
-import type { Slide } from "./drawn-slide.ts";
+import type { Slide } from "@agentic-office/deck/found/drawn-slide";
 
 const RUNS = /^its words run [\d.]+ in past (?:their box|the slide's \w+ edge)$/u;
 

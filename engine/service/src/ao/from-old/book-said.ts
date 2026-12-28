@@ -171,6 +171,6 @@ export function bookCompared(was: BookStands, now: BookStands): Compared {
         : [`Its formulas read cells of ${plural(was.others, "other file")}, which ao did not open.`]),
       ...leftSaid(was, now.linked),
     ],
-    unseen: "how each formula is written, number formats, colours, column widths, row heights, conditional formats, drop-down lists, buttons and print set-up",
+    unseen: "how each formula is written, number formats, colours, column widths, row heights, conditional formats, drop-down lists, which rows and columns are hidden and which cells merged, where links lead, what a chart draws and a name stands for, buttons and print set-up",
   };
 }

@@ -54,4 +54,8 @@ export interface SheetOpsContext {
   readonly keepWidths: boolean;
   /** DocPolicy.wholeSave: no cap on the batch's cells, and a format op's look laid onto an earlier op's cell. */
   readonly wholeSave?: boolean;
+  /** DocPolicy.worksOutMissing: formulas with no value in the file are worked out with the batch. */
+  readonly worksOutMissing?: boolean;
+  /** DocPolicy.filterTakesRows: a filter over just a list grows with it. */
+  readonly filterTakesRows?: boolean;
 }

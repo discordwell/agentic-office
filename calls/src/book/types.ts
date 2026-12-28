@@ -37,6 +37,8 @@ export interface BookCell {
   /** "=SUM(B2:B6)"; null for a cell with none. */
   readonly formula: string | null;
   readonly comments: readonly BookComment[];
+  /** Where `read` was given a `now`: the value is of the day the file was worked out, as ao cannot work it out, and why. */
+  readonly older?: Reason;
 }
 
 /**
@@ -98,6 +100,8 @@ export interface BookFacts {
     readonly sheet: string;
     readonly cells: string;
     readonly counts: string | null;
+    /** What it counts may have changed since it was drawn: Excel brings it up to date as it opens the file. */
+    readonly older: boolean;
   }[];
   /** What `change` refuses in this workbook, with the reason; `cells` as an address, or null for all of it. */
   readonly refuses: readonly (Reason & { readonly cells: string | null })[];

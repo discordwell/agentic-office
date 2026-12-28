@@ -78,7 +78,7 @@ function areasRead(m: WorkbookModel, on: SheetKey, refs: readonly FormulaRef[], 
 
 const PASSES = 12;
 
-/** Tells whether a result that differs has its reason; `sheetsChanged`: a sheet was put in or taken out. */
+/** Tells whether a result that differs has its reason; `sheetsChanged`: a sheet was put in, taken out or named anew. */
 export function reasoned(old: WorkbookModel, now: WorkbookModel, sheets: readonly SheetDiff[], sheetsChanged: boolean): (c: CellDiff) => boolean {
   const followed = sheets.flatMap((s) => s.cells.filter((c) => c.followed).map((c) => ({ c, s })));
   if (followed.length === 0) return () => true;

@@ -10,6 +10,7 @@ import { earlier, type Copied } from "../xml/again.ts";
 import { TOKEN, type XmlTokens } from "../xml/tokenize.ts";
 import type { CellInput, CellValue, LineProps, SharedStrings, Src } from "./model.ts";
 import type { RawFormula } from "./formulas.ts";
+import type { Made } from "./store.ts";
 import { decodeXstring, stringItem } from "./strings.ts";
 import { bool, int, num } from "./xml.ts";
 
@@ -26,15 +27,22 @@ export interface RawCell {
   /** Its <c>, from where its row begins in the part's text. */
   readonly src: Src;
 }
-/** A <row> as read. */
+/** A <row> as read: the same object for as long as its element says the same, wherever in the part it stands. */
 export interface RawRow {
   readonly row: number;
-  /** Where it begins in the part's text: for a row written twice, where the first of the two does. */
-  readonly start: number;
   readonly cells: readonly RawCell[];
+  /** What it says of itself; null for one like any other. */
+  readonly props: LineProps | null;
+  readonly byHand: boolean;
+  /** Those of its cells whose formula others share. */
+  readonly masters: readonly RawCell[];
+  /** What the store made of its cells last (store.ts), kept here as the row is. */
+  made: Made | null;
 }
 export interface SheetDataRead {
   readonly list: readonly RawRow[];
+  /** Where each begins in the part's text: for a row written twice, where the first of the two does. */
+  readonly starts: readonly number[];
   readonly rows: ReadonlyMap<number, LineProps>;
   /** The rows whose height someone set by hand (customHeight). */
   readonly byHand: ReadonlySet<number>;
@@ -214,36 +222,54 @@ function rowProps(a: ReadonlyMap<string, string>): LineProps {
   };
 }
 
-/** What was read of a sheet's rows, by each row's start tag, and what it was read with. */
+/** What was read of a sheet's rows, with the token of each row's start tag, ascending, and what it was read with. */
 interface Known {
-  readonly rows: ReadonlyMap<number, RawRow>;
+  readonly rows: readonly RawRow[];
+  readonly tags: readonly number[];
   readonly beside: readonly [SheetKey, SharedStrings, boolean];
 }
 const KNOWN = new WeakMap<XmlTokens, Known>();
 
-/** Whether every text of `was` is at its place in `now` still, as where a write adds to the table. */
-function holdsAll(now: SharedStrings, was: SharedStrings): boolean {
-  if (now === was) return true;
-  if (now.unique < was.unique) return false;
-  for (let k = 0; k < was.unique; k++) if (now.text(k) !== was.text(k) || now.isRich(k) !== was.isRich(k)) return false;
-  return true;
+/** So many texts in the place of others are a table of other texts. */
+const MOST = 1000;
+/** The texts of `was` in whose place `now` has another, as an empty one for a text that no cell read; null for another table. */
+function textsGone(now: SharedStrings, was: SharedStrings): ReadonlySet<string> | null {
+  const out = new Set<string>();
+  if (now === was) return out;
+  for (let k = 0; k < was.unique && out.size <= MOST; k++) if (now.text(k) !== was.text(k) || now.isRich(k) !== was.isRich(k)) out.add(was.text(k) ?? "");
+  return now.unique < was.unique || out.size > MOST ? null : out;
 }
 
 /** The rows read of the part's earlier text, by the place of their start tags now. */
 function rowsBefore(t: XmlTokens, sheet: SheetKey, strings: SharedStrings, date1904: boolean): (i: number) => RawRow | undefined {
   const e = earlier(t, (was) => KNOWN.get(was));
   const none = (): undefined => undefined;
-  if (e === null || e.was.beside[0] !== sheet || e.was.beside[2] !== date1904 || !holdsAll(strings, e.was.beside[1])) return none;
-  const { rows } = e.was;
+  const gone = e === null || e.was.beside[0] !== sheet || e.was.beside[2] !== date1904 ? null : textsGone(strings, e.was.beside[1]);
+  if (e === null || gone === null) return none;
+  const reads = (row: RawRow | undefined): boolean => gone.size > 0 && row?.cells.some((c) => c.cached?.kind === "text" && gone.has(c.cached.s)) === true;
+  const { rows, tags } = e.was;
   const copied: readonly Copied[] = e.copied.toSorted((a, b) => a.at - b.at);
-  let k = 0;
-  // Asked in order.
+  let [k, next] = [0, 0];
+  // Asked in order; the rows of the earlier text are met in theirs, but where some stand in another one now.
   return (i) => {
     let c = copied[k];
     while (c !== undefined && i >= c.at + c.to - c.from) c = copied[++k];
     if (c === undefined || i < c.at || (t.pair[i] ?? i) >= c.at + c.to - c.from) return undefined;
-    return rows.get(i - c.at + c.from);
+    const tag = i - c.at + c.from;
+    if (tags[next] !== tag) next = placeOf(tags, tag);
+    return tags[next] !== tag || reads(rows[next]) ? undefined : rows[next++];
   };
+}
+
+/** The place of the first of some ascending numbers that is not under `n`. */
+function placeOf(numbers: readonly number[], n: number): number {
+  let [lo, hi] = [0, numbers.length];
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if ((numbers[mid] ?? 0) < n) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
 }
 
 const tagIs = (t: XmlTokens, i: number, name: string): boolean => {
@@ -262,34 +288,42 @@ export function readSheetData(
   const prefix = name.slice(0, name.length - "sheetData".length);
   const ctx: Context = { sheet, strings, date1904, is: tagIs, v: `${prefix}v`, f: `${prefix}f`, inline: `${prefix}is` };
   const [rowTag, cellTag] = [`${prefix}row`, `${prefix}c`];
-  const list: RawRow[] = [];
+  const [list, starts]: [RawRow[], number[]] = [[], []];
   const rows = new Map<number, LineProps>();
   const byHand = new Set<number>();
-  const begins = new Map<number, number>();
-  const known = new Map<number, RawRow>();
+  const [known, tags]: [RawRow[], number[]] = [[], []];
   const before = rowsBefore(t, sheet, strings, date1904);
-  let r = 0;
+  // Rows go up in nearly every file: where each number stood first is looked for once one of them does not.
+  let begins: Map<number, number> | null = null;
+  let [r, top] = [0, 0];
+  const put = (row: RawRow, start: number, tag: number | null): void => {
+    list.push(row);
+    starts.push(start);
+    if (row.props !== null) rows.set(row.row, row.props);
+    if (row.byHand) byHand.add(row.row);
+    if (begins !== null && !begins.has(row.row)) begins.set(row.row, start);
+    if (tag !== null) {
+      known.push(row);
+      tags.push(tag);
+    }
+    r = row.row;
+    top = Math.max(top, r);
+  };
   for (const rowEl of childElements(t, sheetData)) {
     if (!tagIs(t, rowEl, rowTag)) continue;
-    const a = attrs(t, rowEl);
-    const said = int(a.get("r"));
-    r = said ?? r + 1;
-    const props = rowProps(a);
-    if (props.hidden || props.outline !== 0 || props.xf !== null || props.size !== null)
-      rows.set(r, props);
-    if (props.size !== null && bool(a.get("customHeight"), false)) byHand.add(r);
     const start = t.start[rowEl] ?? 0;
-    const first = begins.get(r) ?? start;
-    begins.set(r, first);
-    // A row that says its number, and stands once, reads the same wherever it stands.
-    const own = said !== null && first === start;
-    const was = own ? before(rowEl) : undefined;
-    if (was !== undefined && was.row === r) {
-      const again = { row: r, start, cells: was.cells };
-      list.push(again);
-      known.set(rowEl, again);
+    // One that says its number, and stands once, reads the same wherever it stands.
+    const was = before(rowEl);
+    if (was !== undefined && was.row > top) {
+      put(was, start, rowEl);
       continue;
     }
+    const a = attrs(t, rowEl);
+    const said = int(a.get("r"));
+    const row = said ?? r + 1;
+    const props = rowProps(a);
+    if (row <= top) begins ??= new Map(list.map((x, k): [number, number] => [x.row, starts[k] ?? 0]).toReversed());
+    const first = begins?.get(row) ?? start;
     const cells: RawCell[] = [];
     let col = 0;
     const end = t.kind[rowEl] === TOKEN.start ? (t.pair[rowEl] ?? rowEl) : rowEl;
@@ -299,14 +333,20 @@ export function readSheetData(
         const own = cellAttrs(t, c);
         const ref = own.r === undefined ? null : REF.exec(own.r);
         col = ref === null ? col + 1 : columnNumber(ref[1] ?? "");
-        cells.push(cellOf(t, c, first, ref === null ? r : Number(ref[2]), col, own, ctx));
+        cells.push(cellOf(t, c, first, ref === null ? row : Number(ref[2]), col, own, ctx));
       }
       c = t.pair[c] ?? c;
     }
-    const read = { row: r, start: first, cells };
-    list.push(read);
-    if (own && cells.every((c) => c.at.row === r)) known.set(rowEl, read);
+    const read: RawRow = {
+      row,
+      cells,
+      props: props.hidden || props.outline !== 0 || props.xf !== null || props.size !== null ? props : null,
+      byHand: props.size !== null && bool(a.get("customHeight"), false),
+      masters: cells.filter((c) => c.f?.t === "shared" && c.f.si !== null && c.f.text !== ""),
+      made: null,
+    };
+    put(read, first, said !== null && row > top && cells.every((c) => c.at.row === row) ? rowEl : null);
   }
-  KNOWN.set(t, { rows: known, beside: [sheet, strings, date1904] });
-  return { list, rows, byHand };
+  KNOWN.set(t, { rows: known, tags, beside: [sheet, strings, date1904] });
+  return { list, starts, rows, byHand };
 }

@@ -12,6 +12,7 @@ import { isCut, writtenOver } from "./branches.ts";
 import { allCells, formulaCells, keyOf } from "./cells.ts";
 import { formulaFacts, type BookFacts } from "./features.ts";
 import { severalAt, type Takes } from "./lift-engine.ts";
+import { toldOf } from "./made-told.ts";
 import { nameOf } from "./named.ts";
 import { literalOf } from "./number-literal.ts";
 import { engineFormula } from "./package.ts";
@@ -69,6 +70,8 @@ export interface BookReading {
   readonly places: Places;
   /** Whether a sheet more in the package changes no formula's value: none counts sheets. */
   readonly probing: boolean;
+  /** Whether a range holds a text that is a number to the engine and none, or another, in the country given. */
+  readonly twoWays: Map<string, boolean>;
   /** The cells whose last operation leaves a crumb (last-sum.ts), as an evaluation before told. */
   readonly crumbs: ReadonlySet<string>;
 }
@@ -213,6 +216,23 @@ const LITERAL = /"((?:[^"]|"")*)"/gu;
 const holdsSuspect = (b: BookReading, text: string): boolean =>
   [...text.matchAll(LITERAL)].some((m) => suspectIn(b, (m[1] ?? "").replaceAll('""', '"')));
 
+/** Whether a formula that makes the address of what it reads reaches a cell that holds such a text. */
+function byAddress(c: CellModel, b: BookReading, holders: Holders): boolean {
+  if (c.formula?.volatile !== "indirect" || holders.size === 0) return false;
+  const told = toldOf(b.model)?.reads.get(keyOf(c.at));
+  return told === undefined || told.ranges.some((r) => within(holders, r.sheet, r));
+}
+
+/** The parts of an expression that are no address INDIRECT is handed. */
+function* besideAddresses(n: FormulaNode, t: Tokens): Iterable<readonly [number, number]> {
+  if (n.kind === "call" && functionName(n.name) === "INDIRECT") return;
+  if (n.kind === "leaf" || n.kind === "array") yield spanOf(t, n);
+  else if (n.kind === "group") yield* besideAddresses(n.inner, t);
+  else if (n.kind === "call") for (const a of n.args) yield* a === null ? [] : besideAddresses(a, t);
+  else if (n.kind === "binary") for (const a of [n.left, n.right]) yield* besideAddresses(a, t);
+  else yield* besideAddresses(n.arg, t);
+}
+
 /** Whether the formula can meet a text IronCalc may read otherwise than Excel. */
 function meets(c: CellModel, b: BookReading, holders: Holders): boolean {
   const f = c.formula;
@@ -227,7 +247,7 @@ function meets(c: CellModel, b: BookReading, holders: Holders): boolean {
     buildsText(facts.functions, stored) ||
     holdsSuspect(b, stored) ||
     (stored.includes('"') && facts.functions.some((fn) => TOTALS.has(fn) || fn === "COUNT")) ||
-    (f.volatile === "indirect" && holders.size > 0) ||
+    byAddress(c, b, holders) ||
     f.refs.some((r) => !isCut(facts.cuts, r.span) && touches(r, c.at, b, holders))
   );
 }
@@ -346,12 +366,13 @@ function found(x: Pass, c: CellModel, t: Tokens, s: Site, id: string): Found {
   if (o.kind === "text") return { kind: "text", s: o.s, from: null };
   if (o.kind === "ref") return refFound(x.b, c, x.outcome, x.holders, o.start);
   const [a, z] = spanOf(t, o.node);
-  const inside = (c.formula?.refs ?? []).filter((r) => r.span[0] >= a && r.span[1] <= z);
+  const parts = [...besideAddresses(o.node, t)];
+  const inside = (c.formula?.refs ?? []).filter((r) => r.span[0] >= a && r.span[1] <= z && parts.some((p) => p[0] <= r.span[0] && r.span[1] <= p[1]));
   const may =
     o.builds ||
-    holdsSuspect(x.b, t.text.slice(a, z)) ||
+    parts.some((p) => holdsSuspect(x.b, t.text.slice(...p))) ||
     inside.some((r) => touches(r, c.at, x.b, x.holders)) ||
-    ((c.formula?.volatile ?? "none") === "indirect" && x.holders.size > 0);
+    byAddress(c, x.b, x.holders);
   // The engine passes over a text of a list in SUM and COUNT, as Excel does: no array formula converts one there.
   if (!may || (isArray(c) && (s.as === "total" || s.fn === "COUNT") && gives(x, c, t, o.node, "whole"))) return NONE;
   if (!probeable(x.b, c, t, o.node))
@@ -426,6 +447,30 @@ function plainRange(x: Pass, c: CellModel, t: Tokens, s: SaidPlace): boolean {
   return true;
 }
 
+/** Whether a criterion's value is a number in the country given, by itself or after its sign. */
+const isNumber = (v: EngineValue, cx: ReadContext): boolean =>
+  v.kind === "number" || (v.kind === "text" && readText(v.s.replace(/^(?:<=|>=|<>|=|<|>)/u, ""), "value", cx).kind === "number");
+
+function twoWays(x: Pass, c: CellModel, t: Tokens, over: FormulaNode): boolean {
+  const r = refAt(c, t, over);
+  const areas = r?.kind === "cell" || r?.kind === "range" ? [{ sheet: r.sheet ?? c.at.sheet, ...r.range }] : r?.kind === "whole_cols" ? [{ sheet: r.sheet ?? c.at.sheet, top: 1, bottom: Number.MAX_SAFE_INTEGER, left: r.first, right: r.last }] : [];
+  return areas.some((a) => {
+    const key = `${a.sheet}!${a.top}:${a.left}:${a.bottom}:${a.right}`;
+    const known = x.b.twoWays.get(key);
+    if (known !== undefined) return known;
+    const cells = x.b.model.sheets.find((s) => s.key === a.sheet)?.cells;
+    const differs = (k: CellModel): boolean => {
+      const v = k.at.col < a.left || k.at.col > a.right ? null : valueAt(x.b.model, x.outcome, k.at);
+      if (v?.kind !== "text" || !/\d/u.test(v.s)) return false;
+      const [here, there] = [readText(v.s, "value", x.b.cx), readText(v.s, "value", { ...x.b.cx, region: null })];
+      return here.kind !== there.kind || (here.kind === "number" && there.kind === "number" && here.n !== there.n);
+    };
+    const found = cells?.rowNumbers().some((row) => row >= a.top && row <= a.bottom && cells.row(row).some(differs)) ?? false;
+    x.b.twoWays.set(key, found);
+    return found;
+  });
+}
+
 /** What each place of a formula that the country decides says there: written in, or the cell left for Excel. */
 function decideSaid(x: Pass, c: CellModel, plan: Plan, swaps: Map<string, Swap>, notComputed: Map<string, string>): void {
   const { region } = x.b.cx;
@@ -439,6 +484,10 @@ function decideSaid(x: Pass, c: CellModel, plan: Plan, swaps: Map<string, Swap>,
     const code = s.code === null ? null : learned(x, c, plan.tokens, s.code, s.takes, `${id}#`);
     if (way !== "yes" || value === "pending" || code === "pending") continue;
     const said = "why" in value ? value : code !== null && "why" in code ? code : saidIn(s, value.value, code?.value ?? null, { ...x.b.cx, region });
+    if (s.over !== null && "value" in value && isNumber(value.value, x.b.cx) && twoWays(x, c, plan.tokens, s.over)) {
+      notComputed.set(key, "it looks for a number among texts that are numbers to some countries' Excel and none to others'");
+      continue;
+    }
     if (said === "as it is") continue;
     if ("why" in said) notComputed.set(key, said.why);
     else swaps.set(id, { cell: c, span: s.span, literal: said.literal });

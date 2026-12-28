@@ -95,14 +95,17 @@ describe("a formula's references, with sheet names resolved to keys", () => {
       },
     ]);
   });
-  it("a #REF! a delete left reads nothing", () => {
+  it("a #REF! a delete left reads nothing, and so does a sheet the workbook does not have", () => {
     expect(readFormula("Data!#REF!+#REF!", ORDER)).toMatchObject({ parsed: true, refs: [] });
+    expect(readFormula("NoSuchSheet!A1+B2", ORDER)).toMatchObject({ parsed: true, refs: [{ kind: "cell", sheet: null }] });
+  });
+  it("!A1 in a name is the cell of the sheet that uses it", () => {
+    expect(readFormula("!$A$1", ORDER)).toMatchObject({ parsed: true, refs: [{ kind: "cell", sheet: null }] });
   });
 });
 
 describe("a formula the core cannot place is parsed: false and read as opaque", () => {
   it.for([
-    "NoSuchSheet!A1",
     "SUM(Jan:NoSuchSheet!A1)",
     "'C:\\Docs\\[Rates.xlsx]Rates'!B2",
     "SUM(A1",

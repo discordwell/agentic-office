@@ -113,7 +113,7 @@ function planOne(
   id: OpId,
   undone: Set<RangeAt>,
 ): CellWrite[] | RefusalReason {
-  const sheet = writableSheet(ctx.model, f.range.sheet);
+  const sheet = writableSheet(ctx.model, f.range.sheet, f.range);
   if ("code" in sheet) return sheet;
   const r = f.range;
   if (r.top !== r.bottom && r.left !== r.right)
@@ -221,9 +221,9 @@ export function planFill(ctx: PlanContext, op: FillFormula, id: OpId): Planned {
   const undone = new Set<RangeAt>();
   for (const [k, f] of op.fills.entries()) {
     const one = planOne(ctx, f, k, id, undone);
-    if (!Array.isArray(one) && one.code === "fill_would_overwrite") blocked.push(...one.cells);
+    if (!Array.isArray(one) && one.code === "fill_would_overwrite") for (const x of one.cells) blocked.push(x);
     else if (!Array.isArray(one)) return refuse(one);
-    else writes.push(...one);
+    else for (const x of one) writes.push(x);
     const sheet = sheetOf(ctx.model, f.range.sheet);
     if (sheet !== undefined)
       rules = withGrowths(rules, rulesFollowing(sheet, f.range, f.like ?? null, withGrowths(ctx.rulesBefore?.() ?? [], rules)));
