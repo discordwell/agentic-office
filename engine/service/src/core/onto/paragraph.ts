@@ -8,12 +8,14 @@ import { keyOf as lookKey, turnsOf, type Look, type Turn } from "../compare/look
 import type { Named } from "../wml/index.ts";
 import type { Carrying } from "./carry.ts";
 import { elementsOf, outright, patched, propsIn, withProp, wrapped, type Prop } from "./props.ts";
-import { boxesOf, diffOf, planOf, revsKey, revsOf, rowOf, type Token } from "./words.ts";
+import { boxesOf, diffOf, ENDS, planOf, revsKey, revsOf, rowOf, rowsOf, type Token } from "./words.ts";
 
 /** A paragraph of one version: its element, the looks of its runs, and what its objects are. */
 export interface Version {
   readonly n: Named;
   readonly el: number;
+  /** The paragraphs of a group, this one first: one that a side cut in two, or two that it made one. */
+  readonly group?: readonly number[];
   readonly part: PartName;
   /** The look of a run by its element. */
   readonly look: (run: number) => Look;
@@ -48,7 +50,8 @@ const NO_LOOK: Look = new Map();
 
 /** `base` null: a line that both sides put in, each its own way. */
 export function mergedParagraph(base: Version | null, theirs: Version, now: Version, carry: Carrying, ask: Asking): MergedParagraph {
-  const row = (v: Version, side: string) => rowOf(atomsOf(v.n, v.el, side), (a) => v.object(a.xml, a.key));
+  const row = (v: Version, side: string) =>
+    rowsOf((v.group ?? [v.el]).map((el) => ({ atoms: atomsOf(v.n, el, side), end: { k: "split" as const, p: paraOf(v.n, el), chain: [] } })), (a) => v.object(a.xml, a.key));
   const [B, T, N] = [base === null ? { tokens: [], tail: [] } : row(base, "b"), row(theirs, "t"), row(now, "n")];
   const [toTheirs, toNow] = [diffOf(B.tokens, T.tokens), diffOf(B.tokens, N.tokens)];
   const { only, stamp } = ask;
@@ -67,6 +70,17 @@ export function mergedParagraph(base: Version | null, theirs: Version, now: Vers
 
   const dress = new Dress(theirs, now, carry, ask);
   const { boxes } = dress;
+  /** Objects of `now` that `theirs` changed the words of: Word tracks no change of one, so it changes where it stands. */
+  const objects = new Map<number, number>();
+  if (stamp !== null)
+    for (const e of toTheirs.edits) {
+      const mine = toNow.edits.find((n) => n.from === e.from && n.to === e.to && n.b - n.a === 1);
+      const k = mine === undefined ? (toNow.at[e.from] ?? -1) : mine.a;
+      const [p, q] = [B.tokens[e.from], T.tokens[e.a]];
+      if (e.to - e.from !== 1 || e.b - e.a !== 1 || k < 0 || !plan.gone.has(k) || p === undefined || q === undefined) continue;
+      if (![p, q].every((t) => t.key.startsWith("⟦") && t.atoms.length === 1 && t.atoms[0]?.k === "item" && t.atoms[0].xml.startsWith("<"))) continue;
+      objects.set(k, e.a);
+    }
   const [pt, pn] = [paraOf(theirs.n, theirs.el), paraOf(now.n, now.el)];
   const pb = base === null ? pt : paraOf(base.n, base.el);
   let { pPr } = pn;
@@ -114,8 +128,16 @@ export function mergedParagraph(base: Version | null, theirs: Version, now: Vers
   const lay = (k: number): void => {
     for (const [a, b] of plan.put.get(k) ?? []) out.push(...brought(a, b));
   };
+  /** The changes of `theirs` over words some of which `now` took out or wrote anew: they would hold the rest alone. */
+  const broken = new Set<string>();
+  toTheirs.at.forEach((j, i) => {
+    const [b, t] = [B.tokens[i]?.atoms[0], T.tokens[j]?.atoms[0]];
+    if (b === undefined || t === undefined || (toNow.at[i] ?? -1) >= 0 || revsKey(b) === revsKey(t) || B.tokens[i]?.key.trim() === "") return;
+    for (const w of revsOf(t)) broken.add(w.key);
+  });
   /** By token of `now`, the marks of new comments that `theirs` has before what is that token there. */
   const remarks = new Map<number, Atom[]>();
+  for (const [k, j] of objects) plan.put.set(k, (plan.put.get(k) ?? []).filter(([a, b]) => a !== j || b !== j + 1));
   const inserted = new Set([...plan.put.values()].flat().flatMap(([a, b]) => Array.from({ length: b - a }, (_, k) => a + k)));
   let waiting: Atom[] = [];
   T.tokens.forEach((t, j) => {
@@ -133,10 +155,15 @@ export function mergedParagraph(base: Version | null, theirs: Version, now: Vers
     lay(k);
     out.push(...(remarks.get(k) ?? []));
     const i = inBase.get(k) ?? -1;
+    const [object, to] = [token.atoms[0], T.tokens[objects.get(k) ?? -1]?.atoms[0]];
+    if (object?.k === "item" && to?.k === "item") return void out.push({ ...object, xml: carry.piece(to.xml, theirs.n, theirs.part, now.part) });
     if (plan.gone.has(k)) {
       const pending = B.tokens[i]?.atoms.some((a) => revsOf(a).length > 0) === true;
       const own = token.atoms.some((a) => revsOf(a).some((w) => w.rev?.kind === "ins" && w.rev.author === stamp?.author));
-      if (stamp !== null && !pending && !own) out.push(...token.atoms.map((a) => (revsOf(a).some((w) => w.rev?.kind === "del") ? a : { ...a, chain: [...a.chain, ...dress.mine("del")] })));
+      if (stamp !== null && token.key === ENDS) {
+        const [end] = token.atoms;
+        if (end?.k === "split") out.push({ ...end, p: { ...end.p, pPr: withMark(end.p.pPr, { kind: "del", author: stamp.author, date: stamp.date, id: "" }, () => carry.next()) } });
+      } else if (stamp !== null && !pending && !own) out.push(...token.atoms.map((a) => (revsOf(a).some((w) => w.rev?.kind === "del") ? a : { ...a, chain: [...a.chain, ...dress.mine("del")] })));
       return;
     }
     const [b, t] = [B.tokens[i], T.tokens[i < 0 ? -1 : (toTheirs.at[i] ?? -1)]];
@@ -147,7 +174,9 @@ export function mergedParagraph(base: Version | null, theirs: Version, now: Vers
     const link = (v: Version, a: Atom | undefined): string => (a === undefined ? "" : linkOf(lookAt(v, a), v, a));
     const bothLink = linked && base !== null && link(now, token.atoms[0]) !== link(base, b.atoms[0]) && link(now, token.atoms[0]) !== link(theirs, t.atoms[0]);
     if (both || bothLink) clash = true;
-    const decided = !(both && ask.prefer === "now") && states[0] !== states[1] && states[1] !== states[2] && (only === null || [...revsOf(b.atoms[0] as Atom), ...revsOf(t.atoms[0] as Atom)].some((w) => only.has(w.rev?.id ?? "")));
+    const partly = revsOf(t.atoms[0] as Atom).some((w) => broken.has(w.key));
+    if (partly && states[0] !== states[1]) clash = true;
+    const decided = !partly && !(both && ask.prefer === "now") && states[0] !== states[1] && states[1] !== states[2] && (only === null || [...revsOf(b.atoms[0] as Atom), ...revsOf(t.atoms[0] as Atom)].some((w) => only.has(w.rev?.id ?? "")));
     token.atoms.forEach((a, c) => {
       const [x, y] = [b.atoms[c], t.atoms[c]];
       let made: Atom = a;
@@ -177,8 +206,10 @@ export function mergedParagraph(base: Version | null, theirs: Version, now: Vers
   if (pPr !== pn.pPr) changed = true;
   if (!changed) return { xml: null, clash, beside: plan.beside };
   const writer = new Writer({ next: () => carry.next() });
-  const name = /^<([^\s/>]+)/u.exec(pn.open)?.[1] ?? "w:p";
-  return { xml: apart(`${pn.open.replace(/\s*\/>$/u, ">")}${pPr}${writer.content(out)}</${name}>`, () => carry.next()), clash, beside: plan.beside };
+  // Of a group, what holds the last words has the properties of the last paragraph, or of the first where that is left alone.
+  const cut = out.some((a) => a.k === "split");
+  const last = now.group === undefined || !cut ? { ...pn, pPr } : paraOf(now.n, now.group.at(-1) ?? now.el);
+  return { xml: apart(writer.paragraphs(out, last), () => carry.next()), clash, beside: plan.beside };
 }
 
 const lookAt = (v: Version, a: Atom): Look => (a.k === "split" || a.run === null ? NO_LOOK : v.look(runEl(a.run)));
@@ -225,6 +256,8 @@ class Dress {
   }
   /** A run of `now` with what differs between two runs of the other versions. */
   runAs(n: Run, from: { rPr: string; look: Look }, to: { rPr: string; look: Look }, prefer: "now" | "theirs", stamp = this.#ask.stamp): Run {
+    // A run with no words, as a field's begin, has no look to tell.
+    if (from.look.size === 0 || to.look.size === 0) return n;
     const turns = turnsOf(from.look, to.look).filter((t) => t.name !== "link to" && !this.#ask.habit(t));
     if (turns.length === 0) return n;
     const key = [n.key, from.rPr, to.rPr, prefer, stamp === null].join("\u0000");
@@ -256,7 +289,13 @@ class Dress {
     return tokens.flatMap((t) => [
       ...this.remarks(t.marks),
       ...t.atoms.flatMap((x): Atom[] => {
-        if (x.k === "split" || x.k === "mark") return [];
+        if (x.k === "mark") return [];
+        if (x.k === "split") {
+          const own = paraOf(this.#now.n, this.#now.el);
+          const plain = wrapped("pPr", propsIn(own.pPr).filter((p) => p.name !== "w:sectPr" && p.name !== "w:pPrChange"), own.pPr);
+          const mark = this.#ask.stamp === null ? null : { kind: "ins" as const, author: this.#ask.stamp.author, date: this.#ask.stamp.date, id: "" };
+          return [{ ...x, chain: [], p: { ...own, open: "<w:p>", pPr: mark === null ? plain : withMark(plain, mark, () => this.#carry.next()) } }];
+        }
         const chain = [...this.chained(x), ...(revsOf(x).length === 0 ? this.mine("ins") : [])];
         if (x.k === "char") return [{ ...x, chain, run: runOf(x.run) }];
         return [{ ...x, chain, xml: this.#carry.piece(x.xml, this.#theirs.n, this.#theirs.part, this.#now.part), run: x.run === null ? null : runOf(x.run) }];
