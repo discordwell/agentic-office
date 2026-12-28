@@ -9,7 +9,7 @@ import type { Named } from "../wml/index.ts";
 import type { Carrying } from "./carry.ts";
 import { knownControls, nameIn, olderAs, olderNames, openedAs, placeIn, wholeAt, type Control, type Known } from "./controls.ts";
 import { decidedIn, elementsOf, outright, patched, propsIn, withProp, wrapped, type Prop } from "./props.ts";
-import { boxesOf, cutAlike, diffOf, ENDS, isMixed, planOf, threeOf, revsKey, revsOf, revsRound, rowOf, rowsOf, stateOf, type Diff, type Row, type Token } from "./words.ts";
+import { boxesOf, cutAlike, diffOf, ENDS, isMixed, isSoft, planOf, threeOf, revsKey, revsOf, revsRound, rowOf, rowsOf, stateOf, type Diff, type Row, type Token } from "./words.ts";
 
 /** A paragraph of one version: its element, the looks of its runs, and what its objects are. */
 export interface Version {
@@ -359,8 +359,13 @@ export function mergedParagraph(base: Version | null, theirs: Version, now: Vers
       out.push(made);
     });
   };
+  /** The marks before a word of `now`: a place where a word can be parted goes with the word it is in. */
+  const before = (marks: readonly Atom[], k: number): Atom[] => {
+    const goes = plan.gone.has(k) || (k === N.tokens.length && plan.gone.has(k - 1));
+    return staying(marks).flatMap((a) => (!goes || !isSoft(a) ? [a] : stamp === null ? [] : [{ ...a, chain: [...a.chain, ...dress.mine("del")] }]));
+  };
   N.tokens.forEach((token, k) => {
-    out.push(...staying(token.marks));
+    out.push(...before(token.marks, k));
     lay(k);
     const from = out.length;
     settle(token, k);
@@ -370,7 +375,7 @@ export function mergedParagraph(base: Version | null, theirs: Version, now: Vers
   lay(N.tokens.length);
   if (met.length > 0) clash = true;
   const stands = met.length > 0 && met.every((x) => x === met[0]) ? (met[0] ?? null) : null;
-  out.push(...staying(N.tail));
+  out.push(...before(N.tail, N.tokens.length));
   const lost = base === null || only !== null ? new Map<string, string>() : lostBookmarks(base, T, carry);
   const marks = marksOf(T).flatMap(({ atom, before }): Placed[] => {
     const name = theirs.mark(atom) ?? "";
@@ -424,8 +429,9 @@ export function mergedParagraph(base: Version | null, theirs: Version, now: Vers
   // A mark between words of one change, or of one control, is in it with them: outside, it would cut that in two.
   for (let i = 1; i < out.length - 1; i++) {
     const a = out[i] as Atom;
-    if (a.k !== "mark" || a.chain.length > 0) continue;
-    const next = out.slice(i + 1).find((x) => x.k !== "mark")?.chain ?? [];
+    const isNothing = (x: Atom): boolean => x.k === "mark" || (x.k === "item" && x.key === "");
+    if (!isNothing(a) || a.chain.length > 0) continue;
+    const next = out.slice(i + 1).find((x) => !isNothing(x))?.chain ?? [];
     const before = out[i - 1]?.chain ?? [];
     const apart = before.findIndex((w, d) => w.key !== next[d]?.key);
     const both = apart < 0 ? before : before.slice(0, apart);

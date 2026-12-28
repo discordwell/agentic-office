@@ -19,6 +19,7 @@ import { patched, elementsOf, type Kind, type Prop } from "./props.ts";
 import { referencesKept } from "../comments/kept-ref.ts";
 import { wholeBookmarks } from "./bookmarks.ts";
 import { roundMarks, wholeRemarks, withMoved, withRemarks, withStruck, type Remarks } from "./remarks.ts";
+import { withAnswers, withWholeMarks } from "./whole.ts";
 
 /** One part of the three files: its scope in each, null in one that has no such part, and which line is which. */
 export interface PartKin extends Kin {
@@ -304,7 +305,7 @@ export function putOnto(asked: OntoAsk): Onto {
   if (typeof marked === "string") return { ok: false, why: marked };
   // A comment that has living words left keeps its mark out of what is struck, so that it is there however that is decided.
   let made: OpenDocument | string = ask.stamp === null ? marked : referencesKept(marked, { mode: "tracked", stamp: ask.stamp, floor: idFloor(marked) }).doc;
-  for (const step of [withoutLostNotes, wholeRemarks, wholeBookmarks]) if (typeof made !== "string") made = step(ask.now, made);
+  for (const step of [withoutLostNotes, wholeRemarks, withAnswers, withWholeMarks, wholeBookmarks]) if (typeof made !== "string") made = step(ask.now, made);
   if (typeof made === "string") return { ok: false, why: made };
   return { ok: true, doc: tied(renumbers ? recounted(ask, made) : made), clashes, untracked: ask.stamp === null ? [] : [...untracked] };
 }
