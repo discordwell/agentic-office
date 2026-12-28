@@ -961,8 +961,8 @@ seen.moved[0]; // { sheet: "Hires", axis: "rows", from: 2, count: 1, to: 5 }
 tables, names, charts, what a pivot table counts, and how each sheet shows and prints are told the same way, each in the
 words that `change` takes.
 
-A sorted list is one change, also where it stands beside another list that nobody sorted. A cell that only stands
-elsewhere since rows went in above it is none. `followed` is on a cell whose formula is the one it was, with another
+A sorted list is one change, also where it stands beside another list that nobody sorted, and so is a row put into one of
+the two or taken out of it. A cell that only stands elsewhere since rows went in above it is none. `followed` is on a cell whose formula is the one it was, with another
 value, and on a sum that got longer with its list. `moved` is for a program that keeps places in a workbook, as notes
 beside it: it says where each row, column and sheet of the older file is in the newer one, with `to: null` for one that
 is gone; of two lists side by side it gives the rows of one alone, with `axis: "cells"` and its `columns`. In `join`,
