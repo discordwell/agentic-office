@@ -5,7 +5,7 @@ import type { EngineDoc } from "@agentic-office/contracts";
 import type { Rect } from "@agentic-office/types";
 import type { PageModel, TextBlock, TextLine } from "../read/index.ts";
 import { lineChars } from "../words/printed.ts";
-import { flat, isOne, isRunOn, type Place } from "./telling.ts";
+import { flat, isOne, isRunOn, isShort, wordsOf, type Place } from "./telling.ts";
 
 type Char = Awaited<ReturnType<EngineDoc["chars"]>>[number];
 
@@ -32,27 +32,33 @@ const standsOver = (accent: Char, letter: Char | undefined): boolean =>
 
 /** Letters nearer to each other than this share of their size are at one place: no letter is as narrow. */
 const ONE_PLACE = 0.15;
+/** Places are looked for in squares of so many points. */
+const CELL = 8;
 /** For each character that says again what another object has at its place, as programs draw a word twice to have it bold or to have a scan searched, the first one there. */
-function drawnTwice(chars: readonly Char[]): Map<number, number> {
-  const [out, at] = [new Map<number, number>(), new Map<string, number[]>()];
+function drawnTwice(chars: readonly Char[]): ReadonlyMap<number, number> {
+  const [out, at] = [new Map<number, number>(), new Map<number, number[]>()];
   chars.forEach((c, i) => {
     if (c.obj < 0 || c.ch.trim() === "") return;
     const by = ONE_PLACE * c.size;
-    const [col, row] = [c.origin.x, c.origin.y].map((n) => Math.floor(n / CELL)) as [number, number];
     const same = (k: number): boolean => {
       const o = chars[k];
       // The characters that one glyph stands for are at one place too.
-      return o !== undefined && o.ch === c.ch && (o.obj !== c.obj || i - k > 3) && [o.origin.x - c.origin.x, o.origin.y - c.origin.y, o.rect.x0 - c.rect.x0].every((d) => Math.abs(d) < by);
+      return o !== undefined && o.ch === c.ch && (o.obj !== c.obj || i - k > 3) && Math.abs(o.origin.x - c.origin.x) < by && Math.abs(o.origin.y - c.origin.y) < by && Math.abs(o.rect.x0 - c.rect.x0) < by;
     };
-    const near = [col - 1, col, col + 1].flatMap((x) => [row - 1, row, row + 1].flatMap((y) => at.get(`${x} ${y}`) ?? []));
-    const first = near.find(same);
-    if (first !== undefined) out.set(i, first);
-    else at.set(`${col} ${row}`, [...(at.get(`${col} ${row}`) ?? []), i]);
+    let first: number | undefined;
+    const [x0, x1, y0, y1] = [c.origin.x - by, c.origin.x + by, c.origin.y - by, c.origin.y + by].map((n) => Math.floor(n / CELL)) as [number, number, number, number];
+    for (let x = x0; x <= x1 && first === undefined; x++) for (let y = y0; y <= y1 && first === undefined; y++) first = at.get(x * 65536 + y)?.find(same);
+    if (first !== undefined) {
+      out.set(i, first);
+      return;
+    }
+    const cell = Math.floor(c.origin.x / CELL) * 65536 + Math.floor(c.origin.y / CELL);
+    const here = at.get(cell);
+    if (here === undefined) at.set(cell, [i]);
+    else here.push(i);
   });
   return out;
 }
-/** Places are looked for in squares of so many points. */
-const CELL = 12;
 
 /** Letters of one line further apart than this many times their size, or back over what stands before them, are of two words. */
 const FAR = 1;
@@ -120,7 +126,7 @@ const saidBy = (letters: readonly Letter[]): string => letters.map((l, k) => `${
 function hitsIn(letters: readonly Letter[], want: readonly string[]): { readonly letters: readonly Letter[]; readonly longer: boolean }[] {
   return letters.flatMap((first, at) => {
     const end = at + want.length;
-    if (first.ch !== want[0] || !want.every((ch, k) => letters[at + k]?.ch === ch)) return [];
+    if (first.ch !== want[0] || !want.every((ch, k) => letters[at + k]?.ch === ch) || (isShort(want.join("")) && letters.slice(at + 1, end).some((l) => l.gap !== ""))) return [];
     const longer = goesOn(letters, at) || goesOn(letters, end);
     return !longer && (withinOne(letters, at) || withinOne(letters, end)) ? [] : [{ letters: letters.slice(at, end), longer }];
   });
@@ -206,16 +212,32 @@ const spotOf = (chars: readonly Char[], letters: readonly Letter[]): Spot => {
   return { boxes: boxesOf(chars, all), letters: all.flatMap((i) => chars[i] ?? []), from: Math.min(...first), to: Math.max(...first) + 1, said: saidBy(letters) };
 };
 
-/** Each place of the words on a page: in the order that PDFium reads its characters in, those that are seen alone too where others lie under them, and in the order of its lines. `longer`: those in longer words alone. */
+/** A page's letters as they are searched: in the order that PDFium reads its characters in, those that are seen alone too where others lie under them, and in the order of its lines. */
+interface Ordered {
+  readonly twice: ReadonlyMap<number, number>;
+  readonly orders: readonly (readonly Letter[])[];
+}
+const ordered = new WeakMap<readonly Char[], Ordered>();
+function orderedOn(page: PageModel, chars: readonly Char[]): Ordered {
+  const had = ordered.get(chars);
+  if (had !== undefined) return had;
+  const lines = new Set([...page.blocks.flatMap((b) => b.lines), ...page.lines.keys()]);
+  const all = [...chars.keys()];
+  const seen = all.filter((i) => chars[i]?.mode !== 3);
+  const apart = seen.length === all.length || seen.length === 0 ? [] : [seen, all.filter((i) => chars[i]?.mode === 3 || (chars[i]?.obj ?? 0) < 0)];
+  const twice = drawnTwice(chars);
+  const now = { twice, orders: [all, ...apart, [...lines].flatMap((l) => orderOf(page.lines[l], chars))].map((order) => lettersOf(chars, order, twice)) };
+  ordered.set(chars, now);
+  return now;
+}
+
+/** Each place of the words on a page. `longer`: those in longer words alone, which part them no more than they were asked for. */
 export function wordsAt(page: PageModel, chars: readonly Char[], words: string, longer = false): Spot[] {
   const want = [...flat(words)];
   if (want.length === 0) return [];
-  const read = [...page.blocks.flatMap((b) => b.lines), ...page.lines.keys()].filter((l, k, all) => all.indexOf(l) === k);
-  const all = [...chars.keys()];
-  const seen = all.filter((i) => chars[i]?.mode !== 3);
-  const apart = seen.length === all.length || seen.length === 0 ? [] : [seen, all.filter((i) => (chars[i]?.mode ?? 0) === 3 || (chars[i]?.obj ?? 0) < 0)];
-  const twice = drawnTwice(chars);
-  const hits = [all, ...apart, read.flatMap((l) => orderOf(page.lines[l], chars))].flatMap((order) => hitsIn(lettersOf(chars, order, twice), want)).flatMap((h) => (h.longer === longer ? [h.letters] : []));
+  // Before which of its letters a word of them begins.
+  const parted = new Set(wordsOf(words).map((_, k, all) => all.slice(0, k).join("").length));
+  const hits = orderedOn(page, chars).orders.flatMap((letters) => hitsIn(letters, want)).flatMap((h) => (h.longer === longer && !(longer && h.letters.some((l, k) => k > 0 && l.gap === " " && !parted.has(k))) ? [h.letters] : []));
   const had = new Set<string>();
   const signs = hits.map((h) => new Set(h.flatMap((l) => l.is)));
   return hits.flatMap((hit, k) => {
@@ -244,7 +266,7 @@ function edgesOf(page: PageModel, end: boolean): ReadonlySet<TextBlock | undefin
 /** Where the words begin at the end of what one page says and go on at the beginning of the next, between any two of their letters. */
 export function wordsOver([page, chars]: readonly [PageModel, readonly Char[]], [next, after]: readonly [PageModel, readonly Char[]], words: string): { readonly head: Spot; readonly tail: Spot }[] {
   const want = [...flat(words)];
-  const text = (p: PageModel, of: readonly Char[], b: TextBlock | undefined): Letter[] => (b === undefined ? [] : lettersOf(of, b.lines.flatMap((l) => orderOf(p.lines[l], of)), drawnTwice(of)));
+  const text = (p: PageModel, of: readonly Char[], b: TextBlock | undefined): Letter[] => (b === undefined ? [] : lettersOf(of, b.lines.flatMap((l) => orderOf(p.lines[l], of)), orderedOn(p, of).twice));
   const [heads, tails] = [[...edgesOf(page, true)].map((b) => text(page, chars, b)), [...edgesOf(next, false)].map((b) => text(next, after, b))];
   return heads.flatMap((h) => tails.flatMap((t) => want.flatMap((_, k) => {
     const [head, tail] = [h.slice(h.length - k), t.slice(0, want.length - k)];

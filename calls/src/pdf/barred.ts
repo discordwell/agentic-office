@@ -40,12 +40,14 @@ export class Barred {
   /** Pictures of `base` and of `theirs` that are black in part in `now`, by their bytes. */
   private readonly pictures: ReadonlySet<string>;
   private readonly theirs: State;
+  private readonly now: State;
   /** Printed lines that `theirs` words otherwise than `base`. */
   private readonly reworded: ReadonlySet<PdfWords>;
   private readonly pages = new Map<number, Promise<boolean>>();
-  private constructor(never: readonly string[], signs: readonly string[], black: Barred["black"], went: ReadonlySet<number | string>, pictures: ReadonlySet<string>, theirs: State, reworded: ReadonlySet<PdfWords>) {
+  private constructor(never: readonly string[], signs: readonly string[], black: Barred["black"], went: ReadonlySet<number | string>, pictures: ReadonlySet<string>, { theirs, now }: Readonly<Record<"theirs" | "now", State>>, reworded: ReadonlySet<PdfWords>) {
     this.never = new Telling(never);
-    [this.words, this.sure, this.black, this.went, this.pictures, this.theirs, this.reworded] = [new Telling([...never, ...signs]), [...never, ...signs.filter((s) => wordsOf(s).length > 1)], black, went, pictures, theirs, reworded];
+    [this.theirs, this.now] = [theirs, now];
+    [this.words, this.sure, this.black, this.went, this.pictures, this.reworded] = [new Telling([...never, ...signs]), [...never, ...signs.filter((s) => wordsOf(s).length > 1)], black, went, pictures, reworded];
   }
 
   /** `never`: words that a caller names. `did` and `mine`: the pages of `theirs` and of `now` as `base` has them, and `pairs`, the lines of `theirs`; null where nothing is known of them. */
@@ -71,7 +73,7 @@ export class Barred {
     const signs = [...new Set(under.flatMap(signsOf))];
     const all = new Telling(signs);
     const open = new Set(signs.length === 0 ? [] : now.lines.flatMap((l) => all.those(saidBy(l), true)));
-    return new Barred(never, signs.filter((s) => !open.has(s)), black, went, ofIts.pictures().union(black.theirs.pictures()), theirs, reworded);
+    return new Barred(never, signs.filter((s) => !open.has(s)), black, went, ofIts.pictures().union(black.theirs.pictures()), { theirs, now }, reworded);
   }
 
   /**
@@ -82,11 +84,15 @@ export class Barred {
     const said = (c: PdfChange, text: string | null): string => (text === null || c.part === "pages" ? "" : c.part === "marks" ? saidInMark(text) : text);
     const says = (all: readonly PdfChange[]): boolean => this.says(all.map((c) => said(c, c.now)).join("\n")) && !this.says(all.map((c) => said(c, c.was)).join("\n"));
     const alone = changes.filter((c) => says([c]));
-    const printed = Map.groupBy(changes.filter((c) => c.part === "words" && c.now !== null), (c) => c.page ?? 0);
-    const pages = [...printed.values()];
-    // The last line of a page and the first of the next may say them too.
-    const over = [...printed].flatMap(([page, on]) => { const [last, next] = [on.at(-1), printed.get(page + 1)?.[0]]; return last === undefined || next === undefined ? [] : [[last, next]]; });
-    return (alone.length > 0 ? alone : [...pages, ...over].filter(says).flat()).map((c) => c.edit ?? null);
+    const words = changes.filter((c) => c.part === "words" && c.now !== null);
+    const printed = [...Map.groupBy(words, (c) => c.page).values()];
+    // The end of a page and the beginning of the next say them together, of which one may be as it was.
+    const worded = new Map(words.flatMap((c) => (c.was === null ? [] : [[`${c.page} ${c.was}`, c] as const])));
+    const over = endsOf(this.now.lines).filter(([last, next]) => {
+      const [a, b] = [last, next].map((l) => worded.get(`${l.page} ${l.text}`)?.now ?? l.text);
+      return this.says(`${a}\n${b}`) && !this.says(`${last.text}\n${next.text}`);
+    }).map((both) => both.flatMap((l) => worded.get(`${l.page} ${l.text}`) ?? []));
+    return (alone.length > 0 ? alone : [...printed.filter(says), ...over].flat()).map((c) => c.edit ?? null);
   }
 
   /** Whether a file made of `now` has any of the words anywhere in its bytes that `now` has not there. */
@@ -158,7 +164,7 @@ export class Barred {
     if (node !== undefined && !picturesOf(read.doc, node).isDisjointFrom(this.pictures)) return true;
     if (!this.words.any) return false;
     const on = lines.filter((l) => l.page === page && l.part !== "pages");
-    if (this.says(on.map((l) => `${l.text}\n${saidBy(l)}`).join("\n")) || on.some((l) => this.carries(l)) || this.goesOver(page) || this.goesOver(page - 1)) return true;
+    if (this.says(on.map((l) => `${l.text}\n${saidBy(l)}`).join("\n")) || on.some((l) => this.carries(l)) || endsOf(this.theirs.lines, [page - 1, page]).some(([last, next]) => this.says(`${last.text}\n${next.text}`))) return true;
     const doc = await read.engine.open(read.doc.plain, OPEN_MS);
     if ("refused" in doc) return true;
     try {
@@ -168,18 +174,17 @@ export class Barred {
     }
   }
 
-  /** Whether the words begin at the end of a page of `theirs`, from 1, and go on at the beginning of the next. */
-  private goesOver(page: number): boolean {
-    const on = (p: number): PdfLine[] => this.theirs.lines.filter((l) => l.part === "words" && l.page === p);
-    const [last, next] = [on(page).at(-1), on(page + 1)[0]];
-    return last !== undefined && next !== undefined && this.says(`${last.text}\n${next.text}`);
-  }
-
   /** Whether a mark of `theirs` has the words where its line does not: in its drawing, or in what a viewer keeps with it. */
   private carries(l: PdfLine): boolean {
     const { doc, model } = this.theirs.read;
     return this.words.any && l.part === "marks" && model.notes.some((n) => markName(n.ref) === l.line && tellsMark(doc, n.ref, this.words));
   }
+}
+
+/** What may be the end of a page's text with what may be the beginning of the next one's: the last lines and the first, as a page has a foot and a head. `from`: the pages, from 1, that are looked at; all where it is not given. */
+function endsOf(lines: readonly PdfLine[], from?: readonly number[]): (readonly [PdfWords, PdfWords])[] {
+  const byPage = Map.groupBy(lines.filter((l) => l.part === "words"), (l) => l.page);
+  return (from ?? [...byPage.keys()]).flatMap((page) => (byPage.get(page) ?? []).slice(-2).flatMap((last) => (byPage.get(page + 1) ?? []).slice(0, 2).map((next) => [last, next] as const)));
 }
 
 /** Where pages of `base`, by their place from 0, are black in `now`, in the page's own measure. */

@@ -38,11 +38,12 @@ const spelt = (text: string): string =>
     .toLowerCase()
     .replaceAll("ς", "σ")
     .replace(/(?<=([\p{L}\p{M}\p{N}])?)[^\p{L}\p{M}\p{N}]+(?=([\p{L}\p{N}])?)/gu, (_, a: string | undefined, b: string | undefined) => (a === undefined || b === undefined || isRunOn(a) || isRunOn(b) ? "" : " "));
-/** The ways a text may be meant to be spelt: a hyphen at a line's end may be the word's own, and letters that are all set apart are one word. */
-function waysOf(text: string): string[] {
-  const ways = [spelt(text), spelt(text.replace(/[-\u00ad\u2010]\s+/gu, ""))];
-  return ways.map((w) => (/^\S(?: \S)+$/u.test(w) ? w.replaceAll(" ", "") : w));
-}
+/** The ways a text may be meant to be spelt: a hyphen at a line's end may be the word's own. */
+const waysOf = (text: string): string[] => [spelt(text), spelt(text.replace(/[-\u00ad\u2010]\s+/gu, ""))];
+/** Whether a text is letters that are all set apart, as in a heading or on a curve: no blank of it says more than another. */
+const isSpaced = (way: string): boolean => /^\p{L}\p{M}*(?: \p{L}\p{M}*){2,}$/u.test(way);
+/** Whether so few figures are asked for that they are one number only where they stand together: apart they are several, as in the rows of a table. */
+export const isShort = (letters: string): boolean => /^\p{N}{1,3}$/u.test(letters);
 /** Words found in a text or on a page: from which of its signs to which, and what stands there. */
 export interface Place {
   readonly from: number;
@@ -53,7 +54,8 @@ export interface Place {
 export function othersIn(places: readonly Place[], asked: readonly string[]): number {
   // In capitals some letters are written as two.
   const [ways, capitals] = [new Set(asked.flatMap(waysOf)), new Set(asked.flatMap((a) => waysOf(a.toUpperCase())))];
-  const exact = places.filter((p) => waysOf(p.said).some((w) => ways.has(w) || (p.said === p.said.toUpperCase() && capitals.has(w))));
+  const together = new Set([...ways, ...capitals].map((w) => w.replaceAll(" ", "")));
+  const exact = places.filter((p) => waysOf(p.said).some((w) => ways.has(w) || (p.said === p.said.toUpperCase() && capitals.has(w)) || (isSpaced(w) && together.has(w.replaceAll(" ", "")))));
   const others = places.filter((p) => !exact.some((e) => e.from <= p.from && e.to >= p.to)).sort((a, b) => a.from - b.from);
   let [n, end] = [0, -1];
   for (const { from, to } of others) {
@@ -127,7 +129,7 @@ export class Telling {
   those(text: string, apart = false): string[] {
     if (this.whole.length === 0) return [];
     const read = readings(text).map((t) => [wordsOf(t), flat(t)] as const);
-    return this.whole.filter((w) => read.some(([said, together]) => hasTogether(said, w.letters) || ((w.runsOn || (w.within && !apart)) && hasRun(together, w.letters)))).map((w) => w.text);
+    return this.whole.filter((w) => read.some(([said, together]) => (isShort(w.letters) ? said.includes(w.letters) : hasTogether(said, w.letters)) || ((w.runsOn || (w.within && !apart)) && hasRun(together, w.letters)))).map((w) => w.text);
   }
   /** Whether the text has any of them. */
   all(text: string): boolean {
@@ -154,7 +156,7 @@ export class Telling {
           const end = letters[last];
           if (end === undefined || !want.every((ch, k) => letters[i + k]?.ch === ch) || isOne(letters[i - 1]?.ch, l.ch) || isOne(end.ch, letters[last + 1]?.ch)) return [];
           const alone = letters[i - 1]?.word !== l.word && letters[last + 1]?.word !== end.word;
-          if (!alone && !w.runsOn && !w.within) return [];
+          if ((!alone && !w.runsOn && !w.within) || (isShort(w.letters) && l.word !== end.word)) return [];
           // Where they stand in a longer word, all of that goes.
           const [from, to] = alone || w.runsOn ? [l.from, end.to] : [letters.find((x) => x.word === l.word)?.from ?? l.from, letters.findLast((x) => x.word === end.word)?.to ?? end.to];
           return [{ from, to, said: read.slice(from, to) }];

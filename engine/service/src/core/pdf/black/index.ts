@@ -511,6 +511,10 @@ const inside = (c: Char, b: Rect): boolean => {
   return x > b.x0 && x < b.x1 && y > b.top && y < b.bottom;
 };
 
+/** Letters without those that are drawn again over themselves, as a shadow is: PDFium gives these once as long as both lines are alike. */
+const once = (all: readonly Char[]): Char[] =>
+  [...Map.groupBy(all, (c) => c.ch).values()].flatMap((same) => same.filter((c, k) => !same.slice(0, k).some((o) => Math.abs(o.origin.x - c.origin.x) < c.rect.x1 - c.rect.x0 && Math.abs(o.origin.y - c.origin.y) < c.size / 6)));
+
 interface Written {
   readonly was: ObjectDoc;
   readonly now: ObjectDoc;
@@ -546,7 +550,7 @@ async function proven({ was, now, model, engine, ask, areasOf, taken, marks, tel
       if (has.some(under)) refused.push({ why: "shown", page: index, by: "letters" });
       // A letter that went stands no more often beside the black than it did: else others went in its place.
       const count = (all: readonly Char[]): Map<string, number> => new Map([...Map.groupBy(all, (c) => c.ch)].map(([ch, cs]) => [ch, cs.length] as const));
-      const [beside, stay] = [count(had.filter((c) => !under(c))), count(has)];
+      const [beside, stay] = [count(once(had.filter((c) => !under(c)))), count(once(has))];
       if (had.some((c) => letter(c) && under(c) && (stay.get(c.ch) ?? 0) > (beside.get(c.ch) ?? 0))) refused.push({ why: "letters", page: index });
       const { w, h } = displaySize(node);
       const seen = [...boxes, ...more, ...[...marks].flatMap((r) => markBox(was, node, r))].map((r) => ({ x0: Math.max(0, r.x0 - 1), top: Math.max(0, r.top - 1), x1: Math.min(w, r.x1 + 1), bottom: Math.min(h, r.bottom + 1) }));
@@ -563,7 +567,9 @@ async function proven({ was, now, model, engine, ask, areasOf, taken, marks, tel
   const pages = new Set(nodes.flatMap((n) => contentStreams(now, n)));
   const said = new Telling(ask.words);
   const found = stillSaid(now, tells, pages);
-  const words = said.any ? [...stillSaid(now, said, pages), ...stillDrawn(now, said), ...wordsLeft(now, ask.words)] : [];
+  // A field is called by the names of all that it is a part of.
+  const names = terminalFields(now).filter((f) => said.named(f.fullName)).map((f) => ({ key: "T", ref: f.ref }));
+  const words = said.any ? [...names, ...stillSaid(now, said, pages), ...stillDrawn(now, said), ...wordsLeft(now, ask.words)] : [];
   const still = [...found.filter((s) => s.on === "other"), ...words][0];
   if (still !== undefined) {
     const page = still.ref === null ? -1 : nodes.findIndex((n) => isMadeWith(now, n, still.ref));

@@ -271,8 +271,8 @@ async function leftOn(read: Read, model: Read["model"], was: EngineDoc, asks: re
       const own = gone.filter((h) => h.page === page).flatMap((h) => h.spot.letters);
       if (own.length === 0) return;
       const stay = placesTaken(chars);
-      // The same letter over one of the words is of a layer that lies under them.
-      const n = (await was.chars(page)).filter((c) => /[\p{L}\p{N}]/u.test(c.ch) && c.obj >= 0 && !stay(c) && !(boxed.get(page) ?? []).some((b) => meet(b, c.rect)) && !own.some((o) => o.ch === c.ch && meet(o.rect, c.rect))).length;
+      // The same letter over one of the words, about as large, is of a layer that lies under them.
+      const n = (await was.chars(page)).filter((c) => /[\p{L}\p{N}]/u.test(c.ch) && c.obj >= 0 && !stay(c) && !(boxed.get(page) ?? []).some((b) => meet(b, c.rect)) && !own.some((o) => o.ch === c.ch && Math.abs(o.size - c.size) < o.size / 3 && meet(o.rect, c.rect))).length;
       if (n > 0) beside.set(page, n);
     });
     const said = read.model.pages.flatMap((_, page) => {
