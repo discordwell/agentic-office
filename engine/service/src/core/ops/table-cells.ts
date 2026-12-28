@@ -1,5 +1,5 @@
 // What a new column's cell takes from its row: the style, spacing, alignment and keep with next of the row's cells'
-// paragraphs and the font, bold, italics, colour and size of their first text runs, each only where every other cell
+// paragraphs and the font, bold, italics, colour, size and language of their first text runs, each only where every other cell
 // of the row agrees, so a new header cell beside bold ones is bold too, and a table kept on one page stays so; a body
 // row whose cells are aligned left and right gives none. Never numbering or breaks. And the keep with next a new
 // paragraph in a cell takes from its row.
@@ -14,7 +14,7 @@ import type { PlannedRow } from "./table-rows.ts";
 import { firstRun } from "./usual.ts";
 
 /** In CT_RPr's order. */
-const RUN = ["w:rFonts", "w:b", "w:bCs", "w:i", "w:iCs", "w:color", "w:sz", "w:szCs"];
+const RUN = ["w:rFonts", "w:b", "w:bCs", "w:i", "w:iCs", "w:color", "w:sz", "w:szCs", "w:lang"];
 
 const source = (n: Named, el: number): string => {
   const r = elementRange(n.t, el);
@@ -32,8 +32,8 @@ const childrenOf = (n: Named, el: number, names: readonly string[]): string[] =>
 const agreed = (values: readonly string[]): string =>
   values.length > 0 && values.every((v) => v === values[0]) ? (values[0] ?? "") : "";
 
-/** A new cell's typeface and size are those most of its row's words have: words the save has just typed in one may have none yet. */
-const SHARED = new Set(["w:rFonts", "w:sz", "w:szCs"]);
+/** A new cell's typeface, size and language are those most of its row's words have: words the save has just typed in one may have none yet. */
+const SHARED = new Set(["w:rFonts", "w:sz", "w:szCs", "w:lang"]);
 const mostOf = (values: readonly string[]): string =>
   values.find((v) => values.filter((x) => x === v).length * 2 > values.length) ?? "";
 

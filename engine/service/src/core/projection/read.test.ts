@@ -296,7 +296,7 @@ describe("list labels", () => {
       item(2, 0),
     ].join("");
     expect(texts({ body, numbering, styles: english }).map((b) => b.list?.label ?? "none")).toEqual(
-      ["I.", "A)", "B)", "(i)", "z.", "aa.", "•", "1st", "none", "II.", "II.1", "A)", "I."],
+      ["I.", "A)", "B)", "(i)", "z.", "aa.", "•", "1st", "none", "II.", "II.1", "B)", "I."],
     );
   });
 

@@ -250,6 +250,8 @@ export class ListCounter {
     const lvl = this.levelDef(num, ilvl);
     if (lvl === undefined) return null;
     const c = this.countersOf(num, numId, ilvl);
+    // A level that no item has used yet shows its first number in this one's label, and counts on from there.
+    for (let k = 0; k < ilvl; k++) c[k] ??= this.levelDef(num, k)?.start ?? null;
     c[ilvl] = (c[ilvl] ?? lvl.start - 1) + 1;
     this.restartBelow(num, c, ilvl);
     if (lvl.fmt === "bullet") return { label: BULLETS[lvl.text] ?? lvl.text };

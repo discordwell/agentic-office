@@ -3,6 +3,7 @@
 // DocPolicy.literalText), where such words are the document's own; a raw tab or line break is refused with the
 // notation that means it.
 import type { InputIssue, RefusalReason } from "@agentic-office/contracts";
+import { TOKENS } from "@agentic-office/contracts/marks";
 
 const ANCHOR = /\{[0-9a-hjkmnp-tv-z]{6}\}/u;
 const XML = /<\/?[A-Za-z_][\w.-]*(?::[\w.-]+)?(?:\s[^<>]*)?\/?>/u;
@@ -36,7 +37,7 @@ export function markupIn(
 ): RefusalReason | null {
   const pasted = literal ? null : pastedIn(text, index, given);
   if (pasted !== null) return pasted;
-  const bracket = atomsAllowed ? text.replace(/⟦[^⟦⟧]*⟧/gu, (m) => " ".repeat(m.length)) : text;
+  const bracket = atomsAllowed ? text.replace(TOKENS, (m) => " ".repeat(m.length)) : text;
   const stray = literal ? -1 : bracket.search(/[⟦⟧]/u);
   if (stray >= 0) return { code: "markup_in_text", index, found: "atom_token", at: stray };
   const raw = /[\t\n\r]/u.exec(text);

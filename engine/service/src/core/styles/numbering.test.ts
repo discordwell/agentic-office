@@ -93,6 +93,15 @@ describe("numbering definitions", () => {
     expect(labels({ body, styles, numbering })).toEqual(["I.", "A)", "II.", "III."]);
   });
 
+  test("a style that names only a level takes it in the list of the style it is based on", () => {
+    const style = (id: string, on: string, num: string): string =>
+      `<w:style w:type="paragraph" w:styleId="${id}"><w:name w:val="${id}"/>${on === "" ? "" : `<w:basedOn w:val="${on}"/>`}<w:pPr>${num}</w:pPr></w:style>`;
+    const styles =
+      style("Rule", "", numPr(1, 0)) + style("SubRule", "Rule", '<w:numPr><w:ilvl w:val="1"/></w:numPr>') + style("LastRule", "SubRule", "");
+    const body = ["Rule", "SubRule", "LastRule", "Rule"].map((id) => `<w:p><w:pPr><w:pStyle w:val="${id}"/></w:pPr>${r(id)}</w:p>`).join("");
+    expect(labels({ body, styles, numbering: decimalList })).toEqual(["1.", "(a)", "(b)", "2."]);
+  });
+
   test("lvlRestart 0 never restarts a level, and lvlRestart 1 restarts it only after level 0", () => {
     const numbering =
       `<w:abstractNum w:abstractNumId="1">${level(0, "decimal", "%1.")}${level(1, "decimal", "%1.%2", '<w:lvlRestart w:val="0"/>')}${level(2, "decimal", "%3)", '<w:lvlRestart w:val="1"/>')}</w:abstractNum>` +
@@ -148,6 +157,14 @@ describe("numbering definitions", () => {
       "2.2.2",
       "3",
     ]);
+  });
+
+  test("a level that an item below it showed before any of its own did counts on from there", () => {
+    const numbering =
+      `<w:abstractNum w:abstractNumId="1">${level(0, "decimal", "%1")}${level(1, "decimal", "%1.%2")}${level(2, "decimal", "%1.%2.%3")}</w:abstractNum>` +
+      `<w:num w:numId="1"><w:abstractNumId w:val="1"/></w:num>`;
+    const body = [2, 2, 1, 2, 0, 2, 1, 0].map((at) => item("a", at)).join("");
+    expect(labels({ body, numbering })).toEqual(["1.1.1", "1.1.2", "1.2", "1.2.1", "2", "2.1.1", "2.2", "3"]);
   });
 
   test("an item that starts again by an instance of its own leaves the numbers above it as they count", () => {
