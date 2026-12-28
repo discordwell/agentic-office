@@ -3,7 +3,7 @@
 import { expect, test } from "vitest";
 import { compare } from "../index.ts";
 import { anew, bullets, deck, image, para, picture, rewritten, run, shape, table, title, type Slide } from "../testing/decks.ts";
-import type { DeckCompared } from "./types.ts";
+import type { DeckCompared } from "../deck/types.ts";
 
 async function compared(old: Uint8Array, now: Uint8Array): Promise<DeckCompared> {
   const r = await compare(old, now);

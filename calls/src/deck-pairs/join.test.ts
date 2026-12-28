@@ -4,7 +4,7 @@ import { expect, test } from "vitest";
 import { change, compare, join, read, type JoinOptions } from "../index.ts";
 import { harbour } from "../testing/deck.ts";
 import { anew, bullets, deck, image, partNames, partOf, pasted, picture, rewritten, shape, table, title, type Slide } from "../testing/decks.ts";
-import type { DeckChange, DeckJoined } from "./types.ts";
+import type { DeckChange, DeckJoined } from "../deck/types.ts";
 
 const BY: JoinOptions = { author: "Ann Teal" };
 async function joined(base: Uint8Array, theirs: Uint8Array, now: Uint8Array, more: Partial<JoinOptions> = {}): Promise<DeckJoined> {

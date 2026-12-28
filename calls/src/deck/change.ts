@@ -9,12 +9,12 @@ import { PartNotRead } from "../door.ts";
 import { isSigned } from "../file.ts";
 import { faultSaid } from "../said.ts";
 import type { ChangeOptions, Edit, Note, Refusal, Refused } from "../types.ts";
-import { changesOf, differenceOf, notesFor } from "./compare.ts";
+import { changesOf, differenceOf, notesFor } from "../deck-pairs/compare.ts";
 import { written, type Numbered, type Written } from "./edits.ts";
 import { linesOf, type Laid } from "./lines.ts";
-import { openedDeck } from "./open.ts";
+import { openedDeck } from "../deck-pairs/open.ts";
 import { placeOf, type MemoryPlace } from "./place.ts";
-import { sideIn, type Side } from "./places.ts";
+import { sideIn, type Side } from "../deck-pairs/places.ts";
 import { problemSaid } from "./said.ts";
 import type { DeckChange, DeckChanged, DeckEdit } from "./types.ts";
 

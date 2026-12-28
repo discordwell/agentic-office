@@ -4,12 +4,12 @@ import { packagePart } from "@agentic-office/service/core";
 import { actsOf, compareDecks, notesOf, type Act, type Acts, type DeckDiff, type Place } from "@agentic-office/service/core/deck-compare";
 import { withIds } from "../change-id.ts";
 import type { Note, Refused } from "../types.ts";
-import { paired } from "./align.ts";
-import type { Written } from "./edits.ts";
-import type { Laid } from "./lines.ts";
+import { paired } from "../deck/align.ts";
+import type { Written } from "../deck/edits.ts";
+import type { Laid } from "../deck/lines.ts";
 import { openedDeck, type DeckFile } from "./open.ts";
 import { lineAt, lineBefore, NOWHERE, sideIn, type Line, type Side } from "./places.ts";
-import type { DeckChange, DeckCompared } from "./types.ts";
+import type { DeckChange, DeckCompared } from "../deck/types.ts";
 
 /** Two decks compared, `turned` where the later one is the comparison's first. */
 export interface Difference {

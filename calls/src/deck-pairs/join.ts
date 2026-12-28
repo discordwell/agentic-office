@@ -7,7 +7,7 @@ import type { JoinOptions, Note, Refusal, Refused, Versions } from "../types.ts"
 import { changesOf, differenceOf, notesFor, programNotes, type Difference } from "./compare.ts";
 import { openedDeck, type DeckFile } from "./open.ts";
 import { lineAt, sideIn, type Line } from "./places.ts";
-import type { DeckClash, DeckJoined } from "./types.ts";
+import type { DeckClash, DeckJoined } from "../deck/types.ts";
 
 const isWhole = (kind: Clashed["act"]["kind"]): boolean => kind === "added" || kind === "removed";
 const partOf = (p: Place | null): DeckClash["part"] => (p === null || p.slide === null ? null : p.path[0] === -1 ? "notes" : "slide");

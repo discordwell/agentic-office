@@ -6,7 +6,7 @@ import { bindDeckAnchors, deckAnchors } from "@agentic-office/service/core/ancho
 import type { Place } from "@agentic-office/service/core/deck-compare";
 import { slideView, viewEnv } from "@agentic-office/service/core/pieces";
 import { coreProps } from "@agentic-office/service/core/pml";
-import { linesOfSlide, type Laid } from "./lines.ts";
+import { linesOfSlide, type Laid } from "../deck/lines.ts";
 import type { DeckFile } from "./open.ts";
 
 /** As a call's reading shows a deck (place.ts). */

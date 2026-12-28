@@ -4,7 +4,7 @@ import { laidAsFiled } from "@agentic-office/deck/laid-out";
 import type { ReadOptions, Refusal, Refused } from "../types.ts";
 import { factsOf } from "./facts.ts";
 import { linesOf, type Laid } from "./lines.ts";
-import { openedDeck } from "./open.ts";
+import { openedDeck } from "../deck-pairs/open.ts";
 import { placeOf } from "./place.ts";
 import type { DeckLine, DeckReading } from "./types.ts";
 
