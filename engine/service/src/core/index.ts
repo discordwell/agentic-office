@@ -40,6 +40,7 @@ export { pptxStarter } from "./starters/pptx.ts";
 export { docxLike, type MadeLike } from "./starters/like.ts";
 export { pptxLike, type MadeLikeDeck } from "./starters/deck-like.ts";
 export { cutDocument, type Asked, type CutOutcome, type CutPlace } from "./cut/cut.ts";
+export { pasteCut, type PasteOutcome, type Standing } from "./cut/paste.ts";
 export { joinDocuments, type Behind, type JoinFile, type JoinOutcome } from "./join/index.ts";
 export { xlsxStarter } from "./starters/xlsx.ts";
 export { picturesOf } from "./constructs/alt.ts";

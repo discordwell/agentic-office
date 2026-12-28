@@ -242,7 +242,7 @@ export function layoutOf(files: readonly FolderFile[], base: FolderBase, doc: Op
 }
 
 /** Where a change says its line stands: the line itself, and what it was in the older file. */
-type Placed = Pick<WordChange, "line" | "para" | "part" | "partName" | "at" | "oldLine" | "oldPara" | "oldAt">;
+type Placed = Pick<WordChange, "line" | "para" | "part" | "partName" | "at" | "oldLine" | "oldPara" | "oldPartName" | "oldAt">;
 export const placed = (l: Laid, old: Laid | undefined): Placed => ({
   part: l.part,
   line: l.line,
@@ -251,6 +251,7 @@ export const placed = (l: Laid, old: Laid | undefined): Placed => ({
   at: l.at,
   oldLine: old?.line ?? null,
   oldPara: old?.para ?? null,
+  oldPartName: old?.partName ?? null,
   oldAt: old?.at ?? null,
 });
 
