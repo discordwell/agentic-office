@@ -48,7 +48,7 @@ function linesOf({ doc, asRead: deck }: DeckSide, same: ReadonlySet<SlideModel>)
       const chart = chartPart(piece);
       const drawn = chart === null || packagePart(doc, chart)?.xml == null ? null : readChart(tokensOf({ doc }, chart));
       if (drawn !== null)
-        for (const text of [drawn.title?.text, ...drawn.axes.map((a) => a.title?.text), ...drawn.series.map((s) => s.name?.text), ...(drawn.series[0]?.categories.points ?? [])]) if (typeof text === "string") add(text, k, "chart", path);
+        for (const text of [drawn.title?.text, ...drawn.axes.map((a) => a.title?.text), ...drawn.series.map((s) => s.name?.text), ...(drawn.series[0]?.categories.points ?? [])]) add(String(text ?? ""), k, "chart", path);
       if (piece.kind === "smartart") for (const [at, p] of diagramPoints(doc, piece).entries()) add(p.text.replaceAll("\n", " "), k, "diagram", path, at);
     }
     for (const [at, p] of (s.notes?.body?.paragraphs ?? []).entries()) add(textOf(p), k, "paragraph", [-1], at);
@@ -114,15 +114,18 @@ export function unaccounted({ base, theirs, now, file, acts, isAnew, whole, clas
   const keys = (d: DeckSide): Set<number> => new Set(d.asRead.slides.map((x) => x.key));
   const [ofB, ofT, ofN] = [keys(base), keys(theirs), keys(now)];
   const says = acts.filter(({ act }) => act.kind === "text" || act.kind === "added" || act.kind === "removed" || act.kind === "comment");
-  const isTold = (l: Line, of: "base" | "theirs"): boolean => !isAnew || says.some((x) => x[of] !== null && (isAt(l, x[of]) || (l.unit === "comment" && x.act.kind === "comment")));
+  const isTold = (l: Line, of: "base" | "theirs"): boolean => says.some((x) => x[of] !== null && (isAt(l, x[of]) || (l.unit === "comment" && x.act.kind === "comment")));
   /** What went from a deck: with the slides that the other has not all that is on them, though it stands elsewhere there. */
-  const without = (lines: Lines, own: DeckSide, those: ReadonlySet<number>, other: Lines, otherSide: DeckSide, had: ReadonlySet<number>, counts?: (l: Line) => boolean): Line[] => {
+  const without = (lines: Lines, own: DeckSide, those: ReadonlySet<number>, other: Lines, otherSide: DeckSide, had: ReadonlySet<number>): Line[] => {
     const isIn = (side: DeckSide, some: ReadonlySet<number>) => (l: Line): boolean => some.has(side.asRead.slides[l.slide]?.key ?? -1);
     const [still, there] = [isIn(own, those), isIn(otherSide, had)];
     const kept = (all: Lines, stays: (l: Line) => boolean): Lines => new Map([...all].map(([key, some]) => [key, some.filter(stays)] as const));
-    return [...beyond(kept(lines, still), kept(other, there), counts), ...[...lines.values()].flat().filter((l) => !still(l) && (counts?.(l) ?? true))];
+    return [...beyond(kept(lines, still), kept(other, there)), ...[...lines.values()].flat().filter((l) => !still(l))];
   };
-  const [gone, came] = [without(B, base, ofT, T, theirs, ofB, (l) => isTold(l, "base")), without(T, theirs, ofB, B, base, ofT, (l) => isTold(l, "theirs"))];
+  // A program that writes a deck anew numbers its slides anew.
+  const [gone, came] = isAnew
+    ? [beyond(B, T, (l) => isTold(l, "base")), beyond(T, B, (l) => isTold(l, "theirs"))]
+    : [without(B, base, ofT, T, theirs, ofB), without(T, theirs, ofB, B, base, ofT)];
   const [did, made] = [more(gone, came), more(beyond(N, F), beyond(F, N))];
   const inFile = new Set([...F.values()].flatMap(([l]) => l?.words ?? []));
   const met = clashes.flatMap((c) => {
