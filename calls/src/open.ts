@@ -7,7 +7,7 @@ import { keptBytes } from "@agentic-office/service/core";
 
 /**
  * So many files at most, and so much memory in all, by what each weighs: three Word files of 12,600 paragraphs, as a join
- * has open. The one opened last is held whatever it weighs.
+ * has open, or a large deck and what it became. The one opened last is held whatever it weighs.
  */
 const FILES = 6;
 const WEIGHT = 300_000_000;
@@ -48,6 +48,8 @@ export class OpenFile {
 
 /** The one used last at the end. */
 const open = new Map<ContentHash, OpenFile>();
+/** Each by the copy it holds, which nobody writes into: bytes asked for by it need no hash of their own. */
+const OWN = new WeakMap<Uint8Array, OpenFile>();
 
 /** The SHA-256 of a file's bytes, in hex, by which it is held. */
 export const hashOf = (bytes: Uint8Array): ContentHash => digest("sha256", bytes).slice("sha256:".length) as ContentHash;
@@ -55,8 +57,10 @@ export const isOpen = (bytes: Uint8Array): boolean => open.has(hashOf(bytes));
 
 /** The file with these bytes, as it is held or opened now. */
 export function openFile(bytes: Uint8Array): OpenFile {
-  const hash = hashOf(bytes);
-  const file = open.get(hash) ?? new OpenFile(bytes, hash);
+  const own = OWN.get(bytes);
+  const hash = own?.hash ?? hashOf(bytes);
+  const file = open.get(hash) ?? own ?? new OpenFile(bytes, hash);
+  OWN.set(file.bytes, file);
   open.delete(hash);
   open.set(hash, file);
   shut();

@@ -9,8 +9,10 @@ import {
   mainDocumentPart,
   nextPartName,
   packagePart,
+  partKey,
   registryEdits,
   RelationshipIds,
+  relationshipsOf,
   relationshipsPartOf,
   replaceParts,
   withoutParts,
@@ -93,14 +95,16 @@ function made(doc: OpenDocument, c: Change, id: string | null): DeckCommentWritt
 }
 
 /** The author's id among those of a kind, who is put there where nobody of the name is; `last`: the number of their last older comment. */
-function authorIn(doc: OpenDocument, c: Change, kind: CommentKind, { author }: CommentBy): { readonly id: string; readonly last: number } {
+function authorIn(doc: OpenDocument, threads: readonly DeckThread[], c: Change, kind: CommentKind, { author }: CommentBy): { readonly id: string; readonly last: number } {
   const all = authorsOf(doc, kind);
   const part = authorsPart(doc, kind);
   const t = part === null ? null : tokensOf(doc, part);
   const known = [...all].find(([, a]) => a.name === author);
   if (known !== undefined && t !== null && part !== null) {
     const [id, { el }] = known;
-    const last = kind === "modern" ? 0 : Number(attr(t, el, "lastIdx") ?? 0) + 1;
+    // A program may leave out how far it has counted, or count too low.
+    const used = threads.flatMap((x) => [x, ...x.answers].flatMap((r) => (r.id.startsWith(`${id}.`) ? [Number(r.id.slice(id.length + 1)) || 0] : [])));
+    const last = kind === "modern" ? 0 : Math.max(Number(attr(t, el, "lastIdx") ?? 0) || 0, ...used) + 1;
     if (kind === "legacy") c.edits.push({ part, text: spliceXml(t.source, attrSplice(t, el, "lastIdx", String(last))) });
     return { id, last };
   }
@@ -149,11 +153,11 @@ function extended(t: XmlTokens, el: number, uri: string, xml: string): XmlSplice
   return list === undefined ? lastChild(t, el, `<${q}extLst>${ext}</${q}extLst>`) : lastChild(t, list, ext);
 }
 
-function modernComment(doc: OpenDocument, slide: SlideModel, on: readonly PieceModel[], text: string, by: CommentBy): DeckCommentWritten {
+function modernComment(doc: OpenDocument, threads: readonly DeckThread[], slide: SlideModel, on: readonly PieceModel[], text: string, by: CommentBy): DeckCommentWritten {
   const st = tokensOf(doc, slide.part);
   if (st === null) return { ok: false, why: "unwritten", detail: "the slide does not read" };
   const c = nothing();
-  const { id: author } = authorIn(doc, c, "modern", by);
+  const { id: author } = authorIn(doc, threads, c, "modern", by);
   const had = descendants(st, st.root, "creationId", P14)[0];
   const cId = had === undefined ? Number.parseInt(hexOf(`${slide.key} ${st.source.length}`).slice(0, 8), 16) : Number(attr(st, had, "val") ?? 0);
   const splices: XmlSplice[] = [];
@@ -186,9 +190,9 @@ function modernComment(doc: OpenDocument, slide: SlideModel, on: readonly PieceM
 /** The points of an older comment's place: 576 to an inch. */
 const EMU_IN_PLACE = 914_400 / 576;
 
-function legacyComment(doc: OpenDocument, slide: SlideModel, at: { readonly x: number; readonly y: number }, text: string, by: CommentBy, to: DeckThread | null): DeckCommentWritten {
+function legacyComment(doc: OpenDocument, threads: readonly DeckThread[], slide: SlideModel, at: { readonly x: number; readonly y: number }, text: string, by: CommentBy, to: DeckThread | null): DeckCommentWritten {
   const c = nothing();
-  const { id: author, last } = authorIn(doc, c, "legacy", by);
+  const { id: author, last } = authorIn(doc, threads, c, "legacy", by);
   const part = commentParts(doc, slide.part, "legacy")[0];
   const t = part === undefined ? null : tokensOf(doc, part);
   const [who = "", idx = ""] = to?.id.split(".") ?? [];
@@ -207,12 +211,12 @@ function legacyComment(doc: OpenDocument, slide: SlideModel, at: { readonly x: n
   return made(doc, c, `${author}.${last}`);
 }
 
-function answered(doc: OpenDocument, slide: SlideModel, to: DeckThread, text: string, by: CommentBy): DeckCommentWritten {
-  if (to.kind === "legacy") return legacyComment(doc, slide, { x: 0, y: 0 }, text, by, to);
+function answered(doc: OpenDocument, threads: readonly DeckThread[], slide: SlideModel, to: DeckThread, text: string, by: CommentBy): DeckCommentWritten {
+  if (to.kind === "legacy") return legacyComment(doc, threads, slide, { x: 0, y: 0 }, text, by, to);
   const t = tokensOf(doc, to.part);
   if (t === null) return { ok: false, why: "unwritten", detail: "the comments do not read" };
   const c = nothing();
-  const { id: author } = authorIn(doc, c, "modern", by);
+  const { id: author } = authorIn(doc, threads, c, "modern", by);
   const id = guid(`answer ${to.id} ${by.author} ${stamp(by.now)} ${text}`, t.source);
   const decl = declared(t, to.el, { p188: P188, a: A });
   const reply = (at: string): string => `<p188:reply${at} id="${id}" authorId="${author}" created="${stamp(by.now)}">${body(text)}</p188:reply>`;
@@ -225,7 +229,7 @@ function answered(doc: OpenDocument, slide: SlideModel, to: DeckThread, text: st
 }
 
 /** Takes a comment out with its answers, or an answer alone, and the part of a slide's last one with what names it. */
-function removed(doc: OpenDocument, slide: SlideModel, thread: DeckThread, id: string): DeckCommentWritten {
+function removed(doc: OpenDocument, slides: readonly SlideModel[], thread: DeckThread, id: string): DeckCommentWritten {
   const t = tokensOf(doc, thread.part);
   if (t === null) return { ok: false, why: "unwritten", detail: "the comments do not read" };
   const c = nothing();
@@ -242,21 +246,20 @@ function removed(doc: OpenDocument, slide: SlideModel, thread: DeckThread, id: s
     const el = x === null ? undefined : childElements(x, x.root).find((k) => names(x, k));
     if (x !== null && el !== undefined) c.edits.push({ part, text: spliceXml(x.source, [{ ...elementRange(x, el), text: "" }]) });
   };
-  let rel: string | undefined;
-  without(relationshipsPartOf(slide.part), (x, el) => {
-    if (attr(x, el, "Type") !== PARTS[thread.kind].comments) return false;
-    rel = attr(x, el, "Id");
-    return true;
-  });
-  without(CONTENT_TYPES_PART, (x, el) => attr(x, el, "PartName")?.toLowerCase() === thread.part.toLowerCase());
-  const st = tokensOf(doc, slide.part);
-  const named = st === null || rel === undefined ? undefined : descendants(st, st.root, "commentRel", P188)[0];
-  if (st !== null && named !== undefined) {
+  // Every slide that names the part, as a copy made by another program may, lets go of it.
+  for (const slide of slides) {
+    const rel = relationshipsOf(doc, slide.part).find((r) => r.part !== null && partKey(r.part) === partKey(thread.part))?.id;
+    if (rel === undefined) continue;
+    without(relationshipsPartOf(slide.part), (x, el) => attr(x, el, "Id") === rel);
+    const st = tokensOf(doc, slide.part);
+    const named = st === null ? undefined : descendants(st, st.root, "commentRel", P188)[0];
+    if (st === null || named === undefined) continue;
     const ext = st.parent[named] ?? named;
     const list = st.parent[ext] ?? ext;
     const isOnly = isEl(st, list, "extLst", P) && kids(st, list, "ext", P).length === 1;
     c.edits.push({ part: slide.part, text: spliceXml(st.source, [{ ...elementRange(st, isOnly ? list : ext), text: "" }]) });
   }
+  without(CONTENT_TYPES_PART, (x, el) => attr(x, el, "PartName")?.toLowerCase() === thread.part.toLowerCase());
   c.gone.push(thread.part);
   return made(doc, c, null);
 }
@@ -269,13 +272,13 @@ export function writeDeckComment(doc: OpenDocument, deck: Pick<DeckModel, "slide
     if (slide === undefined) return { ok: false, why: "unknown", detail: `slide ${op.slide}` };
     const kind = threads.find((x) => x.slide === op.slide)?.kind ?? threads[0]?.kind ?? "modern";
     const on = op.shape === null ? [] : withShape(slide.pieces, op.shape);
-    return kind === "modern" ? modernComment(doc, slide, on, op.text, by) : legacyComment(doc, slide, on.at(-1)?.box ?? { x: 0, y: 0 }, op.text, by, null);
+    return kind === "modern" ? modernComment(doc, threads, slide, on, op.text, by) : legacyComment(doc, threads, slide, on.at(-1)?.box ?? { x: 0, y: 0 }, op.text, by, null);
   }
   const thread = threads.find((x) => x.id === op.id || x.answers.some((a) => a.id === op.id));
   const slide = thread === undefined ? undefined : slideOf(thread.slide);
   if (thread === undefined || slide === undefined) return { ok: false, why: "unknown", detail: `comment ${op.id}` };
-  if (op.op === "answer") return answered(doc, slide, thread, op.text, by);
-  if (op.op === "remove") return removed(doc, slide, thread, op.id);
+  if (op.op === "answer") return answered(doc, threads, slide, thread, op.text, by);
+  if (op.op === "remove") return removed(doc, deck.slides, thread, op.id);
   if (thread.kind === "legacy") return { ok: false, why: "older_kind", detail: thread.id };
   const t = tokensOf(doc, thread.part);
   if (t === null) return { ok: false, why: "unwritten", detail: "the comments do not read" };

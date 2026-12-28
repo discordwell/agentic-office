@@ -36,7 +36,9 @@ function labels(placed: readonly Placed[], asked: boolean): (string | null)[] {
   let prev: string | null = null;
   placed.forEach((p, i) => {
     const next = placed[i + 1];
-    const after = asked || next?.moved !== true ? standing(next) : null;
+    // A slide that stays goes into the section its head asks for, and that is the one beside a slide before it.
+    const stays = next !== undefined && !next.isNew && !next.moved;
+    const after = asked && stays ? (next.head ?? next.base) : asked || next?.moved !== true ? standing(next) : null;
     const lands = p.moved && p.head !== null && (p.head === prev || p.head === after);
     const named = p.head !== null && (!p.moved || p.head !== p.base || lands);
     const left = !p.isNew && !p.moved ? p.base : lands ? p.head : prev;

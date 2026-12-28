@@ -582,6 +582,7 @@ Lines are edited as in a Word file. Where a program has data and no line, it giv
 `{ cell, value }`, a chart's figures, a picture's bytes, a slide like another one with `edits` that name the lines of the
 one it is like. `{ move: line, after: line }` moves a slide, a box, a row or a paragraph. `{ slide, hidden: true }` hides
 a slide, `{ slide, layout }` gives it another layout, and `{ move: slide, section }` puts it last in a section.
+`{ after: null, text }` puts a new slide first of all, also in a deck that has none yet.
 
 `words` are plain. The words that stay keep their bold, their links and their fields, and new ones take the look of those
 they stand for. A chart whose figures cannot be written says why in `chart.readOnly`. One whose figures come from a workbook

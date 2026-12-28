@@ -280,8 +280,16 @@ const EMPTY: Omit<ChartRead, "ex" | "date1904" | "data" | "autoUpdate"> = {
   series: [],
 };
 
-/** The chart a part draws. A chartex part, or a part with no c:chart, reads with no plots. */
+const READ = new WeakMap<XmlTokens, ChartRead>();
+
+/** The chart a part draws, read once. A chartex part, or a part with no c:chart, reads with no plots. */
 export function readChart(t: XmlTokens): ChartRead {
+  const read = READ.get(t) ?? readAnew(t);
+  READ.set(t, read);
+  return read;
+}
+
+function readAnew(t: XmlTokens): ChartRead {
   if (isEl(t, t.root, "chartSpace", CHART_EX)) {
     const plots: ChartPlot[] = descendants(t, t.root, "series", CHART_EX).map((s) => ({
       local: "series",

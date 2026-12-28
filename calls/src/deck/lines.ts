@@ -29,7 +29,7 @@ const points = (b: NonNullable<FolderPiece["box"]>): Box => [b.x / EMU_IN_POINT,
 const indentOf = (s: string): number => s.length - s.trimStart().length;
 
 /** Words as they are read, without the marks a line shows them with; a line break within them is a `\v`. */
-const wordsOf = (text: string): string => plainOf(matchText(breaksOf(oneLine(text)))).replaceAll("\n", "\v");
+export const wordsRead = (text: string): string => plainOf(matchText(breaksOf(oneLine(text)))).replaceAll("\n", "\v");
 
 function chartOf({ doc, pieces }: Filed, p: FolderPiece): DeckChart | null {
   const model = pieces.get(p.anchor);
@@ -74,7 +74,8 @@ function pointLines({ filed: { doc, pieces } }: FiledLayout, box: Laid): Laid[] 
 function commentsOn({ filed: { doc, deck } }: FiledLayout, lines: readonly Laid[]): ReadonlyMap<string, readonly DeckComment[]> {
   const out = new Map<string, DeckComment[]>();
   const ids = new Set<string>();
-  const boxes = new Map(lines.flatMap((l) => (l.kind === "box" ? [[`${l.slideId} ${l.shape}`, l.line] as const] : [])));
+  // Of two shapes with one id the first is meant, as the edits take it.
+  const boxes = new Map(lines.toReversed().flatMap((l) => (l.kind === "box" ? [[`${l.slideId} ${l.shape}`, l.line] as const] : [])));
   const slides = new Map(lines.flatMap((l) => (l.kind === "slide" ? [[l.slideId, l.line] as const] : [])));
   for (const c of deckThreads(doc, deck)) {
     const line = c.shapes.toReversed().flatMap((id) => boxes.get(`${c.slide} ${id}`) ?? [])[0] ?? slides.get(c.slide);
@@ -102,13 +103,13 @@ export function linesOf(layout: FiledLayout): Laid[] {
       const line = { ...own, ...none, at };
       if (of === "flag") return [];
       if (of === "head") return [{ ...line, line: s.anchor, part: "slide", kind: "slide", text: raw.replace(/^# \{[a-z0-9]+\} slide \d+/u, "# slide") }];
-      if (of === "notes") return [{ ...line, line: s.notes.anchor, part: "notes", kind: "notes", text: "notes:", words: s.notes.paragraphs.map((p) => wordsOf(p.text)).join("\n") }];
+      if (of === "notes") return [{ ...line, line: s.notes.anchor, part: "notes", kind: "notes", text: "notes:", words: s.notes.paragraphs.map((p) => wordsRead(p.text)).join("\n") }];
       if (paragraph !== undefined) {
         const pad = " ".repeat(piece === null ? 2 : (indents.get(piece) ?? 0) + 2);
         const brace = paragraph.anchor === null ? "" : `{${paragraph.anchor}} `;
         const level = " ".repeat(2 * (paragraph.level - 1));
         const mark = paragraph.bullet === null ? level : `${level}${paragraph.bullet} `;
-        return [{ ...line, line: paragraph.anchor ?? "", part: piece === null ? "notes" : "slide", kind: "paragraph", shape: piece?.file.id ?? null, under: piece?.anchor ?? s.notes.anchor, text: `${mark}${oneLine(paragraph.text)}`, words: wordsOf(paragraph.text), bullet: paragraph.bullet, mark, pad, brace }];
+        return [{ ...line, line: paragraph.anchor ?? "", part: piece === null ? "notes" : "slide", kind: "paragraph", shape: piece?.file.id ?? null, under: piece?.anchor ?? s.notes.anchor, text: `${mark}${oneLine(paragraph.text)}`, words: wordsRead(paragraph.text), bullet: paragraph.bullet, mark, pad, brace }];
       }
       if (piece === null) return [];
       const on = { ...line, part: "slide" as const, shape: piece.file.id };
@@ -126,7 +127,7 @@ export function linesOf(layout: FiledLayout): Laid[] {
           box: piece.box === null ? null : points(piece.box),
           // Its words stand under it, and can be changed.
           text: raw.slice(pad.length + brace.length).replace("kept as is, text not editable here", "kept as is"),
-          words: isWorded ? paras.map((p) => wordsOf(p.text)).join("\n") : null,
+          words: isWorded ? paras.map((p) => wordsRead(p.text)).join("\n") : null,
           pad,
           brace,
           ...(chart === null ? {} : { chart }),

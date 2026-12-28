@@ -57,6 +57,7 @@ export {
   flagLine,
   type FolderDeck,
   type FolderPiece,
+  type FolderSlide,
   HIDES_MASTER,
   labelOf,
   listItem,

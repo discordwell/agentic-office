@@ -42,8 +42,13 @@ const BUILT_IN: ReadonlyMap<string, TableStyleModel> = new Map(
   ].map((s) => [s.id, s] as const),
 );
 
+/** The same object for the same styles, so that what is kept of a slide (by-slide.ts) holds in the deck's next version. */
+const WITH = new WeakMap<DeckModel["tableStyles"], DeckModel["tableStyles"]>();
+
 /** The deck with the styles PowerPoint would draw its tables in added to those it holds. */
-export const withBuiltInStyles = (deck: DeckModel): DeckModel => ({
-  ...deck,
-  tableStyles: { ...deck.tableStyles, styles: new Map([...BUILT_IN, ...deck.tableStyles.styles]) },
-});
+export function withBuiltInStyles(deck: DeckModel): DeckModel {
+  const own = deck.tableStyles;
+  const tableStyles = WITH.get(own) ?? { ...own, styles: new Map([...BUILT_IN, ...own.styles]) };
+  WITH.set(own, tableStyles);
+  return { ...deck, tableStyles };
+}

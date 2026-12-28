@@ -4,7 +4,8 @@
 import { sentence } from "../said.ts";
 
 const IN_A_CALL: readonly (readonly [RegExp, string])[] = [
-  // A line or a cell is named as `read` names it.
+  // A line or a cell is named as `read` names it, and no sentence begins with a name, which has no capitals.
+  [/^\{([a-z0-9]{5,8})\}/u, "The line $1"],
   [/\{([a-z0-9]{5,8})\}/gu, "$1"],
   [/,? as deck\.md's `language:` line sets\b/gu, ""],
   [/,? which deck\.md's `[^`]+` line sets\b/gu, ""],

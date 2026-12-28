@@ -10,8 +10,8 @@ import type { ChangeOptions, Refusal } from "../types.ts";
 import type { Written } from "./edits.ts";
 import type { Laid } from "./lines.ts";
 
-function shapeIn(pieces: readonly PieceModel[], id: number | null): PieceModel | undefined {
-  return pieces.find((p) => p.fileId === id) ?? pieces.flatMap((p) => shapeIn(p.children, id) ?? [])[0];
+function shapeIn(pieces: readonly PieceModel[], id: number | null, kind: PieceModel["kind"]): PieceModel | undefined {
+  return pieces.find((p) => p.fileId === id && p.kind === kind) ?? pieces.flatMap((p) => shapeIn(p.children, id, kind) ?? [])[0];
 }
 
 export type Afterwards =
@@ -27,9 +27,9 @@ export function madeAfterwards(bytes: Uint8Array, { comments, diagrams, workbook
   const deck = opened.ok ? readDeck(opened.doc) : null;
   if (!opened.ok || deck?.ok !== true) return failed(null, "check_failed", faultSaid("the deck does not read back"));
   let { doc } = opened;
-  const pieceOf = (line: Laid): PieceModel | undefined => shapeIn(deck.model.slides.find((s) => s.key === line.slideId)?.pieces ?? [], line.shape);
+  const pieceOf = (line: Laid, kind: PieceModel["kind"]): PieceModel | undefined => shapeIn(deck.model.slides.find((s) => s.key === line.slideId)?.pieces ?? [], line.shape, kind);
   for (const { edit, line, bytes: book } of workbooks) {
-    const part = pieceOf(line)?.kept?.parts[0];
+    const part = pieceOf(line, "chart")?.kept?.parts[0];
     const made = part === undefined ? null : chartFromBook(doc, part, book);
     if (made === null || !made.ok) {
       const { why = "kind", detail = "the chart is gone" } = made ?? {};
@@ -39,7 +39,7 @@ export function madeAfterwards(bytes: Uint8Array, { comments, diagrams, workbook
     doc = made.doc;
   }
   for (const { edit, line, text } of diagrams) {
-    const piece = pieceOf(line);
+    const piece = pieceOf(line, "smartart");
     const made = piece === undefined ? null : writeDiagramPoint(doc, piece, line.point ?? "", text);
     if (made === null || !made.ok)
       return made?.why === "drawn_otherwise"

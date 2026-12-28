@@ -164,8 +164,11 @@ export type DeckEdit =
    * place, its looks and its words may each be other ones.
    */
   | { readonly line: string; readonly text: string }
-  /** New lines after a line: paragraphs, rows, boxes, or a whole slide after a slide's own line. */
-  | { readonly after: string; readonly text: string }
+  /**
+   * New lines after a line: paragraphs, rows, boxes, or a whole slide after a slide's own line. After null a slide goes
+   * first of all, also in a deck that has none.
+   */
+  | { readonly after: string | null; readonly text: string }
   /** The line goes, a box with all it holds, a slide with its notes. */
   | { readonly remove: string }
   /** A line goes elsewhere with what stands under it: after another of its kind, or as the first of `under`'s. */
