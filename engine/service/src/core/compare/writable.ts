@@ -163,7 +163,7 @@ function likeOf(
 export class Classifier {
   readonly unwritable: Unwritable[] = [];
   readonly writes: Write[] = [];
-  private readonly pairsB: Map<number, Item>;
+  #pairs: { readonly b: ReadonlyMap<number, Item>; readonly a: ReadonlyMap<number, number> } | null = null;
   private readonly gone = new Set<string>();
 
   private readonly c: StoryCompare;
@@ -174,7 +174,15 @@ export class Classifier {
     this.c = c;
     this.a = a;
     this.b = b;
-    this.pairsB = partners(c);
+  }
+
+  /** The pairs of the story by b's item and by a's, for a block put in or taken out. */
+  private get pairs(): { readonly b: ReadonlyMap<number, Item>; readonly a: ReadonlyMap<number, number> } {
+    if (this.#pairs === null) {
+      const b = partners(this.c);
+      this.#pairs = { b, a: new Map([...b].map(([j, x]) => [x.index, j])) };
+    }
+    return this.#pairs;
   }
 
   private list(
@@ -245,8 +253,7 @@ export class Classifier {
   run(): Classified {
     const c = this.c;
     if (c.a === null || c.b === null || c.scope === "cmt") return this.whole();
-    const pairsA = new Map([...this.pairsB].map(([j, x]) => [x.index, j]));
-    c.steps.forEach((s, k) => this.step(s, k, pairsA));
+    c.steps.forEach((s, k) => this.step(s, k));
     this.containerEnds();
     return { unwritable: this.unwritable, writes: this.writes };
   }
@@ -289,15 +296,15 @@ export class Classifier {
     else this.list(result.kind, before, after, result.detail);
   }
 
-  private step(s: Step, k: number, pairsA: ReadonlyMap<number, number>): void {
+  private step(s: Step, k: number): void {
     if (s.k === "del") {
       if (!this.structural(s.a, "before"))
-        this.take(this.deleted(s.a, this.rowGone(s.a, pairsA)), s.a, null);
+        this.take(this.deleted(s.a, this.rowGone(s.a, this.pairs.a)), s.a, null);
       return;
     }
     if (s.k === "ins") {
       if (!this.structural(s.b, "after"))
-        this.take(this.inserted(s.b, placeAt(this.c, k, this.pairsB)), null, s.b);
+        this.take(this.inserted(s.b, placeAt(this.c, k, this.pairs.b)), null, s.b);
       return;
     }
     if (s.formatted)

@@ -691,11 +691,19 @@ function movedOf(was: Flat, story: Story, from: Mark): ReadonlyMap<object, objec
   return now;
 }
 
+/** What of the story's model a block names. */
+function elementsOf({ source: s, body }: ViewBlock): readonly object[] {
+  const own = s.k === "p" || s.k === "sect" ? [s.para] : s.k === "tbl" ? [s.table] : s.k === "sdt" ? [s.sdt] : s.k === "object" ? [s.piece, s.para] : [s.row, s.table, ...(s.cell === undefined ? [] : [s.cell])];
+  if (body.k === "text" && body.gone !== undefined) return [...own, ...body.gone];
+  return body.k === "opaque" && body.held !== undefined ? [...own, ...body.held.map((h) => h.para)] : own;
+}
+
 /** The earlier draft's blocks from a mark on, each of the element that stands in the story now. */
 function movedBlocks(was: Flat, from: Mark, now: ReadonlyMap<object, object>): ViewBlock[] {
   if (now.size === 0) return was.blocks.slice(from.view);
   const of = <T extends object>(x: T): T => (now.get(x) as T | undefined) ?? x;
   return was.blocks.slice(from.view).map((v): ViewBlock => {
+    if (!elementsOf(v).some((x) => now.has(x))) return v;
     const s = v.source;
     const source = ((): ViewSource => {
       switch (s.k) {

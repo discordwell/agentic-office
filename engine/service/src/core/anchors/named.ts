@@ -4,7 +4,7 @@
 // apart by their order. A stored map holds each entry's name, so the units of the file's next version from another
 // program, which can drop every id or number them anew, find the anchors they had (match.ts).
 import type { AnchorId, AnchorMap, AnyAnchorEntry, DraftRev, RetiredAnchor } from "@agentic-office/types";
-import { keptWith } from "../kept.ts";
+import { keptWith, sameAsBefore } from "../kept.ts";
 import { matched, PART } from "./match.ts";
 import { fresh, hash32, issuedBy } from "./mint.ts";
 
@@ -38,25 +38,45 @@ interface First {
 }
 const firstOf = (text: string): First => ({ text, part: part(`${text}\u00020`) });
 /** What a name comes of: its own words' part, those with what stands before them, and its id. */
-const partsOf = keptWith<{ readonly own: string; readonly placed: First; readonly id: First | null }>();
+interface Parts {
+  readonly own: string;
+  readonly placed: First;
+  readonly id: First | null;
+  /** The name where no unit before it has its words in its place, or its id. */
+  readonly first: string;
+}
+const partsOf = keptWith<Parts>();
+const partsIn = keptWith<readonly Parts[]>();
+const partsFor = (name: UnitName): Parts =>
+  partsOf(name, [], () => {
+    const [own, placed, id] = [part(name.own), firstOf(`${name.own}\u0002${name.place}`), name.id === "" ? null : firstOf(name.id)];
+    return { own, placed, id, first: `${own}${placed.part}${id?.part ?? ""}` };
+  });
 
 /** Names as stored entries hold them, no two of one file alike: those of the same words or the same id are counted. */
 export class StoredNames {
   readonly #seen = new Map<string, number>();
-  #counted({ text, part: first }: First): string {
+  /** How many units before this one had the text. */
+  #before({ text }: First): number {
     const n = this.#seen.get(text) ?? 0;
     this.#seen.set(text, n + 1);
-    return n === 0 ? first : part(`${text}\u0002${n}`);
+    return n;
+  }
+  #named({ own, placed, id, first }: Parts): string {
+    const [n, m] = [this.#before(placed), id === null ? 0 : this.#before(id)];
+    if (n === 0 && m === 0) return first;
+    const counted = (x: First, k: number): string => (k === 0 ? x.part : part(`${x.text}\u0002${k}`));
+    return `${own}${counted(placed, n)}${id === null ? "" : counted(id, m)}`;
   }
   of(name: UnitName): string {
-    const { own, placed, id } = partsOf(name, [], () => ({
-      own: part(name.own),
-      placed: firstOf(`${name.own}\u0002${name.place}`),
-      id: name.id === "" ? null : firstOf(name.id),
-    }));
-    return `${own}${this.#counted(placed)}${id === null ? "" : this.#counted(id)}`;
+    return this.#named(partsFor(name));
+  }
+  /** The names of the units of a run, the very list of an earlier draft where they are the same. */
+  ofRun(run: readonly UnitName[]): readonly string[] {
+    return asBefore(run, partsIn(run, [], () => run.map(partsFor)).map((p) => this.#named(p)));
   }
 }
+const asBefore = sameAsBefore<readonly string[]>();
 
 export function storedNames(names: readonly UnitName[]): string[] {
   const stored = new StoredNames();
@@ -67,6 +87,15 @@ export function storedNames(names: readonly UnitName[]): string[] {
 export function anchorNamed(name: string, issued: ReadonlySet<AnchorId>): AnchorId {
   const from = name.length > 2 * PART ? name.slice(2 * PART) : name;
   return fresh((draw) => hash32(`${from}\u0000${draw}`), issued);
+}
+
+const NONE: ReadonlySet<AnchorId> = new Set();
+const drawnFirst = keptWith<readonly AnchorId[]>();
+
+/** The anchors these names give in a file no version of which is known; null where two names draw the same. */
+export function anchorsNamed(runs: readonly (readonly string[])[]): AnchorId[] | null {
+  const anchors = runs.flatMap((names) => drawnFirst(names, [], () => names.map((name) => anchorNamed(name, NONE))));
+  return new Set(anchors).size === anchors.length ? anchors : null;
 }
 
 /** A map in the making: each unit has the anchor it had in `last`, its file's last known version, or one by its name. */

@@ -4,6 +4,7 @@
 import type { SlotCandidate, SlotKind } from "@agentic-office/contracts";
 import type { AnchorId } from "@agentic-office/types";
 import type { BoundDoc } from "../anchors/bind.ts";
+import { keptInPlace } from "../kept.ts";
 import type { ViewBlock } from "../projection/model.ts";
 import {
   fieldName,
@@ -105,15 +106,16 @@ function blockSlots(b: ViewBlock, at: SlotAt): Slot[] {
 
 /** Every slot of the document, in story and block order. */
 export function slotsOf(bound: BoundDoc): Slot[] {
-  const out: Slot[] = [];
-  bound.stories.forEach((s, story) =>
-    s.story.blocks.forEach((b, block) => {
-      const anchor = s.anchors[block];
-      if (anchor !== undefined) out.push(...blockSlots(b, { anchor, story, block }));
-    }),
+  return bound.stories.flatMap((s, story) =>
+    slotsBy(s.story.blocks, [s.anchors], [story], (from, to) =>
+      s.story.blocks.slice(from, to).flatMap((b, i) => {
+        const [block, anchor] = [from + i, s.anchors[from + i]];
+        return anchor === undefined ? [] : blockSlots(b, { anchor, story, block });
+      }),
+    ).flat(),
   );
-  return out;
 }
+const slotsBy = keptInPlace<readonly Slot[]>();
 
 const KIND: Readonly<Record<ControlProps["kind"], SlotKind | null>> = {
   rich_text: "rich_text",

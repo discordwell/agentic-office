@@ -93,11 +93,10 @@ const facts = tally((n, i, say) => {
   if (field !== undefined) say(field);
 });
 
-function scanPart(doc: OpenDocument, { name: part, contentType }: PackagePart, n: Named, into: MutableScan): void {
+function scanPart(doc: OpenDocument, { name: part, contentType }: PackagePart, all: Told, only: ReadonlySet<string> | null, into: MutableScan): void {
   const rels = new Set(relationshipsOf(doc, part).map((r) => r.id));
-  const all = facts(n);
   if (all.has(ANY_XML.test(contentType ?? "") ? "unbound|any" : "unbound")) into.unbound.add(part);
-  for (const [fact, times] of all) {
+  for (const [fact, times] of only === null ? all : [...only].flatMap((f) => (all.has(f) ? [[f, all.get(f) ?? 0] as const] : []))) {
     const at = fact.indexOf("|");
     const [what, of] = [fact.slice(0, at), fact.slice(at + 1)];
     if (what === "id") count(into.ids, of, times);
@@ -115,8 +114,35 @@ interface MutableScan {
   readonly outOfRange: Set<string>;
 }
 
-export function scan(doc: OpenDocument): Scan {
-  const hit = cache.get(doc);
+/** What a part's elements say, each with how often. */
+type Told = ReadonlyMap<string, number>;
+const told = (doc: OpenDocument): { readonly part: PackagePart; readonly all: Told }[] =>
+  packageParts(doc).flatMap((part) => (part.xml === null || part.name.endsWith(".rels") ? [] : [{ part, all: facts(nameElements(part.xml.tokens)) }]));
+
+const NOTHING: Told = new Map();
+/** A start's fact and its end's: whether a marker is closed hangs on both. */
+const ends = (fact: string): readonly string[] => {
+  const of = fact.slice(fact.indexOf("|") + 1);
+  return /^(?:open|close)\|/u.test(fact) ? [`open|${of}`, `close|${of}`] : [fact];
+};
+
+/** What a part of one package says otherwise, or more or less often, than the same part of the other: all the rest scans alike. */
+export function factsApart(base: OpenDocument, draft: OpenDocument): Set<string> {
+  const out = new Set<string>();
+  const was = new Map(told(base).map((x) => [x.part.name, x.all]));
+  const now = new Map(told(draft).map((x) => [x.part.name, x.all]));
+  for (const name of new Set([...was.keys(), ...now.keys()])) {
+    const [a, b] = [was.get(name) ?? NOTHING, now.get(name) ?? NOTHING];
+    const [r, s] = [base, draft].map((doc) => relationshipsOf(doc, name).map((x) => x.id).join("\n"));
+    if (a !== b) for (const [x, y] of [[a, b], [b, a]] as const) for (const [fact, times] of x) if (y.get(fact) !== times) for (const f of ends(fact)) out.add(f);
+    if (r !== s) for (const x of [a, b]) for (const fact of x.keys()) if (fact.startsWith("rel|")) out.add(fact);
+  }
+  return out;
+}
+
+/** `only`: the facts to scan for, all of them where it is null. */
+export function scan(doc: OpenDocument, only: ReadonlySet<string> | null = null): Scan {
+  const hit = only === null ? cache.get(doc) : undefined;
   if (hit !== undefined) return hit;
   const out: MutableScan = {
     ids: new Map(),
@@ -125,10 +151,7 @@ export function scan(doc: OpenDocument): Scan {
     unbound: new Set(),
     outOfRange: new Set(),
   };
-  for (const part of packageParts(doc)) {
-    if (part.xml === null || part.name.endsWith(".rels")) continue;
-    scanPart(doc, part, nameElements(part.xml.tokens), out);
-  }
-  cache.set(doc, out);
+  for (const { part, all } of told(doc)) scanPart(doc, part, all, only, out);
+  if (only === null) cache.set(doc, out);
   return out;
 }

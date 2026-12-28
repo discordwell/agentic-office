@@ -13,7 +13,7 @@ import {
 } from "@agentic-office/types";
 import { bindAnchors } from "../anchors/bind.ts";
 import { replaceParts } from "../opc/index.ts";
-import { keptWith } from "../kept.ts";
+import { keptByRun, keptInTurn, keptWith } from "../kept.ts";
 import type { ViewBlock } from "../projection/model.ts";
 import { viewOf } from "../projection/view.ts";
 import { acceptRevisions, idFloor, rejectRevisions, RevisionIds } from "../revisions/write/index.ts";
@@ -23,8 +23,11 @@ import {
   child,
   fieldName,
   placesOf,
+  placesWithin,
   type Named,
   type Piece,
+  type WBlock,
+  type WDoc,
   type WPara,
 } from "../wml/index.ts";
 import { spliceXml, type XmlSplice } from "../xml/index.ts";
@@ -59,18 +62,30 @@ export interface Counted {
 
 /** Each numbered body paragraph's number, by its element. */
 export function numbersByPara(state: DocState): ReadonlyMap<number, Counted> {
-  const view = viewOf(state.doc);
-  const out = new Map<number, Counted>();
-  const lists = new Map<string, (string | undefined)[]>();
-  for (const b of view.stories.find((s) => s.scope === "body")?.blocks ?? []) {
+  const { stories, wdoc } = viewOf(state.doc);
+  const blocks = stories.find((s) => s.scope === "body")?.blocks ?? [];
+  return new Map(
+    numbersBy(blocks, [wdoc.numbering], "[]", (from, to, left) => {
+      const lists = new Map<string, (string | null)[]>(JSON.parse(left));
+      const made = numbersIn(blocks.slice(from, to), wdoc.numbering, lists);
+      return { made, left: JSON.stringify([...lists]) };
+    }).flat(),
+  );
+}
+/** From run to run goes the number each list stands at on each level, as text, which compares. */
+const numbersBy = keptInTurn<readonly (readonly [number, Counted])[], string>();
+
+function numbersIn(blocks: readonly ViewBlock[], numbering: WDoc["numbering"], lists: Map<string, (string | null)[]>): (readonly [number, Counted])[] {
+  const out: (readonly [number, Counted])[] = [];
+  for (const b of blocks) {
     const list = b.body.k === "text" ? b.body.list : null;
     if (list === null || b.source.k !== "p" || (list.label ?? "") === "") continue;
-    const num = view.wdoc.numbering.nums.get(list.listId);
+    const num = numbering.nums.get(list.listId);
     const key = num?.abstract ?? `${list.listId}`;
-    const above = (lists.get(key) ?? []).slice(0, list.level);
-    above[list.level] = list.label ?? "";
+    const had = lists.get(key) ?? [];
+    const above = Array.from({ length: list.level + 1 }, (_, k) => (k === list.level ? (list.label ?? "") : (had[k] ?? null)));
     lists.set(key, above);
-    out.set(b.source.para.at, { numbers: [...above].filter((x) => x !== undefined), list: key });
+    out.push([b.source.para.at, { numbers: above.filter((x) => x !== null), list: key }]);
   }
   return out;
 }
@@ -88,28 +103,87 @@ export const targets = (state: DocState, numbers?: ReadonlyMap<number, Counted>)
 const targetsBy = keptWith<ReadonlyMap<string, Target>>();
 
 function targetsIn(state: DocState, numbers: ReadonlyMap<number, Counted>): ReadonlyMap<string, Target> {
-  const n = viewOf(state.doc).wdoc.stories.find((s) => s.scope === "body")?.named;
+  const story = viewOf(state.doc).wdoc.stories.find((s) => s.scope === "body");
   const out = new Map<string, Target>();
-  if (n === undefined) return out;
+  if (story === undefined) return out;
+  const n = story.named;
   const moved = movedTo(state);
-  const ends = new Map<string, number>();
-  for (const i of placesOf(n, "w:bookmarkEnd")) ends.set(attr(n, i, "w", "id") ?? "", i);
-  for (const i of placesOf(n, "w:bookmarkStart")) {
-    const name = attr(n, i, "w", "name");
-    if (name === undefined || out.has(name)) continue;
-    const para = paraAt(n, i);
+  const { marks, ends } = marksOf(n, story.blocks);
+  for (const m of marks) {
+    if (m.name === undefined || out.has(m.name)) continue;
+    const end = ends.get(m.id) ?? -1;
+    const { para, struck, words } = end === m.end ? m : markAt(n, m.start, end);
     const at = moved.get(para) ?? para;
-    const end = ends.get(attr(n, i, "w", "id") ?? "") ?? -1;
-    if (markDeleted(n, para) && end > i && textBetween(n, i, end) === "") continue;
-    const whole = at === para && end > i && paraAt(n, end) === para;
-    out.set(name, {
-      numbers: numbers.get(at)?.numbers ?? [],
-      words: whole ? textBetween(n, i, end) : null,
-      at,
-      moved: at !== para,
-    });
+    if (struck) continue;
+    out.set(m.name, { numbers: numbers.get(at)?.numbers ?? [], words: at === para ? words : null, at, moved: at !== para });
   }
   return out;
+}
+
+/** A bookmark by the token it starts at and the one it ends at, -1 for none. */
+interface Mark {
+  readonly start: number;
+  readonly end: number;
+  readonly name: string | undefined;
+  readonly id: string;
+  /** The paragraph that holds its start, or the next one. */
+  readonly para: number;
+  /** A pending deletion took its words and its paragraph. */
+  readonly struck: boolean;
+  /** Its words, where one paragraph holds it whole. */
+  readonly words: string | null;
+}
+
+function markAt(n: Named, start: number, end: number): Mark {
+  const para = paraAt(n, start);
+  const between = end > start ? textBetween(n, start, end) : null;
+  return {
+    start,
+    end,
+    name: attr(n, start, "w", "name"),
+    id: attr(n, start, "w", "id") ?? "",
+    para,
+    struck: between === "" && markDeleted(n, para),
+    words: between !== null && paraAt(n, end) === para ? between : null,
+  };
+}
+
+interface Marks {
+  /** The bookmarks that start in a run of blocks and stand for a paragraph of it, as if they end in the block, or nowhere. */
+  readonly marks: readonly Mark[];
+  readonly ends: readonly (readonly [string, number])[];
+}
+const marksBy = keptByRun<Marks>();
+
+/** The bookmarks of a story in their order, and the last end of each id. */
+function marksOf(n: Named, blocks: readonly WBlock[]): { readonly marks: readonly Mark[]; readonly ends: ReadonlyMap<string, number> } {
+  const runs = marksBy(blocks, [], [], (from, to) => marksFrom(n, blocks.slice(from, to)));
+  const [marks, ends] = [runs.flatMap((r) => r.marks), runs.flatMap((r) => r.ends)];
+  const told = new Set([...marks.map((m) => m.start), ...ends.map(([, i]) => i)]);
+  // Those between the blocks, and before a paragraph of another block.
+  const loose = (name: string): number[] => placesOf(n, name).filter((i) => !told.has(i));
+  const others = loose("w:bookmarkStart").map((i) => markAt(n, i, -1));
+  const last = [...ends, ...loose("w:bookmarkEnd").map((i) => [attr(n, i, "w", "id") ?? "", i] as const)];
+  return {
+    marks: others.length === 0 ? marks : [...marks, ...others].sort((a, b) => a.start - b.start),
+    ends: new Map(last.sort((a, b) => a[1] - b[1])),
+  };
+}
+
+function marksFrom(n: Named, blocks: readonly WBlock[]): Marks {
+  const [marks, ends]: [Mark[], (readonly [string, number])[]] = [[], []];
+  for (const b of blocks) {
+    const from = b.k === "p" ? (b.held?.at ?? b.at) : b.at;
+    const to = n.t.pair[from] ?? from;
+    const own = placesWithin(n, "w:bookmarkEnd", from, to).map((i) => [attr(n, i, "w", "id") ?? "", i] as const);
+    ends.push(...own);
+    const by = new Map(own);
+    for (const i of placesWithin(n, "w:bookmarkStart", from, to)) {
+      const m = markAt(n, i, by.get(attr(n, i, "w", "id") ?? "") ?? -1);
+      if (m.para >= from && m.para <= to) marks.push(m);
+    }
+  }
+  return { marks, ends };
 }
 
 function* fieldsIn(pieces: readonly Piece[]): Generator<Field> {
@@ -118,6 +192,19 @@ function* fieldsIn(pieces: readonly Piece[]): Generator<Field> {
     else if (p.k === "link" || p.k === "control") yield* fieldsIn(p.children);
   }
 }
+
+interface FieldAt {
+  readonly source: ViewBlock["source"];
+  readonly p: WPara;
+  readonly f: Field;
+  readonly kind: string;
+}
+const fieldsBy = keptByRun<readonly FieldAt[]>();
+/** The fields of a story's blocks, in their order. */
+const fieldsOf = (blocks: readonly ViewBlock[]): readonly FieldAt[] =>
+  fieldsBy(blocks, [], [], (from, to) =>
+    blocks.slice(from, to).flatMap(({ source }) => parasIn(source).flatMap((p) => [...fieldsIn(p.pieces)].map((f): FieldAt => ({ source, p, f, kind: fieldName(f.instr) })))),
+  ).flat();
 
 interface RefsDone extends Recounted {
   /** The fields a write cannot refresh: a table of contents, page numbers, a reference in a form not known. */
@@ -328,19 +415,18 @@ function refreshRefs(
     if (n === undefined) return;
     const led = made.names.size === 0 ? [] : pointersIn(n);
     const references = new Set(led.flatMap((p) => (p.k === "reference" ? [p.at] : [])));
-    for (const { source } of story.blocks)
-      for (const p of parasIn(source))
-        for (const f of fieldsIn(p.pieces)) {
-          const kind = fieldName(f.instr);
-          const body = story.scope === "body" && source.k === "p";
-          if (renumbered && body && (kind === "TOC" || kind === "PAGEREF"))
-            left.add(kind === "TOC" ? "the table of contents" : "page numbers");
-          const done = refreshed(changes, n, f, p, references);
-          if (done.left) left.add(`the reference "${shown(f.result).trim()}"`);
-          if (done.splices.length === 0) continue;
-          splices.set(story.part, [...(splices.get(story.part) ?? []), ...done.splices]);
-          sources.add(source);
-        }
+    for (const { source, p, f, kind } of fieldsOf(story.blocks)) {
+      const body = story.scope === "body" && source.k === "p";
+      if (renumbered && body && (kind === "TOC" || kind === "PAGEREF"))
+        left.add(kind === "TOC" ? "the table of contents" : "page numbers");
+      // No other field shows what a bookmark stands for, and none leads to a copy where there is none.
+      if (kind !== "REF" && references.size === 0) continue;
+      const done = refreshed(changes, n, f, p, references);
+      if (done.left) left.add(`the reference "${shown(f.result).trim()}"`);
+      if (done.splices.length === 0) continue;
+      splices.set(story.part, [...(splices.get(story.part) ?? []), ...done.splices]);
+      sources.add(source);
+    }
   });
   return { sources, splices, left: [...left] };
 }

@@ -10,11 +10,11 @@ import type {
   StoryScope,
   TurnStamp,
 } from "@agentic-office/types";
-import { AnchorMapMismatch, bindAnchors, type BoundDoc } from "../anchors/bind.ts";
+import { AnchorMapMismatch, bindAnchors, blocksOf, ByAnchor, type BoundDoc, type BoundStory } from "../anchors/bind.ts";
 import { keyedNotes } from "../anchors/note-names.ts";
 import { increasing } from "../compare/align.ts";
 import { compareDocs } from "../compare/compare.ts";
-import { keptWith } from "../kept.ts";
+import { keptByRun, keptInPlace, keptWith } from "../kept.ts";
 import { shownText } from "../projection/box-words.ts";
 import type { ViewBlock, ViewBody } from "../projection/model.ts";
 import type { RawPending } from "../projection/present.ts";
@@ -100,14 +100,28 @@ const keyedBy = keptWith<readonly [ShownStories, ShownStories]>();
 
 function keyedAnew(b: BoundDoc, a: BoundDoc): readonly [ShownStories, ShownStories] {
   const keys = keyedNotes(b, a);
-  const keyed = (bound: BoundDoc, key: (text: string) => string): ShownStories =>
-    shownOf(bound).map((s) =>
-      s.map((x) => {
+  const keyed = (bound: BoundDoc, key: (text: string) => string): ShownStories => {
+    const out = shownOf(bound).map((s) => {
+      const told = s.slice();
+      for (const i of withTokens(s, [], [], (from, to) => tokensIn(s, from, to)).flat()) {
+        const x = s[i] as Shown;
         const text = flattenControls(key(x.text));
-        return text === x.text ? x : { ...x, text };
-      }),
-    );
+        if (text !== x.text) told[i] = { ...x, text };
+      }
+      return told;
+    });
+    BOUND.set(out, bound);
+    return out;
+  };
   return [keyed(b, keys[0]), keyed(a, keys[1])];
+}
+
+/** The blocks whose text holds a token, as a note's or a control's: no other text is keyed. */
+const withTokens = keptInPlace<readonly number[]>();
+function tokensIn(shown: readonly Shown[], from: number, to: number): number[] {
+  const out: number[] = [];
+  for (let i = from; i < to; i++) if (shown[i]?.text.includes("⟦") === true) out.push(i);
+  return out;
 }
 
 /** Two drafts' texts keyed so that a note token names its note alike in both; as they are when anchors do not fit. */
@@ -129,30 +143,37 @@ function bindOrNull(state: DocState): BoundDoc | null {
 }
 
 const SHOWN = new WeakMap<BoundDoc, ShownStories>();
+/** The draft each list of its stories' blocks is of. */
+const BOUND = new WeakMap<ShownStories, BoundDoc>();
 
 function shownOf(bound: BoundDoc): ShownStories {
   const shown = SHOWN.get(bound) ?? shownIn(bound);
   SHOWN.set(bound, shown);
+  BOUND.set(shown, bound);
   return shown;
 }
 
-function shownIn(bound: BoundDoc): (readonly Shown[])[] {
-  return bound.stories.map((s) => {
-    const inRows = Map.groupBy(
-      s.story.blocks.flatMap((b) => (b.body.k === "row" && b.body.pending.length > 0 ? [b.body] : [])),
-      (row) => row.table,
-    );
-    return s.story.blocks.map((b, i): Shown => {
-      const body = b.body;
-      return {
-        anchor: s.anchors[i] ?? ("" as AnchorId),
-        scope: b.scope,
-        kind: b.kind,
-        text: shownText(body),
-        pending: pendingOf(body, s.story.blocks, inRows.get(i)?.flatMap((row) => row.pending) ?? []),
-        place: b.place,
-      };
-    });
+const shownIn = (bound: BoundDoc): (readonly Shown[])[] =>
+  bound.stories.map((s) => shownBy(s.story.blocks, [s.anchors], [], (from, to) => shownFrom(s, from, to)).flat());
+const shownBy = keptByRun<readonly Shown[]>();
+
+/** The blocks of a story from one to another, which hold their tables whole. */
+function shownFrom(s: BoundStory, from: number, to: number): Shown[] {
+  const blocks = s.story.blocks.slice(from, to);
+  const inRows = Map.groupBy(
+    blocks.flatMap((b) => (b.body.k === "row" && b.body.pending.length > 0 ? [b.body] : [])),
+    (row) => row.table,
+  );
+  return blocks.map((b, i): Shown => {
+    const body = b.body;
+    return {
+      anchor: s.anchors[from + i] ?? ("" as AnchorId),
+      scope: b.scope,
+      kind: b.kind,
+      text: shownText(body),
+      pending: pendingOf(body, s.story.blocks, inRows.get(from + i)?.flatMap((row) => row.pending) ?? []),
+      place: b.place,
+    };
   });
 }
 
@@ -162,28 +183,30 @@ export function shownStories(state: DocState): readonly (readonly Shown[])[] | n
   return bound === null ? null : shownOf(bound);
 }
 
-/** Each list item's and numbered heading's computed label, by anchor; empty when the anchors do not fit. */
-export function labelsOf(state: DocState): Map<AnchorId, string> {
-  const out = new Map<AnchorId, string>();
-  try {
-    for (const s of bindAnchors(viewOf(state.doc), state.anchors).stories)
-      s.story.blocks.forEach((b, i) => {
-        const label = b.body.k === "text" ? (b.body.list?.label ?? null) : null;
-        const anchor = s.anchors[i];
-        if (label !== null && anchor !== undefined) out.set(anchor, label);
-      });
-  } catch (error) {
-    if (!(error instanceof AnchorMapMismatch)) throw error;
-  }
-  return out;
+/**
+ * The list items and numbered headings of a draft whose computed label is another than the one an earlier draft gave
+ * them, in their order, with both; none when the anchors do not fit.
+ */
+export function relabelled(before: DocState, after: DocState): Map<AnchorId, { readonly was: string; readonly now: string }> {
+  const [had, has] = [bindOrNull(before), bindOrNull(after)];
+  if (had === null || has === null) return new Map();
+  const label = (b: ViewBlock | undefined): string | null => (b?.body.k === "text" ? (b.body.list?.label ?? null) : null);
+  return new Map(
+    blocksOf(has)
+      .against(blocksOf(had))
+      .flatMap(([anchor, b, a]) => {
+        const [now, was] = [label(b), label(a)];
+        return now !== null && was !== null && now !== was ? [[anchor, { was, now }] as const] : [];
+      }),
+  );
 }
 
-const BY_ANCHOR = new WeakMap<ShownStories, ReadonlyMap<AnchorId, Shown>>();
+const NONE: ReadonlyMap<AnchorId, Shown> = new Map();
 
+/** The blocks of a draft by their anchors, as shownStories or keyedStories gives them; of no draft, none. */
 export function byAnchor(stories: ShownStories): ReadonlyMap<AnchorId, Shown> {
-  const by = BY_ANCHOR.get(stories) ?? new Map(stories.flat().map((b) => [b.anchor, b] as const));
-  BY_ANCHOR.set(stories, by);
-  return by;
+  const bound = BOUND.get(stories);
+  return bound === undefined ? NONE : new ByAnchor(bound, stories);
 }
 
 /** A block that differs between two drafts: its text changed, it is only in one of them, or a decision took its change. */
@@ -204,17 +227,19 @@ export function differences(
   decided: ReadonlySet<RevisionKey> = new Set(),
 ): Difference[] {
   const took = (s: Shown): boolean => s.pending.some((p) => decided.has(p.key));
-  const out: Difference[] = [];
-  for (const [anchor, b] of before) {
-    const a = after.get(anchor);
-    if (a === undefined) out.push({ anchor, change: "deleted", before: b, after: null });
-    else if (a.text !== b.text || a.kind !== b.kind || took(b) || took(a))
-      out.push({ anchor, change: "text", before: b, after: a });
-  }
-  for (const [anchor, a] of after)
-    if (!before.has(anchor)) out.push({ anchor, change: "inserted", before: null, after: a });
-  return out;
+  // Blocks shown alike in both can yet show a change that a decision took.
+  const pairs = before instanceof ByAnchor && after instanceof ByAnchor && decided.size === 0 ? before.against(after) : everyPair(before, after);
+  return pairs.flatMap(([anchor, b, a]): Difference[] => {
+    if (b === undefined) return a === undefined ? [] : [{ anchor, change: "inserted", before: null, after: a }];
+    if (a === undefined) return [{ anchor, change: "deleted", before: b, after: null }];
+    return a.text !== b.text || a.kind !== b.kind || took(b) || took(a) ? [{ anchor, change: "text", before: b, after: a }] : [];
+  });
 }
+
+const everyPair = <T>(before: ReadonlyMap<AnchorId, T>, after: ReadonlyMap<AnchorId, T>): (readonly [AnchorId, T | undefined, T | undefined])[] => [
+  ...[...before].map(([anchor, b]) => [anchor, b, after.get(anchor)] as const),
+  ...[...after].flatMap(([anchor, a]) => (before.has(anchor) ? [] : [[anchor, undefined, a] as const])),
+];
 
 /**
  * Every block of the tables among `anchors`, in a draft, with its accepted text now: null for a cell the turn
@@ -269,42 +294,46 @@ const ALL: ReadonlySet<string> = new Set([
   "section_mark",
 ]);
 
+interface InTable {
+  readonly members: readonly AnchorId[];
+  readonly text: string;
+}
+const tablesBy = keptByRun<readonly (readonly [AnchorId, InTable])[]>();
+
 /** Each table and row of a draft: the blocks inside it, rows, cells and their paragraphs, and its text by row. */
-export function tablesIn(
-  state: DocState,
-): Map<AnchorId, { readonly members: readonly AnchorId[]; readonly text: string }> {
-  const out = new Map<AnchorId, { readonly members: readonly AnchorId[]; readonly text: string }>();
-  const stories = shownStories(state);
-  if (stories === null) return out;
-  const bound = bindAnchors(viewOf(state.doc), state.anchors);
-  bound.stories.forEach((s, k) => {
-    const shown = stories[k] ?? [];
-    const blocks = s.story.blocks;
-    // A block's descendants follow it in reading order, as long as their paths start with its own.
-    const under = (i: number, kinds: ReadonlySet<string>): number[] => {
-      const path = blocks[i]?.path ?? [];
-      const out: number[] = [];
-      for (let j = i + 1; j < blocks.length; j++) {
-        const b = blocks[j];
-        if (b === undefined || !path.every((x, d) => b.path[d] === x)) break;
-        if (kinds.has(b.kind)) out.push(j);
-      }
-      return out;
-    };
-    const texts = (i: number): string =>
-      under(i, TEXTS)
-        .flatMap((j) => ((shown[j]?.text ?? "") === "" ? [] : [shown[j]?.text ?? ""]))
-        .join(" ¶ ");
-    // A row reads as its cells joined by " | ", as the receipts and the folder print it; a table as its rows.
-    const rowText = (i: number): string => under(i, CELL).map(texts).join(" | ");
-    blocks.forEach((t, i) => {
-      const block = shown[i];
-      if ((t.kind !== "table" && t.kind !== "row") || block === undefined) return;
-      const inside = under(i, ALL).flatMap((j) => (shown[j] === undefined ? [] : [shown[j]]));
-      const text = t.kind === "row" ? rowText(i) : under(i, ROW).map(rowText).join("\n");
-      out.set(block.anchor, { members: inside.map((b) => b.anchor), text });
-    });
-  });
+export function tablesIn(state: DocState): Map<AnchorId, InTable> {
+  const bound = bindOrNull(state);
+  if (bound === null) return new Map();
+  const shown = shownOf(bound);
+  return new Map(bound.stories.flatMap((s, k) => tablesBy(s.story.blocks, [s.anchors], [], (from, to) => tablesFrom(s.story.blocks, shown[k] ?? [], from, to)).flat()));
+}
+
+/** The tables and rows of a story from one block to another, which hold them whole. */
+function tablesFrom(blocks: readonly ViewBlock[], shown: readonly Shown[], from: number, to: number): (readonly [AnchorId, InTable])[] {
+  // A block's descendants follow it in reading order, as long as their paths start with its own.
+  const under = (i: number, kinds: ReadonlySet<string>): number[] => {
+    const path = blocks[i]?.path ?? [];
+    const out: number[] = [];
+    for (let j = i + 1; j < to; j++) {
+      const b = blocks[j];
+      if (b === undefined || !path.every((x, d) => b.path[d] === x)) break;
+      if (kinds.has(b.kind)) out.push(j);
+    }
+    return out;
+  };
+  const texts = (i: number): string =>
+    under(i, TEXTS)
+      .flatMap((j) => ((shown[j]?.text ?? "") === "" ? [] : [shown[j]?.text ?? ""]))
+      .join(" ¶ ");
+  // A row reads as its cells joined by " | ", as the receipts and the folder print it; a table as its rows.
+  const rowText = (i: number): string => under(i, CELL).map(texts).join(" | ");
+  const out: (readonly [AnchorId, InTable])[] = [];
+  for (let i = from; i < to; i++) {
+    const [kind, block] = [blocks[i]?.kind, shown[i]];
+    if ((kind !== "table" && kind !== "row") || block === undefined) continue;
+    const members = under(i, ALL).flatMap((j) => (shown[j] === undefined ? [] : [shown[j].anchor]));
+    out.push([block.anchor, { members, text: kind === "row" ? rowText(i) : under(i, ROW).map(rowText).join("\n") }]);
+  }
   return out;
 }
 
@@ -325,8 +354,17 @@ function placesOf(state: DocState): Map<AnchorId, number> {
   return out;
 }
 
+/** Whether each block that both drafts hold stands at the same place in both. */
+const inPlace = (a: BoundDoc, b: BoundDoc): boolean =>
+  a.stories.length === b.stories.length &&
+  a.stories.every((s, k) => {
+    const [scope, now] = [b.stories[k]?.story.scope, b.stories[k]?.anchors ?? []];
+    return scope === s.story.scope && now.length === s.anchors.length && (now === s.anchors || s.anchors.every((x, i) => now[i] === x || !b.at.has(x)));
+  });
+
 /** The tables and paragraphs a write moved whole (ops/table-move.ts): blocks of both drafts, in another order. */
 function movedWhole(base: DocState, draft: DocState): AnchorId[] {
+  if (inPlace(bindAnchors(viewOf(base.doc), base.anchors), bindAnchors(viewOf(draft.doc), draft.anchors))) return [];
   const was = placesOf(base);
   const pairs = [...placesOf(draft)].flatMap(([a, now]): [AnchorId, readonly [number, number]][] => {
     const from = was.get(a);

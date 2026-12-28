@@ -3,9 +3,10 @@
 // difference must be one a live op declared.
 import type { DocState } from "@agentic-office/contracts";
 import type { AnchorId, PartName } from "@agentic-office/types";
-import { AnchorMapMismatch, bindAnchors } from "../anchors/bind.ts";
+import { AnchorMapMismatch, bindAnchors, type BoundStory } from "../anchors/bind.ts";
 import { picturesOf } from "../constructs/alt.ts";
 import { chartPartOf } from "../constructs/chart.ts";
+import { keptByRun } from "../kept.ts";
 import { relationshipsOf, samePart } from "../opc/index.ts";
 import { viewOf } from "../projection/view.ts";
 import { frameOf, imageIdOf } from "../wml/frames.ts";
@@ -32,18 +33,24 @@ function lookOf(state: DocState, part: PartName, n: Named, el: number, alt: stri
   return { rest: JSON.stringify([alt, f.width, f.height, file, cuts]), chart: chartPartOf(state.doc, part, n, f) };
 }
 
+type Pictured = readonly [AnchorId, ReturnType<typeof picturesOf>];
+const picturedBy = keptByRun<readonly Pictured[]>();
+
+const picturedFrom = (s: BoundStory, from: number, to: number): Pictured[] =>
+  s.story.blocks.slice(from, to).flatMap((b, i): Pictured[] => {
+    const [anchor, pictures] = [s.anchors[from + i], picturesOf(b.source)];
+    return anchor === undefined || pictures.length === 0 ? [] : [[anchor, pictures]];
+  });
+
 function picturesShown(state: DocState): Map<AnchorId, readonly Shown[]> {
   const out = new Map<AnchorId, readonly Shown[]>();
   try {
     const bound = bindAnchors(viewOf(state.doc), state.anchors);
     for (const s of bound.stories) {
       const n = bound.view.wdoc.stories.find((x) => x.scope === s.story.scope)?.named;
-      s.story.blocks.forEach((b, i) => {
-        const anchor = s.anchors[i];
-        const pictures = picturesOf(b.source);
-        if (n === undefined || anchor === undefined || pictures.length === 0) return;
+      if (n === undefined) continue;
+      for (const [anchor, pictures] of picturedBy(s.story.blocks, [s.anchors], [], (from, to) => picturedFrom(s, from, to)).flat())
         out.set(anchor, pictures.map((p) => ({ label: p.label, ...lookOf(state, s.story.part, n, p.el, p.alt) })));
-      });
     }
   } catch (error) {
     if (!(error instanceof AnchorMapMismatch)) throw error;

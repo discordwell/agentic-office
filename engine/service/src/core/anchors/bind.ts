@@ -3,6 +3,7 @@
 import type { AnchorId, AnchorMap } from "@agentic-office/types";
 import { keptWith } from "../kept.ts";
 import { pathKey, type DocView, type StoryView, type ViewBlock } from "../projection/model.ts";
+import { earlier, type XmlTokens } from "../xml/index.ts";
 
 export interface BoundStory {
   readonly story: StoryView;
@@ -21,8 +22,12 @@ export class AnchorMapMismatch extends Error {
   override readonly name: string = "AnchorMapMismatch";
 }
 
-const samePlace = (a: Pick<ViewBlock, "scope" | "path">, b: Pick<ViewBlock, "scope" | "path">): boolean =>
-  a.scope === b.scope && (a.path === b.path || (a.path.length === b.path.length && a.path.every((x, k) => x === b.path[k])));
+function samePlace(a: Pick<ViewBlock, "scope" | "path">, b: Pick<ViewBlock, "scope" | "path">): boolean {
+  const [x, y] = [a.path, b.path];
+  if (a.scope !== b.scope || x.length !== y.length) return false;
+  if (x !== y) for (let k = 0; k < x.length; k++) if (x[k] !== y[k]) return false;
+  return true;
+}
 
 /**
  * The entry of `map` for each of `blocks`, undefined for none. A map names the blocks in the order of the draft it was
@@ -51,19 +56,66 @@ export function entriesAt<E extends Pick<ViewBlock, "scope" | "path">>(entries: 
 /** By the view and its blocks' anchors, whatever map gives them: what is worked out of it serves each session on the file. */
 const boundBy = keptWith<BoundDoc>();
 
+/** By the tokens of a document's main part, what was last bound of it. */
+const LAST = new WeakMap<XmlTokens, WeakRef<BoundDoc>>();
+
 function boundIn(view: DocView, all: readonly AnchorId[]): BoundDoc {
-  const at = new Map<AnchorId, { story: number; block: number }>();
+  const t = view.wdoc.stories[0]?.named.t;
+  const last = t === undefined ? undefined : (LAST.get(t)?.deref() ?? earlier(t, (was) => LAST.get(was)?.deref())?.was);
   let from = 0;
   const stories = view.stories.map((story, s): BoundStory => {
     const anchors = all.slice(from, from + story.blocks.length);
     from += story.blocks.length;
-    anchors.forEach((anchor, i) => {
-      if (at.has(anchor)) throw new AnchorMapMismatch(`anchor ${anchor} names two blocks`);
-      at.set(anchor, { story: s, block: i });
-    });
-    return { story, anchors };
+    return { story, anchors: sameList(last?.stories[s]?.anchors, anchors) };
   });
-  return { view, stories, at };
+  const out = { view, stories, at: (last === undefined ? null : placesAfter(last, stories)) ?? placesIn(stories) };
+  if (t !== undefined) LAST.set(t, new WeakRef(out));
+  return out;
+}
+
+/** `now`, as `was` where the two are alike, and else each anchor as the very string that stands at its place in `was`. */
+function sameList(was: readonly AnchorId[] | undefined, now: readonly AnchorId[]): readonly AnchorId[] {
+  if (was === undefined) return now;
+  let alike = was.length === now.length;
+  const out = now.map((a, i) => {
+    if (a === was[i]) return was[i];
+    alike = false;
+    return a;
+  });
+  return alike ? was : out;
+}
+
+function placesIn(stories: readonly BoundStory[]): BoundDoc["at"] {
+  const at = new Map<AnchorId, { story: number; block: number }>();
+  stories.forEach(({ anchors }, story) =>
+    anchors.forEach((anchor, block) => {
+      if (at.has(anchor)) throw new AnchorMapMismatch(`anchor ${anchor} names two blocks`);
+      at.set(anchor, { story, block });
+    }),
+  );
+  return at;
+}
+
+/** So many blocks of another anchor than an earlier draft's are set right among its places; for more, all are set anew. */
+const FEW = 1_000;
+
+/** Where each anchor is, by where it was in an earlier draft of as many blocks; null where that says too little. */
+function placesAfter(last: BoundDoc, stories: readonly BoundStory[]): BoundDoc["at"] | null {
+  if (last.stories.length !== stories.length || stories.some((s, k) => s.anchors.length !== last.stories[k]?.anchors.length)) return null;
+  const other: { readonly was: AnchorId; readonly now: AnchorId; readonly story: number; readonly block: number }[] = [];
+  for (const [story, { anchors }] of stories.entries()) {
+    const had = last.stories[story]?.anchors ?? [];
+    if (had !== anchors) anchors.forEach((now, block) => had[block] !== now && other.push({ was: had[block] as AnchorId, now, story, block }));
+  }
+  if (other.length === 0) return last.at;
+  if (other.length > FEW) return null;
+  const at = new Map(last.at);
+  for (const { was } of other) at.delete(was);
+  for (const { now, story, block } of other) {
+    if (at.has(now)) return null;
+    at.set(now, { story, block });
+  }
+  return at;
 }
 
 const bound = new WeakMap<AnchorMap, WeakMap<DocView, BoundDoc>>();
@@ -89,3 +141,79 @@ export function bindAnchors(view: DocView, map: AnchorMap): BoundDoc {
   byView.set(view, out);
   return out;
 }
+
+/** What `said` holds of each block of a draft, story by story, by the block's anchor. */
+export class ByAnchor<T> implements ReadonlyMap<AnchorId, T> {
+  readonly bound: BoundDoc;
+  readonly #said: readonly (readonly T[])[];
+
+  constructor(bound: BoundDoc, said: readonly (readonly T[])[]) {
+    this.bound = bound;
+    this.#said = said;
+  }
+
+  get(anchor: AnchorId): T | undefined {
+    const at = this.bound.at.get(anchor);
+    return at === undefined ? undefined : this.#said[at.story]?.[at.block];
+  }
+  has(anchor: AnchorId): boolean {
+    return this.bound.at.has(anchor);
+  }
+  get size(): number {
+    return this.bound.at.size;
+  }
+  *entries(): MapIterator<[AnchorId, T]> {
+    for (const [k, { anchors }] of this.bound.stories.entries()) for (const [i, anchor] of anchors.entries()) yield [anchor, this.#said[k]?.[i] as T];
+  }
+  [Symbol.iterator](): MapIterator<[AnchorId, T]> {
+    return this.entries();
+  }
+  *keys(): MapIterator<AnchorId> {
+    for (const { anchors } of this.bound.stories) yield* anchors;
+  }
+  *values(): MapIterator<T> {
+    for (const said of this.#said) yield* said;
+  }
+  forEach(each: (value: T, anchor: AnchorId, map: ReadonlyMap<AnchorId, T>) => void): void {
+    for (const [anchor, value] of this) each(value, anchor, this);
+  }
+
+  /**
+   * Each block that `later` says something else of, or the same in another object: this draft's in their order, then those
+   * that `later` alone has, in theirs.
+   */
+  against(later: ByAnchor<T>): (readonly [AnchorId, T | undefined, T | undefined])[] {
+    const out: (readonly [AnchorId, T | undefined, T | undefined])[] = [];
+    const [was, now] = [this.bound.stories, later.bound.stories];
+    was.forEach(({ anchors }, k) => {
+      const [beside, said, says] = [now[k]?.anchors, this.#said[k], later.#said[k]];
+      for (let i = 0; i < anchors.length; i++) {
+        const anchor = anchors[i] as AnchorId;
+        const [a, b] = [said?.[i], beside?.[i] === anchor ? says?.[i] : later.get(anchor)];
+        if (a !== b) out.push([anchor, a, b]);
+      }
+    });
+    now.forEach(({ anchors }, k) => {
+      const [beside, says] = [was[k]?.anchors, later.#said[k]];
+      if (beside === anchors) return;
+      for (let i = 0; i < anchors.length; i++) {
+        const anchor = anchors[i] as AnchorId;
+        if (beside?.[i] !== anchor && !this.has(anchor)) out.push([anchor, undefined, says?.[i]]);
+      }
+    });
+    return out;
+  }
+}
+
+/** Those of the anchors that name a block of a draft, each once, in the order of its blocks. */
+export const inOrder = ({ at }: BoundDoc, anchors: Iterable<AnchorId>): AnchorId[] =>
+  [...new Set(anchors)]
+    .flatMap((anchor) => {
+      const place = at.get(anchor);
+      return place === undefined ? [] : [{ anchor, ...place }];
+    })
+    .sort((a, b) => a.story - b.story || a.block - b.block)
+    .map((x) => x.anchor);
+
+/** Each block of a draft by its anchor. */
+export const blocksOf = (bound: BoundDoc): ByAnchor<ViewBlock> => new ByAnchor(bound, bound.stories.map((s) => s.story.blocks));

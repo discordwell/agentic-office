@@ -26,11 +26,14 @@ function sourceToken(s: ViewSource): number {
 
 const INDEXES = new WeakMap<BoundDoc, BlockIndex>();
 
-export function blockIndex(bound: BoundDoc): BlockIndex {
-  const index = INDEXES.get(bound) ?? indexOf(bound);
-  INDEXES.set(bound, index);
-  return index;
-}
+/** The index of a draft's blocks, made when it is first asked for a token. */
+export const blockIndex = (bound: BoundDoc): BlockIndex => ({
+  anchorAt(part, token) {
+    const index = INDEXES.get(bound) ?? indexOf(bound);
+    INDEXES.set(bound, index);
+    return index.anchorAt(part, token);
+  },
+});
 
 function indexOf(bound: BoundDoc): BlockIndex {
   const byPart = new Map<

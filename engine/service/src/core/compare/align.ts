@@ -228,11 +228,12 @@ function keepCells(a: readonly Item[], b: readonly Item[], pairs: Pairs): void {
   }
 }
 
-/** Whether each block of the one stands in the other at its place, under its anchor: then each pairs with itself. */
-const inStep = (a: readonly Item[], b: readonly Item[]): boolean =>
+/** Whether each block of the one stands in the other at its place, under its anchor: then each pairs with the one there. */
+export const inStep = (a: readonly Item[], b: readonly Item[]): boolean =>
   a.length === b.length &&
   a.every((x, k) => {
     const y = b[k];
+    if (x === y) return x.anchor !== null;
     return y !== undefined && x.anchor !== null && x.anchor === y.anchor && x.row === y.row && x.column === y.column && compatible(x, y);
   });
 

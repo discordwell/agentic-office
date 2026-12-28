@@ -3,21 +3,22 @@
 // runs past it. Cut is said only where the words need more than the box gives by more than the measure's band: a
 // measured face's 2%, a substitute's 15% on the lines its breaks alone make.
 import type { AnchorId } from "@agentic-office/types";
-import type { BoundDoc } from "../anchors/bind.ts";
+import type { BoundDoc, BoundStory } from "../anchors/bind.ts";
+import { keptByRun } from "../kept.ts";
+import type { StyleSheet } from "../styles/index.ts";
 import {
   attr,
   child,
   children,
+  metricPage,
   type Named,
   type ObjectPiece,
-  type WBlock,
-  type WDoc,
   type WPara,
   type WRow,
 } from "../wml/index.ts";
 import { intAttr } from "../wml/names.ts";
 import { descendant } from "../wml/objects.ts";
-import { cellsCut } from "./cells.ts";
+import { cellsCut, type Page } from "./cells.ts";
 import { wordsIn } from "./measure.ts";
 import { levelRoom, linesSaid, pts, SOONER, uprightRoom, type Drawn, type Held } from "./room.ts";
 
@@ -87,21 +88,15 @@ function heldSaid(
     : { text: cut(pts(tight.pt)), level: { pt: tight.pt, lines: tight.lines, high: held.height, rows: 0 } };
 }
 
-const held = (wdoc: WDoc, blocks: readonly WBlock[], width: number, height: number): Held => ({
-  sheet: wdoc.sheet,
-  blocks,
-  width,
-  height,
-});
 
 /** A paragraph's text boxes of a fixed size whose words have no room there, or room by a hair. */
-function boxesCut(wdoc: WDoc, n: Named, boxes: readonly ObjectPiece[]): Said[] {
+function boxesCut(sheet: StyleSheet, n: Named, boxes: readonly ObjectPiece[]): Said[] {
   return boxes.flatMap((p, k) => {
     const box = boxOf(n, p.el);
     if (box === null) return [];
     const high = `a text box ${pts(box.height)} pt high`;
     const said = heldSaid(
-      held(wdoc, p.inner, box.width, box.height),
+      { sheet, blocks: p.inner, width: box.width, height: box.height },
       box.upright,
       high,
       (pt) => `${high} holds words that need ${pt} pt: Word cuts off what runs below; make it higher, or its words smaller`,
@@ -111,7 +106,7 @@ function boxesCut(wdoc: WDoc, n: Named, boxes: readonly ObjectPiece[]): Said[] {
 }
 
 /** The same of a paragraph in a frame of an exact height, by its framePr's width and height. */
-function frameCut(wdoc: WDoc, n: Named, para: WPara): Said[] {
+function frameCut(sheet: StyleSheet, n: Named, para: WPara): Said[] {
   const pPr = child(n, para.at, "w:pPr");
   const frame = pPr < 0 ? -1 : child(n, pPr, "w:framePr");
   if (frame < 0 || attr(n, frame, "w", "hRule") !== "exact") return [];
@@ -119,7 +114,7 @@ function frameCut(wdoc: WDoc, n: Named, para: WPara): Said[] {
   if (w <= 0 || h <= 0) return [];
   const high = `exactly ${pts(h / 20)} pt high`;
   const said = heldSaid(
-    held(wdoc, [para], w / 20, h / 20),
+    { sheet, blocks: [para], width: w / 20, height: h / 20 },
     false,
     `a frame ${high}`,
     (pt) => `its frame is ${high} and its words need ${pt} pt: Word cuts off what runs below; make it higher, or its words smaller`,
@@ -129,39 +124,47 @@ function frameCut(wdoc: WDoc, n: Named, para: WPara): Said[] {
 
 /** Every place of the document where a fixed height cuts off words, at the anchor of its row or paragraph. */
 export function cutOff(bound: BoundDoc): Drawn[] {
-  const wdoc = bound.view.wdoc;
+  const { sheet, stories } = bound.view.wdoc;
+  const body = stories.find((s) => s.scope === "body")?.named;
+  const page: Page = { sheet, metric: body !== undefined && metricPage(body) };
   return bound.stories.flatMap((s, k) => {
-    const n = wdoc.stories[k]?.named;
+    const n = stories[k]?.named;
     if (n === undefined) return [];
-    const blocks = s.story.blocks;
-    const rows = new Map<WRow, AnchorId>();
-    blocks.forEach((x, j) => {
-      const a = s.anchors[j];
-      if (x.source.k === "row" && x.source.cell === undefined && a !== undefined)
-        rows.set(x.source.row, a);
+    return cutBy(s.story.blocks, [s.anchors], [sheet, page.metric], (from, to) => cutFrom(page, n, s, from, to)).flat();
+  });
+}
+const cutBy = keptByRun<readonly Drawn[]>();
+
+/** The same of a story's blocks from one to another, which hold their tables and their paragraphs' boxes whole. */
+function cutFrom(page: Page, n: Named, s: BoundStory, from: number, to: number): Drawn[] {
+  const blocks = s.story.blocks.slice(from, to);
+  const rows = new Map<WRow, AnchorId>();
+  blocks.forEach((x, j) => {
+    const a = s.anchors[from + j];
+    if (x.source.k === "row" && x.source.cell === undefined && a !== undefined)
+      rows.set(x.source.row, a);
+  });
+  // A floating box can show as a block of its own and in its paragraph's pieces: it is named once.
+  const seen = new Set<number>();
+  const fresh = (pieces: readonly { readonly k: string }[]): ObjectPiece[] =>
+    pieces.filter(isBox).filter((x) => {
+      if (seen.has(x.el)) return false;
+      seen.add(x.el);
+      return true;
     });
-    // A floating box can show as a block of its own and in its paragraph's pieces: it is named once.
-    const seen = new Set<number>();
-    const fresh = (pieces: readonly { readonly k: string }[]): ObjectPiece[] =>
-      pieces.filter(isBox).filter((x) => {
-        if (seen.has(x.el)) return false;
-        seen.add(x.el);
-        return true;
-      });
-    return blocks.flatMap((b, i): Drawn[] => {
-      const anchor = s.anchors[i];
-      if (anchor === undefined) return [];
-      if (b.source.k === "tbl") return cellsCut(wdoc, n, b.source.table, rows);
-      const said =
-        b.source.k === "object"
-          ? boxesCut(wdoc, n, fresh([b.source.piece]))
-          : b.source.k === "p"
-            ? [
-                ...boxesCut(wdoc, n, fresh(b.source.para.pieces)),
-                ...frameCut(wdoc, n, b.source.para),
-              ]
-            : [];
-      return said.map((x) => ({ anchor, ...x }));
-    });
+  return blocks.flatMap((b, i): Drawn[] => {
+    const anchor = s.anchors[from + i];
+    if (anchor === undefined) return [];
+    if (b.source.k === "tbl") return cellsCut(page, n, b.source.table, rows);
+    const said =
+      b.source.k === "object"
+        ? boxesCut(page.sheet, n, fresh([b.source.piece]))
+        : b.source.k === "p"
+          ? [
+              ...boxesCut(page.sheet, n, fresh(b.source.para.pieces)),
+              ...frameCut(page.sheet, n, b.source.para),
+            ]
+          : [];
+    return said.map((x) => ({ anchor, ...x }));
   });
 }

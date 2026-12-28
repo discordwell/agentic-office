@@ -9,9 +9,9 @@ import type {
 } from "@agentic-office/contracts";
 import type { PartName } from "@agentic-office/types";
 import { openPackage } from "../opc/index.ts";
-import { byAnchor, shownStories } from "./blocks.ts";
+import { byAnchor, differences, shownStories } from "./blocks.ts";
 import { revisionsOf } from "../revisions/registry/index.ts";
-import { scan, type Scan } from "./scan.ts";
+import { factsApart, scan, type Scan } from "./scan.ts";
 
 const result = (check: CheckResult["check"], statements: CheckStatement[]): CheckResult => ({
   check,
@@ -52,16 +52,24 @@ export function checkPackage(
   bytes: Uint8Array,
   limits: OpenLimits,
 ): CheckResult {
-  const b = scan(base.doc);
-  const d = scan(draft.doc);
-  const out: CheckStatement[] = [];
   const reopened = openPackage(bytes, limits);
-  if (!reopened.ok)
-    out.push({ kind: "package.part_not_well_formed", part: partOf(reopened.refusal.detail) });
+  const constructs = constructPackageStatements(base, draft);
+  // What both packages say alike breaks nothing; where the rest does, all of it is scanned, so that the faults come in order.
+  const only = factsApart(base.doc, draft.doc);
+  const quick = broken(scan(base.doc, only), scan(draft.doc, only), constructs);
+  return result("package", [
+    ...(reopened.ok ? [] : [{ kind: "package.part_not_well_formed", part: partOf(reopened.refusal.detail) } as const]),
+    ...(quick.length === constructs.length ? quick : broken(scan(base.doc), scan(draft.doc), constructs)),
+  ]);
+}
+
+/** What the draft broke by the scans of both packages, with what is said of its constructs. */
+function broken(b: Scan, d: Scan, constructs: readonly CheckStatement[]): CheckStatement[] {
+  const out: CheckStatement[] = [];
   for (const part of added(b.unbound, d.unbound))
     out.push({ kind: "package.part_not_well_formed", part });
   out.push(...duplicates(b, d));
-  out.push(...constructPackageStatements(base, draft));
+  out.push(...constructs);
   for (const k of added(b.broken, d.broken)) {
     const [part, rel] = k.split("|") as [string, string];
     out.push({ kind: "package.broken_relationship", part: part as PartName, rel });
@@ -78,7 +86,7 @@ export function checkPackage(
       id,
     });
   }
-  return result("package", out);
+  return out;
 }
 
 /** Saved bytes, opened again with the draft's anchors, show every block and every revision the draft shows. */
@@ -93,13 +101,9 @@ export function checkRoundTrip(
     return { check: "round_trip", state: "silent", statements: [] };
   const again: DocState = { doc: reopened.doc, anchors: draft.anchors };
   const after = shownStories(again);
-  const now = after === null ? new Map() : byAnchor(after);
-  const out: CheckStatement[] = [];
-  for (const b of before.flat()) {
-    const a = now.get(b.anchor);
-    if (a === undefined || a.text !== b.text)
-      out.push({ kind: "round_trip.anchor_lost", anchor: b.anchor });
-  }
+  const out: CheckStatement[] = differences(byAnchor(before), byAnchor(after ?? []))
+    .filter((d) => d.before !== null && d.after?.text !== d.before.text)
+    .map((d) => ({ kind: "round_trip.anchor_lost", anchor: d.anchor }));
   const kept = revisionsOf(reopened.doc).byKey;
   for (const e of revisionsOf(draft.doc).entries)
     if (!kept.has(e.key)) out.push({ kind: "round_trip.revision_lost", rev: e.key });
