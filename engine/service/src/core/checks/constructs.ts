@@ -11,12 +11,12 @@ import type {
   DocState,
 } from "@agentic-office/contracts";
 import type { AnchorId, PartName } from "@agentic-office/types";
-import { AnchorMapMismatch, bindAnchors, type BoundDoc } from "../anchors/bind.ts";
+import { AnchorMapMismatch, bindAnchors, type BoundDoc, type BoundStory } from "../anchors/bind.ts";
 import { matchedNotes } from "../anchors/note-names.ts";
 import { boxChecked, boxesIn } from "../constructs/check.ts";
 import { wrappersIn } from "../constructs/edges.ts";
 import { listsIn } from "../constructs/older.ts";
-import { keptWith } from "../kept.ts";
+import { keptByRun, keptWith } from "../kept.ts";
 import {
   CONTENT_TYPES_PART,
   contentTypeOf,
@@ -42,6 +42,7 @@ import {
   firstRead,
   nameElements,
   NOTE_PARTS,
+  placesOf,
   readDocument,
   related,
   type Named,
@@ -63,6 +64,7 @@ const factsOf = (w: Wrappers | undefined): string[] =>
   (w?.facts ?? "").split("\u0000").filter((s) => s !== "");
 
 const factsBy = keptWith<ReadonlyMap<AnchorId, Wrappers>>();
+const wrappersBy = keptByRun<readonly (readonly [AnchorId, Wrappers])[]>();
 const wrappersOf = keptWith<Wrappers | null>();
 /** A note's number, which other notes change. */
 const NUMBERED = /⟦(?:fn|en) /u;
@@ -78,24 +80,32 @@ function wrapperFacts(state: DocState): ReadonlyMap<AnchorId, Wrappers> | null {
 }
 
 function wrappersBound(bound: BoundDoc): ReadonlyMap<AnchorId, Wrappers> {
-  const out = new Map<AnchorId, Wrappers>();
-  bound.stories.forEach((s) => {
-    const n = bound.view.wdoc.stories.find((x) => x.part === s.story.part)?.named;
-    s.story.blocks.forEach((b, i) => {
-      const anchor = s.anchors[i];
-      if (anchor === undefined) return;
-      const boxed = boxLinks(b.body);
-      if (boxed.length > 0) {
-        const facts = boxed.map((l) => `link ${l.target}`).sort();
-        out.set(anchor, { facts: facts.join("\u0000"), links: boxed, text: shownText(b.body) });
-      }
-      if (b.source.k !== "p") return;
-      const { pieces } = b.source.para;
-      const read = (): Wrappers | null => wrappersAmong(pieces, n, bound.view.wdoc);
-      const numbered = b.body.k === "text" && NUMBERED.test(b.body.text);
-      const own = numbered ? read() : wrappersOf(firstRead(pieces), [], read);
-      if (own !== null) out.set(anchor, own);
-    });
+  const { wdoc } = bound.view;
+  const notes = [...wdoc.noteNumbers].join();
+  return new Map(
+    bound.stories.flatMap((s) => {
+      const n = wdoc.stories.find((x) => x.part === s.story.part)?.named;
+      return [...wrappersBy(s.story.blocks, [s.anchors], [notes], (from, to) => wrappersFrom(wdoc, n, s, from, to))].flat();
+    }),
+  );
+}
+
+function wrappersFrom(wdoc: WDoc, n: Named | undefined, s: BoundStory, from: number, to: number): (readonly [AnchorId, Wrappers])[] {
+  const out: (readonly [AnchorId, Wrappers])[] = [];
+  s.story.blocks.slice(from, to).forEach((b, i) => {
+    const anchor = s.anchors[from + i];
+    if (anchor === undefined) return;
+    const boxed = boxLinks(b.body);
+    if (boxed.length > 0) {
+      const facts = boxed.map((l) => `link ${l.target}`).sort();
+      out.push([anchor, { facts: facts.join("\u0000"), links: boxed, text: shownText(b.body) }]);
+    }
+    if (b.source.k !== "p") return;
+    const { pieces } = b.source.para;
+    const read = (): Wrappers | null => wrappersAmong(pieces, n, wdoc);
+    const numbered = b.body.k === "text" && NUMBERED.test(b.body.text);
+    const own = numbered ? read() : wrappersOf(firstRead(pieces), [], read);
+    if (own !== null) out.push([anchor, own]);
   });
   return out;
 }
@@ -168,6 +178,7 @@ function wrapperStatements(base: DocState, draft: DocState, ctx: CheckContext): 
   const again = new Set<AnchorId>();
   for (const anchor of new Set([...b.keys(), ...d.keys()])) {
     const [from, to] = [b.get(anchor) ?? NO_WRAPPERS, d.get(anchor) ?? NO_WRAPPERS];
+    if (from === to) continue;
     const [was, now] = [from.facts, to.facts];
     // A link may take in more words, or fewer, and lead where it did.
     if (JSON.stringify(from.links) !== JSON.stringify(to.links)) changed.add(anchor);
@@ -252,7 +263,7 @@ function noteIds(state: DocState, kind: "fn" | "en"): string[] {
   const tokens = part === null ? undefined : packagePart(state.doc, part)?.xml?.tokens;
   if (tokens === undefined) return [];
   const n = nameElements(tokens);
-  return Array.from({ length: n.t.count }, (_, i) => i).flatMap((i) => (n.name[i] === `w:${k.note}` ? [attr(n, i, "w", "id") ?? ""] : []));
+  return placesOf(n, `w:${k.note}`).map((i) => attr(n, i, "w", "id") ?? "");
 }
 
 /** A note id that more notes of one part share than did: another program's file may hold two of one id. */
@@ -368,6 +379,7 @@ export function wrappersWritten(
   const d = wrapperFacts(draft) ?? new Map<AnchorId, Wrappers>();
   const out: ChangeCard["notTracked"][number][] = [];
   for (const anchor of new Set([...b.keys(), ...d.keys()])) {
+    if (b.get(anchor) === d.get(anchor)) continue;
     const [x, y] = [b, d].map((m) => factsOf(m.get(anchor))) as [string[], string[]];
     const moved = [...x.filter((s) => !y.includes(s)), ...y.filter((s) => !x.includes(s))];
     for (const what of ["link", "control"] as const)
@@ -386,6 +398,7 @@ export function constructCounts(base: DocState, draft: DocState): ConstructCount
   let links = 0;
   let controls = 0;
   for (const anchor of new Set([...b.keys(), ...d.keys()])) {
+    if (b.get(anchor) === d.get(anchor)) continue;
     const [x, y] = [b, d].map((m) => factsOf(m.get(anchor))) as [string[], string[]];
     const gone = x.filter((s) => !y.includes(s));
     const fresh = y.filter((s) => !x.includes(s));

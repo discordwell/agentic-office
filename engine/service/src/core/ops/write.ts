@@ -444,7 +444,9 @@ export function writePlans(
   try {
     for (const [part, { n, splices }] of w.parts) {
       const was = n.t.source;
-      const text = splitFormatsNumbered(was, spliceXml(was, splices), () => w.ids.unrecorded());
+      const now = spliceXml(was, splices);
+      // A write that puts in no format change repeats none.
+      const text = splices.some((s) => s.text.includes("rPrChange")) ? splitFormatsNumbered(was, now, () => w.ids.unrecorded()) : now;
       edits.push({ part, text });
     }
   } catch (error) {

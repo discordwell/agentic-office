@@ -7,6 +7,7 @@ import type {
   OpenResult,
   PackageRefusal,
 } from "@agentic-office/contracts";
+import { emptiedToo } from "@agentic-office/contracts/marks";
 import { atOnce, type Steps } from "@agentic-office/contracts/turns";
 import type { PartName } from "@agentic-office/types";
 import { workMeter, type WorkMeter } from "../xml/meter.ts";
@@ -159,6 +160,7 @@ function compoundRefusal(
 const LAST = 16;
 /** Those packages, each read whole as it opened, for as long as something else holds them, and the bytes each owns. */
 let last: readonly WeakRef<OpenDocument>[] = [];
+emptiedToo(() => (last = []));
 const OWNED = new WeakMap<OpenDocument, Uint8Array>();
 /** The bytes nobody writes into any more, which a package opened from them keeps as they are. */
 const STILL = new WeakSet<Uint8Array>();
@@ -188,6 +190,52 @@ export function openedBefore(bytes: Uint8Array, limits: OpenLimits, accept: read
   });
   if (had !== undefined) last = [had, ...held.filter((doc) => doc !== had)].map((doc) => new WeakRef(doc));
   return had;
+}
+
+/** An XML part of fewer bytes is tokenized whole as quickly as in part. */
+const LONG = 1 << 16;
+
+/** Whether two texts are alike in most of their length, as two versions of one document's are: seen in samples of the one. */
+function isLike(was: string, now: string): boolean {
+  const samples = 6;
+  let found = 0;
+  for (let k = 0; k < samples; k++) {
+    const at = Math.floor(((k + 0.5) * now.length) / samples);
+    if (was.includes(now.slice(at, at + 200))) found++;
+  }
+  return found * 2 >= samples;
+}
+
+/**
+ * The parts of a Word file as they were read in one of the packages opened last: the very part where it says the same,
+ * and a long one tokenized only where the two differ, where it is another version of it.
+ */
+function likeBefore(limits: OpenLimits): ReadBefore {
+  let held: PackageModel[] | null = null;
+  return (entry, contentType) => {
+    const name = partNameOf(entry.name);
+    if (!isXmlPart(name, contentType)) return null;
+    held ??= last.flatMap((r) => r.deref() ?? []).map(model).filter((m) => TOKENIZED_AT_OPEN.has(m.kind) && sameLimits(m.limits, limits));
+    const there = held.flatMap((m) => {
+      const s = m.slots[m.index.get(partKey(name)) ?? -1];
+      return s !== undefined && s.part.xml !== null && s.part.contentType === contentType ? [{ ...s, xml: s.part.xml }] : [];
+    });
+    const same = there.filter((s) => s.data === null && s.entry?.crc === entry.crc && s.entry.size === entry.size);
+    const packed = same.find((s) => s.entry !== null && samePacked(s.entry, entry));
+    if (packed !== undefined) return packed.part;
+    if (same.length === 0 && (entry.size < LONG || there.length === 0)) return null;
+    const read = decodeEntry(entry, name, limits, workMeter(), decodePart);
+    if (!read.ok) return null;
+    const { text, encoding } = read.xml;
+    const encoded = there.filter(({ xml }) => xml.encoding.form === encoding.form && xml.encoding.bom === encoding.bom);
+    const said = encoded.find(({ xml }) => xml.text === text);
+    if (said !== undefined) return said.part;
+    for (const { xml: was } of entry.size < LONG ? [] : encoded) {
+      const xml = isLike(was.text, text) ? was.withText(text, workMeter()) : null;
+      if (xml !== null) return { name, contentType, xml };
+    }
+    return null;
+  };
 }
 
 /**
@@ -233,7 +281,8 @@ export function* openSteps(
   if (had !== undefined) return { ok: true, doc: had };
   // The document keeps views into these bytes, so it owns a copy and stays a value whatever the caller does next.
   const own = STILL.has(bytes) ? bytes : new Uint8Array(bytes);
-  const opened = yield* openedAnew(own, limits, accept, meter ?? workMeter(), before ?? (meter === undefined && accept.includes("presentation") ? partOfLast(limits) : () => null));
+  const like = meter !== undefined ? (): null => null : accept.includes("presentation") ? partOfLast(limits) : likeBefore(limits);
+  const opened = yield* openedAnew(own, limits, accept, meter ?? workMeter(), before ?? like);
   if (meter === undefined && opened.ok) {
     OWNED.set(opened.doc, own);
     last = [new WeakRef(opened.doc), ...last].slice(0, LAST);
@@ -249,9 +298,14 @@ export const openBeside = (bytes: Uint8Array, limits: OpenLimits, accept: readon
 
 /** As openBeside, in steps. */
 export function* besideSteps(bytes: Uint8Array, limits: OpenLimits, accept: readonly PackageKind[], near: OpenDocument): Steps<OpenResult> {
-  const m = model(near);
   const meter = workMeter();
-  return yield* openedAnew(new Uint8Array(bytes), limits, accept, meter, (entry, contentType) => {
+  return yield* openedAnew(new Uint8Array(bytes), limits, accept, meter, partsLike(near, limits, meter));
+}
+
+/** The parts of another file as those of `near`, where they hold the same bytes or say much the same. */
+export function partsLike(near: OpenDocument, limits: OpenLimits, meter: WorkMeter = workMeter()): ReadBefore {
+  const m = model(near);
+  return (entry, contentType) => {
     const at = m.index.get(partKey(partNameOf(entry.name)));
     const s = at === undefined ? undefined : m.slots[at];
     if (s === undefined || s.entry === null || s.part.contentType !== contentType || s.part.name !== partNameOf(entry.name) || !sameLimits(m.limits, limits)) return null;
@@ -260,7 +314,7 @@ export function* besideSteps(bytes: Uint8Array, limits: OpenLimits, accept: read
     const read = decodeEntry(entry, s.part.name, limits, meter, decodePart);
     const again = read.ok && read.xml.encoding === s.part.xml.encoding ? s.part.xml.withText(read.xml.text, meter) : null;
     return again === null ? null : { name: s.part.name, contentType, xml: again };
-  });
+  };
 }
 
 function* openedAnew(
@@ -457,7 +511,10 @@ export function* openedAsWritten(doc: OpenDocument, limits: OpenLimits, before: 
 export function savePackage(doc: OpenDocument, meter?: WorkMeter): Uint8Array {
   const had = meter === undefined ? WRITTEN.get(doc) : undefined;
   if (had !== undefined) return had;
-  const bytes = written(doc, meter);
+  const anew = written(doc, meter);
+  // A file nothing was changed in is written as it was, and its bytes are held already.
+  const own = OWNED.get(doc);
+  const bytes = own !== undefined && isSame(own, anew) ? own : anew;
   if (meter === undefined) WRITTEN.set(doc, bytes);
   return bytes;
 }

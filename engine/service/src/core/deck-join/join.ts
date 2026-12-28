@@ -18,6 +18,7 @@ import { readDeck } from "../pml/index.ts";
 import { plainText } from "../pieces/text.ts";
 import { pieceLabel } from "../pieces/views.ts";
 import type { ChartAsk } from "./chart.ts";
+import { withDiagrams } from "./diagrams.ts";
 import { bringFonts, withoutSpareFonts } from "./fonts.ts";
 import { listGrounds, mergeDeck, mergeGround } from "./ground.ts";
 import { Merge, type Clashed, type JoinNote } from "./merge.ts";
@@ -130,7 +131,9 @@ export function joinDecks(t: Walked, base: DeckSide, now: DeckSide, ask: JoinAsk
   if (!spans.ok) return { ok: false, why: spans.refusal.detail };
   const done = withFigures(m, spans.doc, slides.charts);
   if ("why" in done) return { ok: false, why: done.why };
-  const last = withoutSpares(now.doc, done.doc);
+  const drawn = withDiagrams(done.doc, slides.diagrams);
+  if ("why" in drawn) return { ok: false, why: drawn.why };
+  const last = withoutSpares(now.doc, drawn.doc);
   if ("why" in last) return { ok: false, why: last.why };
   const read = readDeck(last.doc);
   if (!read.ok) return { ok: false, why: read.refusal.detail };

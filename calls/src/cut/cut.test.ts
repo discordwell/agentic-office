@@ -260,3 +260,12 @@ test("a cut has the styles that are asked for, by name or by id, opened before o
   expect(partOf(r.file, "/word/styles.xml")).toBe(partOf(file, "/word/styles.xml"));
   expect(await cut(file, [{ at: 1 }], { styles: "some" as "all" })).toMatchObject({ ok: false, refused: [{ code: "styles_unread" }] });
 });
+
+test("a paragraph of the markup that is no line of the file is refused as one", async () => {
+  const file = replaced(word(para(run("One."))), "/word/document.xml", (x) => x.replace("</w:body>", `</w:body><w:body>${para(run("Two."))}</w:body>`));
+  for (const open of [false, true]) {
+    forget();
+    if (open) await linesOf(file);
+    expect(await cut(file, [{ at: 1 }])).toMatchObject({ ok: false, refused: [{ code: "line_unknown" }] });
+  }
+});

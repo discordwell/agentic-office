@@ -113,6 +113,13 @@ export function mergeTable(m: Merge, d: TableDiff, n: TableDiff | null, format: 
 
   // Rows, then columns: a new column gives a cell to each row now has, and the rows of theirs come with theirs.
   const goneCols = new Set<number>();
+  /** Where nothing would be left of the table, what is there stays, and that is told. */
+  const orStays = (gone: Set<number>, all: number, coming: number, acts: readonly Act[]): void => {
+    if (gone.size < all || coming > 0) return;
+    gone.clear();
+    for (const act of acts) m.lost(act);
+  };
+  const [actsC, actsR]: readonly [Act[], Act[]] = [[], []];
   for (const c of d.cols.gone) {
     const [act, to] = [m.act(d.cols, `gone ${c}`), colNow(c)];
     if (act === null || to === null) continue;
@@ -120,6 +127,7 @@ export function mergeTable(m: Merge, d: TableDiff, n: TableDiff | null, format: 
     const isIn = (n?.rows.added ?? []).some((r) => wordsOf(gn, r, to).trim() !== "");
     if ((own.length > 0 || isIn) && !m.clash(act, { slide, unit: "column", path: now[1].path, at: to }, own.some((x) => wroteInBody(x.body)) ? "now" : null)) continue;
     goneCols.add(to);
+    actsC.push(act);
   }
   // A row or a column that now put in by itself, as when this join was made before, stands there already.
   const colWords = (g: Grid, c: number, rows: readonly (readonly [number, number])[], k: 0 | 1): string => rows.map((r) => wordsOf(g, r[k], c)).join("\t");
@@ -137,18 +145,28 @@ export function mergeTable(m: Merge, d: TableDiff, n: TableDiff | null, format: 
       const lost = act === null ? [] : [...others].filter(([a, k]) => isGone(a) && wordsAt(b, k).trim() !== "").map(([, k]) => k);
       if (act !== null && lost.length > 0 && m.clash(act, null)) for (const k of lost) (axis === "row" ? colsBack : rowsBack).add(k);
     }
-  const ownCols = new Set((n?.cols.added ?? []).map((c) => colWords(gn, c, sharedRows, 1)));
-  const newCols = [...d.cols.added.filter((c) => m.act(d.cols, `added ${c}`) !== null && !ownCols.has(colWords(gt, c, sharedRows, 0))), ...[...colsBack].filter((c) => !ownCols.has(colWords(gt, c, sharedRows, 0)))].sort((x, y) => x - y);
+  /** Theirs' new rows and columns that now has already, by now's, each for one: a cell that is new in both ways is theirs. */
+  const alikeIn = (own: readonly number[], news: readonly number[], said: (g: Grid, k: number, of: 0 | 1) => string): Map<number, number> => {
+    const out = new Map<number, number>();
+    const taken = new Set<number>();
+    for (const k of own) {
+      const x = news.find((y) => !taken.has(y) && said(gt, y, 0) === said(gn, k, 1));
+      if (x === undefined) continue;
+      out.set(k, x);
+      taken.add(x);
+    }
+    return out;
+  };
+  const colAlike = alikeIn(n?.cols.added ?? [], [...d.cols.added, ...colsBack], (g, c, of) => colWords(g, c, sharedRows, of));
+  const hereCols = new Set(colAlike.values());
+  const newCols = [...d.cols.added.filter((c) => m.act(d.cols, `added ${c}`) !== null), ...colsBack].filter((c) => !hereCols.has(c)).sort((x, y) => x - y);
   const sharedCols = [...d.cols.pairs].flatMap(([a, b]): [number, number][] => {
     const to = colNow(a);
     return to === null ? [] : [[b, to]];
   });
   const rowSaid = (g: Grid, r: number, k: 0 | 1): string => sharedCols.map((c) => wordsOf(g, r, c[k])).join("\t");
-  const ownRows = new Set((n?.rows.added ?? []).map((r) => rowSaid(gn, r, 1)));
-  // Theirs' new rows and columns that now has already, by now's: a cell that is new in both ways is theirs.
-  const alikeIn = (own: readonly number[], news: readonly number[], said: (g: Grid, k: number, of: 0 | 1) => string): Map<number, number> =>
-    new Map(own.flatMap((k): [number, number][] => news.filter((x) => said(gt, x, 0) === said(gn, k, 1)).slice(0, 1).map((x) => [k, x])));
-  const [colAlike, rowAlike] = [alikeIn(n?.cols.added ?? [], d.cols.added, (g, c, of) => colWords(g, c, sharedRows, of)), alikeIn(n?.rows.added ?? [], d.rows.added, rowSaid)];
+  const rowAlike = alikeIn(n?.rows.added ?? [], [...d.rows.added, ...rowsBack], rowSaid);
+  const hereRows = new Set(rowAlike.values());
   const behind = (lines: Lines, own: Lines | null, at: number, inNow_: (a: number) => number | null, gone: ReadonlySet<number>): number | null => {
     const back = new Map([...lines.pairs].map(([a, b]) => [b, a] as const));
     for (let k = at - 1; k >= 0; k--) {
@@ -188,9 +206,13 @@ export function mergeTable(m: Merge, d: TableDiff, n: TableDiff | null, format: 
     const isIn = (n?.cols.added ?? []).some((c) => wordsOf(gn, to, c).trim() !== "");
     if ((own.length > 0 || isIn) && !m.clash(act, { slide, unit: "row", path: now[1].path, at: to }, own.some((x) => wroteInBody(x.body)) ? "now" : null)) continue;
     goneRows.add(to);
+    actsR.push(act);
   }
-  if (goneRows.size < gn.rows.length) for (const r of goneRows) e.cut(gn.rows[r] ?? -1);
-  if (goneCols.size + newCols.length > 0 && goneCols.size < gn.cols.length) {
+  const newRows = [...d.rows.added.filter((b) => m.act(d.rows, `added ${b}`) !== null), ...rowsBack].filter((b) => !hereRows.has(b));
+  orStays(goneCols, gn.cols.length, newCols.length, actsC);
+  orStays(goneRows, gn.rows.length, newRows.length, actsR);
+  for (const r of goneRows) e.cut(gn.rows[r] ?? -1);
+  if (goneCols.size + newCols.length > 0) {
     for (const c of goneCols) {
       e.cut(gn.cols[c] ?? -1);
       gn.table.rows.forEach((row, r) => (goneRows.has(r) || row.cells[c] === undefined ? null : e.cut(row.cells[c].src.token)));
@@ -247,11 +269,7 @@ export function mergeTable(m: Merge, d: TableDiff, n: TableDiff | null, format: 
     const [b, xml] = [d.rows.pairs.get(a) ?? 0, e.cut(gn.rows[to] ?? -1)];
     placed.push({ b, set: () => putRow(b, xml, goneRows) });
   }
-  for (const b of d.rows.added) {
-    if (m.act(d.rows, `added ${b}`) === null || ownRows.has(rowSaid(gt, b, 0))) continue;
-    placed.push({ b, set: () => putRow(b, rowOf(b), goneRows) });
-  }
-  for (const b of rowsBack) if (!ownRows.has(rowSaid(gt, b, 0))) placed.push({ b, set: () => putRow(b, rowOf(b), goneRows) });
+  for (const b of newRows) placed.push({ b, set: () => putRow(b, rowOf(b), goneRows) });
   for (const p of placed.sort((x, y) => x.b - y.b)) p.set();
 }
 

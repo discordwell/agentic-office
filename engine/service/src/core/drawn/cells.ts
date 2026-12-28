@@ -2,7 +2,8 @@
 // high, and words that stand upright, whose row grows for its other cells and not for them.
 import { heightWord } from "@agentic-office/contracts/marks";
 import type { AnchorId } from "@agentic-office/types";
-import { attr, child, gridWidths, metricPage, type Named, type WCell, type WDoc, type WRow, type WTable } from "../wml/index.ts";
+import type { StyleSheet } from "../styles/index.ts";
+import { attr, child, gridWidths, type Named, type WCell, type WRow, type WTable } from "../wml/index.ts";
 import { intAttr } from "../wml/names.ts";
 import { blocksNeed, wordsIn } from "./measure.ts";
 import { levelRoom, linesSaid, pts, SOONER, uprightRoom, type Drawn, type Held, type Upright } from "./room.ts";
@@ -55,17 +56,21 @@ interface Cell {
   readonly above: number;
 }
 
-interface Table {
-  readonly wdoc: WDoc;
-  readonly rows: readonly WRow[];
-  readonly style: string | null;
+/** What a table is measured by besides its own markup. */
+export interface Page {
+  readonly sheet: StyleSheet;
   /** The folder shows its rows' heights in mm. */
   readonly metric: boolean;
+}
+
+interface Table extends Page {
+  readonly rows: readonly WRow[];
+  readonly style: string | null;
   readonly cells: readonly Cell[];
 }
 
 /** The table's cells but those a cell above goes on into, each with its place and its rows. */
-function tableOf(wdoc: WDoc, n: Named, table: WTable): Table {
+function tableOf({ sheet, metric }: Page, n: Named, table: WTable): Table {
   const grid = gridWidths(n, table.at);
   const own = marginsIn(n, propsOf(n, child(n, table.at, "w:tblPr"), "w:tblCellMar"), {
     top: 0,
@@ -99,8 +104,7 @@ function tableOf(wdoc: WDoc, n: Named, table: WTable): Table {
       ];
     }),
   );
-  const body = wdoc.stories.find((s) => s.scope === "body")?.named;
-  return { wdoc, rows: table.rows, style: table.styleId, metric: body !== undefined && metricPage(body), cells };
+  return { sheet, rows: table.rows, style: table.styleId, metric, cells };
 }
 
 const spanned = (t: Table, c: Cell): readonly WRow[] => t.rows.slice(c.row, c.row + c.rows);
@@ -120,7 +124,7 @@ function drawnHeight(t: Table, c: Cell): number | null {
     if (row.height?.rule === "exact") return row.height.points;
     const level = t.cells.filter((x) => !x.upright && x.row <= c.row + k && x.row + x.rows > c.row + k);
     const needs = level.map((x) => {
-      const need = blocksNeed(t.wdoc.sheet, x.cell.blocks, x.across - x.beside, t.style);
+      const need = blocksNeed(t.sheet, x.cell.blocks, x.across - x.beside, t.style);
       return need === null || (x.rows > 1 && wordsIn(x.cell.blocks) !== "") ? null : need.pt + x.above;
     });
     return needs.includes(null) ? null : Math.max(row.height?.points ?? 0, ...needs.map((h) => h ?? 0));
@@ -134,7 +138,7 @@ function levelSaid(t: Table, c: Cell): Said | null {
   const high = exactHeight(t, c);
   if (high === null) return null;
   const held: Held = {
-    sheet: t.wdoc.sheet,
+    sheet: t.sheet,
     blocks: c.cell.blocks,
     width: c.across - c.beside,
     height: high - c.above,
@@ -172,7 +176,7 @@ function uprightSaid(t: Table, c: Cell): Said | null {
   const high = drawnHeight(t, c);
   if (high === null || high <= c.above) return null;
   const held: Held = {
-    sheet: t.wdoc.sheet,
+    sheet: t.sheet,
     blocks: c.cell.blocks,
     width: c.across - c.beside,
     height: high - c.above,
@@ -193,12 +197,12 @@ function uprightSaid(t: Table, c: Cell): Said | null {
 
 /** The cells of one table whose words have no room in their rows, or room by a hair. */
 export function cellsCut(
-  wdoc: WDoc,
+  page: Page,
   n: Named,
   table: WTable,
   anchors: ReadonlyMap<WRow, AnchorId>,
 ): Drawn[] {
-  const t = tableOf(wdoc, n, table);
+  const t = tableOf(page, n, table);
   return t.cells.flatMap((c) => {
     // A row a pending change deletes has no line of its own.
     const anchor = anchors.get(t.rows[c.row] as WRow);

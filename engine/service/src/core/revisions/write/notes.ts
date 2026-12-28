@@ -13,6 +13,8 @@ import {
   children,
   nameElements,
   NOTE_PARTS,
+  placesAmong,
+  placesOf,
   readDocument,
   related,
   type Named,
@@ -24,10 +26,10 @@ import { holder, outermost, type Range } from "./taken.ts";
 
 type Refs = { readonly fn: Set<string>; readonly en: Set<string> };
 
-const REFERENCE: Readonly<Record<string, "fn" | "en">> = {
-  "w:footnoteReference": "fn",
-  "w:endnoteReference": "en",
-};
+const REFERENCES_OF = [
+  ["w:footnoteReference", "fn"],
+  ["w:endnoteReference", "en"],
+] as const;
 
 /** The note ids every story part but the notes parts refers to. */
 export function referencedNotes(doc: OpenDocument): Refs {
@@ -43,10 +45,7 @@ export function referencedNotes(doc: OpenDocument): Refs {
     const xml = packagePart(doc, part)?.xml;
     if (xml === null || xml === undefined) continue;
     const n = nameElements(xml.tokens);
-    for (let i = 0; i < n.t.count; i++) {
-      const kind = REFERENCE[n.name[i] ?? ""];
-      if (kind !== undefined) out[kind].add(attr(n, i, "w", "id") ?? "");
-    }
+    for (const [name, kind] of REFERENCES_OF) for (const i of placesOf(n, name)) out[kind].add(attr(n, i, "w", "id") ?? "");
   }
   return out;
 }
@@ -112,9 +111,9 @@ export function withoutLostNotes(before: OpenDocument, doc: OpenDocument): { rea
   return { doc: pass.doc, keys };
 }
 
-const COMMENT_MARKS = new Set(["w:commentRangeStart", "w:commentRangeEnd", "w:commentReference"]);
-const RANGE_MARKS = new Set(["w:commentRangeStart", "w:commentRangeEnd"]);
-const REFERENCES = new Set(["w:commentReference"]);
+const RANGE_MARKS = ["w:commentRangeStart", "w:commentRangeEnd"];
+const REFERENCES = ["w:commentReference"];
+const COMMENT_MARKS = [...RANGE_MARKS, ...REFERENCES];
 
 /** The main part, its headers and footers, and its notes: the parts a comment's markers sit in. */
 function commentStories(doc: OpenDocument): PartName[] {
@@ -129,13 +128,12 @@ function commentStories(doc: OpenDocument): PartName[] {
 }
 
 /** The comment ids the elements named `names` carry in the story parts. */
-function commentIds(doc: OpenDocument, names: ReadonlySet<string>): Set<string> {
+function commentIds(doc: OpenDocument, names: readonly string[]): Set<string> {
   const out = new Set<string>();
   for (const part of commentStories(doc)) {
     const n = named(doc, part);
     if (n === null) continue;
-    for (let i = 0; i < n.t.count; i++)
-      if (names.has(n.name[i] ?? "")) out.add(attr(n, i, "w", "id") ?? "");
+    for (const i of placesAmong(n, names)) out.add(attr(n, i, "w", "id") ?? "");
   }
   return out;
 }
@@ -195,9 +193,8 @@ function rangePass(pass: Pass, gone: ReadonlySet<string>, w: PartWriter): void {
     const n = named(pass.doc, part);
     if (n === null) continue;
     const splices: XmlSplice[] = [];
-    for (let i = 0; i < n.t.count; i++)
-      if (RANGE_MARKS.has(n.name[i] ?? "") && gone.has(attr(n, i, "w", "id") ?? ""))
-        splices.push({ ...elementRange(n.t, i), text: "" });
+    for (const i of placesAmong(n, RANGE_MARKS))
+      if (gone.has(attr(n, i, "w", "id") ?? "")) splices.push({ ...elementRange(n.t, i), text: "" });
     removeAll(pass, part, n, splices, w);
   }
 }
@@ -270,10 +267,10 @@ function inParagraph(n: Named, i: number): boolean {
 /** A link, or a control: the wrappers a decision can empty. */
 function wrappers(n: Named): Wrapper[] {
   const out: Wrapper[] = [];
-  for (let i = 0; i < n.t.count; i++) {
+  for (const i of placesAmong(n, ["w:hyperlink", "w:sdt"])) {
     if (n.t.kind[i] !== TOKEN.start) continue;
     if (n.name[i] === "w:hyperlink") out.push({ el: i, content: children(n, i), block: false, ranges: [] });
-    else if (n.name[i] === "w:sdt") {
+    else {
       const body = children(n, i).find((c) => n.name[c] === "w:sdtContent");
       const inner = body === undefined ? [] : children(n, body);
       const block = !inParagraph(n, i);
