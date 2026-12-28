@@ -141,6 +141,22 @@ test("what is left over reads the two totals it read, where each side put a row 
   expect(await compare(budget(income, [["Wax", 4], costs[0] as Priced, ["Oil", 5], costs[2] as Priced]), less.file)).toMatchObject({ ok: true, changes: [] });
 });
 
+test("what one side writes under a heading never stands in the nearly empty column that the other put in its place", async () => {
+  const rota = (hasSat: boolean, more: boolean): Uint8Array =>
+    book({ Rota: [["Watch", "Fri", hasSat ? "Sat" : null, "Sun"], ["Lamps", "Bo", hasSat ? "Cy" : null, "Di"], ["Ropes", "Di", hasSat ? null : 5350, "Bo"], ["Tiles", "Cy", null, "Ann"], ...(more ? [["Nets", "Ann", "Di", "Cy"]] : [])] });
+  // The same with the column over there gone too, so that all others stand one further to the left.
+  const narrow = book({ Rota: [["Watch", null, "Sun"], ["Lamps", null, "Di"], ["Ropes", 5350, "Bo"], ["Tiles", null, "Ann"]] });
+  const [base, more, without] = [rota(true, false), rota(true, true), rota(false, false)];
+  for (const [theirs, now] of [[more, without], [without, more], [more, narrow], [narrow, more]] as const) {
+    const r = await joined(base, theirs, now);
+    const cells = (await seen(r.file)).cells;
+    const at = cells.find((c) => c.cell.endsWith("5") && c.value === "Di")?.cell ?? "";
+    // It stands under its own heading, or nowhere without a word of it.
+    expect(cells.find((c) => c.cell === at.replace("5", "1"))?.value).toBe("Sat");
+    expect(r.clashes.length).toBeGreaterThan(0);
+  }
+});
+
 test("a comment where `now` took the last column out stays, though the other side writes further right", async () => {
   const of = (rows: Rows): Uint8Array => book({ Boats: rows });
   const [wide, narrow] = [[["Boat", "Fee", "Note"], ["Gig 1", 24, "dry"], ["Gig 2", 27, "new"]], [["Boat", "Fee"], ["Gig 1", 24], ["Gig 2", 27]]];
