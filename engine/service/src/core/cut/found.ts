@@ -103,6 +103,7 @@ const LOOSE = 3;
 function placesAmong(known: readonly Known[], all: readonly Paragraph[]): Map<Known, number> {
   const at = new Map<Known, number>();
   const used = new Set<number>();
+  const likeThere = new Map<Known, boolean>();
   const take = (x: Known, j: number | undefined): void => {
     if (j === undefined || used.has(j) || at.has(x)) return;
     used.add(j);
@@ -125,6 +126,13 @@ function placesAmong(known: readonly Known[], all: readonly Paragraph[]): Map<Kn
     const near = [beside(k, -1), beside(k, 1)].filter((y) => y !== undefined).sort((a, b) => Math.abs(a.at - x.at) - Math.abs(b.at - x.at))[0];
     return near === undefined ? null : (at.get(near) ?? 0) + x.at - near.at;
   };
+  /** Whether a line of the cut stands under its old number, changed since: in a file of which nothing moved it is that one. */
+  const isChanged = (y: Known, p: number): boolean => {
+    if (p !== y.at || y.text === null || y.words === BLANK) return false;
+    let like = likeThere.get(y);
+    if (like === undefined) likeThere.set(y, (like = alike(y.text, all[p]?.text ?? "") >= LIKE));
+    return like;
+  };
   /** How much the lines round the k-th stand round place `j` as they stood round it. */
   const around = (k: number, j: number): number => {
     const x = known[k] as Known;
@@ -135,7 +143,7 @@ function placesAmong(known: readonly Known[], all: readonly Paragraph[]): Map<Kn
         const own = j + y.at - x.at;
         const there = (p: number): boolean => (at.has(y) ? at.get(y) === p : all[p]?.words === y.words && !used.has(p));
         const worth = y.words === BLANK ? 0.1 : 1;
-        if (there(own)) sum += worth;
+        if (there(own) || (!at.has(y) && isChanged(y, own))) sum += worth;
         else if (y.words !== BLANK && Array.from({ length: 2 * LOOSE + 1 }, (_, d) => own - LOOSE + d).some((p) => Math.sign(p - j) === by && there(p))) sum += worth / 2;
       }
     return sum;
@@ -150,13 +158,18 @@ function placesAmong(known: readonly Known[], all: readonly Paragraph[]): Map<Kn
       const own = due(k);
       const some = (byWords.get(x.words) ?? []).filter((j) => !used.has(j) && !another(x, j) && (own === null || x.words !== BLANK || Math.abs(j - own) <= NEAR));
       if (some.length === 0 || (x.words === BLANK && own === null)) return [];
-      const tried = some.map((j) => ({ x, j, sure: around(k, j), off: own === null ? 0 : Math.abs(j - own) })).sort((a, b) => b.sure - a.sure || a.off - b.off);
+      // Somebody may have changed it, and another that reads as it did stand elsewhere: what stands round its place tells.
+      const places = x.text === null || x.words === BLANK ? [] : own === null ? [x.at] : Array.from({ length: 2 * LOOSE + 1 }, (_, d) => own - LOOSE + d);
+      const changed = places.filter((j) => !some.includes(j) && !used.has(j) && !another(x, j) && alike(x.text ?? "", all[j]?.text ?? "") >= LIKE);
+      const tried = [...some, ...changed].map((j) => ({ x, j, sure: around(k, j), off: own === null ? Number(!changed.includes(j)) : Math.abs(j - own) })).sort((a, b) => b.sure - a.sure || a.off - b.off);
       const [best, next] = tried;
-      if (best === undefined || (best.sure === 0 && !(lonely && some.length === 1))) return [];
+      if (best === undefined || (best.sure === 0 && !(lonely && tried.length === 1))) return [];
       return next !== undefined && next.sure === best.sure && next.off === best.off ? [] : [best];
     });
-    const surest = Math.max(0, ...told.map((t) => t.sure));
-    for (const t of told) {
+    // The lines beside the cut first, which nobody is known to have changed: each tells of the cut's.
+    const sooner = told.some((t) => t.x.text === null) ? told.filter((t) => t.x.text === null) : told;
+    const surest = Math.max(0, ...sooner.map((t) => t.sure));
+    for (const t of sooner) {
       if (t.sure < Math.min(surest, 1)) continue;
       const before = at.size;
       take(t.x, t.j);
@@ -168,7 +181,14 @@ function placesAmong(known: readonly Known[], all: readonly Paragraph[]): Map<Kn
   for (const [k, x] of known.entries()) {
     if (at.has(x) || x.text === null) continue;
     const [prev, next, own] = [beside(k, -1), beside(k, 1), due(k)];
-    if (own === null) continue;
+    if (own === null) {
+      // Nothing that stood beside it is there any more: the line that is most like it, or the first of as many as the cut has alike.
+      const like = all.flatMap((p, j) => (p.words === BLANK || used.has(j) || another(x, j) ? [] : [{ j, like: alike(x.text ?? "", p.text) }]));
+      const most = Math.max(0, ...like.map((l) => l.like));
+      const best = like.filter((l) => l.like === most);
+      if (x.words !== BLANK && most >= LIKE && best.length <= known.filter((y) => !at.has(y) && y.words === x.words).length) take(x, best[0]?.j);
+      continue;
+    }
     const from = Math.max(0, own - NEAR, prev === undefined ? 0 : (at.get(prev) ?? 0) + 1);
     const to = Math.min(all.length - 1, own + NEAR, next === undefined ? all.length : (at.get(next) ?? 0) - 1);
     const some = Array.from({ length: Math.max(0, to - from + 1) }, (_, i) => from + i).filter((j) => !used.has(j) && !another(x, j));
