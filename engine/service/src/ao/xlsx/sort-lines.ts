@@ -2,7 +2,7 @@
 // block whose headings it names, its rows but its heading and its total, and the columns in turn. A line that could
 // mean two blocks, or names a column no block has, says what to write.
 import { columnLetters, columnNumber, formatA1, type SheetKey, type SortRows } from "@agentic-office/types";
-import { isFilled, regionsOf, shownText, TOTAL_LABEL } from "../../core/regions/index.ts";
+import { isFilled, listsIn, narrowed, regionsOf, shownText, TOTAL_LABEL } from "../../core/regions/index.ts";
 import { readOf, refsIn } from "../../core/sheet-ops/index.ts";
 import type { CellModel, Region, SheetModel, WorkbookModel } from "../../core/sml/index.ts";
 import type { SortAsked } from "./parse.ts";
@@ -198,6 +198,11 @@ function inBlock(sheet: SheetModel, model: WorkbookModel, b: Block, ask: SortAsk
 
 /** The lines that sort each of the blocks a name fits: by its rows, and by the column's letter where two stand side by side. */
 function eachBlock(fit: readonly { readonly b: Block; readonly keys: readonly Key[] }[], ask: SortAsked): string {
+  const [first] = fit;
+  if (first !== undefined && fit.every(({ b }) => b.r.id === first.b.r.id)) {
+    const cells = fit.map(({ b }) => `\`sort ${formatA1({ top: b.r.data.first, bottom: b.r.data.last, left: b.left, right: b.right }, null)} by ${ask.by}\``);
+    return `${fit.length === 2 ? "two" : fit.length} columns are headed ${nameIn(ask.by)}: write ${cells.join(" or ")}`;
+  }
   const beside = fit.some((x, k) =>
     fit.some((y, n) => n > k && x.b.r.data.first <= y.b.r.data.last && y.b.r.data.first <= x.b.r.data.last),
   );
@@ -216,7 +221,11 @@ export function sortFound(model: WorkbookModel, key: SheetKey, ask: SortAsked): 
   const meets = (r: Region): boolean =>
     rows === null ? r.source !== "form" && r.headerRow !== null : r.range.top <= rows[1] && r.range.bottom >= rows[0];
   const all = regionsOf(sheet, model);
-  const blocks = all.filter(meets).map((r) => blockOf(sheet, r, all, ask.cols));
+  // Of lists side by side the one whose column the line names is sorted, and the others stay as they stand.
+  const blocks = all.filter(meets).flatMap((r) => {
+    const lists = ask.cols === null ? listsIn(sheet, model, r) : [];
+    return lists.length === 0 ? [blockOf(sheet, r, all, ask.cols)] : lists.map((l) => blockOf(sheet, narrowed(r, [l]), all, [l.left, l.right]));
+  });
   if (rows !== null && blocks.every(({ r }) => r.headerRow === null)) return plainRows(sheet, rows, ask.by);
   const read = blocks.map((b) => ({ b, keys: keysOf(b, ask.by) }));
   const fit = read.flatMap(({ b, keys }) => ("name" in keys ? [] : [{ b, keys }]));

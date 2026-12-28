@@ -164,9 +164,10 @@ const newLook = (e: SheetEdit): e is Extract<SheetEdit, { kind: "look" }> =>
  * sheet's last row or column with the save's own cells and fills in, along an axis the save inserts lines on. Its range
  * then names lines as the save leaves the sheet, each axis as it is read, so a new column over the data rows reaches
  * a row inserted among them, and a new row is the one its cells are written on in the sheet file whatever the save
- * deletes or inserts above it.
+ * deletes or inserts above it. `asGiven`: every range names the lines that the workbook had, as the edits of a call do,
+ * and a new line only where it had none of that number.
  */
-export function lateLooks(edits: readonly SheetEdit[], model: WorkbookModel): SheetEdit[] {
+export function lateLooks(edits: readonly SheetEdit[], model: WorkbookModel, asGiven = false): SheetEdit[] {
   const reaches = new Map<string, Reach>();
   const reachIn = (sheet: string): Reach => {
     const known = reaches.get(sheet);
@@ -188,6 +189,8 @@ export function lateLooks(edits: readonly SheetEdit[], model: WorkbookModel): Sh
     }
     if (!newLook(e)) return e;
     const moves = linesMoved(edits, e.sheet);
+    const { bottom = 0, right = 0 } = (asGiven ? model.sheets.find((s) => s.name === e.sheet)?.used : null) ?? {};
+    if (p.range.top <= bottom && p.range.left <= right) return e;
     const read = readings(p.range, moves, reachIn(e.sheet));
     if (read.rows === "laid" && read.cols === "laid") return e;
     const now = grown(p.range, moves, read);

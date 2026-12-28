@@ -1,5 +1,5 @@
 // What the folder says of lists that stand side by side in one block's rows. A row line holds its whole sheet row, so a
-// row put in, deleted or sorted moves the cells of each, and the longer list's rows go on under the shorter one's last.
+// row put in or deleted moves the cells of each, and the longer list's rows go on under the shorter one's last.
 import type { SideList } from "../../core/regions/index.ts";
 import { columnLetters } from "@agentic-office/types";
 
@@ -14,7 +14,7 @@ export function listsSaid(lists: readonly SideList[], bottom: number): string[] 
   if (first === undefined) return [];
   const one = beside.length === 1;
   const past = one ? `the empty column ${columnLetters(first.left - 1)}` : "an empty column each";
-  const own = `${listed(beside.map(columns))}, past ${past}, are ${one ? "a list" : "lists"} of their own: a row put in, deleted or sorted moves ${one ? "its" : "their"} cells too`;
+  const own = `${listed(beside.map(columns))}, past ${past}, are ${one ? "a list" : "lists"} of their own: a row put in or deleted moves ${one ? "its" : "their"} cells too, and a sort is of the list whose column it names`;
   const ends = lists
     .filter((l) => l.last < bottom && !l.totalled)
     .map((l) => `; ${columns(l)} end on row ${l.last}, so their next row is written on row ${l.last + 1}'s line`);

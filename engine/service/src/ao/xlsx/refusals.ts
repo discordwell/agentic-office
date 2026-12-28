@@ -107,7 +107,7 @@ const WORDS: { readonly [K in RefusalReason["code"]]?: (r: Of<K>) => string } = 
   in_merged_cell: (r) =>
     `${underMerge(r.range, r.merge, r.topLeft)}: write it in ${r.topLeft}, or in a cell outside them`,
   read_only_cell: (r) =>
-    `${r.at} belongs to ${r.owner} (${r.why.replaceAll("_", " ")}), which ao does not write: leave the line as it was`,
+    r.why === "pivot" ? `${r.at} is a cell of a pivot table, which Excel works out from ${r.owner === r.at ? "the list it counts" : r.owner}: change that list, and leave the line as it was` : `${r.at} belongs to ${r.owner} (${r.why.replaceAll("_", " ")}), which ao does not write: leave the line as it was`,
   rich_text_cell: (r) =>
     `${r.at} holds text in ${r.runs} differently formatted parts, which ao does not edit: leave the line as it was`,
   protected_sheet: (r) =>

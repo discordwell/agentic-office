@@ -146,7 +146,7 @@ export function narrowed(r: Region, lists: readonly Pick<SideList, "left" | "rig
     title: r.title,
     headerRow: r.headerRow,
     data: { first: r.data.first, last: Math.max(...lists.map((l) => l.end)) },
-    totalRow: r.totalRow,
+    totalRow: lists.find((l) => l.last > l.end)?.last ?? null,
     get keyColumn() {
       return r.keyColumn;
     },

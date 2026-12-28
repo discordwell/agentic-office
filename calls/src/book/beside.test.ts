@@ -102,5 +102,16 @@ test("a row for one list leaves the other whole for the calls after it", async (
 
 test("of two rows put in at one place each takes the formulas of its own list", async () => {
   const r = await changed(harbour(5, 5), [{ after: "Quay!3:3", text: "+ | Gig 9 | 50" }, { after: "Quay!3:3", text: "+ |  |  |  |  | Pier 9 | 5" }]);
+  expect(r.notes).toEqual([]);
   expect([row(r, "4:4"), row(r, "5:5")]).toEqual(["4 | Gig 9 | 50 | → 100", "5 |  |  |  |  | Pier 9 | 5.00 | → 15.00"]);
+});
+
+test("a sort asked for by a line sorts the list whose column it names, and the one beside it stays", async () => {
+  for (const text of ["sort by Fee, largest first", "sort rows 2 to 5 by B descending"]) {
+    const r = await changed(harbour(4, 4), [{ into: "Quay", text }]);
+    const cells = await read(r.file, { part: "Quay!A2:E5" });
+    if (!cells.ok || cells.format !== "workbook") throw new Error("unread");
+    const column = (col: string): unknown[] => cells.cells.filter((c) => c.cell.startsWith(col) && c.cell !== `${col}1`).map((c) => c.value);
+    expect([column("A"), column("E")]).toEqual([["Gig 4", "Gig 3", "Gig 2", "Gig 1"], ["Pier 1", "Pier 2", "Pier 3", "Pier 4"]]);
+  }
 });

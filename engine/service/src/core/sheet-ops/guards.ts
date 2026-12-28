@@ -85,6 +85,12 @@ export function readOnlyCell(
   const header = heading ? undefined : headedBy(sheet, at);
   if (header !== undefined)
     return { code: "read_only_cell", at: address, why: "table_header", owner: header.name };
+  // What a pivot table draws is its own, a cell that it leaves empty too.
+  const pivot = ctx.model.kept.find((k) => k.kind === "pivot_table" && k.occupies.some((o) => o.sheet === sheet.key && inside(o.range, at.row, at.col)));
+  if (pivot !== undefined) {
+    const [counts] = pivot.reads;
+    return { code: "read_only_cell", at: address, why: "pivot", owner: counts === undefined ? address : rangeText(ctx.model, { sheet: counts.sheet, ...counts.range }) };
+  }
   const c = sheet.cells.get(at.row, at.col);
   if (c === undefined) return null;
   const why = readOnlyWhy(c);

@@ -33,8 +33,9 @@ export interface Planned {
   readonly notes: readonly Note[];
   /** Cells to be moved first, and the edits to be planned anew then: rows go where they stand. */
   readonly room: readonly { readonly k: number; readonly cut: Cut }[];
-  /** The edit that something the save says a line of a file asked comes from. */
+  /** The edit that something the save says a line of a file asked comes from, and every one where its lines are of several. */
   editOf(from: Origin): number | undefined;
+  editsOf(from: Origin): readonly number[];
   /** Tells it of the files a step made first leaves, in whose lines the save answers from then on. */
   follow(kept: ReadonlyMap<string, string>): void;
 }
@@ -280,12 +281,13 @@ class Plan {
     }
   }
 
-  editOf(from: Origin): number | undefined {
+  editsOf(from: Origin): number[] {
+    const own = this.#from.get(from);
+    if (own !== undefined) return [own];
     const file = this.#files.get(from.file);
     // A line that is gone may be named by what it held.
-    if (from.lines.length === 0 && from.before !== undefined && from.before !== "") return this.#from.get(from) ?? file?.was.get(file.lines.indexOf(from.before) + 1);
-    const by = (at: number): number | undefined => (from.gone === true ? file?.was.get(at) : file?.editAt(at));
-    return this.#from.get(from) ?? from.lines.map(by).find((edit) => edit !== undefined);
+    const lines = from.lines.length === 0 && from.before !== undefined && from.before !== "" ? [file?.was.get(file.lines.indexOf(from.before) + 1)] : from.lines.map((at) => (from.gone === true ? file?.was.get(at) : file?.editAt(at)));
+    return lines.filter((edit) => edit !== undefined);
   }
 
   #file(path: string): FileEdits {
@@ -782,5 +784,5 @@ export function planned(now: InMemory, edits: Numbered, reader: Reader, by: By, 
       refused.push({ edit: k, code: error.code, said: error.message });
     }
   if (refused.length === 0) refused.push(...plan.onRemoved());
-  return { files: refused.length > 0 ? new Map() : plan.files(), beside: plan.beside, refused, notes: plan.notes, room: plan.room, editOf: (from) => plan.editOf(from), follow: (kept) => plan.follow(kept) };
+  return { files: refused.length > 0 ? new Map() : plan.files(), beside: plan.beside, refused, notes: plan.notes, room: plan.room, editOf: (from) => plan.editsOf(from)[0], editsOf: (from) => plan.editsOf(from), follow: (kept) => plan.follow(kept) };
 }

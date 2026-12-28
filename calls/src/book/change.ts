@@ -146,6 +146,7 @@ async function tried(given: Given, edits: Numbered): Promise<Outcome> {
       limit: NO_LIMIT,
       layoutMs: 0,
       onlyAsked: writing.onlyAsked,
+      asGiven: true,
       files: files(now, plan.files),
       beside: plan.beside,
       open: (from) => openTurn(writing, from),
@@ -175,7 +176,7 @@ async function tried(given: Given, edits: Numbered): Promise<Outcome> {
   const notes = [...plan.notes, ...[...saved.notes, ...saved.sent.said].map((words): Note => ({ code: "said", line: null, said: sentence(words) })), ...pivotsOlder(saved), ...valuesStood(saved), ...workedOutAnew(others), ...looksLost(now, changes), ...readsPast(saved), ...valuesMissing(saved.end.book.model, changes)];
   // What was written on a sheet the call adds is told with the sheet.
   const fresh = new Set(changes.flatMap((c) => (c.part === "sheets" && c.kind === "added" ? [c.sheet] : [])));
-  const told = [...did, ...written.flatMap((e) => (e.kind !== "tab" && fresh.has(e.sheet) ? [plan.editOf(e.from)] : []))];
+  const told = [...did, ...written.flatMap((e) => { const all = plan.editsOf(e.from); return (e.kind !== "tab" && fresh.has(e.sheet)) || all.some((k) => did.has(k)) ? all : []; })];
   return { ok: true, made: { file: saved.end.file.bytes, changes, moved, notes: [...notes, ...idle(edits, new Set(told))] } };
 }
 

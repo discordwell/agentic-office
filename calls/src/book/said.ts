@@ -58,7 +58,7 @@ export function sentence(words: string): string {
 
 type ReadOnly = Extract<RefusalReason, { readonly code: "read_only_cell" }>;
 const READ_ONLY: { readonly [K in ReadOnly["why"]]: (r: ReadOnly) => string } = {
-  pivot: (r) => `${r.at} is a cell of a pivot table, which Excel works out from the list it counts: change that list.`,
+  pivot: (r) => `${r.at} is a cell of a pivot table, which Excel works out from the list it counts${r.owner === r.at ? "" : `, ${r.owner}`}: change that list.`,
   spill: (r) => `${r.at} shows a result of the formula over ${r.owner}: change the formula in its first cell, or write outside it.`,
   array: (r) => `${r.at} is a part of the array formula over ${r.owner}, which is written or emptied whole: name all of its cells in one edit.`,
   data_table: (r) => `${r.at} is a cell of the what-if table over ${r.owner}, which Excel works out: change the cells it reads.`,
