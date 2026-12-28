@@ -374,6 +374,7 @@ export class Blocks {
    */
   #likeNeighbour(y: number): string | null {
     const [t, n] = [this.#t, this.#n];
+    if (t.n.name[y] === "w:tr" && this.#ask.anew) return this.#likeRow(y);
     if (t.n.name[y] !== "w:p") return null;
     const kids = children(t.n, t.n.t.parent[y] ?? -1).filter((k) => t.n.name[k] === "w:p");
     const at = kids.indexOf(y);
@@ -385,6 +386,40 @@ export class Blocks {
         if (like === undefined || from === undefined || to === undefined || this.#b.n.name[from] !== "w:p" || n.n.name[to] !== "w:p" || keyOf(t.version(like).own) !== own) continue;
         return paragraphLike(t.version(y), this.#b.version(from), n.version(to), this.#carry, this.#ask);
       }
+    return null;
+  }
+  /**
+   * A new row in a table that both have, written by a program that writes tables its own way: a row of `now` beside it,
+   * each cell with the words of the new one's and what was set on that alone. Null where no row beside it has its cells.
+   */
+  #likeRow(y: number): string | null {
+    const [b, t, n] = [this.#b, this.#t, this.#n];
+    const cells = (s: Side, row: number): number[] => children(s.n, row).filter((k) => s.n.name[k] === "w:tc");
+    const paras = (s: Side, cell: number): number[] => children(s.n, cell).filter((k) => s.n.name[k] !== "w:tcPr");
+    const spans = (s: Side, row: number): string => cells(s, row).map((c) => `${s.look(c).get("columns covered") ?? ""}/${s.look(c).get("joined downwards") ?? ""}`).join();
+    const rows = children(t.n, t.n.t.parent[y] ?? -1).filter((k) => t.n.name[k] === "w:tr");
+    const at = rows.indexOf(y);
+    for (const k of [at - 1, at + 1, at - 2, at + 2]) {
+      const like = rows[k];
+      const [from, to] = like === undefined ? [] : this.#before(like);
+      if (like === undefined || from === undefined || to === undefined) continue;
+      if (new Set([spans(t, y), spans(t, like), spans(b, from), spans(n, to)]).size > 1 || t.look(y).get("header row") !== t.look(like).get("header row")) continue;
+      const [C, B, N] = [cells(t, y), cells(b, from), cells(n, to)];
+      if (C.some((c) => paras(t, c).some((p) => t.n.name[p] !== "w:p"))) return null;
+      const made = C.map((c, i): string | null => {
+        const [x, z] = [B[i] as number, N[i] as number];
+        const [px, pz] = [paras(b, x).find((p) => b.n.name[p] === "w:p"), paras(n, z).find((p) => n.n.name[p] === "w:p")];
+        if (px === undefined || pz === undefined) return null;
+        const pr = (s: Side, cell: number): string => (child(s.n, cell, "w:tcPr") < 0 ? "" : s.source(child(s.n, cell, "w:tcPr")));
+        const turns = turnsOf(b.look(x), t.look(c)).filter((turn) => !this.#ask.habit(turn));
+        const own = patched("tcPr", { base: pr(b, x), theirs: pr(t, c), now: pr(n, z) }, elementsOf("tcPr", turns), "theirs").xml;
+        const words = paras(t, c).map((p) => paragraphLike(t.version(p), b.version(px), n.version(pz), this.#carry, this.#ask) ?? this.#carry.element(t.n, t.story.part, p, n.story.part));
+        return `<w:tc>${own}${words.join("")}</w:tc>`;
+      });
+      if (made.includes(null)) return null;
+      const trPr = child(n.n, to, "w:trPr");
+      return `<w:tr>${trPr < 0 ? "" : n.source(trPr)}${made.join("")}</w:tr>`;
+    }
     return null;
   }
   /** What a block of `theirs` is in `base` and in `now`. */

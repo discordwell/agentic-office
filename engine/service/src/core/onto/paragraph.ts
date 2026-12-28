@@ -264,10 +264,10 @@ export function paragraphLike(made: Version, like: Version, now: Version, carry:
   const row = (v: Version, side: string) => rowOf(atomsOf(v.n, v.el, side), (a) => v.object(a.xml, a.key));
   const [M, L, N] = [row(made, "t"), row(like, "l"), row(now, "n")];
   const [beside, run] = [firstRun(L.tokens), firstRun(N.tokens)];
-  if (beside === null || run === null || [...M.tokens.flatMap((t) => t.marks), ...M.tail].some((a) => a.k === "mark" && a.kind === "bookmark")) return null;
+  if ((M.tokens.length > 0 && (beside === null || run === null)) || [...M.tokens.flatMap((t) => t.marks), ...M.tail].some((a) => a.k === "mark" && a.kind === "bookmark")) return null;
   const dress = new Dress(made, now, carry, { ...ask, stamp: null });
   dress.style = styleIn(paraOf(now.n, now.el).pPr);
-  const atoms = dress.brought(M.tokens, { run: beside, look: like.look(runEl(beside)) }, run);
+  const atoms = dress.brought(M.tokens, beside === null ? null : { run: beside, look: like.look(runEl(beside)) }, run);
   const [pm, pn] = [paraOf(made.n, made.el), paraOf(now.n, now.el)];
   const turns = turnsOf(like.own, made.own).filter((t) => !ask.habit(t));
   const plain = wrapped("pPr", propsIn(pn.pPr).filter((p) => p.name !== "w:sectPr" && p.name !== "w:pPrChange"), pn.pPr);

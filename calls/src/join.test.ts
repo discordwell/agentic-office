@@ -138,6 +138,19 @@ test("a struck paragraph goes whole when it is accepted, however its markup is s
   expect(await texts((await joined({ base: from, theirs, now: from })).file)).toEqual([LOFT, GATE]);
 });
 
+test("a new row that another program wrote looks as the rows of now do", async () => {
+  const rows = (some: readonly (readonly string[])[], more = ""): string => table(some).replaceAll("</w:tcPr>", `${more}</w:tcPr>`);
+  const own = '<w:shd w:val="clear" w:color="auto" w:fill="EEF3FA"/>';
+  const from = word(para(run(LOFT)) + rows([["Boat", "Berth"], ["Tern", "9"], ["Skiff", "4"]], own));
+  const lines = '<w:tcBorders><w:top w:val="single" w:sz="4" w:color="000000"/></w:tcBorders>';
+  const theirs = edited(word(para(run(LOFT)) + rows([["Boat", "Berth"], ["Tern", "9"], ["Gig", ""], ["Skiff", "4"]], `${lines}${own}`)), "/word/document.xml", (xml) => xml.replace("<w:document ", '<w:document xmlns:v="urn:schemas-microsoft-com:vml" '));
+  const r = await joined({ base: from, theirs, now: from });
+  expect((await texts(r.file))[4]).toMatch(/^\| .*Gig \| .*\|$/u);
+  expect(r.changes.map((c) => c.kind)).toEqual(["added"]);
+  expect(partOf(r.file)).not.toContain("w:tcBorders");
+  expect(partOf(r.file).match(/EEF3FA/gu)).toHaveLength(8);
+});
+
 test("a change in a table that stands in a cell comes over", async () => {
   const nested = (fee: string): Uint8Array => word(table([["Boat", "Berth"], ["Tern", "9"]]).replace(/(<w:t[^>]*>)9(<\/w:t><\/w:r><\/w:p>)/u, `$19$2${table([["Fee", fee]])}${para("")}`));
   const r = await joined({ base: nested("27"), theirs: nested("31"), now: nested("27") });
