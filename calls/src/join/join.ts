@@ -271,14 +271,19 @@ function clashesOf(
     const line = (n === undefined ? undefined : fromN.nowOf.get(n)) ?? (t === undefined ? undefined : fromT.nowOf.get(t));
     const c = changes.find((x) => (t !== undefined && x.line === t.line && x.now !== null) || (b !== undefined && x.oldLine === b.line));
     const id = c?.id ?? "";
+    /** What a side has there: all its lines, where one was parted or several were made one. */
+    const reads = (l: Layout, side: "base" | "theirs" | "now"): string | null => {
+      const lines = new Set([m, ...(m.more ?? []).map((x) => ({ ...m, ...x }))].flatMap((x) => lineAt(l, x, side) ?? []));
+      return lines.size === 0 ? null : [...lines].map((x) => x.text).join("\n");
+    };
     out.set(`${id} ${b?.line ?? ""}`, {
       id,
       part: (line ?? t ?? n ?? b)?.part ?? null,
       line: line?.line ?? null,
       para: line?.para ?? null,
-      base: b?.text ?? null,
-      theirs: t?.text ?? null,
-      now: n?.text ?? null,
+      base: reads(B, "base"),
+      theirs: reads(T, "theirs"),
+      now: reads(N, "now"),
       stands: m.stands ?? prefer,
     });
   }
