@@ -93,7 +93,7 @@ test("the end of a section that both sides moved, each to another line, stays on
   const made = body(line(2, run(TAR) + run(GATE), LAND));
   const reworded = body(above, line(3, run("The gate is shut at nine."), LAND));
   const at = async (theirs: Uint8Array, now: Uint8Array): Promise<unknown> => {
-    const r = await join({ base, theirs, now }, { author: "Ann Teal", date: NOW, tracked: false });
+    const r = await join({ base, theirs, now }, { author: "Ann Teal", now: NOW, tracked: false });
     return r.ok ? [seen(r.file).slice(1, -1), r.clashes.map((c) => c.stands)] : r.refused;
   };
   expect(await at(split, made)).toEqual([[`${TAR}The gate `, "§ is shut at dusk."], ["now"]]);
@@ -109,7 +109,7 @@ test("a parted line follows what the other side did to its look, and what comes 
   const grey = file(line(2, run(TAR), `${rule}${CENTRE}`));
   const theirs = file(line(2, run("The tar "), rule), line(4, run("is kept outside."), twice));
   const props = async (now: Uint8Array): Promise<(string | undefined)[]> => {
-    const r = await join({ base, theirs, now }, { author: "Ann Teal", date: NOW, tracked: false });
+    const r = await join({ base, theirs, now }, { author: "Ann Teal", now: NOW, tracked: false });
     if (!r.ok) throw new Error(JSON.stringify(r.refused));
     return [...partOf(r.file).matchAll(/<w:pPr>(.*?)<\/w:pPr>/gsu)].map((m) => m[1]).slice(0, 2);
   };
@@ -123,13 +123,13 @@ test("a section stands though the line that theirs ends it in does not come over
     first + line(3, run(GATE)) + line(4, "", LAND) + last,
     first + line(3, run(GATE) + run(KEYS), LAND),
   ].map((body) => word(body)) as [Uint8Array, Uint8Array, Uint8Array];
-  const r = await join({ base, theirs, now }, { author: "Ann Teal", date: NOW, tracked: false });
+  const r = await join({ base, theirs, now }, { author: "Ann Teal", now: NOW, tracked: false });
   expect(r.ok && seen(r.file).join().split("§").length).toBe(2);
 });
 
 test("a line typed behind one that the other side parted stands behind both parts", async () => {
   const lines = (...some: readonly string[]): Uint8Array => word(some.map((l, k) => line(k + 1, run(l))).join(""));
-  const r = await join({ base: lines(LOFT, GATE), theirs: lines(LOFT, KEYS, GATE), now: lines("The loft is ", "swept weekly.", GATE) }, { author: "Ann Teal", date: NOW, tracked: false });
+  const r = await join({ base: lines(LOFT, GATE), theirs: lines(LOFT, KEYS, GATE), now: lines("The loft is ", "swept weekly.", GATE) }, { author: "Ann Teal", now: NOW, tracked: false });
   expect(r.ok && seen(r.file)).toEqual(["The loft is ", "swept weekly.", KEYS, GATE]);
 });
 
