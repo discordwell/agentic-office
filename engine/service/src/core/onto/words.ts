@@ -113,7 +113,7 @@ export const diffOf = (x: readonly Token[], y: readonly Token[]): Diff => diffBy
 const SHOWS = /^⟦field [^:]*: *[^\s⟧]/u;
 const kindOf = ({ key }: Token): Word["kind"] => (key === ENDS || /^[^\S\u00a0\u202f\u2007]+$/u.test(key) ? "space" : key.startsWith("⟦") && !SHOWS.test(key) ? "object" : UNSPACED.test(key) && key.length === 1 ? "sign" : "word");
 
-const isStruck = (t: Token): boolean => t.atoms.length > 0 && t.atoms.every((a) => revsOf(a).some((w) => w.rev?.kind === "del" || w.rev?.kind === "moveFrom"));
+export const isStruck = (t: Token): boolean => t.atoms.length > 0 && t.atoms.every((a) => revsOf(a).some((w) => w.rev?.kind === "del" || w.rev?.kind === "moveFrom"));
 
 /**
  * A row's words, each of the tokens that stand between two spaces, and by word the token it begins with, and the row's
