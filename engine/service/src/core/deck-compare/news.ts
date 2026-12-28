@@ -15,7 +15,11 @@ export interface Said {
   readonly was: ReadonlyMap<string, string>;
   /** Of lines: those that the version cut, each with its pieces. */
   readonly cuts?: readonly { readonly whole: string; readonly pieces: readonly string[] }[];
+  /** Of lines that read alike in one body, which ones the version took out, by `whichOf`. */
+  readonly gone?: ReadonlySet<string>;
 }
+/** A line by its words and which one it is among those of its body that read so. */
+export const whichOf = (lines: readonly string[], n: number): string => `${lines.slice(0, n).filter((x) => x === lines[n]).length} ${lines[n] ?? ""}`;
 export interface News {
   /** The words of each new slide, by its id. */
   readonly slides: ReadonlyMap<SlideKey, string>;
@@ -40,11 +44,13 @@ export const bareBox = (side: SideCtx, { piece }: PieceAt): string => side.token
 /** `d`: from the deck both come from to the version. */
 export function newsOf(d: DeckDiff): News {
   const deck: DeckModel = d.ctx.b.s.deck;
-  const made = (): { readonly added: Set<string>; readonly was: Map<string, string>; readonly cuts: { readonly whole: string; readonly pieces: readonly string[] }[] } => ({ added: new Set(), was: new Map(), cuts: [] });
+  const made = (): { readonly added: Set<string>; readonly was: Map<string, string>; readonly cuts: { readonly whole: string; readonly pieces: readonly string[] }[]; readonly gone: Set<string> } => ({ added: new Set(), was: new Map(), cuts: [], gone: new Set() });
   const on = new Map<SlideKey, NewsOnSlide>();
   const body = (lines: ReturnType<typeof made>, diff: BodyDiff | null, from: TextBody | null, to: TextBody | null): void => {
     if (diff === null) return;
     const said = (text: TextBody | null, n: number): string => (text?.paragraphs[n] === undefined ? "" : plainText(text.paragraphs[n]));
+    const all = (from?.paragraphs ?? []).map(plainText);
+    for (const n of diff.gone) lines.gone.add(whichOf(all, n));
     for (const { a, b } of diff.cuts) if (a.length === 1) lines.cuts.push({ whole: said(from, a[0] ?? 0), pieces: b.map((n) => said(to, n)) });
     for (const n of diff.added) if (said(to, n).trim() !== "") lines.added.add(said(to, n));
     for (const k of diff.pairs) if (k.regions.length > 0 && said(from, k.a).trim() !== "" && said(to, k.b).trim() !== "") lines.was.set(said(to, k.b), said(from, k.a));
@@ -65,6 +71,7 @@ export function newsOf(d: DeckDiff): News {
         (axis === "row" ? table.cols.map((_, c) => table.rows[n]?.cells[c]) : table.rows.map((r) => r.cells[n])).map((cell) => (cell?.text.paragraphs ?? []).map(plainText).join("↵")).join(BETWEEN);
       for (const r of rows.added) cells.added.add(words(to.table, "row", r));
       for (const c of cols.added) cells.added.add(words(to.table, "col", c));
+      for (const c of changed) body(lines, c.body, from.table.rows[c.row]?.cells[c.col]?.text ?? null, to.table.rows[c.rowB]?.cells[c.colB]?.text ?? null);
       for (const c of changed) cells.was.set(words(to.table, "row", c.rowB), words(from.table, "row", c.row)).set(words(to.table, "col", c.colB), words(from.table, "col", c.col));
     }
   }

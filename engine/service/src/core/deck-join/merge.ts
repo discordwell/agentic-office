@@ -144,7 +144,8 @@ export class Merge {
    */
   clash(act: Act, now: Place | null, wrote: "now" | "theirs" | null = null, { comments = [], more = [] }: { readonly comments?: readonly string[]; readonly more?: readonly Place[] } = {}): boolean {
     const stands = wrote ?? this.prefer;
-    if (!this.clashes.some((c) => c.act === act)) this.clashes.push({ act, now, stands, ...(comments.length === 0 ? {} : { comments }), ...(more.length === 0 ? {} : { more }) });
+    const others = more.filter((p, k) => [now, ...more.slice(0, k)].every((x) => JSON.stringify(x) !== JSON.stringify(p)));
+    if (!this.clashes.some((c) => c.act === act)) this.clashes.push({ act, now, stands, ...(comments.length === 0 ? {} : { comments }), ...(others.length === 0 ? {} : { more: others }) });
     return stands === "theirs";
   }
 

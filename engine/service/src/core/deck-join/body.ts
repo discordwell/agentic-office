@@ -251,7 +251,10 @@ export function mergeBody(m: Merge, t: BodyDiff, n: BodyDiff | null, base: BodyA
     return baseOf.get(before) ?? -1;
   };
   const said = (x: BodyAt, k: number, baseOf: ReadonlyMap<number, number>): string => (wordsAt(x, k).trim() === "" ? `\u0000${lineBefore(k, baseOf)}` : wordsAt(x, k));
-  const added = (n?.added ?? []).filter((k) => !ofNow.has(k)).map((k) => said(now, k, ownBehind));
+  // A piece of a line that either cut is no line put in, though it reads like one.
+  const pieces = (d: BodyDiff | null): Set<number> => new Set((d?.cuts ?? []).flatMap((c) => c.b.slice(1)));
+  const [cutT, cutN] = [pieces(t), pieces(n)];
+  const added = (n?.added ?? []).filter((k) => !ofNow.has(k) && !cutN.has(k)).map((k) => said(now, k, ownBehind));
   // What theirs moved and what it put in goes to its place in the order it has there.
   const placed: { readonly b: number; readonly set: () => void }[] = [];
   const [orderT, orderN] = [t.pairs, n?.pairs ?? t.pairs.map((k) => ({ a: k.a, b: k.a }))].map((ks) => orderIn(ks.map((k) => [k.a, k.b] as const))) as [number[], number[]];
@@ -271,7 +274,11 @@ export function mergeBody(m: Merge, t: BodyDiff, n: BodyDiff | null, base: BodyA
     const act = acts.added(b);
     if (act === null) continue;
     // Both put in the same words: they stand there already.
-    const there = added.indexOf(said(theirs, b, behindTheirs));
+    if (cutT.has(b)) {
+      const line = t.cuts.find((c) => c.b.includes(b))?.a ?? [];
+      if ((n?.cuts ?? []).some((c) => c.a.some((a) => line.includes(a)) && c.b.some((z) => wordsAt(now, z) === wordsAt(theirs, b)))) continue;
+    }
+    const there = cutT.has(b) ? -1 : added.indexOf(said(theirs, b, behindTheirs));
     if (there >= 0) {
       added.splice(there, 1);
       continue;

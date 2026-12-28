@@ -25,8 +25,8 @@ function moreOften(xs: readonly string[], ys: readonly string[]): ReadonlyMap<st
 }
 
 const isStill = (was: readonly string[], is: readonly string[]): boolean => {
-  const left = [...was];
-  const common = is.filter((w) => left.includes(w) && left.splice(left.indexOf(w), 1).length > 0).length;
+  const left = was.map(letters);
+  const common = is.map(letters).filter((w) => left.includes(w) && left.splice(left.indexOf(w), 1).length > 0).length;
   return common > 1 && common > Math.max(was.length, is.length) * STILL;
 };
 /** Whether two lines are the halves of one, one of them or both written in since. */
@@ -39,16 +39,18 @@ function areHalves(whole: string, first: string, second: string): boolean {
   const cutAt = (n: number): readonly [string[], string[]] => {
     let [at, passed] = [0, 0];
     while (at < whole.length && passed < n) passed += /[\p{L}\p{N}]/u.test(whole[at++] ?? "") ? 1 : 0;
+    // A colon or a full stop stays with the word before it.
+    while (/[^\p{L}\p{N}\s]/u.test(whole[at] ?? "")) at++;
     return [wordsIn(whole.slice(0, at)), wordsIn(whole.slice(at))];
   };
   /** Whether `is` has all of `was`, with new words before or behind it. */
-  const holds = (is: readonly string[], was: readonly string[]): boolean => is.length > was.length && (was.every((w, k) => w === is[k]) || was.every((w, k) => w === is[is.length - was.length + k]));
+  const holds = (is: readonly string[], was: readonly string[]): boolean => is.length > was.length && [0, is.length - was.length].some((from) => was.every((w, k) => letters(w) === letters(is[from + k] ?? "")));
   const [rest, front] = [cutAt(l1.length)[1], cutAt(said.length - l2.length)[0]];
   if ((begins && (isStill(rest, tail) || holds(tail, rest))) || (ends && (isStill(front, head) || holds(head, front)))) return true;
   return all.some((_, k) => isStill(all.slice(0, k), head) && isStill(all.slice(k), tail));
 }
 
-function piecesOf(wholes: readonly string[], pieces: readonly string[]): { readonly whole: number; readonly pieces: readonly number[] }[] {
+function piecesOf(wholes: readonly string[], pieces: readonly string[], became: ReadonlyMap<string, string> = new Map()): { readonly whole: number; readonly pieces: readonly number[] }[] {
   const [less, more] = [new Map(moreOften(wholes, pieces)), moreOften(pieces, wholes)];
   const out: { whole: number; pieces: number[] }[] = [];
   if (less.size === 0 || more.size === 0) return out;
@@ -82,7 +84,8 @@ function piecesOf(wholes: readonly string[], pieces: readonly string[]): { reado
       out.push({ whole: best.whole, pieces: some });
     }
   };
-  const byLetters = new Map([...less.keys()].map((text) => [letters(text), text] as const));
+  // A line is known in its pieces as it was, and as the other version has it.
+  const byLetters = new Map([...less.keys()].flatMap((text) => [wholes[reads.indexOf(text)] ?? "", became.get(wholes[reads.indexOf(text)] ?? "") ?? ""].flatMap((x) => (x === "" ? [] : [[letters(x), text] as const])).reverse()));
   takeAll(
     there.flatMap((_, from) => {
       const runs: { text: string; from: number; to: number }[] = [];
@@ -108,8 +111,8 @@ function piecesOf(wholes: readonly string[], pieces: readonly string[]): { reado
   return out;
 }
 
-/** `known`: lines that the other version cut, each with its pieces there, which may stand here too with other words in them. */
-export function cutsBetween(xs: readonly string[], ys: readonly string[], known: readonly { readonly whole: string; readonly pieces: readonly string[] }[] = []): Cut[] {
+/** `known`: lines that the other version cut, each with its pieces there, which may stand here too with other words in them; `became`: what a line reads there. */
+export function cutsBetween(xs: readonly string[], ys: readonly string[], known: readonly { readonly whole: string; readonly pieces: readonly string[] }[] = [], became: ReadonlyMap<string, string> = new Map()): Cut[] {
   for (const { whole, pieces } of known) {
     const a = xs.indexOf(whole);
     if (a < 0 || xs.lastIndexOf(whole) !== a || ys.includes(whole)) continue;
@@ -118,10 +121,10 @@ export function cutsBetween(xs: readonly string[], ys: readonly string[], known:
     const b = pieces.map((_, k) => from + k);
     // The others are looked at without these.
     const [restA, restB] = [xs.flatMap((_, i) => (i === a ? [] : [i])), ys.flatMap((_, j) => (b.includes(j) ? [] : [j]))];
-    const others = cutsBetween(restA.map((i) => xs[i] ?? ""), restB.map((j) => ys[j] ?? ""), known.filter((k) => k.whole !== whole));
+    const others = cutsBetween(restA.map((i) => xs[i] ?? ""), restB.map((j) => ys[j] ?? ""), known.filter((k) => k.whole !== whole), became);
     return [{ a: [a], b }, ...others.map((c) => ({ a: c.a.map((i) => restA[i] ?? 0), b: c.b.map((j) => restB[j] ?? 0) }))].filter((c) => [c.a, c.b].every((some) => some.every((x, k) => k === 0 || x === (some[k - 1] ?? 0) + 1)));
   }
-  const cuts = piecesOf(xs, ys).map((c): Cut => ({ a: [c.whole], b: c.pieces }));
+  const cuts = piecesOf(xs, ys, became).map((c): Cut => ({ a: [c.whole], b: c.pieces }));
   const [as, bs] = [new Set(cuts.flatMap((c) => c.a)), new Set(cuts.flatMap((c) => c.b))];
   const joins = piecesOf(ys, xs).map((c): Cut => ({ a: c.pieces, b: [c.whole] }));
   return [...cuts, ...joins.filter((c) => !c.a.some((i) => as.has(i)) && !c.b.some((j) => bs.has(j)))];

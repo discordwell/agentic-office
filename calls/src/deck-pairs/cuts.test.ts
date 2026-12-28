@@ -89,3 +89,24 @@ test.each(HARD)("%s", async (_says, theirs, now, prefer, reads, clashes) => {
   if (clashes === 1) expect(r.clashes[0]?.now?.split("\n")).toHaveLength(2);
   expect((await joined(r.file, file(...now), r.file)).differs).toEqual([]);
 });
+
+test("of lines that read alike each keeps its own cut, and one that went does not take the other along at a second join", async () => {
+  const [head, tail] = ["Next", "steps"];
+  const both = await joined(file("Next steps", KEPT, "Next steps"), file(head, tail, KEPT, "Next steps"), file("Next steps", KEPT, head, tail));
+  expect(await words(both.file)).toEqual([head, tail, KEPT, head, tail]);
+  const [base, theirs] = [file(SHUT, KEPT, KEPT), file(SHUT, KEPT)];
+  const once = await joined(base, theirs, file(SHUT, "Ask Sam", KEPT, KEPT));
+  const twice = await joined(base, theirs, once.file);
+  expect([await words(once.file), await words(twice.file)]).toEqual([[SHUT, "Ask Sam", KEPT], [SHUT, "Ask Sam", KEPT]]);
+});
+
+test("a line cut in three with a word changed by the other, or cut after a full stop, is known again at a second join", async () => {
+  for (const [base, theirs, now, reads] of [
+    [SWEPT, SWEPT.replace("needles", "sails"), [HEAD, "and the needles are", "kept dry by the door"], [HEAD, "and the sails are", "kept dry by the door"]],
+    ["Fees rise. Costs fall.", "Fees rise. Costs fall soon.", ["Fees rise.", "Costs fall."], ["Fees rise.", "Costs fall soon."]],
+  ] as const) {
+    const once = await joined(file(base, KEPT), file(theirs, KEPT), file(...now, KEPT));
+    const twice = await joined(file(base, KEPT), file(theirs, KEPT), once.file);
+    expect([await words(once.file), twice.changes]).toEqual([[...reads, KEPT], []]);
+  }
+});
