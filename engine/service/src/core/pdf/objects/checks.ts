@@ -41,7 +41,7 @@ const fail = (
   detail,
 });
 
-const FILL = ["V", "AS", "AP", "I", "M"];
+const FILL = ["V", "AS", "AP", "I", "TI", "M"];
 const FILL_FAMILY: ReadonlySet<ChangeWhy> = new Set(["fill", "xfa_shared", "calculation"]);
 /** Rule 2: the keys of a changed dictionary each family may change. */
 export const ALLOWED_KEYS: Readonly<Record<ChangeWhy, readonly string[]>> = {
@@ -54,6 +54,7 @@ export const ALLOWED_KEYS: Readonly<Record<ChangeWhy, readonly string[]>> = {
   // mark or an icon in a new ink takes its colour /C and is drawn again (notes/write.ts recoloured).
   edit_note: ["Contents", "M", "Rect", "AP", "DA", "BS", "C"],
   remove_note: ["Annots"],
+  relay: ["Annots"],
   // A page a stamp is written on; its /Annots too when a note of the same turn adds to them.
   stamp: ["Contents", "Resources", "Annots"],
   pages: ["Kids", "Count", "Parent", "Rotate", "Dest", "A", "D", "Names", "Limits"],
@@ -145,6 +146,7 @@ const INDIRECT: Readonly<Record<ChangeWhy, readonly PdfValue["t"][]>> = {
   note: ["array"],
   edit_note: ["str"],
   remove_note: ["array"],
+  relay: ["array"],
   stamp: [],
   pages: ["array", "num"],
   bookmark: ["str", "num"],
@@ -162,6 +164,8 @@ interface Pair {
   readonly form: FormOwn;
 }
 
+const isAnnot = (v: PdfValue): boolean => v.t === "dict" && keyOf(v, "Subtype") !== null && keyOf(v, "Rect") !== null;
+
 /** Why the object differs more than its family allows, or null. */
 function differs(
   p: Pair,
@@ -172,6 +176,8 @@ function differs(
 ): string | null {
   if (after === null) return `object ${ref} is no longer in use`;
   if (sameValue(before, after)) return null;
+  // A mark that is changed as asked, or put back as another file has it, may have any key of it changed.
+  if (why === "relay" && isAnnot(before) && isAnnot(after)) return null;
   if (before.t === "stream") return streamDiffers(p, ref, why, before, after);
   if (before.t === "dict" && after.t === "dict") {
     const extra = changedKeys(before.v, after.v).filter(

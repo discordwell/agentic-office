@@ -27,6 +27,7 @@ import {
   dictOf,
   MULTILINE,
   newRef,
+  numOf,
   pdfArray,
   pdfDict,
   pdfName,
@@ -360,6 +361,9 @@ function drawEdits(
       drawn.underPrint.add(w.field.anchor);
     const laid = appearance(doc, value, field, as, font, d, rules);
     const { stream, size, cut, lines, box } = laid;
+    // A viewer that lays the list out itself begins at the same row.
+    const first = numOf(dictOf(doc.get(w.field.ref))?.get("TI")) ?? 0;
+    if (d.kind === "rows" && laid.from !== first) edits.set(w.field.ref, w.why, "TI", laid.from === 0 ? null : pdfNum(laid.from));
     // A size under the floor is written whatever the form's was. Viewers lay /V out at what /DA then holds: the size
     // drawn where it is under the form's, else the form's own, which an earlier save that drew smaller replaced.
     const fitted = laid.store || fit.below !== null;

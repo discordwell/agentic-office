@@ -27,6 +27,11 @@ export interface PageImage {
   /** Each sample reads as its inverse: an Adobe CMYK JPEG, a fax's white 0. */
   readonly inverted: boolean;
   readonly data: ImageData;
+  /**
+   * How much of each pixel shows, a byte a pixel, deflated: given where it was asked for and some are clear. The samples
+   * are then the picture's own; without it a clear picture is laid on white.
+   */
+  readonly alpha?: Uint8Array;
   /** The file ends before the picture does. */
   readonly cut: boolean;
 }

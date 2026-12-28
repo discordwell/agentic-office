@@ -5,13 +5,15 @@ import type { FieldModel, NoteModel } from "@agentic-office/contracts";
 import { FB_VIEW, fileLine } from "@agentic-office/contracts/pdf-view";
 import { fieldEntry, noteWhere, stampEntries } from "@agentic-office/service/ao/pdf";
 import { readText } from "@agentic-office/service/ao/word-from-pdf";
+import { unfillable } from "@agentic-office/service/core/pdf/fill";
 import { dictOf } from "@agentic-office/service/core/pdf/objects";
 import { fieldLine, formatted, formatText, isBox, noteLineOf, pageView, shownValue } from "@agentic-office/service/core/pdf/projection";
 import { displaySize, pageTree, quadsOf, sizeName, type PageModel, type PageNode } from "@agentic-office/service/core/pdf/read";
 import type { ObjRef, PageKey, Rect } from "@agentic-office/types";
 import type { Box } from "../types.ts";
-import { colourOf, isPicture } from "./look.ts";
+import { colourOf, stampKind } from "./look.ts";
 import type { Read } from "./open.ts";
+import { FIXED } from "./said.ts";
 import type { PdfField, PdfLine, PdfMark, PdfMarkKind, PdfPage, PdfRunning, PdfWords } from "./types.ts";
 
 const hundredth = (n: number): number => Math.round(n * 100) / 100;
@@ -100,6 +102,10 @@ function fixedOf(read: Read, f: FieldModel, why: string | null): string | null {
   const all = unwritten(read);
   if (all !== null) return all;
   if (why !== null) return why;
+  const no = unfillable(f, null);
+  if (no?.code === "read_only_field") return FIXED[no.why];
+  if (no?.code === "unsupported_in_v1") return FIXED.rich_text;
+  if (!f.readersAgree) return FIXED.two_ways;
   return read.model.rights.byFamily.fill.ok ? null : "a signature or the lock of the file lets nobody fill it in";
 }
 
@@ -169,6 +175,7 @@ const MARK_KINDS: Readonly<Record<NoteModel["kind"], PdfMarkKind>> = {
 const SAID: Readonly<Record<PdfMarkKind, string>> = {
   note: "note",
   words: "words on the page",
+  tick: "tick",
   picture: "picture",
   highlight: "highlight",
   underline: "underline",
@@ -184,6 +191,8 @@ const SAID: Readonly<Record<PdfMarkKind, string>> = {
 };
 /** What a day or a moment is written as; a file may have any words there. */
 const ISO = /^\d{4}-\d{2}-\d{2}(?:T|$)/u;
+/** What lies over whatever the page has there, and is not about it. */
+const LIES_OVER: ReadonlySet<PdfMarkKind> = new Set(["words", "tick", "picture", "stamp", "drawing", "shape", "redaction"]);
 const ON_WORDS: ReadonlySet<PdfMarkKind> = new Set(["highlight", "underline", "strikeout", "squiggly"]);
 
 function marksOf(read: Read, nodes: readonly PageNode[], pageOf: ReadonlyMap<PageKey, number>): PdfMark[] {
@@ -198,14 +207,14 @@ function marksOf(read: Read, nodes: readonly PageNode[], pageOf: ReadonlyMap<Pag
     const node = nodes[page - 1];
     if (line === undefined || node === undefined) return [];
     const words = n.text ?? "";
-    const kind = MARK_KINDS[n.kind] === "stamp" && isPicture(doc, n.ref) ? "picture" : MARK_KINDS[n.kind];
+    const kind = MARK_KINDS[n.kind] === "stamp" ? stampKind(doc, n.ref) : MARK_KINDS[n.kind];
     const by = n.author === null ? "" : `, by ${n.author}`;
     const day = n.modified === null ? "" : `, ${n.modified.slice(0, 10)}`;
     return [
       {
         line: markName(n.ref),
         part: "marks",
-        text: `page ${page}, ${SAID[kind]}${renamed(noteWhere({ ...line, place: null }, all))}${by}${day}: ${words.replace(/\r\n?|\n/gu, " ")}`.trimEnd(),
+        text: `page ${page}, ${SAID[kind]}${LIES_OVER.has(kind) ? "" : renamed(noteWhere({ ...line, place: null }, all))}${by}${day}: ${words.replace(/\r\n?|\n/gu, " ")}`.trimEnd(),
         page,
         field: null,
         box: boxOf(n.rect),

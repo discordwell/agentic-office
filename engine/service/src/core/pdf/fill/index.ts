@@ -22,5 +22,6 @@ export {
   type FillStep,
   type Stored,
 } from "./types.ts";
+export { unfillable } from "./values.ts";
 export { verifyPdfEffect, type PdfReaders, type Verified } from "./verify.ts";
 export { datasetsValues, xfaContext, type XfaContext } from "./xfa.ts";

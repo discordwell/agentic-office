@@ -175,7 +175,7 @@ function displacedNote(e: PdfProposalEntry, note: NoteOp, by: ToolActor): Displa
     note.op === "reply"
       ? note.to
       : "note" in note
-        ? note.note
+        ? (note.note ?? ("" as AnchorId))
         : "on" in note && "field" in note.on
           ? note.on.field
           : ("" as AnchorId);

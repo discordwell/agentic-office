@@ -11,7 +11,6 @@ import { drawFont } from "./fonts.ts";
 import { canDraw, wordsOf } from "./lend.ts";
 import {
   refused,
-  sameStored,
   storedText,
   isBlank,
   isEmpty,
@@ -20,7 +19,7 @@ import {
   type FillStep,
   type Stored,
 } from "./types.ts";
-import { unfillable, valueFor, type Reading, type Valued } from "./values.ts";
+import { sameValue, sentText, unfillable, valueFor, type Reading, type Valued } from "./values.ts";
 import { nodeValue, type XfaContext } from "./xfa.ts";
 
 export interface ItemContext {
@@ -154,13 +153,6 @@ function nodeOf(cx: ItemContext, f: FieldModel, s: Stored): NodeOf | null {
   return { path: f.xfaNode.path, value: nodeValue(cx.x, f, s), node };
 }
 
-const sentOf = (step: FillStep): string => {
-  const v = step.fill.value;
-  if (v.t === "text") return v.text;
-  if (v.t === "check") return String(v.on);
-  return v.t === "choose" ? v.exports.join(", ") : "null";
-};
-
 /** One item planned against the draft, or why it is refused. `guard` false replays a live fill without its guards. */
 export function planItem(
   cx: ItemContext,
@@ -178,16 +170,16 @@ export function planItem(
   const before = cx.now(f);
   const value = valueFor(
     f,
-    { label: viewName(f, cx.view), reading: readingOf(cx.call, index, f.anchor) },
+    { label: viewName(f, cx.view), reading: readingOf(cx.call, index, f.anchor), ...(step.fill.asGiven === true ? { asGiven: true as const } : {}) },
     step.fill.value,
   );
-  const skipped = value.ok && sameStored(value.stored, before);
+  const skipped = value.ok && sameValue(f, value.stored, before);
   if (guard && !skipped) {
     const wrong = expectProblem(cx, f, before, step.fill.expect);
     if (wrong !== null) return refused(wrong, index);
   }
   if (!value.ok) return refused(value.reason, index);
-  const glyphs = guard && !skipped ? glyphProblem(cx, f, value.drawing, sentOf(step)) : null;
+  const glyphs = guard && !skipped ? glyphProblem(cx, f, value.drawing, sentText(step.fill.value)) : null;
   if (glyphs !== null) return refused(glyphs, index);
   const node = skipped ? null : nodeOf(cx, f, value.stored);
   return { ok: true, index, step, field: f, value, before, skipped, node };

@@ -1,28 +1,30 @@
 // The edits of a call read against the file: which field, mark or line each one names, and what it asks of it, or why it
 // cannot be read. A program may be in no typed language, so nothing of an edit is taken as given.
 import type { FieldModel, PdfFillValue, RefusalReason } from "@agentic-office/contracts";
-import { wireValue } from "@agentic-office/service/ao/pdf";
+import { FB_VIEW } from "@agentic-office/contracts/pdf-view";
+import { fieldEntry, manyLines, wireValue } from "@agentic-office/service/ao/pdf";
 import { forbiddenFor } from "@agentic-office/service/core/pdf/fill";
+import { fieldLine } from "@agentic-office/service/core/pdf/projection";
+import type { PdfHeld } from "@agentic-office/service/session/pdf";
+import type { FillValue, PdfOp } from "@agentic-office/types";
 import type { Refusal } from "../types.ts";
+import { has, Marks, wordsIn, type Raw } from "./marks.ts";
 import type { Read } from "./open.ts";
 import { namesOf, refusalOf, refuse } from "./said.ts";
 import type { PdfField, PdfLine } from "./types.ts";
 
-/** A field set to a value. */
-export interface Fill {
-  readonly k: number;
-  readonly line: PdfField;
-  readonly field: FieldModel;
-  readonly value: PdfFillValue;
-}
+/** What a call asks of a file, in the core's own operations, each with the edit it comes from. */
 export interface Asked {
-  readonly fills: readonly Fill[];
+  readonly ops: readonly { readonly k: number; readonly op: PdfOp }[];
+  readonly beside: PdfHeld["beside"];
+  /** The edit that names each line of the file as it was given. */
+  readonly of: ReadonlyMap<string, number>;
+  /** Edits that are one with another edit of the call, each with that one. */
+  readonly joined: ReadonlyMap<number, number>;
   readonly refused: readonly Refusal[];
 }
 
-type Raw = Readonly<Record<string, unknown>>;
 const isRaw = (v: unknown): v is Raw => typeof v === "object" && v !== null && !Array.isArray(v);
-const has = (e: Raw, ...keys: readonly string[]): boolean => keys.every((k) => e[k] !== undefined);
 
 const isValue = (v: unknown): v is PdfFillValue =>
   v === null || ["string", "number", "boolean"].includes(typeof v) || (Array.isArray(v) && v.every((x) => typeof x === "string"));
@@ -43,74 +45,147 @@ function signedOff({ model }: Read, field: FieldModel): RefusalReason | null {
   return forbiddenFor(model, "fill");
 }
 
-type Valued = { readonly ok: true; readonly value: PdfFillValue } | { readonly ok: false; readonly why: string };
-const valued = (value: PdfFillValue): Valued => ({ ok: true, value });
+type Valued = { readonly ok: true; readonly value: FillValue } | { readonly ok: false; readonly why: string };
+const valued = (value: FillValue): Valued => ({ ok: true, value });
+const CLEAR: FillValue = { t: "clear" };
 
-/** What a field takes, as the value a program gives says it. */
-function valueFor(f: PdfField, field: FieldModel, v: PdfFillValue): Valued {
+/**
+ * The choice a text names, by what it stores or by the words it shows, those of `first` before the other; "several"
+ * where choices that store different values show the same words, and null where the core is to look for it.
+ */
+function choiceOf(f: PdfField, text: string, first: "value" | "shown"): number | "several" | null {
+  for (const by of [first, first === "value" ? "shown" : "value"] as const) {
+    const hits = f.choices.flatMap((c, i) => (c[by] === text ? [i] : []));
+    if (new Set(hits.map((i) => f.choices[i]?.value)).size > 1) return "several";
+    if (hits[0] !== undefined) return hits[0];
+  }
+  return null;
+}
+
+/** What a field takes, as the value a program gives says it; `first`: what a choice's text is looked for in first. */
+function valueFor(f: PdfField, field: FieldModel, v: PdfFillValue, first: "value" | "shown"): Valued {
   const no = (why: string): Valued => ({ ok: false, why: `"${f.field}" ${why}` });
   if (f.kind === "checkbox") {
     if (typeof v !== "boolean" && v !== null) return no("is a checkbox: its value is true or false");
     // A radio button that stands alone is a box to a person, and is turned on by its one choice.
     const [only] = field.kind === "radio" ? field.choices : [];
-    return valued(only === undefined ? v === true : v === true ? only.export : null);
+    if (only !== undefined) return valued(v === true ? { t: "text", text: only.export } : CLEAR);
+    return valued({ t: "check", on: v === true });
   }
   if (typeof v === "boolean") return no(`is no checkbox: its value is ${f.several ? "a list of its choices" : f.choices.length > 0 ? "one of its choices" : "a text"}, or null`);
-  if (Array.isArray(v)) return f.several || v.length < 2 ? valued(f.several ? v : (v[0] ?? null)) : no("takes one of its choices, and not several");
-  if (v === null || v === "") return valued(null);
-  return valued(String(v));
-}
-
-export function askedOf(edits: readonly (readonly [number, unknown])[], read: Read, lines: readonly PdfLine[]): Asked {
-  const fills: Fill[] = [];
-  const refused: Refusal[] = [];
-  const models = read.model.form?.fields ?? [];
-  const fields = lines.filter((l) => l.part === "fields");
-  const byName = Map.groupBy(fields, (f) => f.field);
-  const byLine = new Map(lines.map((l) => [l.line, l] as const));
-  const set = (k: number, line: PdfField, given: PdfFillValue): void => {
-    const field = models[fields.indexOf(line)];
-    const barred = field === undefined ? null : signedOff(read, field);
-    if (barred !== null) {
-      refused.push(refusalOf(k, barred, namesOf(models)));
-      return;
-    }
-    if (field === undefined || line.fixed !== null) {
-      refused.push(refuse(k, "field_fixed", `"${line.field}" is not changed: ${line.fixed ?? "it is no field of the form"}`));
-      return;
-    }
-    const v = valueFor(line, field, given);
-    if (v.ok) fills.push({ k, line, field, value: v.value });
-    else refused.push(refuse(k, "value_unread", v.why));
-  };
-  const byText = (k: number, line: PdfField, text: string): void => {
-    const head = line.text.slice(0, line.text.length - (line.shown === "" && line.kind !== "checkbox" ? 0 : typed(line).length));
-    if (!text.startsWith(head.trimEnd())) {
-      refused.push(refuse(k, "line_unread", `A field's line keeps its words up to the colon, "${head.trimEnd()}", and only what follows them changes`));
-      return;
-    }
-    const v = wireValue(line.kind === "checkbox" ? "box" : line.several ? "several" : line.choices.length > 0 ? "one" : "text", text.slice(head.trimEnd().length).trim());
-    if (v.ok) set(k, line, v.value);
-    else refused.push(refuse(k, "value_unread", `"${line.field}" is a checkbox: write checked or unchecked`));
-  };
-  for (const [k, edit] of edits) {
-    if (!isRaw(edit)) refused.push(refuse(k, "edit_unread", "An edit is an object, as `{ field, value }`"));
-    else if (has(edit, "field")) {
-      const { field, value } = edit;
-      const [line] = byName.get(String(field)) ?? [];
-      if (line === undefined) refused.push(refuse(k, "field_not_found", `The form has no field "${String(field)}"${near(String(field), fields)}`));
-      else if (!isValue(value)) refused.push(refuse(k, "value_unread", "`value` is a text, a number, true or false, a list of texts, or null"));
-      else set(k, line, value);
-    } else if (has(edit, "line", "text") || has(edit, "remove")) {
-      const line = byLine.get(String(edit["line"] ?? edit["remove"]));
-      if (line === undefined) refused.push(refuse(k, "line_not_found", `The file has no line "${String(edit["line"] ?? edit["remove"])}". The names are those that \`read\` gives of these same bytes`));
-      else if (line.part !== "fields") refused.push(refuse(k, "not_served", "This edit of a PDF is not served yet"));
-      else if (has(edit, "remove")) set(k, line, line.kind === "checkbox" ? false : null);
-      else byText(k, line, String(edit["text"]));
-    } else refused.push(refuse(k, "not_served", "This edit of a PDF is not served yet"));
+  if (typeof v === "number" && !Number.isFinite(v)) return no("takes a number that can be written, and not NaN or Infinity");
+  const texts = v === null || v === "" ? [] : typeof v === "string" || typeof v === "number" ? [String(v)] : v;
+  if (texts.length === 0) return valued(CLEAR);
+  if (f.choices.length === 0) {
+    if (typeof v === "number") return valued({ t: "number", value: v });
+    return typeof v === "string" ? valued({ t: "text", text: v }) : no("has no choices: its value is a text");
   }
-  return { fills, refused };
+  if (!f.several && texts.length > 1) return no("takes one of its choices, and not several");
+  const at = texts.map((t) => choiceOf(f, t, first));
+  const two = texts.find((_, i) => at[i] === "several");
+  if (two !== undefined) return no(`has more than one choice that shows "${two}": give the value of one, ${f.choices.filter((c) => c.shown === two).map((c) => `"${c.value}"`).join(" or ")}, as \`value\``);
+  const exports = at.map((i, k) => (typeof i === "number" ? field.choices[i]?.export : undefined) ?? texts[k] ?? "");
+  return valued({ t: "choose", exports });
 }
 
-/** A field's value as its line ends with it. */
-const typed = (f: PdfField): string => (f.text.endsWith(":") ? "" : f.kind === "checkbox" ? (f.value === true ? "checked" : "unchecked") : f.shown);
+/** Whether a value a program gives is the one the field has, as `read` gives it. */
+function hasIt(f: PdfField, v: PdfFillValue): boolean {
+  const empty = (x: unknown): boolean => x === null || x === false || x === "" || (Array.isArray(x) && x.length === 0);
+  return (empty(v) && empty(f.value)) || v === f.value || (Array.isArray(v) && JSON.stringify(v) === JSON.stringify(f.value));
+}
+
+/** The edits' share that is of fields. */
+class Fields {
+  readonly ops: { readonly k: number; readonly op: PdfOp }[] = [];
+  /** The edit that sets each field, by the field's line. */
+  readonly of = new Map<string, number>();
+  private readonly read: Read;
+  private readonly lines: readonly PdfField[];
+  private readonly byName: ReadonlyMap<string, PdfField[]>;
+  private readonly models: readonly FieldModel[];
+  private readonly byAnchor: ReadonlyMap<FieldModel["anchor"], FieldModel>;
+  constructor(read: Read, lines: readonly PdfLine[]) {
+    this.read = read;
+    this.lines = lines.filter((l) => l.part === "fields");
+    this.byName = Map.groupBy(this.lines, (f) => f.field);
+    this.models = read.model.form?.fields ?? [];
+    this.byAnchor = new Map(this.models.map((f) => [f.anchor, f] as const));
+  }
+
+  named(k: number, e: Raw): PdfField | Refusal {
+    const name = String(e["field"]);
+    return this.byName.get(name)?.[0] ?? refuse(k, "field_not_found", `The form has no field "${name}"${near(name, this.lines)}`);
+  }
+
+  /** Why the field does not take the value; null once it is asked. Fields that share one full name are one field, and each is set. */
+  set(k: number, line: PdfField, given: unknown, first: "value" | "shown" = "value"): Refusal | null {
+    const same = (this.byName.get(line.field) ?? [line]).filter((f) => f.kind === line.kind);
+    return same.map((f) => this.one(k, f, given, first)).find((no) => no !== null) ?? null;
+  }
+
+  private one(k: number, line: PdfField, given: unknown, first: "value" | "shown"): Refusal | null {
+    if (!isValue(given)) return refuse(k, "value_unread", "`value` is a text, a number, true or false, a list of texts, or null");
+    const field = this.models[this.lines.indexOf(line)];
+    const barred = field === undefined ? null : signedOff(this.read, field);
+    if (barred !== null) return refusalOf(k, barred, namesOf(this.models));
+    if (field === undefined || line.fixed !== null) return refuse(k, "field_fixed", `"${line.field}" is not changed: ${line.fixed ?? "it is no field of the form"}`);
+    if (!this.of.has(line.line)) this.of.set(line.line, k);
+    if (hasIt(line, given)) return null;
+    const v = valueFor(line, field, given, first);
+    if (!v.ok) return refuse(k, "value_unread", v.why);
+    // The core takes a new value only with the one it replaces, which this call has just read.
+    this.ops.push({ k, op: { op: "fill", field: field.anchor, value: v.value, expect: this.entry(field)?.expect ?? null, asGiven: true } });
+    return null;
+  }
+
+  private entry(field: FieldModel): ReturnType<typeof fieldEntry> {
+    return fieldEntry(fieldLine(field, this.read.model, this.byAnchor, FB_VIEW));
+  }
+
+  /** The field's line given anew: its words up to the colon as they are, and a value after them. */
+  text(k: number, line: PdfField, text: string): Refusal | null {
+    if (text === line.text) return null;
+    const field = this.models[this.lines.indexOf(line)];
+    const value = field === undefined ? "" : (this.entry(field)?.value ?? "");
+    const head = value === "" ? line.text : line.text.slice(0, -value.length - 1);
+    if (!text.startsWith(head)) return refuse(k, "line_unread", `A field's line keeps its words up to the colon, "${head}", and only what follows them changes`);
+    const given = text.slice(head.length).replace(/^ /u, "");
+    if (line.kind !== "checkbox" && line.choices.length === 0) return this.set(k, line, manyLines(given, line.multiline));
+    const v = wireValue(line.kind === "checkbox" ? "box" : line.several ? "several" : "one", given.trim());
+    return v.ok ? this.set(k, line, v.value, "shown") : refuse(k, "value_unread", `"${line.field}" is a checkbox: write checked or unchecked`);
+  }
+}
+
+const NOT_SERVED = "This edit of a PDF is not served yet";
+
+/** Each edit read; `from`: the other files that edits name, opened, by the edit's place. */
+export function askedOf(edits: readonly (readonly [number, unknown])[], read: Read, lines: readonly PdfLine[], from: ReadonlyMap<number, Read>): Asked {
+  const [fields, marks] = [new Fields(read, lines), new Marks(read, from)];
+  const byLine = new Map(lines.map((l) => [l.line, l] as const));
+  const refused: Refusal[] = [];
+  const one = (k: number, e: unknown): Refusal | null => {
+    if (!isRaw(e)) return refuse(k, "edit_unread", "An edit is an object, as `{ field, value }`");
+    if (has(e, "field")) {
+      const line = fields.named(k, e);
+      return "part" in line ? fields.set(k, line, e["value"]) : line;
+    }
+    if (has(e, "back") || has(e, "answer") || has(e, "mark") || (has(e, "page") && has(e, "at"))) return marks.take(k, e);
+    if (!has(e, "line") && !has(e, "remove")) return refuse(k, "not_served", NOT_SERVED);
+    const name = String(e["line"] ?? e["remove"]);
+    const line = byLine.get(name);
+    if (line === undefined) return refuse(k, "line_not_found", `The file has no line "${name}". The names are those that \`read\` gives of these same bytes`);
+    if (line.part === "marks") {
+      if (!has(e, "text")) return marks.take(k, e);
+      const words = wordsIn(line, String(e["text"]));
+      return words === null ? refuse(k, "line_unread", "A mark's line keeps its words up to the colon, and only what follows them changes") : marks.take(k, { line: name, words });
+    }
+    if (line.part !== "fields") return refuse(k, "not_served", NOT_SERVED);
+    if (has(e, "remove")) return fields.set(k, line, line.kind === "checkbox" ? false : null);
+    return has(e, "text") ? fields.text(k, line, String(e["text"])) : refuse(k, "edit_unread", "A field's line takes a `text`, and its name a `value`");
+  };
+  for (const [k, e] of edits) {
+    const no = one(k, e);
+    if (no !== null) refused.push(no);
+  }
+  return { ops: [...fields.ops, ...marks.ops], beside: { pictures: marks.pictures, files: marks.files }, of: new Map([...fields.of, ...marks.of]), joined: marks.joined, refused };
+}

@@ -15,16 +15,17 @@ import { SideStore } from "@agentic-office/runtime/ao";
 import { packageFaces } from "@agentic-office/runtime/faces";
 import { DEFAULT_LIMITS } from "@agentic-office/service/core";
 import { openPdfSession } from "@agentic-office/service/engine";
+import type { PdfHeld } from "@agentic-office/service/session/pdf";
 import { regexRunner } from "@agentic-office/tools/regex";
-import type { CallId, TurnId } from "@agentic-office/types";
+import type { CallId, DraftRev, PdfOp, TurnId } from "@agentic-office/types";
 import { MemoryDoor } from "../door.ts";
 import { readOf, type Read } from "./open.ts";
 
-const ENTROPY: Entropy = { bytes: (n) => new Uint8Array(randomBytes(n)) };
-const CALL = "change" as CallId;
+export const ENTROPY: Entropy = { bytes: (n) => new Uint8Array(randomBytes(n)) };
 
 export interface PdfTurn {
-  write(tool: "pdf.fill" | "pdf.annotate" | "pdf.pages", input: object): Promise<PdfApplied | Refused>;
+  /** Edits in the core's own terms, all of them or none. */
+  apply(ops: readonly PdfOp[]): Promise<PdfApplied | Refused>;
   /** Closes the turn, which writes the file, and gives it with what the session read of it. */
   close(): Promise<{ readonly file: Uint8Array; readonly read: Read }>;
 }
@@ -35,9 +36,10 @@ export interface By {
 }
 
 /** A turn on a file that the call has read. */
-export function openTurn(read: Read, by: By): PdfTurn {
+export function openTurn(read: Read, by: By, beside: PdfHeld["beside"] = {}): PdfTurn {
   const clock = { now: () => by.now };
-  const door = new MemoryDoor(newId<"file">(clock, ENTROPY), "file.pdf", read.doc.bytes);
+  const file = newId<"file">(clock, ENTROPY);
+  const door = new MemoryDoor(file, "file.pdf", read.doc.bytes);
   const actor: ToolActor = { principal: "local", kind: "person", author: by.author };
   const s = openPdfSession(
     {
@@ -58,14 +60,14 @@ export function openTurn(read: Read, by: By): PdfTurn {
     newId<"session">(clock, ENTROPY),
     "turn-1" as TurnId,
     actor,
-    { faces: packageFaces(), held: read.draft },
+    { faces: packageFaces(), held: read.draft, beside },
   );
   let draft = 0;
   return {
-    async write(tool, input) {
-      const out = await s.write(tool, { base: draft, ...input }, CALL);
-      if (out.outcome === "applied") draft = out.draft.after;
-      return out;
+    async apply(ops) {
+      const { result } = await s.apply(file, { base: draft as DraftRev, ops }, `change-${draft}` as CallId);
+      if (result.outcome === "applied") draft = result.draft.after;
+      return result;
     },
     async close() {
       const last = s.now();

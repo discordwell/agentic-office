@@ -125,12 +125,11 @@ function widgetProblem(
     return `widget ${widget.ref} has no normal appearance to read`;
   const runs = drawnRuns(data, ownFonts(next, n));
   if (f.kind === "list") {
-    const missing = w.shown
-      .split("\n")
-      .filter((row) => row !== "" && !runs.some((x) => x.text === row));
-    return missing.length === 0
+    // A list shows as many rows as its box holds: of several chosen, those far from the first stand out of sight.
+    const rows = w.shown.split("\n").filter((row) => row !== "");
+    return rows.length === 0 || rows.some((row) => runs.some((x) => x.text === row))
       ? null
-      : `the list's appearance does not draw ${JSON.stringify(missing[0])}`;
+      : `the list's appearance does not draw ${JSON.stringify(rows[0])}`;
   }
   const [x0, , x1] = widget.box;
   const width =

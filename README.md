@@ -332,8 +332,9 @@ With `onlyAsked`, as it is unless a call says otherwise, no box, column, row or 
 
 ##### PDFs
 
-`read` serves PDFs, and `change` serves the fields of their forms. The other edits below are the shape of what it will
-take: until a version serves one, it is refused with the code `not_served`.
+`read` serves PDFs, and `change` serves the fields of their forms and what lies on their pages: marks, and words, ticks and
+pictures put at a place. The edits of whole pages, of printed words and of what is blacked out are the shape of what it
+will take: until a version serves one, it is refused with the code `not_served`.
 
 ```js
 const file = await readFile("mooring.pdf");
@@ -355,7 +356,7 @@ which takes a small part of the time that a long file does. `facts` has the link
 who signed it. A file that asks for a password is refused as `encrypted`.
 
 A field is filled by its name. A choice takes its value or the word it shows, a checkbox `true` or `false`, and `null`
-empties a field:
+empties a field. A number is written with the marks that the field itself writes, and a text is read as a person types it:
 
 ```js
 const author = "Ann Teal";
@@ -388,7 +389,9 @@ await change(
 );
 ```
 
-`{ back: line, from: earlier }` puts a mark back as another state of the file has it.
+A mark's `box` is its place and its size: a picture is drawn as wide and as high as it, and words go on to the next line
+in a narrower one. `{ back: line, from: earlier }` puts a mark back as another state of the file has it: one that was taken off, moved
+or worded otherwise since.
 
 `pages` is the list of all pages the file has from then on. A page that is not in it goes:
 

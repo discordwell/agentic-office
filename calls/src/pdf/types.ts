@@ -62,6 +62,8 @@ export type PdfMarkKind =
   | "note"
   /** Words written on the page, as a viewer's typewriter writes them. */
   | "words"
+  /** A tick or a cross, "✓" or "✗" its words. */
+  | "tick"
   | "picture"
   | "highlight"
   | "underline"

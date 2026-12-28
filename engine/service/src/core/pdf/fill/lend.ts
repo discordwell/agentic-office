@@ -8,11 +8,14 @@ import type { Drawing } from "./appearance.ts";
 import { drawFont, fontFrom, resourceFont, type DrawFont } from "./fonts.ts";
 import { at } from "../read/values.ts";
 
+const SERIF =
+  /times|(?<!sans.?)serif|roman|nimbusrom|^(?:[A-Z]{6}\+)?(?:cmr|sfrm|lmr|ptmr)|georgia|garamond|cambria|minion|palat|baskerv|caslon|bodoni|didot|century|charter|bookman|antiqua|tinos|caladea|song|mincho|batang|TiRo|TiBo|TiIt|TiBI/iu;
+
 /** What a font's name says of its style. */
 export const styleNamed = (name: string): Style => ({
   bold: /bold|black|heavy|semib|HeBo|TiBo|CoBo|HeBI|TiBI|CoBI/iu.test(name),
   italic: /ital|obliq|HeOb|TiIt|CoOb|HeBI|TiBI|CoBI/iu.test(name),
-  serif: /times|serif(?<!sans.?serif)|roman|georgia|garamond|cambria|TiRo|TiBo|TiIt|TiBI/iu.test(name),
+  serif: SERIF.test(name),
   fixed: /cour|mono|consol|CoBo|CoOb|CoBI/iu.test(name),
 });
 
@@ -73,12 +76,14 @@ export class Lent {
   private readonly doc: ObjectDoc;
   private readonly machine: MachineFonts;
   private readonly changes: ObjectChange[];
-  constructor(doc: ObjectDoc, machine: MachineFonts, changes: ObjectChange[]) {
-    [this.doc, this.machine, this.changes] = [doc, machine, changes];
+  /** How many new objects the update has before the first of `changes`. */
+  private readonly before: number;
+  constructor(doc: ObjectDoc, machine: MachineFonts, changes: ObjectChange[], before = 0) {
+    [this.doc, this.machine, this.changes, this.before] = [doc, machine, changes, before];
   }
 
   private add(value: PdfValue): { readonly at: number; readonly ref: ObjRef } {
-    const k = this.changes.filter((c) => c.ref === "new").length;
+    const k = this.before + this.changes.filter((c) => c.ref === "new").length;
     const at = this.changes.push({ ref: "new", value, why: "fill" }) - 1;
     return { at, ref: newRef(this.doc, k) };
   }
@@ -87,7 +92,11 @@ export class Lent {
   font(own: DrawFont | null, name: string, texts: readonly string[]): DrawFont | null {
     if (own !== null && !missing(own, texts)) return own;
     const base = namedFont(this.doc, name);
-    const style = styleNamed(base);
+    return this.styled(base, styleNamed(base), texts) ?? own;
+  }
+
+  /** A typeface of this style, or named `base`, that has every letter of the words; null where none has. */
+  styled(base: string, style: Style, texts: readonly string[]): DrawFont | null {
     const standard = standardFont(this.doc, style);
     if (!missing(standard, texts)) return standard;
     for (const ask of askOf(base, style, texts)) {
@@ -100,7 +109,7 @@ export class Lent {
       this.parts.set(face, { font, at });
       return font;
     }
-    return own;
+    return null;
   }
 
   /** The fonts' own objects, once every letter is set; false where one cannot be taken apart. */

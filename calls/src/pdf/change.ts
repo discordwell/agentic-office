@@ -1,19 +1,17 @@
 // change, of a PDF: the edits made in the file by the session that ao's save goes through, and what is different in the
 // file they give, read from it anew.
 import type { PdfApplied } from "@agentic-office/contracts";
-import { fieldEntry, lineNamed } from "@agentic-office/service/ao/pdf";
+import { lineNamed } from "@agentic-office/service/ao/pdf";
 import { wholeOf } from "@agentic-office/service/core/pdf/notes";
-import { fieldLine } from "@agentic-office/service/core/pdf/projection";
 import { unsigned } from "@agentic-office/service/core/pdf/sig";
-import { FB_VIEW } from "@agentic-office/contracts/pdf-view";
 import type { ChangeOptions, Note, Refusal, Refused } from "../types.ts";
 import { changesOf } from "./compare.ts";
-import { askedOf, type Fill } from "./edits.ts";
-import { linesOf, unwritten } from "./lines.ts";
+import { askedOf, type Asked } from "./edits.ts";
+import { linesOf, markName, unwritten } from "./lines.ts";
 import { opened, type Opened, type PagesOf, type Read } from "./open.ts";
 import { pagesTouched } from "./touched.ts";
 import { namesOf, refusalOf, refuse } from "./said.ts";
-import { openTurn, type By, type PdfTurn } from "./session.ts";
+import { openTurn, type By } from "./session.ts";
 import type { PdfChange, PdfChanged, PdfLine } from "./types.ts";
 
 type Numbered = readonly (readonly [number, unknown])[];
@@ -24,7 +22,8 @@ export async function changePdf(file: Uint8Array, edits: readonly unknown[], opt
   const unread = callUnread(edits, options);
   if (unread !== null) return { ok: false, refused: [unread] };
   const { author, allOrNothing = true, breakSignature = false, now = new Date() } = options;
-  const pagesOf: PagesOf = (doc) => pagesTouched(doc, edits);
+  const from = await besideOf(edits);
+  const pagesOf: PagesOf = (doc) => pagesTouched(doc, edits, from);
   const first = await mended(file, pagesOf);
   if (!first.ok) return { ok: false, refused: [first.refused] };
   let { read } = first;
@@ -36,8 +35,8 @@ export async function changePdf(file: Uint8Array, edits: readonly unknown[], opt
   const told = (): Refusal[] => [...refused].sort((a, b) => (a.edit ?? -1) - (b.edit ?? -1));
   let left: Numbered = [...edits.entries()];
   while (left.length > 0) {
-    const asked = askedOf(left, read, lines);
-    const made = asked.refused.length > 0 ? null : await written(file, read, asked.fills, { author, now });
+    const asked = askedOf(left, read, lines, from);
+    const made = asked.refused.length > 0 ? null : await written(file, read, asked, { author, now });
     const why = made === null ? asked.refused : made.refused;
     if (breakSignature && read.model.signatures.length > 0 && why.some((r) => r.code === "signature_forbids")) {
       const bare = await withoutSignatures(read, pagesOf);
@@ -48,7 +47,7 @@ export async function changePdf(file: Uint8Array, edits: readonly unknown[], opt
       }
     }
     if (made !== null && why.length === 0) {
-      const done = answer(file, before, made, asked.fills, left, told());
+      const done = answer(file, before, made, asked, left, told());
       return read.model.signatures.length < first.read.model.signatures.length ? { ...done, notes: [...done.notes, SIGNATURES_OUT] } : done;
     }
     refused.push(...why);
@@ -76,6 +75,17 @@ async function mended(file: Uint8Array, pagesOf: PagesOf): Promise<Opened> {
   return whole === null ? first : opened(whole, pagesOf);
 }
 
+/** The other files that edits name, each opened for its objects alone, by the edit's place. One that does not open is left out. */
+async function besideOf(edits: readonly unknown[]): Promise<Map<number, Read>> {
+  const out = new Map<number, Read>();
+  for (const [k, e] of edits.entries()) {
+    const from = typeof e === "object" && e !== null && "back" in e && "from" in e ? e.from : null;
+    const r = from instanceof Uint8Array ? await opened(from, () => new Set()) : null;
+    if (r?.ok === true) out.set(k, r.read);
+  }
+  return out;
+}
+
 /** The file with its signatures taken out, for an edit that they do not allow; null where it cannot be written so. */
 async function withoutSignatures({ doc, model }: Read, pagesOf: PagesOf): Promise<Read | null> {
   const bytes = await unsigned(doc, model);
@@ -97,36 +107,31 @@ interface Made {
   readonly applied: PdfApplied | null;
 }
 
-async function written(file: Uint8Array, read: Read, fills: readonly Fill[], by: By): Promise<Made> {
-  const turn = openTurn(read, by);
-  const sent = await sendFills(turn, read, fills);
-  return { ...(sent.refused.length > 0 || sent.applied === null ? { file, read } : await turn.close()), ...sent };
-}
-
-async function sendFills(turn: PdfTurn, { model }: Read, fills: readonly Fill[]): Promise<Pick<Made, "refused" | "applied">> {
-  if (fills.length === 0) return { refused: [], applied: null };
-  const byAnchor = new Map((model.form?.fields ?? []).map((f) => [f.anchor, f] as const));
-  // The session takes a new value only with the one it replaces, which this call has just read.
-  const expect = ({ field }: Fill): object => {
-    const had = fieldEntry(fieldLine(field, model, byAnchor, FB_VIEW))?.expect ?? null;
-    return had === null ? {} : { expect: had };
-  };
-  const out = await turn.write("pdf.fill", { fields: fills.map((f) => ({ field: f.field.anchor, value: f.value, ...expect(f) })) });
-  if (out.outcome === "applied") return { refused: [], applied: out };
-  if (out.reason.code === "no_change") return { refused: [], applied: null };
-  const at = lineNamed(out.reason, fills.map((f) => ({ field: f.field.anchor, note: null, quote: null })));
-  return { refused: [refusalOf(at === null ? null : (fills[at]?.k ?? null), out.reason, namesOf(model.form?.fields ?? []))], applied: null };
+async function written(file: Uint8Array, read: Read, { ops, beside }: Asked, by: By): Promise<Made> {
+  const none = { file, read, applied: null };
+  if (ops.length === 0) return { ...none, refused: [] };
+  const turn = openTurn(read, by, beside);
+  const out = await turn.apply(ops.map((o) => o.op));
+  if (out.outcome === "applied") return { ...(await turn.close()), refused: [], applied: out };
+  if (out.reason.code === "no_change") return { ...none, refused: [] };
+  const at = lineNamed(out.reason, ops.map(({ op }) => ({ field: op.op === "fill" ? op.field : null, note: "note" in op ? op.note : op.op === "reply" ? op.to : null, quote: null })));
+  return { ...none, refused: [refusalOf(at === null ? (ops.length === 1 ? (ops[0]?.k ?? null) : null) : (ops[at]?.k ?? null), out.reason, namesOf(read.model.form?.fields ?? []))] };
 }
 
 /** What the call answers: what is different in the file it gives, each change with the edit that asked for it. */
-function answer(file: Uint8Array, before: readonly PdfLine[], made: Made, fills: readonly Fill[], edits: Numbered, refused: readonly Refusal[]): PdfChanged {
+function answer(file: Uint8Array, before: readonly PdfLine[], made: Made, { ops, of, joined }: Asked, edits: Numbered, refused: readonly Refusal[]): PdfChanged {
   const after = made.file === file ? before : linesOf(made.read);
-  const by = new Map(fills.map((f) => [f.line.line, f.k] as const));
+  // A new mark's edit, by the operation that made it: the core numbers them in the order they were sent.
+  const noted = made.read.draft.facts?.noted ?? [];
+  const first = Math.min(...(made.applied?.asked ?? []).map((a) => a.op as number));
+  const laid = new Map(noted.map((n) => [markName(n.ref), ops[(n.op as number) - first]?.k] as const));
   const changes = changesOf(before, after).map(({ change, pair }): PdfChange => {
-    const edit = by.get(pair[0]?.line ?? "");
+    const edit = pair[0] === null ? laid.get(change.line) : of.get(pair[0].line);
     return { ...change, ...(edit === undefined ? { followed: true as const } : { edit }) };
   });
-  const idle = edits.filter(([k]) => !changes.some((c) => c.edit === k)).map(([k]): Note => ({ code: "nothing_to_change", line: null, said: `Edit ${k} changed nothing: the file has already what it asks for.` }));
+  const idle = edits
+    .filter(([k]) => !changes.some((c) => c.edit === (joined.get(k) ?? k)))
+    .map(([k]): Note => ({ code: "nothing_to_change", line: null, said: `Edit ${k} changed nothing: the file has already what it asks for.` }));
   const same = changes.length === 0;
   return {
     ok: true,

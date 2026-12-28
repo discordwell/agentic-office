@@ -16,13 +16,14 @@ const MAY: Readonly<Record<OpFamily, string>> = {
 const BREAKS = "With `breakSignature: true` it is made all the same, and the signatures are taken out of the file";
 
 /** Why a field is not written, by what the engine says of it. */
-const FIXED = {
+export const FIXED = {
   flag: "it is read-only",
   signature: "it is a signature, which is made by a program that signs",
   button: "it is a button, which holds no value",
   rich_text: "it holds rich text, which is not written here",
   password: "it is a password's field, which is not written here",
   file_select: "it takes a file's path, which is not written here",
+  two_ways: "programs read its value in two ways",
 } as const;
 
 /** The reason as `[code, sentence]`; `engine`: the engine's own words of it, for one not worded here. */
@@ -45,6 +46,8 @@ export function reasonSaid(r: RefusalReason, nameOf: NameOf): readonly [string, 
       return ["field_fixed", `${nameOf(r.field)} is not changed: ${FIXED[r.why]}`];
     case "calculated_field":
       return ["field_fixed", `${nameOf(r.field)} is not changed: the form works it out${r.from === "script" ? " with a script" : ` from ${r.from.map(nameOf).join(" and ")}, which can be changed`}`];
+    case "unsupported_in_v1":
+      return ["field_fixed", `${r.anchor === null ? "The field" : nameOf(r.anchor)} is not changed: ${FIXED.rich_text}`];
     case "field_locked":
       return ["signature_forbids", `${nameOf(r.field)} is locked by the signature${r.signer === null ? "" : ` of ${r.signer}`}. ${BREAKS}`];
     case "signature_forbids": {
@@ -60,7 +63,7 @@ export function reasonSaid(r: RefusalReason, nameOf: NameOf): readonly [string, 
     case "xfa_unbound":
       return ["field_fixed", `${nameOf(r.fields[0] ?? "")} is not changed: the form keeps its values twice, and has no second place for this one`];
     case "readers_disagree":
-      return ["field_fixed", `${nameOf(r.field)} is not changed: programs read its value in two ways, "${r.pdfium}" and "${r.objects}"`];
+      return ["field_fixed", `${nameOf(r.field)} is not changed: ${FIXED.two_ways}, "${r.pdfium}" and "${r.objects}"`];
     case "core_fault":
       return ["check_failed", "What this edit makes of the file did not pass ao's own check, so it is not written: a fault of ao and not of the edit"];
     default:

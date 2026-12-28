@@ -13,8 +13,15 @@ export function colourOf(doc: ObjectDoc, ref: ObjRef): string | null {
   return c === null ? null : colorOf(c);
 }
 
+/** What a stamp is: a tick of ao's, a picture where its drawing is one with no words, else a stamp. */
+export function stampKind(doc: ObjectDoc, ref: ObjRef): "tick" | "picture" | "stamp" {
+  const name = nameAt(doc, { t: "ref", v: ref }, "Name");
+  if (name === "AOTick" || name === "AOCross") return "tick";
+  return isPicture(doc, ref) ? "picture" : "stamp";
+}
+
 /** Whether a stamp's drawing is of a picture and no words. */
-export function isPicture(doc: ObjectDoc, ref: ObjRef): boolean {
+function isPicture(doc: ObjectDoc, ref: ObjRef): boolean {
   const draws = (form: PdfValue | null, depth: number): { picture: boolean; words: boolean } => {
     const resources = at(doc, form, "Resources");
     const objects = depth > 4 ? [] : [...(dictOf(at(doc, resources, "XObject"))?.values() ?? [])];

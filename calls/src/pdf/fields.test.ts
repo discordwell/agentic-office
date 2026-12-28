@@ -145,3 +145,82 @@ test("calls at once do not mix", async () => {
   const all = await Promise.all(names.map((value) => change(FORM, [{ field: "boat.name", value }], { author: "" + value })));
   expect(await Promise.all(all.map(async (r) => (r.ok ? part(await reading(r.file), "fields")[0]?.value : null)))).toEqual(names);
 });
+
+/** A field whose script shows its number or date in one way, as programs that make forms write it. */
+const shownBy = (format: string): string => `/AA << /F << /S /JavaScript /JS (${format.replace(/[()]/gu, "\\$&")}) >> /K << /S /JavaScript /JS (${format.replace("_Format", "_Keystroke").replace(/[()]/gu, "\\$&")}) >> >>`;
+/** One field alone on a page, by its keys. */
+const alone = (keys: string, h = 16): Uint8Array => pdf([{ on: [{ box: [72, 88, 200, h], keys }] }], { objects: BOX_LOOKS });
+const only = async (file: Uint8Array): Promise<ReturnType<typeof part<"fields">>[number] | undefined> => part(await reading(file), "fields")[0];
+
+test("a number is taken by its value, whatever marks its field writes one with", async () => {
+  const comma = alone(textField("fee", "", shownBy('AFNumber_Format(2, 2, 0, 0, "", true);')));
+  const point = alone(textField("fee", "", shownBy('AFNumber_Format(3, 0, 0, 0, "", true);')));
+  const shown = async (file: Uint8Array, value: number): Promise<string | undefined> => (await only((await changed(file, [{ field: "fee", value }])).file))?.shown;
+  expect(await Promise.all([0.125, 1234.5, 1e-7, -3].map((n) => shown(comma, n)))).toEqual(["0,13", "1.234,50", "0,00", "-3,00"]);
+  expect(await Promise.all([1.25, 1.255, 0.125, 1234].map((n) => shown(point, n)))).toEqual(["1.250", "1.255", "0.125", "1,234.000"]);
+  expect((await refused(point, [{ field: "fee", value: Number.NaN }]))[0]).toMatchObject({ code: "value_unread" });
+  const filled = (await changed(point, [{ field: "fee", value: 1 }])).file;
+  expect((await changed(filled, [{ field: "fee", value: 1 }])).notes).toMatchObject([{ code: "nothing_to_change" }]);
+});
+
+test("a year of two figures is one of the last century from 50 on", async () => {
+  const file = alone(textField("born", "", shownBy('AFDate_FormatEx("dd.mm.yyyy");')));
+  const born = async (value: string): Promise<string | undefined> => (await only((await changed(file, [{ field: "born", value }])).file))?.shown;
+  expect([await born("03.04.68"), await born("03.04.24")]).toEqual(["03.04.1968", "03.04.2024"]);
+});
+
+test("a field's line of several lines keeps its value but for what is changed in it", async () => {
+  const file = alone(textField("remarks", "Keys at:\nthe office", "/Ff 4096"), 60);
+  const line = await only(file);
+  expect(line?.text).toMatch(/\[several lines\]: Keys at:\\nthe office$/u);
+  const again = async (from: Uint8Array, text: string): Promise<unknown> => (await only((await changed(from, [{ line: line?.line ?? "", text }])).file))?.value;
+  expect(await again(file, `${line?.text}:`)).toBe("Keys at:\nthe office:");
+  const path = (await changed(file, [{ field: "remarks", value: "C:\\new\nplan" }])).file;
+  expect(await again(path, `${(await only(path))?.text}s`)).toBe("C:\\new\nplans");
+});
+
+test("blanks of every kind are drawn as blanks, accents with their letters, and the value stays as it was given", async () => {
+  const value = "12\u202f000\u00a0kr\tcafe\u0301";
+  const r = await changed(FORM, [{ field: "boat.name", value }]);
+  expect(part(await reading(r.file), "fields")[0]?.value).toBe(value);
+  expect(latin1(r.file)).not.toMatch(/LiberationSans/u);
+});
+
+test("a list is scrolled to the choice made in it", async () => {
+  const file = alone("/Subtype /Widget /FT /Ch /T (month) /Opt [(January) (February) (March) (April) (May) (June) (July)] /DA (/Helv 10 Tf 0 g) /F 4", 30);
+  const r = await changed(file, [{ field: "month", value: "June" }]);
+  expect((await only(r.file))?.value).toBe("June");
+  expect(latin1(r.file)).toMatch(/\/TI 5/u);
+});
+
+test("choices that show the same words are told apart by their values, and what a line shows is taken before what another stores", async () => {
+  const file = alone("/Subtype /Widget /FT /Ch /Ff 131072 /T (pier) /Opt [[(1) (2)] [(2) (3)] [(n) (Mole)] [(s) (Mole)]] /DA (/Helv 10 Tf 0 g) /F 4");
+  const line = await only(file);
+  const [no] = await refused(file, [{ field: "pier", value: "Mole" }]);
+  expect(no).toMatchObject({ code: "value_unread", said: expect.stringContaining('"n" or "s"') });
+  expect((await only((await changed(file, [{ field: "pier", value: "s" }])).file))?.value).toBe("s");
+  expect((await only((await changed(file, [{ field: "pier", value: "2" }])).file))?.value).toBe("2");
+  expect((await only((await changed(file, [{ line: line?.line ?? "", text: `${line?.text} 2` }])).file))?.value).toBe("1");
+});
+
+test("what is empty already is no change, even where a choice cannot be taken back", async () => {
+  const file = alone(`${checkbox("size")} /Ff 49152`);
+  expect((await changed(file, [{ field: "size", value: false }])).notes).toMatchObject([{ code: "nothing_to_change" }]);
+});
+
+test("a field for a number that says so only in its label takes words", async () => {
+  const file = pdf([{ text: [{ at: [72, 100], words: "Fee in \u20ac" }], on: [{ box: [140, 88, 200, 16], keys: textField("fee") }] }]);
+  expect((await only((await changed(file, [{ field: "fee", value: "none this year" }])).file))?.value).toBe("none this year");
+});
+
+test("a letter wider than its cell is drawn all the same", async () => {
+  const file = pdf([{ on: [{ box: [72, 88, 50, 16], keys: textField("code", "", "/Ff 16777216 /MaxLen 10") }] }]);
+  expect((await only((await changed(file, [{ field: "code", value: "WMWMWMWMWM" }])).file))?.value).toBe("WMWMWMWMWM");
+});
+
+test("fields that share one name are set together, and read says which fields are not written", async () => {
+  const file = pdf([{ on: [{ box: [72, 88, 100, 16], keys: textField("name") }, { box: [72, 188, 100, 16], keys: textField("name") }, { box: [72, 288, 100, 16], keys: textField("word", "", "/Ff 8192") }] }]);
+  const r = await changed(file, [{ field: "name", value: "Heron" }]);
+  expect(part(await reading(r.file), "fields").map((f) => [f.value, f.fixed === null])).toEqual([["Heron", true], ["Heron", true], [null, false]]);
+  expect(r.changes.map((c) => c.edit)).toEqual([0, 0]);
+});
