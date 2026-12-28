@@ -241,7 +241,7 @@ export async function blackedOut(file: Uint8Array, last: Read, { asked }: Black,
       const notes = [
         ...[...blind].map(([page, why]): Note => ({ code: "page_unsearched", line: pageName(page + 1), said: `The words may still stand on page ${page + 1}. ${blindSaid(page, why)}.` })),
         ...unread.map((page): Note => ({ code: "picture_unread", line: pageName(page + 1), said: `What went black on page ${page + 1} is a part of a picture, whose words are not read here, so nobody looked whether the title or a bookmark says them too: \`{ blackOut: words }\` takes them out there.` })),
-        ...[...left.beside].map(([page, n]): Note => ({ code: "letters_beside", line: pageName(page + 1), said: `On page ${page + 1} ${n === 1 ? "a letter that stood" : `${n} letters that stood`} beside the words went with them, as the black lies over ${n === 1 ? "it" : "them"} too.` })),
+        ...[...left.beside].map(([page, n]): Note => ({ code: "letters_beside", line: pageName(page + 1), said: `${n === 1 ? "A letter that stood" : `${n} letters that stood`} beside the words on page ${page + 1} went with them, as the black lies over ${n === 1 ? "it" : "them"} too.` })),
         ...[...made.copies].map((c): Note => ({ code: `${c}_out`, line: null, said: COPIES[c] })),
         ...(made.elsewhere ? [{ code: "words_elsewhere", line: null, said: "Other fields or marks of the file say what was blacked out too: only what was asked for is gone." }] : []),
         ...(made.numbered ? [{ code: "typeface_numbered", line: null, said: "A typeface in the file numbers its letters in the order in which they were first used, and that was in what went black: whoever takes the typeface apart may still make it out. A PDF made anew without these words has none of it." }] : []),
@@ -285,7 +285,11 @@ async function leftOn(read: Read, model: Read["model"], was: Letters, asks: read
       if (own.length === 0) return;
       const stay = placesTaken(chars);
       // The same letter over one of the words, about as large, is of a layer that lies under them.
-      const n = (await was(page)).filter((c) => /[\p{L}\p{N}]/u.test(c.ch) && c.obj >= 0 && !stay(c) && !(boxed.get(page) ?? []).some((b) => meet(b, c.rect)) && !own.some((o) => o.ch === c.ch && Math.abs(o.size - c.size) < o.size / 3 && meet(o.rect, c.rect))).length;
+      const had = await was(page);
+      const lost = had.filter((c) => /[\p{L}\p{N}]/u.test(c.ch) && c.obj >= 0 && !stay(c) && !(boxed.get(page) ?? []).some((b) => meet(b, c.rect)) && !own.some((o) => o.ch === c.ch && Math.abs(o.size - c.size) < o.size / 3 && meet(o.rect, c.rect)));
+      // One that only stands elsewhere now is not gone.
+      const count = (all: Chars, ch: string): number => all.filter((c) => c.ch === ch && c.obj >= 0).length;
+      const n = [...Map.groupBy(lost, (c) => c.ch)].reduce((sum, [ch, all]) => sum + Math.max(0, Math.min(all.length, count(had, ch) - count(own, ch) - count(chars, ch))), 0);
       if (n > 0) beside.set(page, n);
     });
     const said = read.model.pages.flatMap((_, page) => {

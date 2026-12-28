@@ -245,6 +245,9 @@ test("a number in a Japanese line goes with all of its figures, or not at all", 
     const r = await changed(eastAsian(encoding, wide), [{ blackOut: "20449173" }]);
     expect((await texts(r.file)).join(" ").replaceAll(" ", "")).toBe("\u756a\u53f7\u306f\u3067\u3059\u3002");
   }
+  // Of these letters the file has another width than is known here: one beside the number goes with it, and is told.
+  const other = await changed(eastAsian("UniGB-UCS2-H", wide), [{ blackOut: "20449173" }]);
+  expect([(await texts(other.file)).join("").replaceAll(" ", ""), other.notes.map((n) => [n.code, n.line, n.said.slice(0, 8)])]).toEqual(["\u756a\u53f7\u3067\u3059\u3002", [["letters_beside", "p1", "A letter"]]]);
   const [first] = [await changed(eastAsian("H", "3B334544"), [{ blackOut: "\u5c71" }])];
   expect(await texts(first.file)).toEqual(["\u7530"]);
   // One byte for a figure and two for the others: that is not read here.

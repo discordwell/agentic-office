@@ -27,7 +27,7 @@ function hitsIn(letters: readonly Letter[], want: readonly string[], words: stri
 
 const spotOf = (chars: readonly Char[], letters: readonly Letter[]): Spot => {
   const [first, all] = [letters.map((l) => l.is[0] ?? 0), letters.flatMap((l) => l.is)];
-  return { boxes: boxesOf(chars, all), letters: all.flatMap((i) => chars[i] ?? []), from: Math.min(...first), to: Math.max(...first) + 1, said: saidBy(letters) };
+  return { boxes: boxesOf(chars, all), letters: [...new Set(all)].flatMap((i) => chars[i] ?? []), from: Math.min(...first), to: Math.max(...first) + 1, said: saidBy(letters) };
 };
 
 /** Each place of the letters of some words on a page, and as what it has them; of those in a longer word only such as part them no more than they were asked for. */
