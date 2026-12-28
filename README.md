@@ -513,7 +513,7 @@ written: `"whole"`, with nothing left in it of what was replaced, or `"added"`, 
 
 #### What changed between two files, and two versions made into one
 
-`compare` and `join` take Word files and workbooks. For decks the types stand, to write against, and the calls come next.
+`compare` and `join` take Word files, workbooks and decks. For PDFs their types stand, to write against.
 
 ```js
 import { compare, join } from "agentic-office/calls";
