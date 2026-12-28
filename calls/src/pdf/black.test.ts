@@ -3,7 +3,7 @@ import { inflateSync } from "node:zlib";
 import { expect, test } from "vitest";
 import type { PdfEdit } from "../index.ts";
 import { changed, latin1, part, reading, refused, said } from "./testing/calls.ts";
-import { pdf, stream, textField } from "./testing/pdf.ts";
+import { BOX_LOOKS, pdf, stream, textField } from "./testing/pdf.ts";
 
 /** All that a file holds as text, its packed streams unpacked, and the strings of its text joined. */
 function all(file: Uint8Array): string {
@@ -199,6 +199,18 @@ test("words that stand in the properties alone, or in a field, are gone from the
   expect([all(author.file).includes("Teal"), author.changes, author.written, author.notes.map((n) => n.code)]).toEqual([false, [], "whole", ["properties_out"]]);
   const owner = await changed(file, [{ blackOut: "Ann Teal" }, { blackOut: "Karl Wren" }]);
   expect([/Teal|Wren/u.test(all(owner.file)), owner.changes.map((c) => [c.field, c.edit])]).toEqual([false, [["owner", 1]]]);
+});
+
+test("a file that has the words where nothing takes them out, as in the name of a button's state or a photograph's remarks, is not given back", async () => {
+  const text = [{ at: [72, 100] as const, words: "Paid by Wren" }];
+  const state = pdf([{ text, on: [{ box: [72, 120, 12, 12], keys: "/Subtype /Widget /FT /Btn /T (payer) /V /Off /AS /Off /F 4 /AP << /N << /Wren {o0} /Off {o1} >> >>" }] }], { objects: BOX_LOOKS });
+  const photo = pdf([{ text, drawn: `q 80 0 0 80 100 ${842 - 280} cm /Im0 Do Q`, keys: "/Resources << /XObject << /Im0 {o0} >> /Font << /F1 3 0 R >> >>" }], {
+    objects: [stream("/Type /XObject /Subtype /Image /Width 8 /Height 8 /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /DCTDecode", "\xff\xd8\xff\xe1 Taken by Wren in May \xff\xd9")],
+  });
+  for (const file of [state, photo]) expect((await refused(file, [{ blackOut: "Wren" }]))[0]).toMatchObject({ edit: 0, code: "not_provable" });
+  // A word that the format has for itself is none of these.
+  const page = pdf([{ text: [{ at: [72, 100], words: "Page Title Font Image" }] }]);
+  for (const words of ["Page", "Title", "Font", "Image"]) expect((await texts((await changed(page, [{ blackOut: words }])).file)).join(" ").split(" ")).toEqual(["Page", "Title", "Font", "Image"].filter((w) => w !== words));
 });
 
 test("what cannot be found, searched or placed is refused with why", async () => {

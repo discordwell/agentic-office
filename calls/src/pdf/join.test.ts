@@ -236,6 +236,13 @@ test("words are kept out however they are spelt or parted, and a harmless value 
   expect(await everywhere(both)).not.toMatch(/Karl\b[^|]*Wren the/u);
 });
 
+test("a file that would hold words to keep out where no line shows them is not given back", async () => {
+  const page = (keys?: string): Uint8Array => pdf([{ text: [{ at: [72, 90], words: "Mooring licence" }], ...(keys === undefined ? {} : { on: [{ box: [300, 300, 20, 20] as const, keys }] }) }]);
+  const mark = (name: string): Uint8Array => page(`/Subtype /Text /Contents (Since when?) /NM (${name}) /F 4`);
+  expect(await join({ base: page(), theirs: mark("Karl Wren 1"), now: page() }, { author: "", ...NEVER })).toMatchObject({ ok: false, refused: [{ code: "not_provable", said: expect.not.stringContaining("Wren") }] });
+  expect((await joined({ base: page(), theirs: mark("a 1"), now: page() }, NEVER)).changes).toHaveLength(1);
+});
+
 test("everything taken back gives the file as it was, and an id that names no change is told and refuses nothing", async () => {
   const after = (await changed(BASE, [{ field: "boat", value: "Heron" }, { line: await lineOf(BASE, "north"), text: "The boat is moored at the south berth." }, { mark: "note", page: 2, at: [400, 100], words: "Since when?" }, { pages: [{ page: 1, turn: 90 }, 2] }])).file;
   const back = await joined({ base: after, theirs: BASE, now: after });
