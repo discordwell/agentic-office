@@ -106,6 +106,28 @@ describe("ao check on a Word file against the file as it was", () => {
     expect(await findings(now, old)).toEqual([]);
   });
 
+  it("names the marks of notes that stand flat, as their style did not come with them, and two that read as one number", async () => {
+    const mark = (id: number, look = ""): string => `<w:r>${look}<w:footnoteReference w:id="${id}"/></w:r>`;
+    const [RAISED, STYLED] = ['<w:rPr><w:vertAlign w:val="superscript"/></w:rPr>', '<w:rPr><w:rStyle w:val="NoteMark"/></w:rPr>'];
+    const notes = ["The day is 21 December.", "The barn is let apart."];
+    const old = wordFile("Lettings.docx", para("Rent is due at midwinter for the orchard"));
+    const letter = (body: string): string => {
+      const file = wordFileWithNotes("Lettings.docx", body, notes);
+      editStyles(file, (xml) => xml.replaceAll("<w:r><w:footnoteRef/>", `<w:r>${STYLED}<w:footnoteRef/>`), "/word/footnotes.xml");
+      return file;
+    };
+    const apart = (look: string): string => letter(p(run("Rent is due at midwinter"), mark(1, look), run(" for the orchard"), mark(2, look)));
+    const flat = expect.stringMatching(/^- the footnotes: the number before each prints as a plain figure against its words, "The day is 21 December\.": the style "NoteMark" is not in the file\. Raise it /u);
+    expect(await findings(apart(RAISED), old)).toEqual([flat]);
+    expect(await findings(apart(STYLED), old)).toEqual([flat, expect.stringMatching(/^- the text's footnote marks: the marks print as a plain figure among the words, "Rent is due at midwinter for the orchard": /u)]);
+    const met = letter(p(run("Rent is due at midwinter for the orchard"), mark(1, RAISED), mark(2, RAISED)));
+    expect(await findings(met, old)).toEqual([flat, expect.stringMatching(/^- the paragraph "Rent is due at midwinter for the orchard": the marks of two notes stand side by side in it, /u)]);
+    const style = '<w:style w:type="character" w:styleId="NoteMark"><w:name w:val="footnote reference"/><w:rPr><w:vertAlign w:val="superscript"/></w:rPr></w:style>';
+    const whole = apart(STYLED);
+    withStyles(whole, style);
+    expect(await findings(whole, old)).toEqual([]);
+  });
+
   it("names a reference that lost its DOI, set in another style, where the others kept theirs", async () => {
     const works = ["Torrand P. Reed beds and river locks. Lock Quarterly", "Marrack O. Wattle hurdles through hard winters. Hedge Review", "Fennock A. Toll houses beside chalk streams. Lock Quarterly", "Brinsop S. Osiers planted under old alders. Hedge Review"];
     const doi = (k: number): string => `10.5555/lock.${k}`;

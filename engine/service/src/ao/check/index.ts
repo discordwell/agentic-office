@@ -93,7 +93,7 @@ export { typedBullets } from "./word-typed-bullets.ts";
 export { oddItems } from "./word-odd-items.ts";
 export { tableNames, tableRows } from "./word-tokens.ts";
 export { countedOn, stoodCounted, type Counting } from "./word-counting.ts";
-export { plainNotes } from "./word-note-looks.ts";
+export { flatMarks, metMarks, plainNotes } from "./word-note-looks.ts";
 export { bareAnswers } from "./word-bare-answers.ts";
 export { plainContents } from "./word-plain-contents.ts";
 export { garbledIn } from "./garbled.ts";
