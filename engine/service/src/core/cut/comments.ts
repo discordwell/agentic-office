@@ -72,7 +72,7 @@ function reaching(text: string, id: string, of: string): string {
   const renamed = (xml: string): string => xml.replace(new RegExp(`(\\s${NS}id=")${id}"`, "u"), `$1${of}"`);
   let out = text;
   const [start, first] = [at("RangeStart", id), at("RangeStart", of)];
-  if (start >= 0 && start < first) out = without(out, "RangeStart", of).replace(new RegExp(tag("RangeStart", id), "u"), renamed);
+  if (start >= 0 && (first < 0 || start < first)) out = without(out, "RangeStart", of).replace(new RegExp(tag("RangeStart", id), "u"), renamed);
   const [end, last] = [at("RangeEnd", id), at("RangeEnd", of)];
   const run = runOf(of).exec(out)?.[0] ?? runOf(id).exec(out)?.[0].replace(new RegExp(`(\\s${NS}id=")${id}"`, "u"), `$1${of}"`);
   if ((last < 0 || end > last) && end >= 0 && run !== undefined) out = withoutMark(without(out, "RangeEnd", of), of).replace(new RegExp(tag("RangeEnd", id), "u"), (own) => renamed(own) + run);
@@ -146,6 +146,18 @@ export function remarkedIn(was: OpenDocument, now: OpenDocument, long: OpenDocum
       return of === undefined ? [] : [{ id: own(c.id), of: of.id }];
     }),
   };
+}
+
+/** The comments of a file that are on no words, as one whose lines went. */
+export function onNothing(doc: OpenDocument): number {
+  const { stories, comments } = readDocument(doc);
+  if (comments.size === 0) return 0;
+  return stories.flatMap(({ named: n }) =>
+    placesOf(n, "w:commentRangeStart").filter((from) => {
+      const to = placesOf(n, "w:commentRangeEnd").find((at) => attr(n, at, "w", "id") === attr(n, from, "w", "id"));
+      return to !== undefined && !placesOf(n, "w:t").some((at) => from < at && at < to);
+    }),
+  ).length;
 }
 
 /** What a mark that is not whole belongs to: `key` is the same for the same one in another file. */

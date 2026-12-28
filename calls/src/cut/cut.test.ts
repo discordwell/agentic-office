@@ -269,3 +269,27 @@ test("a paragraph of the markup that is no line of the file is refused as one", 
     expect(await cut(file, [{ at: 1 }])).toMatchObject({ ok: false, refused: [{ code: "line_unknown" }] });
   }
 });
+
+test("with `beside` the lines before and after the cut are in it as shown, so that a line taken out is told from an emptied one", async () => {
+  const names = ["One.", "Two.", "Three.", "Four."];
+  const file = word(names.map((t) => para(run(t))).join("") + table([["Berth", "Length"]]) + para(run("End.")));
+  const swap = (small: Uint8Array, was: string, now: string): Uint8Array => replaced(small, "/word/document.xml", (x) => x.replace(was, () => now));
+  for (const open of [false, true]) {
+    forget();
+    if (open) await linesOf(file);
+    const base = await cut(file, [{ at: 1 }], { beside: true });
+    if (!base.ok) throw new Error("no cut");
+    expect(base.places.blocks).toMatchObject([{ at: 0, cutAt: 0, count: 1, shown: true }, { at: 1, cutAt: 1, count: 1 }, { at: 2, cutAt: 2, count: 1, shown: true }]);
+    const out = await joined({ base, theirs: swap(base.file, para(run("Two.")), ""), now: file });
+    expect((await texts(out.file)).slice(0, 3)).toEqual(["One.", "Three.", "Four."]);
+    expect(out.cut.places.blocks.map((b) => b.shown ?? false)).toEqual([true, false, true]);
+    const back = await joined({ base: out.cut, theirs: base.file, now: out.file });
+    expect(await texts(back.file)).toEqual(await texts(file));
+    const empty = await joined({ base, theirs: swap(base.file, run("Two."), ""), now: file });
+    expect((await texts(empty.file)).slice(0, 3)).toEqual(["One.", "", "Three."]);
+    // A table beside is not brought, and a first line has none before it.
+    const last = await cut(file, [{ at: 3 }], { beside: true });
+    const first = await cut(file, [{ at: 0 }], { beside: true });
+    expect([last, first].map((c) => c.ok && c.places.blocks.map((b) => [b.at, b.shown ?? false]))).toEqual([[[2, true], [3, false]], [[0, false], [1, true]]]);
+  }
+});

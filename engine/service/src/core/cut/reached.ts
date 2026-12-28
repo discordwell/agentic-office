@@ -19,8 +19,11 @@ const STYLED: ReadonlySet<string> = new Set(["w:pStyle", "w:rStyle", "w:tblStyle
 const FOLLOWED: readonly string[] = ["w:basedOn", "w:link", "w:next"];
 const FONT = /^(?:ascii|hAnsi|eastAsia|cs|font|name)$/u;
 
-/** Styles and lists that a cut takes along though no line of it has them: styles by their ids or by the names that a person sees. */
+/** What a cut takes along though nobody asked for it as a line. */
 export interface Along {
+  /** The paragraph before its first line of the body, and the one after its last: only shown. */
+  readonly beside?: boolean;
+  /** Styles and lists that no line of it has: styles by their ids or by the names that a person sees. */
   readonly styles?: "all" | readonly string[];
   readonly lists?: readonly number[];
 }
