@@ -523,6 +523,13 @@ export interface Place {
   readonly count: number;
 }
 
+/**
+ * A line of a Word file by where it stands, for a program that has not read the file: `partName` as "/word/header2.xml",
+ * the body's where it is left out, and Word's id of the paragraph or row, w14:paraId, or the number of its paragraph
+ * among all `w:p` elements of the part, from 0. A paragraph in a table stands for its row.
+ */
+export type LineAt = { readonly partName?: string } & ({ readonly para: string } | { readonly at: number });
+
 /** Where the paragraphs of a cut stand in the file it was cut from: plain data, to be kept with the cut. */
 export interface Places {
   /** The SHA-256 of the long file, in hex. */
@@ -539,14 +546,37 @@ export interface Places {
   readonly lists: readonly { readonly list: number; readonly of: number }[];
   /** The section of the long file, from 0, that each section of the cut is; null for one of the cut's own. */
   readonly sections: readonly (number | null)[];
+  /**
+   * What an earlier `join` brought into the long file under another name than it has in the small one, where the name was
+   * taken: `what` is a kind of id, as "footnote" or "para", "part" for a part of the file, or the part of the small file
+   * whose relationship it is. Left out where nothing is.
+   */
+  readonly renamed?: readonly { readonly what: string; readonly cut: string; readonly of: string }[];
+  /**
+   * Lines of the long file right before and after those of the cut, by which these are found again once the file has
+   * moved on: the paragraph's number in its part, Word's id of it, and a sum of its words.
+   */
+  readonly beside?: readonly { readonly partName: string; readonly at: number; readonly para: string | null; readonly words: string }[];
 }
 
-/** A small Word file of some lines of a long one. */
-export interface Cut {
-  readonly ok: true;
-  readonly format: "word";
+/** A small Word file of some lines of a long one, and where they stand there. */
+export interface CutFile {
   readonly file: Uint8Array;
   readonly places: Places;
+  /**
+   * For `join`: the small file as the program that shows it writes it before anybody changed anything there. A program
+   * that writes a file whole anew writes much of it its own way; against this one, only what somebody changed is left.
+   */
+  readonly shown?: Uint8Array;
+}
+/** A cut of a Word file, what somebody made of the small file, and the whole file as it is now, changed since or not. */
+export interface CutVersions extends Omit<Versions, "base"> {
+  /** As `cut` or an earlier `join` gave it. */
+  readonly base: CutFile;
+}
+export interface Cut extends CutFile {
+  readonly ok: true;
+  readonly format: "word";
   /** "note_numbers": a footnote or an endnote has another number in the cut. */
   readonly notes: readonly Note[];
 }
@@ -566,4 +596,11 @@ export interface WordJoined extends JoinedBase {
   readonly changes: readonly WordChange[];
   readonly clashes: readonly WordClash[];
   readonly differs: readonly WordChange[];
+  /**
+   * Where `base` was a cut: the same lines as they stand in `file`, a small file and its places, which is the `base` of
+   * the next `join`. The answer then speaks of small files alone: the lines and places that `changes`, `clashes`,
+   * `differs` and `notes` name are those of `cut.file`, `cut.places` says where these stand in `file`, and `differs` is
+   * what a program that shows `theirs` has to change to show `cut.file`.
+   */
+  readonly cut?: CutFile;
 }

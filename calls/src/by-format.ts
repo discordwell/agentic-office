@@ -6,6 +6,7 @@ import { compareBooks } from "./book-pairs/compare.ts";
 import { joinWorkbooks } from "./book-pairs/join.ts";
 import { changeWord } from "./change.ts";
 import { compareWord } from "./compare/compare.ts";
+import { isOfCut, joinCut } from "./cut/join.ts";
 import { changeDeck } from "./deck/change.ts";
 import { readDeck } from "./deck/read.ts";
 import { compareDeck } from "./deck-pairs/compare.ts";
@@ -17,7 +18,7 @@ import { changePdf } from "./pdf/change.ts";
 import { joinPdf } from "./pdf/join.ts";
 import { readPdf } from "./pdf/read.ts";
 import { readWord } from "./read.ts";
-import type { Changed, ChangeOptions, Compared, Edit, Format, Joined, JoinOptions, Origin, Reading, ReadOptions, Refused, Versions } from "./types.ts";
+import type { Changed, ChangeOptions, Compared, CutVersions, Edit, Format, Joined, JoinOptions, Origin, Reading, ReadOptions, Refused, Versions, WordJoined } from "./types.ts";
 
 interface Calls {
   read(file: Uint8Array, options: ReadOptions): Promise<Reading | Refused>;
@@ -94,7 +95,10 @@ export async function compare(old: Uint8Array, now: Uint8Array): Promise<Compare
 }
 
 /** What `theirs` did to `base`, put onto `now`. */
-export async function join(files: Versions, options: JoinOptions): Promise<Joined | Refused> {
+export async function join(files: CutVersions, options: JoinOptions): Promise<WordJoined | Refused>;
+export async function join(files: Versions, options: JoinOptions): Promise<Joined | Refused>;
+export async function join(files: Versions | CutVersions, options: JoinOptions): Promise<Joined | Refused> {
+  if (isOfCut(files)) return joinCut(files, options);
   const calls = together([files.base, files.theirs, files.now], "join");
   return "ok" in calls ? calls : calls.join(files, options);
 }

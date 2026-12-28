@@ -431,6 +431,14 @@ await writeFile("changed.docx", some.file); // about 30 KB of a contract of 700 
 some.places.blocks[0]; // { partName: "/word/document.xml", at: 412, cutAt: 0, count: 1 }
 ```
 
+A program that shows the file itself, and has not read it here, names a line by where it stands: by Word's id of its
+paragraph or row, or by the paragraph's number among the `w:p` elements of its part, from 0. Without `partName` that is
+the body:
+
+```js
+await cut(file, [{ partName: "/word/document.xml", para: "1A2B3C4D" }, { at: 412 }, { partName: "/word/header1.xml", at: 0 }]);
+```
+
 The lines look and read there as in the long file: with their styles, fonts, pictures, notes, comments and tracked changes,
 a list going on at its number, each on the paper of its section. A row comes in its table, a table whole, a note with the
 line its mark is on, and a line of a header or footer in that header or footer. The markup of each paragraph stays as it
@@ -683,7 +691,7 @@ written: `"whole"`, with nothing left in it of what was replaced, or `"added"`, 
 `compare` and `join` take two or three files of one format: Word files, workbooks, decks or PDFs.
 
 ```js
-import { compare, join } from "agentic-office/calls";
+import { compare, cut, join } from "agentic-office/calls";
 
 // `base` was opened in an editor and saved there as `theirs`; meanwhile a script made `now` of it.
 const seen = await compare(base, theirs);
@@ -715,6 +723,28 @@ both changed one line at different words, both stand; at the same words `now` st
 texts of all three. Tracked changes in `theirs` come over under their own
 authors. What it did directly is tracked where `now` tracks changes, or as `tracked` says. `differs` says what a program
 that shows `theirs` has to change to show the file given back.
+
+A cut can be `base`: `theirs` is then what somebody made of the small file, and `now` the whole one, as it was cut or
+changed since. Here an editor shows two paragraphs of a contract and writes the small file at each pause in typing:
+
+```js
+let whole = await readFile("contract.docx");
+let base = await cut(whole, [{ para: first }, { para: second }]); // two paragraphs, by their w14:paraId
+
+async function paused(theirs) {
+  const r = await join({ base, theirs, now: whole }, { author: "Ann Teal" });
+  if (!r.ok) throw new Error(r.refused[0].said);
+  whole = r.file; // the whole contract, with what was typed
+  base = r.cut; // the same lines in it, for the next pause
+  return r.differs; // what the editor has to change to show them: nothing, where nobody else changed them
+}
+```
+
+What stands outside the cut is not looked at, so this takes a small part of a second in a file of any length. Lines are
+found in a `now` that has moved on by the ids of their paragraphs, by their words and by what stands beside them; a
+note, `line_gone`, names one that is not there. The changes, clashes and notes of the answer speak of the lines of `cut.file`, and `cut.places` says where
+these stand in the file. An editor that writes files its own way gives `join` the small file as it writes it before
+anybody types, `{ ...base, shown }`: what is otherwise in that one is no change.
 
 A file that comes back from another program does not say which version it was made from. `origin(theirs, earlier)`, with
 the earlier versions in a list, answers with the place of that one, `index`, and whether it is `sure`.
