@@ -102,7 +102,7 @@ function runsOf(t: XmlTokens, source: string, a: number, b: number, at: number, 
     if (e >= b) break;
     const to = past(t, e);
     const text = t.source.slice(t.start[c], t.start[to]);
-    if (source.startsWith(text, gap)) same(c, to, gap);
+    if (gap + text.length <= end && source.startsWith(text, gap)) same(c, to, gap);
     else if (text.length >= TELLING) {
       const where = source.indexOf(text, gap);
       if (where < 0 || where + text.length > end) lost++;
