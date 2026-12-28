@@ -30,7 +30,7 @@ import {
   NOT_CHECKED,
   relabelled,
   shownStories,
-  tablesIn,
+  tablesRound,
   type ClaimDoc,
 } from "../../core/checks/index.ts";
 import { netCommentUnits } from "./comments.ts";
@@ -201,9 +201,10 @@ function changedTables(
   view: WordView,
   changed: ClaimDoc["changed"],
 ): NonNullable<ClaimDoc["tables"]> {
-  const now = tablesIn(view.state.doc);
-  const was = tablesIn(view.base.doc);
   const hit = new Set(changed.map((c) => c.anchor));
+  const near = [view.base.doc, view.state.doc].flatMap((state) => [...tablesRound(state, hit).keys()]);
+  // One that holds such a block in the one draft is told as the other has it too.
+  const [was, now] = [tablesRound(view.base.doc, near), tablesRound(view.state.doc, near)];
   const out = new Map<AnchorId, { members: AnchorId[]; text: string | null }>();
   for (const anchor of new Set([...was.keys(), ...now.keys()])) {
     const [had, has] = [was.get(anchor)?.members ?? [], now.get(anchor)?.members ?? []];
