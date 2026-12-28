@@ -145,12 +145,13 @@ function stretch(c: Named, a: readonly number[], j: Named, b: readonly number[],
   }
   // What stands between two parts of a line is in it.
   for (const k of b.keys()) if (home[k] === null && before(k) !== null && before(k) === after(k)) home[k] = before(k);
-  // Of a line that lost only what it began with, what stands there now came in that place, but where the one above lost its end.
+  // Of a line that lost only what it began with, what stands there now came in that place, but where the one above lost its
+  // end, or a line between the two has none any more.
   const first = (tokens: readonly Token[] | undefined, k: number): boolean => tokens?.[0] !== undefined && tokens[0].says === y[k]?.[0]?.says;
   const last = (tokens: readonly Token[] | undefined, k: number): boolean => tokens?.at(-1) === undefined || tokens.at(-1)?.says === y[k]?.at(-1)?.says;
   for (const k of b.keys()) {
     const [next, above] = [home[k + 1] ?? null, k === 0 ? null : (home[k - 1] ?? null)];
-    if (home[k] !== null || next === null || above === next || (y[k]?.length ?? 0) === 0) continue;
+    if (home[k] !== null || next === null || next !== (above ?? -1) + 1 || (y[k]?.length ?? 0) === 0) continue;
     const ends = above === null ? k === 0 : last(x[above], k - 1);
     const its = [...home.keys()].filter((i) => home[i] === next && (y[i]?.length ?? 0) > 0);
     if (ends && its[0] !== undefined && !first(x[next], its[0]) && last(x[next], its.at(-1) ?? k)) home[k] = next;

@@ -16,7 +16,7 @@ import { aligned, alike, markupOf, wordsOf, type Pair } from "./align.ts";
 import { Carry, openRoot, type Renamed } from "./carry.ts";
 import { besideOf, idIn, isBlankKey, isLine, keyAt, keysOf, linesApart, wordsAt, type LineBeside, type LineBy } from "./found.ts";
 import { remarkedIn, withMarks, type Remarked } from "./comments.ts";
-import { fieldLeft, longFields, marksLeft, openEnds, Remarks, withoutLoneMarks } from "./halves.ts";
+import { fieldLeft, longFields, marksLeft, openEnds, Remarks, withoutLoneMarks, withoutMarksOf } from "./halves.ts";
 import { renumbers } from "./renumbers.ts";
 import { bodyOf, paragraphAt, paragraphsBefore, paragraphsIn } from "./units.ts";
 
@@ -772,8 +772,9 @@ class Story {
     const fields = fieldLeft(this.n, gone);
     this.edits = this.edits.map((e) => (e.gone === undefined ? e : this.withHalves(e, marksLeft(this.n, gone, e.gone, isElsewhere), fields.get(e.gone) ?? "")));
     if (this.edits.some((e) => e.gone === undefined && /<w:bookmark(?:Start|End)\b/u.test(e.text))) {
-      const whole = spliceXml(source, this.edits.filter((e) => !isPlace(e)));
-      this.edits = this.edits.map((e) => (e.gone === undefined ? { ...e, text: withoutLoneMarks(e.text, whole) } : e));
+      const real = this.edits.filter((e) => !isPlace(e));
+      const [whole, rest] = [spliceXml(source, real), spliceXml(source, real.map((e) => ({ ...e, text: "" })))];
+      this.edits = this.edits.map((e) => (e.gone === undefined ? { ...e, text: withoutLoneMarks(withoutMarksOf(e.text, rest), whole) } : e));
     }
     const edited = spliceXml(source, [...(this.more === "" && this.edits.every((e) => e.text === "") ? [] : this.root.splices()), ...this.edits.filter((e) => !isPlace(e))]);
     const text = this.touchesMarks(remarked) ? withMarks(edited, source, remarked) : edited;

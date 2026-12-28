@@ -46,6 +46,13 @@ const MARK = /<w:bookmark(Start|End)\b[^>]*?\sw:id="([^"]*)"[^>]*?(?:\/>|><\/w:b
 export const withoutLoneMarks = (text: string, whole: string): string =>
   text.replace(MARK, (all, half: string, id: string) => (new RegExp(`<w:bookmark${half === "Start" ? "End" : "Start"}\\b[^>]*?\\sw:id="${id}"`, "u").test(whole) ? all : ""));
 
+/**
+ * What comes into a file without the halves of bookmarks that `rest`, the file without what is written anew, has on a line
+ * of its own: the cut shows such a half between two lines, and it can get into one that these were made.
+ */
+export const withoutMarksOf = (text: string, rest: string): string =>
+  text.replace(MARK, (all, half: string, id: string) => (new RegExp(`<w:bookmark${half}\\b[^>]*?\\sw:id="${id}"`, "u").test(rest) ? "" : all));
+
 /** How many bookmarks end in an element that begin outside it. */
 export function openEnds(n: Named, el: number): number {
   let ends = 0;

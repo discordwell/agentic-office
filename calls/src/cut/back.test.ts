@@ -469,3 +469,17 @@ test("Enter in a line with a comment takes the comment, or its end, along, and t
     expect((await linesOf(undone.file)).flatMap((l) => l.comments.map((c) => c.text))).toEqual(["Which boats?"]);
   }
 });
+
+test("the end of a bookmark that stands on a line outside the cut stays there when the two lines round it are made one", async () => {
+  const lines = ["One.", "Two boats.", "Three men.", "Four ropes.", "Five."];
+  const [start, end] = ['<w:bookmarkStart w:id="7" w:name="M"/>', '<w:bookmarkEnd w:id="7"/>'];
+  const file = word(lines.map((t, k) => para(k === 1 ? start + run(t) : k === 2 ? run(t) + end : run(t), { id: `1111000${k}` })).join(""));
+  const base = await cut(file, [{ at: 1 }, { at: 3 }]);
+  if (!base.ok) throw new Error("no cut");
+  // Backspace at the start of the second takes what stands between the two along.
+  const theirs = replaced(base.file, DOC, (x) => x.replace(/(<w:p w14:paraId="11110001">.*?)<\/w:p>(.*?)<w:p w14:paraId="11110003">/u, "$1$2"));
+  const r = await joined({ base, theirs, now: file });
+  expect(linesIn(r.file)).toEqual(["One.", "Two boats.Four ropes.", "Three men.", "Five."]);
+  expect(partOf(r.file)).toMatch(/Three men\.<\/w:t><\/w:r><w:bookmarkEnd [^>]*\/><\/w:p>/u);
+  expect(partOf(r.file).match(/<w:bookmark/gu)).toHaveLength(2);
+});
