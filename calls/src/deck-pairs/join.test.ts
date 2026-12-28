@@ -447,3 +447,13 @@ test("a box or a line that one hand carried to another slide stands in one place
   const both = await joined(boxed, toPlan, slides(plan, fees(["Open all year"], shape({ id: 20, at: [1, 4, 3, 1], words: ["Bring coats"] })), end), { prefer: "theirs" });
   expect([[...partOf(both.file, SLIDE(1)).matchAll(/Bring \w+/gu)].length, partOf(both.file, SLIDE(2)).includes("Bring coats"), both.clashes.every((c) => c.stands === "now")]).toEqual([0, true, true]);
 });
+
+test("a row that one hand put in has its words in a column that the other took out, whoever is preferred", async () => {
+  const fees = (rows: readonly (readonly string[])[]): Uint8Array => deck([{ id: 257, shapes: title("Fees") + table(4, rows) }]);
+  const [base, row, column] = [fees([["Boat", "Fee"], ["Gig", "120"]]), fees([["Boat", "Fee"], ["Gig", "120"], ["Raft", "20"]]), fees([["Boat"], ["Gig"]])];
+  for (const [theirs, now, stands] of [[row, column, "theirs"], [column, row, "now"]] as const)
+    for (const prefer of ["now", "theirs"] as const) {
+      const both = await joined(base, theirs, now, { prefer });
+      expect([both.clashes.map((c) => c.stands), [...partOf(both.file, SLIDE(1)).matchAll(/<a:t>([^<]*)/gu)].map((m) => m[1]).slice(1)]).toEqual([[stands], ["Boat", "Fee", "Gig", "120", "Raft", "20"]]);
+    }
+});

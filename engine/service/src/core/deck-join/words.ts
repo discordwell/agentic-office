@@ -134,9 +134,10 @@ function swapsOf(m: Merge, { base, theirs, now, did, texts, at }: Rows): Swap[] 
   const clash = (s: Stretch): boolean => {
     const [inBase, inTheirs, inNow] = [parasOf(base, place(B.at, s.base[0]), place(B.at, s.base[1])), parasOf(theirs, place(T.at, s.theirs[0]), place(T.at, s.theirs[1])), parasOf(now, place(N.at, s.now[0]), place(N.at, s.now[1]))];
     const met = texts.filter((x) => (x.base !== null && inBase.has(x.base)) || (x.theirs !== null && inTheirs.has(x.theirs)));
+    const said = [base.text.slice(place(B.at, s.base[0]), place(B.at, s.base[1])), theirs.text.slice(place(T.at, s.theirs[0]), place(T.at, s.theirs[1])), now.text.slice(place(N.at, s.now[0]), place(N.at, s.now[1]))];
     // A line that a side cut is told whole, by all its pieces.
     const [first = 0, ...more] = now.paras.length > 1 ? now.paras : [...inNow];
-    return (met.length === 0 ? texts.slice(0, 1) : met).map((x) => m.clash(x.act, at(first), s.wrote, { more: more.map(at) })).includes(true);
+    return (met.length === 0 ? texts.slice(0, 1) : met).map((x) => m.clash(x.act, at(first), s.wrote, { more: more.map(at), texts: said })).includes(true);
   };
   const stretches = stretchesOf(B.words, T.words, N.words);
   const swaps = stretches.flatMap((s): Swap[] => {

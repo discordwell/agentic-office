@@ -79,7 +79,8 @@ function groupsOf(t: BodyDiff, n: BodyDiff | null): Group[] {
     const some = [...new Set([...pairs.map((k) => k.b), ...cuts.flatMap((c) => c.b)])].sort((x, y) => x - y);
     // A line that is gone from a side is no words of its row.
     const isGone = base.some((x) => d.gone.includes(x));
-    return isRow(some) && !pairs.some((k) => k.moved) ? { some, touched: isGone || cuts.length > 0 || pairs.some(isTouched) } : null;
+    const inOrder = [...pairs].sort((x, y) => x.a - y.a).every((k, i, all) => i === 0 || k.b >= (all[i - 1]?.b ?? 0));
+    return isRow(some) && inOrder ? { some, touched: isGone || cuts.length > 0 || pairs.some(isTouched) } : null;
   };
   return spans.flatMap((base): Group[] => {
     const [theirs, now] = [inOther(t, base), inOther(n, base)];
@@ -197,6 +198,10 @@ export function mergeBody(m: Merge, t: BodyDiff, n: BodyDiff | null, base: BodyA
     if (ofBase.has(k.a)) continue;
     const [text, format] = [k.regions.length > 0 ? acts.pair(k, "text") : null, k.props.length + k.looks.length > 0 ? acts.pair(k, "format") : null];
     if (text === null && format === null) continue;
+    if (text !== null && wordsAt(base, k.a).trim() === "" && m.carried.line(wordsAt(theirs, k.b)) === "now's") {
+      m.lost(text);
+      continue;
+    }
     const to = nowOf(k.a);
     if (to === null) {
       // Now took out what theirs wrote in, or has the line as theirs wrote it, as when this join was made before.
@@ -264,7 +269,7 @@ export function mergeBody(m: Merge, t: BodyDiff, n: BodyDiff | null, base: BodyA
     if (act === null || to === null || (own.get(k.a)?.moved === true && !m.clash(act, at(to)))) continue;
     cut.add(k.a);
     // A line that now cut goes there in all its pieces.
-    const all = [to, ...piecesOf(k.a).slice(1)];
+    const all = [to, ...(ofBase.has(k.a) ? [] : piecesOf(k.a).slice(1))];
     goneOf.push(...all.slice(1));
     const xml = all.map((x) => e.cut(el(x))).join("");
     placed.push({ b: k.b, set: () => put(k.b, xml) });
@@ -304,7 +309,7 @@ export function mergeBody(m: Merge, t: BodyDiff, n: BodyDiff | null, base: BodyA
   let count = 0;
   for (let k = -1; k < now.body.paragraphs.length; k++) {
     const group = grouped.get(k);
-    if (group !== undefined) {
+    if (group !== undefined && !gone.has(k)) {
       for (const [i, b] of group.theirs.entries()) stands.set(b, count + Math.min(i, group.count - 1));
       count += group.count;
     } else if (k >= 0 && !gone.has(k) && !inGroup.has(k)) {

@@ -139,7 +139,7 @@ export function unaccounted({ base, theirs, now, file, acts, own, isAnew, whole,
     const act = acts.find((x) => x.act === c.act);
     return ([[B, act?.base], [T, act?.theirs], [N, c.now], ...(c.more ?? []).map((x) => [N, x] as const)] as const).flatMap(([lines, at]) => (at == null ? [] : [...lines.values()].flat().filter((l) => isAt(l, at) || (l.unit === "comment" && c.act.kind === "comment" && l.slide === at.slide))));
   });
-  const told = new Set(met.flatMap((l) => l.words));
+  const told = new Set([...met.flatMap((l) => l.words), ...clashes.flatMap((c) => (c.texts ?? []).flatMap(wordsIn))]);
   // A word cut in two, or made of two, is in the clash with its other half.
   const clash = { has: (w: string): boolean => told.has(w) || [...told].some((x) => x.startsWith(w) || x.endsWith(w)) };
   // What a clash says that stands is there: the words that this side alone has at that place.
@@ -152,7 +152,7 @@ export function unaccounted({ base, theirs, now, file, acts, own, isAnew, whole,
   // What `now` took out comes back whole for words that theirs wrote in it: a row, a box, the slide.
   const back = new Set(
     clashes.flatMap((c) => {
-      const act = c.now === null && c.stands === "theirs" ? acts.find((x) => x.act === c.act) : undefined;
+      const act = (c.now === null || c.act.kind === "moved") && c.stands === "theirs" ? acts.find((x) => x.act === c.act) : undefined;
       const [lines, slide] = act?.theirs == null ? [B, act?.base?.slide] : [T, act.theirs.slide];
       return slide == null ? [] : [...lines.values()].flat().flatMap((l) => (l.slide === slide ? l.words : []));
     }),

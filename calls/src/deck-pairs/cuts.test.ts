@@ -81,12 +81,14 @@ const HARD: readonly (readonly [says: string, theirs: readonly string[], now: re
   ["a line cut, and moved by the other", [KEPT, SHUT, SWEPT], [HEAD, TAIL, KEPT, SHUT], "now", [KEPT, SHUT, HEAD, TAIL], 0],
   ["Enter pressed twice, and a word by the other", [HEAD, "", TAIL, KEPT, SHUT], [SWEPT.replace("loft", "barn"), KEPT, SHUT], "now", [HEAD.replace("loft", "barn"), "", TAIL, KEPT, SHUT], 0],
   ["Enter within a word, and a word by the other", [SWEPT.replace("loft", "barn"), KEPT, SHUT], ["The loft is swept weekly and the nee", "dles are kept dry by the door", KEPT, SHUT], "now", ["The barn is swept weekly and the nee", "dles are kept dry by the door", KEPT, SHUT], 0],
+  ["a line cut and moved, and a word of it by the other", [KEPT, SHUT, HEAD, TAIL], [SWEPT.replace("door", "stove"), KEPT, SHUT], "now", [KEPT, SHUT, HEAD, TAIL.replace("door", "stove")], 0],
   ["a word typed after Enter, and a word near it by the other", [SWEPT.replace("needles", "sails"), KEPT, SHUT], [HEAD, `Now ${TAIL}`, KEPT, SHUT], "theirs", [SWEPT.replace("needles", "sails"), KEPT, SHUT], 1],
 ];
 test.each(HARD)("%s", async (_says, theirs, now, prefer, reads, clashes) => {
   const r = await joined(file(...BASE), file(...theirs), file(...now), { prefer });
   expect([await words(r.file), r.clashes.length]).toEqual([reads, clashes]);
   if (clashes === 1) expect(r.clashes[0]?.now?.split("\n")).toHaveLength(2);
+  expect((await joined(file(...BASE), file(...theirs), r.file, { prefer })).changes).toEqual([]);
   expect((await joined(r.file, file(...now), r.file)).differs).toEqual([]);
 });
 

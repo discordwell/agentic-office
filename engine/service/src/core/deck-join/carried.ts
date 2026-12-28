@@ -104,16 +104,19 @@ export class Carried {
       diff.slides.flatMap((s) => s.sheet.pieces.flatMap((p): Body[] => (p.body === null ? [] : [{ key: `${s.a} ${pathOf(p.a)}`, diff: p.body, from: p.a.piece.text, to: p.b.piece.text }])));
     const said = (body: TextBody | null, n: number): string => (body?.paragraphs[n] === undefined ? "" : plainText(body.paragraphs[n]));
     const [theirs, now] = [bodies(this.#m.t), bodies(this.#m.n)];
-    const newIn = (some: readonly Body[]): Set<string> => new Set(some.flatMap((b) => b.diff.added.map((n) => said(b.to, n))));
+    // The only line of a box leaves an empty one behind, and fills one.
+    const isBlank = (text: string): boolean => text.trim() === "";
+    const goneIn = (b: Body): number[] => [...b.diff.gone, ...b.diff.pairs.filter((k) => !isBlank(said(b.from, k.a)) && isBlank(said(b.to, k.b))).map((k) => k.a)];
+    const newIn = (some: readonly Body[]): Set<string> => new Set(some.flatMap((b) => [...b.diff.added, ...b.diff.pairs.filter((k) => isBlank(said(b.from, k.a)) && !isBlank(said(b.to, k.b))).map((k) => k.b)].map((n) => said(b.to, n))));
     const [newT, newN] = [newIn(theirs), newIn(now)];
     return new Map(
       theirs.flatMap((body) =>
-        body.diff.gone.flatMap((n): (readonly [string, Whose])[] => {
+        goneIn(body).flatMap((n): (readonly [string, Whose])[] => {
           const words = said(body.from, n);
-          const mine = now.find((b) => b.key === body.key)?.diff;
-          if (words.trim() === "" || mine === undefined) return [];
-          const own = mine.pairs.find((k) => k.a === n);
-          const [isGone, wrote] = [mine.gone.includes(n), own !== undefined && wroteInLine(own)];
+          const mine = now.find((b) => b.key === body.key);
+          if (isBlank(words) || mine === undefined) return [];
+          const own = mine.diff.pairs.find((k) => k.a === n);
+          const [isGone, wrote] = [goneIn(mine).includes(n), own !== undefined && wroteInLine(own)];
           if (newT.has(words)) return wrote || (isGone && newN.has(words)) ? [[words, "now's"]] : isGone ? [[words, "theirs'"]] : [];
           return isGone && newN.has(words) ? [[words, "taken out of theirs"]] : [];
         }),
