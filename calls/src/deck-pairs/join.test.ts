@@ -20,7 +20,7 @@ async function changes(old: Uint8Array, now: Uint8Array): Promise<readonly DeckC
 const told = (cs: readonly DeckChange[]): string[] => cs.map((c) => `${c.kind} ${c.what ?? `${c.was ?? "-"} → ${c.now ?? "-"}`}`);
 
 const SLIDES: readonly Slide[] = [
-  { id: 256, shapes: title("Boat club") + bullets("Fees rise by 3% in May", "The slip stays free", "Keys hang in the shed") + shape({ id: 5, at: [1, 5, 3, 1], words: ["Ask at the gate"] }) },
+  { id: 256, shapes: title("Boat club") + bullets("Fees rise by 3% for all of the boats", "The slip stays free", "Keys hang in the shed") + shape({ id: 5, at: [1, 5, 3, 1], words: ["Ask at the gate"] }) },
   { id: 257, shapes: title("Fees") + table(4, [["Boat", "Fee"], ["Gig", "120"], ["Skiff", "80"]]) },
   { id: 258, shapes: title("Berths") + bullets("North pier") },
 ];
@@ -31,13 +31,13 @@ const said = (file: Uint8Array, n: number, was: string, now: string): Uint8Array
 test("words of one line that each hand changed elsewhere, a cell, a place and a new slide all stand", async () => {
   const theirs = said(said(club, 1, "3%", "4%"), 2, ">120<", ">125<");
   const now = deck([
-    { id: 256, shapes: title("Boat club") + bullets("Fees rise by 3% in June", "The slip stays free", "Keys hang in the shed") + shape({ id: 5, at: [2, 5, 3, 1], words: ["Ask at the gate"] }) },
+    { id: 256, shapes: title("Boat club") + bullets("Fees rise by 3% for all of the skiffs", "The slip stays free", "Keys hang in the shed") + shape({ id: 5, at: [2, 5, 3, 1], words: ["Ask at the gate"] }) },
     { id: 300, shapes: title("Tides") },
     { id: 257, shapes: title("Fees") + table(4, [["Boat", "Fee"], ["Gig", "120"], ["Punt", "60"], ["Skiff", "80"]]) },
     SLIDES[2] as Slide,
   ]);
   const both = await joined(club, theirs, now);
-  expect(told(both.changes)).toEqual(["text • Fees rise by 3% in June → • Fees rise by 4% in June", "text 120 → 125"]);
+  expect(told(both.changes)).toEqual(["text • Fees rise by 3% for all of the skiffs → • Fees rise by 4% for all of the skiffs", "text 120 → 125"]);
   expect(both.clashes).toEqual([]);
   // What a program that shows theirs has still to take in is what the other hand did.
   expect(told(both.differs).sort()).toEqual(told(await changes(club, now)).map((x) => x.replaceAll("3%", "4%")).sort());
@@ -46,9 +46,22 @@ test("words of one line that each hand changed elsewhere, a cell, a place and a 
 test("the same words changed by both are the caller's to decide, and are told with all three texts", async () => {
   const [theirs, now] = [said(club, 1, "3%", "4%"), said(club, 1, "3%", "5%")];
   const [own, other] = [await joined(club, theirs, now), await joined(club, theirs, now, { prefer: "theirs" })];
-  expect(own.clashes.map((c) => [c.base, c.theirs, c.now, c.stands])).toEqual([["• Fees rise by 3% in May", "• Fees rise by 4% in May", "• Fees rise by 5% in May", "now"]]);
+  expect(own.clashes.map((c) => [c.base, c.theirs, c.now, c.stands])).toEqual([["• Fees rise by 3% for all of the boats", "• Fees rise by 4% for all of the boats", "• Fees rise by 5% for all of the boats", "now"]]);
   expect(own.file).toBe(now);
   expect([other.clashes[0]?.stands, partOf(other.file, SLIDE(1)).includes("4%")]).toEqual(["theirs", true]);
+});
+
+test("a line of a slide has no sum, day or period that neither hand wrote, and what is changed near other changes is the caller's to decide", async () => {
+  const LINES = ["The fee is £612.40 in all", "Handed over on 3 March", "Open from 1 March to 3 April", "The loft of the club is swept weekly"];
+  const slides = (...lines: readonly string[]): Uint8Array => deck([{ id: 256, shapes: title("Boat club") + bullets(...lines) }]);
+  const texts = (file: Uint8Array): string[] => [...partOf(file, SLIDE(1)).matchAll(/<a:p>.*?<\/a:p>/gsu)].map((p) => [...p[0].matchAll(/<a:t>(.*?)<\/a:t>/gsu)].map((t) => t[1]).join("")).slice(1);
+  const one = ["The fee is £634.40 in all", "Handed over on 3 April", "Open from 2 March to 3 April", "The shed of the club is swept weekly"];
+  const other = ["The fee is £612.90 in all", "Handed over on 5 March", "Open from 1 March to 4 April", "The loft of the club is swept daily"];
+  for (const [prefer, stands] of [["theirs", one], ["now", other]] as const) {
+    const r = await joined(slides(...LINES), slides(...one), slides(...other), { prefer });
+    expect(texts(r.file)).toEqual([...stands.slice(0, 3), "The shed of the club is swept daily"]);
+    expect(r.clashes.map((c) => c.stands)).toEqual([prefer, prefer, prefer]);
+  }
 });
 
 test("one change is taken back later, with everything written since staying", async () => {
@@ -56,7 +69,7 @@ test("one change is taken back later, with everything written since staying", as
   const later = said(after, 3, "North pier", "South pier");
   const [fees] = await changes(club, after);
   const back = await joined(after, club, later, { only: [fees?.id ?? ""] });
-  expect(told(back.changes)).toEqual(["text • Fees rise by 4% in May → • Fees rise by 3% in May"]);
+  expect(told(back.changes)).toEqual(["text • Fees rise by 4% for all of the boats → • Fees rise by 3% for all of the boats"]);
   expect(partOf(back.file, SLIDE(1))).toContain("costs two pounds");
   // An id that is not there is told, and the others are done.
   const some = await joined(after, club, later, { only: ["none", fees?.id ?? ""] });
@@ -92,8 +105,8 @@ test("words that one hand wrote in a line, a row, a box or a slide that the othe
   const [first, second, third] = SLIDES as readonly [Slide, Slide, Slide];
   const fees = (rows: readonly (readonly string[])[]): Uint8Array => deck([first, { id: 257, shapes: title("Fees") + table(4, rows) }, third]);
   const cases: readonly (readonly [wrote: Uint8Array, without: Uint8Array, slide: number, words: string])[] = [
-    [said(club, 1, "Keys hang in the shed", "Keys hang in the loft"), deck([{ id: 256, shapes: title("Boat club") + bullets("Fees rise by 3% in May", "The slip stays free") + shape({ id: 5, at: [1, 5, 3, 1], words: ["Ask at the gate"] }) }, second, third]), 1, "in the loft"],
-    [said(club, 1, "Ask at the gate", "Ask at the pier"), deck([{ id: 256, shapes: title("Boat club") + bullets("Fees rise by 3% in May", "The slip stays free", "Keys hang in the shed") }, second, third]), 1, "Ask at the pier"],
+    [said(club, 1, "Keys hang in the shed", "Keys hang in the loft"), deck([{ id: 256, shapes: title("Boat club") + bullets("Fees rise by 3% for all of the boats", "The slip stays free") + shape({ id: 5, at: [1, 5, 3, 1], words: ["Ask at the gate"] }) }, second, third]), 1, "in the loft"],
+    [said(club, 1, "Ask at the gate", "Ask at the pier"), deck([{ id: 256, shapes: title("Boat club") + bullets("Fees rise by 3% for all of the boats", "The slip stays free", "Keys hang in the shed") }, second, third]), 1, "Ask at the pier"],
     [said(club, 2, ">80<", ">85<"), fees([["Boat", "Fee"], ["Gig", "120"]]), 2, ">85<"],
     [said(club, 2, ">80<", ">85<"), fees([["Boat"], ["Gig"], ["Skiff"]]), 2, ">85<"],
     [said(club, 3, "North pier", "South pier"), deck([first, second]), 3, "South pier"],
@@ -103,7 +116,7 @@ test("words that one hand wrote in a line, a row, a box or a slide that the othe
       const [back, stays] = [await joined(club, wrote, without, { prefer }), await joined(club, without, wrote, { prefer })];
       expect([partOf(back.file, SLIDE(slide)).includes(words), back.clashes.map((c) => [c.stands, c.now])]).toEqual([true, [["theirs", null]]]);
       expect((await joined(club, wrote, back.file, { prefer })).changes).toEqual([]);
-      expect([stays.file === wrote, stays.clashes.map((c) => [c.stands, c.theirs])]).toEqual([true, [["now", null]]]);
+      expect([Buffer.compare(stays.file, wrote), stays.clashes.map((c) => [c.stands, c.theirs])]).toEqual([0, [["now", null]]]);
     }
 });
 
@@ -112,7 +125,7 @@ const MOVES = (id: number): string =>
 test("a box that is taken out takes its movements along, and brings them when it is put back", async () => {
   const [first, ...rest] = SLIDES as readonly [Slide, ...Slide[]];
   const moving = deck([{ ...first, after: MOVES(5) }, ...rest]);
-  const without = deck([{ id: 256, shapes: title("Boat club") + bullets("Fees rise by 3% in May", "The slip stays free", "Keys hang in the shed") }, ...rest]);
+  const without = deck([{ id: 256, shapes: title("Boat club") + bullets("Fees rise by 3% for all of the boats", "The slip stays free", "Keys hang in the shed") }, ...rest]);
   const now = said(moving, 3, "North", "South");
   const out = await joined(moving, without, now);
   expect([told(out.changes).length, partOf(out.file, SLIDE(1)).includes("spTgt")]).toEqual([1, false]);
@@ -137,11 +150,11 @@ test("boxes that one hand grouped while the other wrote in one are in the group 
   expect([back.includes("grpSp>"), back.includes("North pier"), back.includes("South")]).toEqual([false, true, true]);
 });
 
-test("a line that one hand split while the other wrote in it stays whole, once", async () => {
-  const theirs = said(club, 1, "Fees rise by 3% in May</a:t></a:r></a:p>", "Fees rise by 3%</a:t></a:r></a:p><a:p><a:r><a:t>in May</a:t></a:r></a:p>");
-  const both = await joined(club, theirs, said(club, 1, "in May", "in early May"));
-  expect(both.clashes.map((c) => c.stands)).toEqual(["now"]);
-  expect(partOf(both.file, SLIDE(1)).match(/May/gu)).toHaveLength(1);
+test("a line that one hand split while the other wrote in its second half is split, with those words, once", async () => {
+  const theirs = said(club, 1, "Fees rise by 3% for all of the boats</a:t></a:r></a:p>", "Fees rise by 3%</a:t></a:r></a:p><a:p><a:r><a:t>for all of the boats</a:t></a:r></a:p>");
+  const both = await joined(club, theirs, said(club, 1, "of the boats", "of the old boats"));
+  const texts = [...partOf(both.file, SLIDE(1)).matchAll(/<a:t>([^<]*)<\/a:t>/gu)].map((m) => m[1]);
+  expect([both.clashes, texts.slice(1, 3)]).toEqual([[], ["Fees rise by 3%", "for all of the old boats"]]);
 });
 
 test("a new slide stands in the section of the slide before it, and a link to it leads there", async () => {
@@ -167,11 +180,14 @@ test("a column put into cells that the other hand joined is under them", async (
   expect([...head.matchAll(/<a:tc\b([^>]*)>/gu)].map((m) => m[1]?.trim())).toEqual(['gridSpan="3"', 'hMerge="1"', 'hMerge="1"']);
 });
 
-test("words that both hands write on at the end of one line stand there both, now's first, and once when joined again", async () => {
-  const both = await joined(club, said(club, 3, "North pier", "North pier in June"), said(club, 3, "North pier", "North pier (see map)"));
-  expect([both.clashes, partOf(both.file, SLIDE(3)).replace(/<[^>]*>/gu, "").includes("North pier (see map) in June")]).toEqual([[], true]);
-  expect(both.notes).toMatchObject([{ code: "both_put_in" }]);
-  expect((await joined(club, said(club, 3, "North pier", "North pier in June"), both.file)).changes).toEqual([]);
+test("words that both hands write on at the end of one line are a clash, and one side's stand, however often it is joined", async () => {
+  const [june, map] = [said(club, 3, "North pier", "North pier in June"), said(club, 3, "North pier", "North pier (see map)")];
+  for (const [prefer, stands, gone] of [["now", "North pier (see map)", "in June"], ["theirs", "North pier in June", "(see map)"]] as const) {
+    const both = await joined(club, june, map, { prefer });
+    const words = partOf(both.file, SLIDE(3)).replace(/<[^>]*>/gu, "");
+    expect([both.clashes.map((c) => c.stands), words.includes(stands), words.includes(gone)]).toEqual([[prefer], true, false]);
+    expect((await joined(club, june, both.file, { prefer })).changes).toEqual([]);
+  }
 });
 
 test("a chart whose title one hand changed and whose figures the other did has both, and each series is a clash of its own", async () => {
@@ -261,8 +277,8 @@ test("what stands in the deck already is not taken for something else when more 
   };
   // A new line of one hand that the other's begins with is no part of it.
   expect(await twice(lines("One", "Two"), lines("One", "Fee 125", "Two"), lines("One", "Fee 12", "Two"))).toEqual(["One", "Fee 12", "Fee 125", "Two"]);
-  expect(await twice(lines("Text is left aligned", "Two", "Three"), lines("Gig is left aligned", "Two", "Three"), lines("Two", "Text is left alone", "Three"))).toEqual(["Two", "Gig is left alone", "Three"]);
-  expect(await twice(lines("My Bar Chart", "Two"), lines("My Chart", "Two"), lines("My new Bar Chart", "Two"), "theirs")).toEqual(["My new Chart", "Two"]);
+  expect(await twice(lines("Text is set to the left", "Two", "Three"), lines("Gig is set to the left", "Two", "Three"), lines("Two", "Text is set to the right", "Three"))).toEqual(["Two", "Gig is set to the right", "Three"]);
+  expect(await twice(lines("My Bar Chart", "Two"), lines("My Chart", "Two"), lines("My new Bar Chart", "Two"), "theirs")).toEqual(["My new Bar Chart", "Two"]);
   // A slide that theirs took out, and of which now has a copy.
   const [first, second, third] = SLIDES as readonly [Slide, Slide, Slide];
   const both = await joined(club, deck([second, third]), deck([first, second, third, { ...first, id: 300 }]));

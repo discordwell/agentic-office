@@ -46,7 +46,7 @@ import { bookBegan } from "./began.ts";
 import { saveBook, withSorts, type Files, type Saved } from "@agentic-office/service/folder/xlsx";
 import { copiesSaid } from "./copies-said.ts";
 import { cutKept, cutLines } from "./cut-lines.ts";
-import { openDiskTurn, type After } from "./disk-turn.ts";
+import { NotWritten, openDiskTurn, type After } from "./disk-turn.ts";
 import {
   editedSince,
   laidOutNow,
@@ -60,7 +60,7 @@ import {
 } from "./folder.ts";
 import { folderLines } from "./folder-lines.ts";
 import { keptLines } from "./kept.ts";
-import { bookLeft, madeBy, stateSaid } from "./left-faults.ts";
+import { bookLeft, madeBy, stateSaid } from "@agentic-office/service/ao/found";
 import { bookUntrue } from "./left-untrue.ts";
 import type { Folders } from "./lines-now.ts";
 import { bookOpened } from "./lines.ts";
@@ -82,6 +82,9 @@ const withAuthor = (h: HostRecord, author: string | null): HostRecord => ({
 });
 const CHANGED = (name: string): string =>
   `Not saved: ${name} changed on disk since the folder was laid out, and nothing was written. Run ao open on it to bring those changes into the folder.`;
+/** `stepped`: the sheets the save renamed or copied first are in the file. */
+const notWrittenAtClose = (name: string, why: readonly string[], stepped: boolean): string =>
+  `Not written: the file these lines make fails ao's own check of it${why.length === 0 ? "" : ` (${why.join("; ")})`}, so ${name} ${stepped ? "has its sheets' new names and copies and nothing else of them" : "is as it was"}. The lines stand in the folder as you wrote them: save them a few at a time to find the one it is.`;
 
 /** `env` and `limit` reach the engine, which runs only on a file changed since its folder was laid out. */
 export async function xlsxOpen(
@@ -183,7 +186,7 @@ async function saved(file: string, author: string | null, env: NodeJS.ProcessEnv
     // A scratch file is no line a save writes.
     return { changed: changed.filter((path) => !isScratch(path)), text: (path) => nowText(p, path) };
   };
-  const s = await saveBook<After>({
+  const saving = saveBook<After>({
     now: { ...now, rules: [] },
     limit,
     layoutMs,
@@ -194,6 +197,8 @@ async function saved(file: string, author: string | null, env: NodeJS.ProcessEnv
       return files(after, readBase(p) ?? base);
     },
   });
+  const s = await saving.catch((e: unknown) => (e instanceof NotWritten ? e : Promise.reject(e)));
+  if (s instanceof NotWritten) return said(1, notWrittenAtClose(p.name, s.why, read.base.version !== base.version));
   return answered({ p, env, first: base, ...read }, s);
 }
 

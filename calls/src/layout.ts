@@ -1,13 +1,16 @@
 // A Word file as its lines: the folder's files read back line by line, each line with where it stands, Word's own id
 // of its paragraph or row and the tracked changes in it. A paragraph of a row's cell is on the row's line, and so is
 // whatever else has no line of its own on the line round it.
+import { atomText, withoutAlt } from "@agentic-office/contracts/marks";
 import type { OpenDocument, PendingChange } from "@agentic-office/contracts";
-import { attr, placesAmong, revisionsIn, viewOf, type DocView, type Named, type ViewBlock } from "@agentic-office/service/core";
+import { attr, revisionsIn, tally, viewSteps, type DocView, type Named, type ViewBlock } from "@agentic-office/service/core";
+import type { Steps } from "@agentic-office/contracts/turns";
 import type { AnchorId, AnchorMap, BlockKind, BlockPath, StoryScope } from "@agentic-office/types";
 import type { FolderBase, FolderFile } from "@agentic-office/contracts/folder";
 import { listedUnder } from "@agentic-office/service/folder";
 import { commentsBy } from "./comments.ts";
 import { fieldsBy } from "./fields.ts";
+import { newNotes } from "./note-changes.ts";
 import type { Part, Pending, WordChange, WordLine } from "./types.ts";
 
 type RevisionsIn = ReturnType<typeof revisionsIn>;
@@ -66,12 +69,12 @@ function revisionsOf(p: PendingChange, { byKey }: RevisionsIn): number[] {
 /** A tracked change's id: its revisions, joined, so that it says in any call which ones it means. */
 export const idOf = (revisions: readonly number[]): string => [...revisions].sort((a, b) => a - b).join("+");
 
-const pendingOf = (p: PendingChange, all: RevisionsIn): Pending => ({
-  id: idOf(revisionsOf(p, all)),
+const pendingOf = (p: PendingChange, all: RevisionsIn, notes: ReadonlyMap<string, readonly string[]>): Pending => ({
+  id: idOf([...new Set(revisionsOf(p, all).flatMap((id) => [id, ...(notes.get(`${id}`) ?? []).map(Number)]))]),
   kind: p.kind,
   author: p.author,
   date: p.date,
-  text: p.text,
+  text: p.text.replace(/⟦(?:fn|en) \d+⟧/gu, atomText),
   ...(p.what === undefined ? {} : { what: p.what }),
 });
 
@@ -89,7 +92,7 @@ export function atPlace<L extends Pick<Laid, "scope" | "path">>(lines: readonly 
   };
 }
 
-function elementOf({ source: s, kind }: ViewBlock): number {
+export function elementOf({ source: s, kind }: ViewBlock): number {
   switch (s.k) {
     case "p":
     case "object":
@@ -141,21 +144,25 @@ function writtenIn(f: FolderFile): readonly Written[] {
   return out;
 }
 
+/** The ids of a part's paragraphs and rows, in capital letters, each by how many have it. */
+const idsIn = tally((n, i, say) => {
+  const id = n.name[i] === "w:p" || n.name[i] === "w:tr" ? attr(n, i, "w14", "paraId") : undefined;
+  if (id !== undefined && id !== "") say(id.toUpperCase());
+});
+
 /** Word's id of the paragraph or row of each line that shows one, by the line. */
-function parasOf(view: DocView, lines: readonly Bare[]): Map<AnchorId, string> {
+function* parasOf(view: DocView, lines: readonly Bare[]): Steps<Map<AnchorId, string>> {
   const parts = new Map(view.wdoc.stories.map((x) => [x.scope, x.named] as const));
   const idAt = (n: Named, el: number): string => attr(n, el, "w14", "paraId") ?? "";
   const count = new Map<string, number>();
   for (const n of parts.values())
-    for (const i of placesAmong(n, ["w:p", "w:tr"])) {
-      const id = idAt(n, i).toUpperCase();
-      if (id !== "") count.set(id, (count.get(id) ?? 0) + 1);
-    }
+    for (const [id, times] of yield* idsIn.steps(n)) count.set(id, (count.get(id) ?? 0) + times);
   const out = new Map<AnchorId, string>();
   const given = new Set<string>();
   // An object or a section break is in a paragraph whose id its own line has, where it has one.
   const apart = (l: Bare): number => (l.kind === "opaque" || l.kind === "section_mark" ? 1 : 0);
   for (const l of [...lines].sort((a, b) => apart(a) - apart(b))) {
+    yield;
     const n = parts.get(l.scope);
     const id = n === undefined || l.el < 0 ? "" : idAt(n, l.el);
     const own = Number.parseInt(id, 16) >= COUNTED && count.get(id.toUpperCase()) === 1;
@@ -167,14 +174,17 @@ function parasOf(view: DocView, lines: readonly Bare[]): Map<AnchorId, string> {
 }
 
 /** The lines of `doc` as its folder has them, its blocks named as `map` names them. */
-export function layoutOf(files: readonly FolderFile[], base: FolderBase, doc: OpenDocument, map: AnchorMap): Layout {
+export function* layoutOf(files: readonly FolderFile[], base: FolderBase, doc: OpenDocument, map: AnchorMap): Steps<Layout> {
   const under = listedUnder(base);
   const pendingUnder = (line: AnchorId): readonly PendingChange[] => {
     const block = base.blocks.get(line)?.block;
     return block === undefined ? [] : under(block);
   };
-  const view = viewOf(doc);
+  const view = yield* viewSteps(doc);
   const revisions = revisionsIn(view.wdoc);
+  yield;
+  const notes = newNotes(doc);
+  yield;
   const elements = new Map(
     view.stories.flatMap((x) => x.blocks).map((b) => [placeOf(b.scope, b.path), elementOf(b)] as const),
   );
@@ -187,6 +197,7 @@ export function layoutOf(files: readonly FolderFile[], base: FolderBase, doc: Op
   for (const f of files) {
     if (!f.editable) continue;
     for (const { anchor, text, at: fileLine, end } of writtenIn(f)) {
+      yield;
       const entry = entries.get(anchor);
       if (entry === undefined) continue;
       const { anchor: line, scope, path, kind } = entry;
@@ -201,7 +212,7 @@ export function layoutOf(files: readonly FolderFile[], base: FolderBase, doc: Op
         at: place.paragraph(el),
         text,
         ...(numberNow === undefined ? {} : { numberNow }),
-        pending: pendingUnder(line).map((p) => pendingOf(p, revisions)),
+        pending: pendingUnder(line).map((p) => pendingOf(p, revisions, notes)),
         scope,
         path,
         kind,
@@ -212,12 +223,15 @@ export function layoutOf(files: readonly FolderFile[], base: FolderBase, doc: Op
       });
     }
   }
-  const paras = parasOf(view, lines);
-  const [comments, fields] = [commentsBy(view, lines), fieldsBy(doc, lines)];
+  const paras = yield* parasOf(view, lines);
+  const comments = commentsBy(view, lines);
+  yield;
+  const fields = fieldsBy(doc, lines);
+  yield;
   const body = lines.filter((l) => l.scope === "body");
   const last = body.findLast((l) => l.path.length === 1) ?? body.at(-1);
   // The page of the last section has no line of its own, so what is pending in it is on the line it ends with.
-  const paged = (base.end ?? []).map((p) => pendingOf(p, revisions));
+  const paged = (base.end ?? []).map((p) => pendingOf(p, revisions, notes));
   const all = lines.map((l): Laid => ({
     ...l,
     para: paras.get(l.line) ?? null,
@@ -226,7 +240,9 @@ export function layoutOf(files: readonly FolderFile[], base: FolderBase, doc: Op
     ...(l === last ? { pending: [...l.pending, ...paged] } : {}),
   }));
   const end = all[last === undefined ? -1 : lines.indexOf(last)];
+  yield;
   const lineAt = atPlace(all);
+  yield;
   const names = new Map(map.entries.map((e) => [placeOf(e.scope, e.path), e.anchor] as const));
   return {
     doc,
@@ -254,6 +270,9 @@ export const placed = (l: Laid, old: Laid | undefined): Placed => ({
   oldPartName: old?.partName ?? null,
   oldAt: old?.at ?? null,
 });
+
+/** A text without the alt texts of what it shows, in the line and floating. */
+export const unworded = (text: string): string => withoutAlt(text).replace(/ · alt text (?:absent|"(?:[^"]|"(?!⟧| · ))*")/gu, "");
 
 /** A line's text without the numbers of the sections that show it, a header's or footer's: they change as sections come and go. */
 export const unsectioned = (text: string): string => text.replace(/^\[sections? \d+(?:, \d+)* · /u, "[");

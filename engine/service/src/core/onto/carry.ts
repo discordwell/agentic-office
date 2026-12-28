@@ -28,6 +28,8 @@ export interface Same {
   readonly note: (kind: "footnote" | "endnote", id: string) => string | null;
   /** The comment that a mark of `theirs` is of, by its id in the file; null: the mark stays behind. */
   readonly comment: (id: string) => string | null;
+  /** The part of `now` that a page head of `theirs` is; null for one that is new. */
+  readonly head: (part: PartName) => PartName | null;
 }
 
 const DROPPED: ReadonlySet<string> = new Set(["w:proofErr", "w:lastRenderedPageBreak"]);
@@ -85,11 +87,23 @@ export class Carrying {
 
   /** A stretch of markup of `theirs` that has no more than tags and properties, as a run's or a link's opening. */
   loose(xml: string, from: PartName, into: PartName): string {
+    const n = /<(?!\/?w:)[^\/]|\s(?!w:)[\w.-]+:\w+=/u.test(xml) ? namedPart(this.#theirs, from) : null;
+    const own = xml.replace(/(<w:(?:\w+PrChange|ins|del|cellIns|cellDel|cellMerge)\b[^>]*?\sw:id=")[^"]*"/gu, (_, open: string) => `${open}${String(this.next())}"`);
+    return this.#led(n === null ? own : this.#declared(n, into, own), from, into);
+  }
+  #led(xml: string, from: PartName, into: PartName): string {
     if (!/\s(?:r:|w:(?:val|id|anchor)=)/u.test(xml)) return xml;
     return xml
       .replace(/(\sr:\w+=)"([^"]*)"/gu, (_, a: string, id: string) => `${a}"${escapeAttribute(this.#rel(from, id, into))}"`)
       .replace(/<w:(pStyle|rStyle|tblStyle)(\s+w:val=)"([^"]*)"/gu, (_, el: string, a: string, id: string) => `<w:${el}${a}"${escapeAttribute(this.style(id))}"`)
       .replace(/<w:numId(\s+w:val=)"(\d+)"/gu, (_, a: string, id: string) => `<w:numId${a}"${String(this.list(Number(id)))}"`);
+  }
+
+  /** Whether `now` lacks a bookmark of this name, which it has from here on. */
+  takesBookmark(name: string): boolean {
+    if (this.#marks.has(name)) return false;
+    this.#marks.add(name);
+    return true;
   }
 
   /** A new paragraph's start tag: its id is its own, where `now` has none of it. */
@@ -129,7 +143,10 @@ export class Carrying {
     if (n === null) return;
     const el = children(n, n.t.root).find((c) => n.name[c] === "w:style" && attr(n, c, "w", "styleId") === id);
     if (el === undefined) return;
-    const xml = this.element(n, part as PartName, el, mainDocumentPart(this.#now));
+    const mine = related(relationshipsOf(this.#now, mainDocumentPart(this.#now)), "styles");
+    const own = this.element(n, part as PartName, el, mine ?? mainDocumentPart(this.#now));
+    // A file with no styles gets a part that binds no more than Word's first namespace.
+    const xml = mine === null ? own.replace(/\s(?!w:|xmlns:w=)[\w-]+:[\w-]+="[^"]*"/gu, "").replace(/<(?!\/?w:)([\w-]+:[\w-]+)\b[^>]*(?:\/>|>.*?<\/\1>)/gsu, "") : own;
     this.#made.push({ k: "style", id: to, xml: xml.replace(/(\sw:styleId=)"[^"]*"/u, `$1"${escapeAttribute(to)}"`).replace(/\sw:default="[^"]*"/u, "") });
   }
 
@@ -247,7 +264,7 @@ export class Carrying {
   /** The namespaces that markup of a part of `theirs` needs, on the part of `now` it goes into, or on itself. */
   #declared(n: Named, into: PartName, xml: string): string {
     const root = this.#root(into);
-    if (root === null) return xml;
+    if (root === null || !root.lacks(n, xml)) return xml;
     const more = root.admit(n);
     return more === "" ? xml : xml.replace(/^<[^\s/>]+/u, (tag) => tag + more);
   }
@@ -278,9 +295,13 @@ export class Carrying {
   }
   /** The relationship `now`'s part has already to the same thing. */
   #there(r: Relationship, into: PartName): Relationship | undefined {
+    if (r.part !== null && /\/(?:header|footer)$/u.test(r.type)) {
+      const head = this.#same.head(r.part);
+      return head === null ? undefined : relationshipsOf(this.#now, into).find((x) => x.type === r.type && x.part === head);
+    }
     const stamp = r.part === null ? null : partStamp(this.#theirs, r.part);
     return relationshipsOf(this.#now, into).find((x) =>
-      x.type !== r.type ? false : r.external ? x.external && x.target === r.target : x.part !== null && stamp !== null && partStamp(this.#now, x.part) === stamp && !/\/(?:header|footer)$/u.test(r.type),
+      x.type !== r.type ? false : r.external ? x.external && x.target === r.target : x.part !== null && stamp !== null && partStamp(this.#now, x.part) === stamp,
     );
   }
 
@@ -417,7 +438,11 @@ export class Carrying {
     const last = kids.find((c) => n.name[c] === "w:numIdMacAtCleanup");
     const before = first === undefined ? (last === undefined ? end : (t.start[last] ?? end)) : (t.start[first] ?? end);
     const after = last === undefined ? end : (t.start[last] ?? end);
-    return { part, text: spliceXml(t.source, joined([{ from: before, to: before, text: defs }, { from: after, to: after, text: nums }])) };
+    const theirs = namedPart(this.#theirs, related(relationshipsOf(this.#theirs, mainDocumentPart(this.#theirs)), "numbering"));
+    const root = new Root(n);
+    const more = theirs === null ? "" : root.admit(theirs);
+    const bound = (xml: string): string => (more === "" ? xml : xml.replace(/<w:(?:abstractNum|num)(?=[\s>])/gu, (tag) => tag + more));
+    return { part, text: spliceXml(t.source, joined([...root.splices().filter((s) => s.text !== "" || s.from !== s.to), { from: before, to: before, text: bound(defs) }, { from: after, to: after, text: bound(nums) }])) };
   }
 }
 

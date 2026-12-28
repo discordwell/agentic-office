@@ -15,17 +15,16 @@ function inside(xml: string): { readonly open: string; readonly pPr: string; rea
   return { open, pPr, parts, close };
 }
 
-/** Markup cut into the elements it holds side by side. */
+/** Markup cut into the elements it holds side by side, without the space that some programs set between them. */
 export function elements(xml: string): string[] {
   const out: string[] = [];
   let depth = 0;
   let from = 0;
   for (const m of xml.matchAll(/<(\/?)[^\s/>]+(?:[^>"']|"[^"]*"|'[^']*')*?(\/?)>/gu)) {
+    if (depth === 0) from = m.index;
     if (m[1] === "/") depth--;
     else if (m[2] !== "/") depth++;
-    if (depth > 0) continue;
-    out.push(xml.slice(from, m.index + m[0].length));
-    from = m.index + m[0].length;
+    if (depth === 0) out.push(xml.slice(from, m.index + m[0].length));
   }
   return out;
 }
@@ -41,7 +40,7 @@ function paragraph(xml: string, kind: "ins" | "del", stamp: TurnStamp, next: Nex
   };
   for (const p of parts) {
     // Words that a colleague's change holds stay that change's; a deletion of them goes inside it.
-    if (/^<w:(?:r|hyperlink|fldSimple|sdt|smartTag)\b/u.test(p) && !p.startsWith("<w:hyperlink") && !p.startsWith("<w:sdt")) run += p;
+    if (/^<(?:w:(?:r|fldSimple|sdt|smartTag)|m:oMath)\b/u.test(p)) run += p;
     else if (p.startsWith("<w:hyperlink")) {
       flush();
       const o = /^<[^>]*>/u.exec(p)?.[0] ?? "";
@@ -52,7 +51,9 @@ function paragraph(xml: string, kind: "ins" | "del", stamp: TurnStamp, next: Nex
     }
   }
   flush();
-  const mark = withMark(pPr, { kind, author: stamp.author, date: stamp.date, id: "" }, next);
+  // A paragraph whose mark a colleague's change put in or struck stays that change's.
+  const pending = /<w:rPr>(?:(?!<\/w:rPr>).)*?<w:(?:ins|del|moveFrom|moveTo)\b/su.test(pPr);
+  const mark = pending ? pPr : withMark(pPr, { kind, author: stamp.author, date: stamp.date, id: "" }, next);
   return `${open}${mark}${out}${close}`;
 }
 /** A colleague's insertion whose words are struck. */
@@ -65,6 +66,7 @@ function within(ins: string, stamp: TurnStamp, next: Next): string {
 function block(xml: string, kind: "ins" | "del", stamp: TurnStamp, next: Next): string {
   if (/^<w:p[\s>/]/u.test(xml)) return paragraph(xml, kind, stamp, next);
   if (/^<w:tr[\s>]/u.test(xml)) return row(xml, kind, stamp, next);
+  if (/^<w:tc[\s>]/u.test(xml)) return cell(xml, kind, stamp, next);
   if (!/^<w:(?:tbl|sdt)[\s>]/u.test(xml)) return xml;
   const open = /^<[^>]*>/u.exec(xml)?.[0] ?? "";
   const close = /<\/[^>]*>$/u.exec(xml)?.[0] ?? "";
@@ -86,6 +88,16 @@ function row(xml: string, kind: "ins" | "del", stamp: TurnStamp, next: Next): st
   const ex = cells.findIndex((p) => p.startsWith("<w:tblPrEx"));
   cells.splice(ex + 1, 0, pr);
   return `${open}${cells.join("")}</w:tr>`;
+}
+
+/** A cell of a column that comes or goes: Word keeps that on the cell itself, beside its words. */
+function cell(xml: string, kind: "ins" | "del", stamp: TurnStamp, next: Next): string {
+  const inner = content(xml, kind, stamp, next);
+  const mark = `<w:cell${kind === "ins" ? "Ins" : "Del"} w:id="${String(next())}" w:author="${escaped(stamp.author)}" w:date="${escaped(stamp.date)}"/>`;
+  const open = /^<[^>]*>/u.exec(inner)?.[0] ?? "";
+  const [first = ""] = elements(inner.slice(open.length, inner.length - "</w:tc>".length));
+  if (!first.startsWith("<w:tcPr")) return `${open}<w:tcPr>${mark}</w:tcPr>${inner.slice(open.length)}`;
+  return inner.replace(first, () => first.replace(/\s*\/>$/u, "></w:tcPr>").replace(/(?=<w:tcPrChange\b|<\/w:tcPr>$)/u, mark));
 }
 
 /** A block put in by the author of `stamp`. */

@@ -1,7 +1,8 @@
-// A small Word file of some lines of a long one: whole paragraphs, rows, tables and controls, as they look and read there.
+// A small Word file of some lines of a long one: whole paragraphs, tables and controls, as they look and read there.
 // Their markup stays as it is, and so do the ids by which it names a list, a note, a comment, a picture or a link, so that
 // a block of the cut can stand for the one in the long file. The parts that serve the whole file keep what the lines reach.
 import type { OpenDocument, PackageRefusal } from "@agentic-office/contracts";
+import { atOnce, type Steps } from "@agentic-office/contracts/turns";
 import type { PartName, StoryScope } from "@agentic-office/types";
 import { markupAt } from "../constructs/xml.ts";
 import { PartPlan } from "../deck-write/parts.ts";
@@ -10,11 +11,13 @@ import { namedXml } from "../join/parts.ts";
 import { first, placed, Source, type Item } from "../join/source.ts";
 import { asDocument } from "../join/stays.ts";
 import { packagePart, partKey, relationshipsOf, savePackage, type Relationship } from "../opc/index.ts";
-import { viewOf, type StoryView } from "../projection/index.ts";
+import { viewSteps, type CountedItem, type StoryView } from "../projection/index.ts";
 import { PPR_ORDER } from "../revisions/write/para.ts";
 import { styleParaProps, type StyleSheet } from "../styles/index.ts";
 import { attr, child, children, namedPart, relTypeIs, wVal, type Named, type Story } from "../wml/index.ts";
 import { attributesOf, elementRange, localName, spliceXml, type XmlSplice } from "../xml/index.ts";
+import type { Asked } from "./asked.ts";
+import { besideOf, type LineBeside } from "./found.ts";
 import { CutLists, type CutItem, type MoreList } from "./lists.ts";
 import { numberingText } from "./numbering.ts";
 import { fontsNamed, goneSplices, Reached, without } from "./reached.ts";
@@ -22,11 +25,6 @@ import { CutSections } from "./sections.ts";
 import { CutStory, type PlacedUnit } from "./story.ts";
 import { bodyOf, elementsOf, noteRound, paragraphsBefore, Units, type Unit } from "./units.ts";
 
-/** A line asked for: the element it shows, in its story. */
-export interface Asked {
-  readonly scope: StoryScope;
-  readonly el: number;
-}
 /** A unit of the cut, by its element in its story, and where its paragraphs stand. */
 export interface CutPlace extends PlacedUnit {
   readonly scope: StoryScope;
@@ -41,6 +39,8 @@ export type CutOutcome =
       readonly lists: readonly MoreList[];
       /** The section of the file, from 0, that each of the cut's is; null for one of the cut's own. */
       readonly sections: readonly (number | null)[];
+      /** The lines of the file beside those of the cut, by which these are found again. */
+      readonly beside: readonly LineBeside[];
       /** Notes stand between two that the cut has in one section, so the second has another number there. */
       readonly notesApart: boolean;
     }
@@ -56,8 +56,12 @@ const TITLES = /[:}](?:HeadingPairs|TitlesOfParts)$/u;
 const NOTES = { fn: "w:footnoteReference", en: "w:endnoteReference" } as const;
 const isNotes = (scope: StoryScope): scope is "fn" | "en" => scope === "fn" || scope === "en";
 
-export function cutDocument(doc: OpenDocument, asked: readonly Asked[]): CutOutcome {
-  const view = viewOf(doc);
+/** `counts`: what the paragraphs of the body count in their lists, by their element, where `doc` has not all of them. */
+export const cutDocument = (doc: OpenDocument, asked: readonly Asked[], counts?: ReadonlyMap<number, CountedItem>): CutOutcome => atOnce(cutSteps(doc, asked, counts));
+
+/** As cutDocument, in steps. */
+export function* cutSteps(doc: OpenDocument, asked: readonly Asked[], counts?: ReadonlyMap<number, CountedItem>): Steps<CutOutcome> {
+  const view = yield* viewSteps(doc);
   const { wdoc } = view;
   const stories = new Map(wdoc.stories.map((s) => [s.scope, s] as const));
   const blocksOf = (scope: StoryScope): StoryView | undefined => view.stories.find((s) => s.scope === scope);
@@ -72,7 +76,7 @@ export function cutDocument(doc: OpenDocument, asked: readonly Asked[]): CutOutc
   const places: CutPlace[] = [];
   const lists = new CutLists(wdoc.numbering, wdoc.sheet);
   const listed = (story: Story, elements: readonly number[]): XmlSplice[] => {
-    const items = itemsIn(blocksOf(story.scope), story.named, elements);
+    const items = itemsIn((story === body ? counts : undefined) ?? blocksOf(story.scope)?.counted, story.named, elements);
     const moved = lists.story(items);
     return items.flatMap((x) => (moved.has(x.el) ? inList(story.named, x, moved.get(x.el) ?? 0, wdoc.sheet) : []));
   };
@@ -93,21 +97,24 @@ export function cutDocument(doc: OpenDocument, asked: readonly Asked[]): CutOutc
   const asBody = { n: body.named, body: bodyOf(body.named), elements: elementsOf(inBody), rels, settings };
   const sections = new CutSections({ ...asBody, heads: new Set(heads.map((h) => partKey(h.story.part))) }, source);
   const own = new CutStory(body.named, bodyOf(body.named), source, inBody);
+  yield;
   const last = sections.write(own);
+  yield;
   written(body, bodyOf(body.named), `${own.text()}${last}`, own.placed);
   // What a later section shows in the place of a header asked for comes whole.
-  const beside = wdoc.stories.flatMap((story) => {
+  const stand = wdoc.stories.flatMap((story) => {
     if (!sections.shown.has(partKey(story.part)) || heads.some((h) => h.story === story)) return [];
     const [units, blocks] = [new Units(story.named, blocksOf(story.scope) as StoryView), story.blocks];
     for (const b of blocks) units.take(b.at);
     return [{ story, units: units.all() }];
   });
-  for (const { story, units } of [...heads, ...beside]) {
+  for (const { story, units } of [...heads, ...stand]) {
     const head = new CutStory(story.named, story.named.t.root, sourceOf(story, elementsOf(units)), units);
     head.blocks(story.named.t.root);
     written(story, story.named.t.root, head.text(), head.placed);
   }
 
+  yield;
   // The notes and the comments the lines have, each part as it is without the others.
   const made = new Map([...texts].map(([name, text]) => [name, namedXml(text)] as const));
   const partly = (name: PartName, n: Named, keep: (c: number) => boolean, more: readonly XmlSplice[] = []): void => {
@@ -145,6 +152,7 @@ export function cutDocument(doc: OpenDocument, asked: readonly Asked[]): CutOutc
     }
   }
 
+  yield;
   // What the lines reach of the parts that serve the whole file.
   const part = (kind: (typeof SERVE)[number]): { readonly name: PartName; readonly n: Named } | null => {
     const name = rels.find((r) => relTypeIs(r.type, kind))?.part ?? null;
@@ -163,6 +171,13 @@ export function cutDocument(doc: OpenDocument, asked: readonly Asked[]): CutOutc
     texts.set(fonts.name, without(fonts.n, (c) => fonts.n.name[c] !== "w:font" || used.has((attr(fonts.n, c, "w", "name") ?? "").toLowerCase())));
   }
 
+  if (settings !== null && sections.shown.size === 0) {
+    const name = rels.find((r) => relTypeIs(r.type, "settings"))?.part ?? null;
+    const text = without(settings, (c) => settings.name[c] !== "w:evenAndOddHeaders");
+    if (name !== null && text !== settings.t.source) texts.set(name, text);
+  }
+
+  yield;
   // Only what the small file names, or is served by, stays related; what nothing leads to any more goes.
   const bound = boundData(doc, [...made.values()]);
   const serves = (r: Relationship): boolean =>
@@ -181,10 +196,16 @@ export function cutDocument(doc: OpenDocument, asked: readonly Asked[]): CutOutc
     if (n !== null && r.part !== null && n.name.some((x) => TITLES.test(x))) texts.set(r.part, without(n, (c) => !TITLES.test(n.name[c] ?? "")));
   }
   for (const [name, text] of texts) if (packagePart(doc, name) !== undefined) plan.reshape(name, () => text);
+  yield;
   const reduced = plan.build(true);
+  yield;
   const built = reduced.ok ? asDocument(reduced.doc) : reduced;
   if (!built.ok) return built;
-  return { ok: true, bytes: savePackage(built.doc), places, lists: lists.more, sections: sections.written, notesApart: sections.gap };
+  const beside = [...Map.groupBy(places, (p) => p.part)].flatMap(([name, own]) => {
+    const n = namedPart(doc, name);
+    return n === null ? [] : besideOf(n, name, own);
+  });
+  return { ok: true, bytes: savePackage(built.doc), places, lists: lists.more, sections: sections.written, beside, notesApart: sections.gap };
 }
 
 /** The units of the lines asked for: those of the body, those of each header and footer, and the ids of the notes asked for. */
@@ -244,9 +265,9 @@ function relationsIn(n: Named): ReadonlySet<string> {
 }
 
 /** The paragraphs of a story that lists number, among those of `elements`. */
-function itemsIn(view: StoryView | undefined, n: Named, elements: readonly number[]): CutItem[] {
+function itemsIn(counted: ReadonlyMap<number, CountedItem> | undefined, n: Named, elements: readonly number[]): CutItem[] {
   let k = 0;
-  return [...(view?.counted ?? [])].flatMap(([el, item]) => {
+  return [...(counted ?? [])].flatMap(([el, item]) => {
     while (k < elements.length && (n.t.pair[elements[k] ?? 0] ?? 0) < el) k++;
     return (elements[k] ?? Number.POSITIVE_INFINITY) > el ? [] : [{ el, ...item }];
   });

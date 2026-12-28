@@ -2,12 +2,13 @@
 // `theirs` open has still to take in.
 import { deckSaid, placeAcross, type Place } from "@agentic-office/service/core/deck-compare";
 import { joinDecks, walkedFrom, type Clashed } from "@agentic-office/service/core/deck-join";
-import { isSigned } from "../file.ts";
+import { unknownIds } from "../change-id.ts";
+import { openedDeck, type DeckFile } from "../deck/open.ts";
+import type { DeckClash, DeckJoined } from "../deck/types.ts";
+import { signatureNotes } from "../kept.ts";
 import type { JoinOptions, Note, Refusal, Refused, Versions } from "../types.ts";
 import { changesOf, differenceOf, movedOf, notesFor, programNotes, type Difference } from "./compare.ts";
-import { openedDeck, type DeckFile } from "./open.ts";
 import { lineAt, sideIn, type Line } from "./places.ts";
-import type { DeckClash, DeckJoined } from "../deck/types.ts";
 
 const isWhole = (kind: Clashed["act"]["kind"]): boolean => kind === "added" || kind === "removed";
 const partOf = (p: Place | null): DeckClash["part"] => (p === null || p.slide === null ? null : p.path[0] === -1 ? "notes" : "slide");
@@ -44,10 +45,11 @@ function clashOf(c: Clashed, did: Difference, into: Difference): DeckClash {
 }
 
 const refuse = (code: string, said: string): Refused => ({ ok: false, refused: [{ edit: null, code, said }] });
-const SIGNATURE_BROKEN: Note = { code: "signature_broken", line: null, said: "`now` was signed, and its signature does not hold for the file with these changes." };
 
 export async function joinDeck(versions: Versions, { only, prefer = "now" }: JoinOptions): Promise<DeckJoined | Refused> {
-  const files = (["base", "theirs", "now"] as const).map((name) => openedDeck(versions[name], name));
+  const first = openedDeck(versions.base, { name: "base" });
+  const like = first.ok ? first.file : undefined;
+  const files = [first, openedDeck(versions.theirs, { name: "theirs", like }), openedDeck(versions.now, { name: "now", like })];
   const [base, theirs, now] = files.flatMap((f) => (f.ok ? [f.file] : []));
   if (base === undefined || theirs === undefined || now === undefined) return { ok: false, refused: files.flatMap((f): Refusal[] => (f.ok ? [] : [f.refused])) };
   const did = differenceOf(sideIn(base), sideIn(theirs));
@@ -59,7 +61,7 @@ export async function joinDeck(versions: Versions, { only, prefer = "now" }: Joi
   if (!made.ok) return fault(made.why);
   let file: DeckFile = now;
   if (made.bytes !== null) {
-    const result = openedDeck(made.bytes);
+    const result = openedDeck(made.bytes, { like: now });
     if (!result.ok) return fault(result.refused.said.replace(/\.$/u, ""));
     file = result.file;
   }
@@ -73,11 +75,11 @@ export async function joinDeck(versions: Versions, { only, prefer = "now" }: Joi
     differs: changesOf(left),
     moved: movedOf(left),
     notes: [
-      ...unknown.map((id): Note => ({ code: "change_unknown", line: null, said: `The two files \`base\` and \`theirs\` have no change ${id} between them: nothing came over for it.` })),
+      ...unknownIds(unknown),
       ...programNotes(did),
       ...notesFor(into),
       ...made.notes.map(({ code, said, at }): Note => ({ code, line: inFile(into, at)?.line.line ?? null, said })),
-      ...(made.bytes !== null && isSigned(now.side.doc) ? [SIGNATURE_BROKEN] : []),
+      ...(made.bytes === null ? [] : signatureNotes(now.side.doc, "`now`")),
     ],
   };
 }

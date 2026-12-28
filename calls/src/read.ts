@@ -1,4 +1,5 @@
 import { matchText } from "@agentic-office/contracts/marks";
+import { giveWay } from "@agentic-office/contracts/turns";
 import { factsOf, openedFile } from "./file.ts";
 import type { Laid, Layout } from "./layout.ts";
 import { chartsOn } from "./objects/charts.ts";
@@ -21,7 +22,11 @@ function given(layout: Layout, shown: readonly Laid[]): WordLine[] {
       text,
       ...(numberNow === undefined ? {} : { numberNow }),
       style: styles.get(l) ?? null,
-      pending: pending.map((p) => ({ ...p })),
+      pending: [...Map.groupBy(pending, (p) => p.id).values()].flatMap((all) => {
+        // What one decision decides on a line is one change of it, as the mark and the words of a new note.
+        const [first] = all;
+        return first === undefined ? [] : [{ ...first, text: all.map((p) => p.text).join("") }];
+      }),
       comments: comments.map((c) => ({ ...c, answers: c.answers.map((a) => ({ ...a })) })),
       fields: fields.map((f) => (f.choices === undefined ? { ...f } : { ...f, choices: [...f.choices] })),
       pictures: (pictures.get(l) ?? []).map((p) => ({ ...p.picture })),
@@ -32,7 +37,7 @@ function given(layout: Layout, shown: readonly Laid[]): WordLine[] {
 
 /** A Word file's lines, in the order its folder has them, and its facts. */
 export async function readWord(file: Uint8Array, { part, find }: ReadOptions = {}): Promise<WordReading | Refused> {
-  const opened = openedFile(file);
+  const opened = await openedFile(file);
   if (!opened.ok) return { ok: false, refused: [opened.refused] };
   const layout = await linesOf(opened.file);
   const sought = find?.toLowerCase();
@@ -40,5 +45,8 @@ export async function readWord(file: Uint8Array, { part, find }: ReadOptions = {
   const holds = (text: string): boolean =>
     sought === undefined || [text, matchText(text)].some((t) => t.toLowerCase().includes(sought));
   const lines = layout.lines.filter((l) => (part === undefined || l.part === part) && holds(l.text));
-  return { ok: true, format: "word", lines: given(layout, lines), facts: factsOf(layout) };
+  await giveWay();
+  const shown = given(layout, lines);
+  await giveWay();
+  return { ok: true, format: "word", lines: shown, facts: factsOf(layout) };
 }

@@ -1,6 +1,6 @@
 // A chart's categories given as text, as its cells are to hold them. A chart over dates or numbers keeps them as such:
 // each text is the number its old point of that text holds, else the one its number format draws so ("Sep 2026",
-// "2026-09-01"). Where one of them reads as none, all are text, as an axis of names has them.
+// "2026-09-01", "40%"). Where one of them reads as none, all are text, as an axis of names has them.
 import { formatKind, generalText, renderNumber } from "../sml/index.ts";
 import type { ChartPoints } from "./model.ts";
 
@@ -46,6 +46,12 @@ function heldBy(held: readonly number[], drawn: Drawn): (text: string) => number
   };
 }
 
+/** The number that the format draws as `text`, read from its first figures: "40%" is 0.4 and "1,200 t" 1200. */
+function drawnFrom(text: string, drawn: Drawn): number | null {
+  const n = Number(/\d[\d,]*(?:\.\d+)?|\.\d+/u.exec(text)?.[0].replaceAll(",", "") ?? Number.NaN);
+  return [n, -n, n / 100, -n / 100].find((x) => !Number.isNaN(x) && drawn(x) === text) ?? null;
+}
+
 const plain = (text: string): number | null => {
   const n = text.trim() === "" ? Number.NaN : Number(text);
   return Number.isFinite(n) ? n : null;
@@ -65,7 +71,7 @@ export function categoryPoints(
   let near: ((text: string) => number | null) | null = null;
   const read = (text: string): number | null => {
     const n = own(text.trim());
-    if (n !== null || !dated) return n ?? plain(text);
+    if (n !== null || !dated) return n ?? drawnFrom(text.trim(), drawn) ?? plain(text);
     near ??= daysNear(held, drawn);
     return near(text.trim());
   };

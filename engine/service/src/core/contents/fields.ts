@@ -6,9 +6,11 @@
 // file's own has where files were joined. Any other switch builds a list a save does not make (of TC entries), so such
 // a field is left as it is. Words and breaks beside the field in its first or last paragraph, a page break after its end among them, are kept as they are.
 import { allPieces, type Named, type WBlock, type WPara } from "../wml/index.ts";
-import { attr, children, fieldName } from "../wml/index.ts";
+import { keptWith } from "../kept.ts";
+import { attr, children, fieldName, placesAmong, placesOf } from "../wml/index.ts";
 import { elementRange, textContent, TOKEN } from "../xml/index.ts";
 import { isCaption, seriesIn } from "./captions.ts";
+import { symbolAt } from "./listed.ts";
 import { deleted } from "./struck.ts";
 
 export interface TocSwitches {
@@ -55,6 +57,8 @@ export interface TocField {
   readonly after: string;
   /** Why a save does not update it, in words that end a sentence: a switch it does not build, or a shape. */
   readonly unsupported: string | null;
+  /** Its paragraphs stand side by side and hold nothing beside it. */
+  readonly alone: boolean;
 }
 
 const BUILT = new Set(["o", "t", "u", "n", "h", "z", "w", "x", "c", "b"]);
@@ -122,13 +126,20 @@ export function paraOf(n: Named, i: number): number {
 /** What a run's elements other than its text show. */
 const SHOWN: Readonly<Record<string, string>> = { "w:tab": "⇥", "w:noBreakHyphen": "\u2011", "w:softHyphen": "\u00AD" };
 
+/** Whether element `i` stands in a table's cell. */
+function inCell(n: Named, i: number): boolean {
+  let a = n.t.parent[i] ?? -1;
+  while (a >= 0 && n.name[a] !== "w:tc") a = n.t.parent[a] ?? -1;
+  return a >= 0;
+}
+
 /** The text a paragraph shows between tokens `from` and `to`: its w:t, a w:tab as ⇥, a hyphen of its own mark. */
-export function textBetween(n: Named, from: number, to: number): string {
+export function textBetween(n: Named, from: number, to: number, symbol: typeof symbolAt = () => ""): string {
   let out = "";
   for (let i = from; i < to; i++) {
     if (n.t.kind[i] !== TOKEN.start && n.t.kind[i] !== TOKEN.empty) continue;
     if (n.name[i] === "w:t" && !deleted(n, i)) out += textContent(n.t, i);
-    else if (n.name[n.t.parent[i] ?? -1] === "w:r" && !deleted(n, i)) out += SHOWN[n.name[i] ?? ""] ?? "";
+    else if (n.name[n.t.parent[i] ?? -1] === "w:r" && !deleted(n, i)) out += SHOWN[n.name[i] ?? ""] ?? symbol(n, i);
   }
   return out;
 }
@@ -141,17 +152,30 @@ function parasOf(blocks: readonly WBlock[], out: Map<number, WPara>): Map<number
   return out;
 }
 
-/** A page number as an entry shows one: digits, roman numerals, or a letter as Word counts pages in letters. */
-const PAGE_LABEL = /^(?:\d+|[ivxlcdm]+|[IVXLCDM]+|([a-z])\1*|([A-Z])\2*)$/u;
+/**
+ * A page number as an entry shows one: digits, roman numerals, or a letter as Word counts pages in letters; "- 3 -", "3rd",
+ * and one after its chapter's, "2-14".
+ */
+const PAGE_LABEL = /^(?:\d+(?:st|nd|rd|th)?|[ivxlcdm]+|[IVXLCDM]+|([a-z])\1*|([A-Z])\2*|- ?\d+ ?-|(?:\d+|[IVXLCDM]+|[A-Z])[-.:\u2013\u2014]\d+)$/u;
+
+/** What the last PAGEREF field of a paragraph shows, which is a page's number in whatever form; null for none. */
+function referred(n: Named, para: WPara): string | null {
+  const [from, to] = [para.at, n.t.pair[para.at] ?? para.at];
+  const code = placesOf(n, "w:instrText").findLast((i) => i > from && i < to && /\bPAGEREF\b/iu.test(textContent(n.t, i)));
+  const marks = code === undefined ? [] : placesOf(n, "w:fldChar").filter((i) => i > code && i < to);
+  const separate = marks.find((i) => attr(n, i, "w", "fldCharType") === "separate");
+  const end = marks.find((i) => attr(n, i, "w", "fldCharType") === "end");
+  return separate === undefined || end === undefined || end < separate ? null : textBetween(n, separate, end, symbolAt);
+}
 
 /** An entry's level from its paragraph style's name, "toc 2", given by `styleName`. */
 function oldEntry(n: Named, para: WPara, from: number, to: number, name: string): OldEntry {
   const level = /^toc (\d)$/iu.exec(name)?.[1];
-  const shown = textBetween(n, from, to);
+  const shown = textBetween(n, from, to, symbolAt);
   const cut = shown.lastIndexOf("⇥");
   const page = cut < 0 ? "" : shown.slice(cut + 1);
   const blank = cut > 0 && page === "";
-  const words = blank || PAGE_LABEL.test(page) ? shown.slice(0, cut) : shown;
+  const words = blank || PAGE_LABEL.test(page) || (page !== "" && page === referred(n, para)) ? shown.slice(0, cut) : shown;
   return {
     para,
     level: level === undefined ? null : Number(level),
@@ -191,7 +215,12 @@ function linesUnder(
 }
 
 /** The TOC fields of a story's top level, outside any pending deletion, each with its paragraphs and entries. */
-export function tocFields(
+export const tocFields = (n: Named, blocks: readonly WBlock[], styleName: (para: WPara) => string): readonly TocField[] =>
+  fieldsBy(blocks, [n], () => tocFieldsIn(n, blocks, styleName));
+/** By the story's blocks, which are read with the styles that `styleName` names. */
+const fieldsBy = keptWith<readonly TocField[]>();
+
+function tocFieldsIn(
   n: Named,
   blocks: readonly WBlock[],
   styleName: (para: WPara) => string,
@@ -199,8 +228,7 @@ export function tocFields(
   const paras = parasOf(blocks, new Map());
   const out: Omit<TocField, "under">[] = [];
   const stack: { begin: number; instr: string; separate: number }[] = [];
-  for (let i = 0; i < n.t.count; i++) {
-    if (n.t.kind[i] !== TOKEN.start && n.t.kind[i] !== TOKEN.empty) continue;
+  for (const i of placesAmong(n, ["w:instrText", "w:fldChar"])) {
     const top = stack.at(-1);
     if (n.name[i] === "w:instrText" && top !== undefined && top.separate < 0)
       top.instr += textContent(n.t, i);
@@ -236,13 +264,13 @@ function field(
   const last = paraOf(n, end);
   const parent = n.t.parent[first] ?? -1;
   const list: WPara[] = [];
-  let shape: string | null = null;
-  for (let p = first; p >= 0;) {
+  let shape: string | null = inCell(n, first) ? "it stands in a table" : null;
+  for (let p = first; p >= 0 && shape === null;) {
     const para = paras.get(p);
     if (para === undefined || n.t.parent[p] !== parent)
       shape = "its paragraphs are not side by side";
     if (para !== undefined) list.push(para);
-    if (p === last || shape !== null) break;
+    if (p === last) break;
     p = nextPara(n, p);
     if (p < 0) shape = "something other than a paragraph stands among its entries";
   }
@@ -274,6 +302,7 @@ function field(
     before: before ?? "",
     after: after ?? "",
     unsupported: unbuilt ?? shape,
+    alone: shape === null && before === "" && after === "",
   };
 }
 

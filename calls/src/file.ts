@@ -1,6 +1,7 @@
 // A Word file's bytes opened, or why they are not, and the facts of the file.
 import { randomBytes } from "node:crypto";
 import type { OpenDocument, PackageRefusal } from "@agentic-office/contracts";
+import { inTurns } from "@agentic-office/contracts/turns";
 import type { FileId } from "@agentic-office/files";
 import { newId, type Entropy } from "@agentic-office/ids";
 import { tracksChanges } from "@agentic-office/service/ao";
@@ -9,9 +10,10 @@ import {
   documentLanguages,
   evenAndOddPages,
   firstPageSections,
+  likeSteps,
   mainDocumentPart,
   namedPart,
-  openPackage,
+  openSteps,
   packageParts,
   protectionOf,
   related,
@@ -19,21 +21,25 @@ import {
   sectionProps,
   setupOf,
   viewOf,
+  viewSteps,
 } from "@agentic-office/service/core";
 import type { Layout } from "./layout.ts";
+import { holdsMacros, isSigned } from "./kept.ts";
 import { stylesOf } from "./objects/styles.ts";
 import { openFile, type OpenFile } from "./open.ts";
 import type { Head, HeadPages, Refusal, Section, WordFacts } from "./types.ts";
 
 export const ENTROPY: Entropy = { bytes: (n) => new Uint8Array(randomBytes(n)) };
 
-const SIGNED = /\/digital-signature\/origin$/u;
 const OTHER_FORMATS: ReadonlySet<PackageRefusal["reason"]> = new Set([
   "unsupported_main_part",
   "binary_workbook",
   "binary_presentation",
 ]);
 const isZip = (bytes: Uint8Array): boolean => bytes[0] === 0x50 && bytes[1] === 0x4b;
+
+/** So many bytes a file held open takes for each character of its XML, with its lines and what else is made of it. */
+const HELD = 8;
 
 /** A Word file held open. */
 export interface WordFile {
@@ -46,27 +52,40 @@ export type Opened =
   | { readonly ok: true; readonly file: WordFile }
   | { readonly ok: false; readonly refused: Refusal };
 
-export function openedFile(bytes: Uint8Array): Opened {
+/** `like`: another version of the file that is open, from which it takes what both hold; what it gives is the same. */
+export async function openedFile(bytes: Uint8Array, like?: OpenDocument): Promise<Opened> {
   const open = openFile(bytes);
-  return open.held("word file", () => openedAnew(open));
+  return open.held("word file", () => openedAnew(open, like));
 }
 
-function openedAnew(open: OpenFile): Opened {
+const wordFile = (open: OpenFile, doc: OpenDocument): WordFile => {
+  for (const p of packageParts(doc)) open.weight += HELD * (p.xml?.text.length ?? 0);
+  return { open, id: newId<"file">({ now: () => new Date(0) }, ENTROPY), doc };
+};
+
+/** Holds a file that a call wrote open, as the document it was written from. */
+export function holdFile(bytes: Uint8Array, doc: OpenDocument): OpenFile {
+  const open = openFile(bytes);
+  open.held("word file", async (): Promise<Opened> => ({ ok: true, file: wordFile(open, doc) }));
+  return open;
+}
+
+async function openedAnew(open: OpenFile, like?: OpenDocument): Promise<Opened> {
   const { bytes } = open;
-  const read = openPackage(bytes, DEFAULT_LIMITS);
+  const read = await inTurns(like === undefined ? openSteps(bytes, DEFAULT_LIMITS) : likeSteps(bytes, DEFAULT_LIMITS, like));
   if (read.ok) {
-    for (const p of packageParts(read.doc)) open.weight += p.xml?.text.length ?? 0;
-    return { ok: true, file: { open, id: newId<"file">({ now: () => new Date(0) }, ENTROPY), doc: read.doc } };
+    await inTurns(viewSteps(read.doc));
+    return { ok: true, file: wordFile(open, read.doc) };
   }
   const { reason, detail } = read.refusal;
   const refused = (code: string, said: string): Opened => ({ ok: false, refused: { edit: null, code, said } });
   if (reason === "encrypted") return refused("encrypted", "The file is encrypted: only its password opens it.");
+  if (reason === "binary_presentation")
+    return refused("format_not_served", "This is a deck of the old form (.ppt), which is not read here: saved as a .pptx, it is.");
   if (OTHER_FORMATS.has(reason) || !isZip(bytes))
     return refused("format_not_served", "This is no Word file (.docx).");
   return refused("file_unreadable", `The file does not read: ${detail}.`);
 }
-
-export const isSigned = (doc: OpenDocument): boolean => relationshipsOf(doc, null).some((r) => SIGNED.test(r.type));
 
 const points = (twips: number): number => twips / 20;
 
@@ -129,6 +148,7 @@ export function factsOf(layout: Layout): WordFacts {
     tracks: tracksChanges(doc),
     locked: lock === null ? null : { to: lock.kind, open: lock.open, password: lock.password },
     signed: isSigned(doc),
+    macros: holdsMacros(doc),
     language: documentLanguages(doc)?.val || null,
     sections: sectionsOf(layout),
     styles: stylesOf(layout),

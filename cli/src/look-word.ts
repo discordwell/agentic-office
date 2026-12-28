@@ -21,8 +21,7 @@ import {
 import { firstNamed } from "./said-once.ts";
 import { footLines, pushedFeet } from "./typed-foot.ts";
 import { unshownOnPages } from "./unshown.ts";
-import { lookBroken } from "./narrow-columns.ts";
-import { lookWide, wideIn } from "./wide-tables.ts";
+import { lookBroken, lookWide, wideIn } from "@agentic-office/service/ao/found";
 import { writtenTableNotes } from "./written-tables.ts";
 
 /** What a drawn page's own line says: its folder lines, whether it changed since the last look, its first words. */

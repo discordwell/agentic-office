@@ -1,6 +1,7 @@
 // A number section: digit placeholders 0, # and ?, the decimal point, the thousands separator and scaling commas,
 // percent, scientific notation and fractions, as Microsoft's "Number format codes" page describes them. The value
 // is non-negative here; the section chooser in numfmt.ts owns the sign.
+import { AMERICAN_HABITS, type Habits } from "./habits.ts";
 import { literalOf, type Tok } from "./numfmt-parse.ts";
 
 /** A decimal with its point after `point` digits: 15 significant digits, as Excel shows a number. */
@@ -42,13 +43,14 @@ function pad(ch: "0" | "#" | "?"): string {
 }
 
 /** Integer placeholders filled from the right; extra digits go out at the leftmost one. */
-export function emitInt(toks: readonly Tok[], digits: string, grouping: boolean): string {
+/** `grouping`: the sign that parts the thousands, or null. */
+export function emitInt(toks: readonly Tok[], digits: string, grouping: string | null): string {
   const out: string[] = [];
   let di = digits.length - 1;
   let count = 0;
   const leftmost = toks.findIndex(isDigit);
   const put = (ch: string): void => {
-    if (grouping && count > 0 && count % 3 === 0) out.push(",");
+    if (grouping !== null && count > 0 && count % 3 === 0) out.push(grouping);
     out.push(ch);
     count++;
   };
@@ -122,14 +124,14 @@ function split(toks: readonly Tok[], kind: Tok["k"]): [Tok[], Tok[]] {
   return at === -1 ? [[...toks], []] : [toks.slice(0, at), toks.slice(at + 1)];
 }
 
-function fixed(toks: readonly Tok[], x: number, grouping: boolean): string {
+function fixed(toks: readonly Tok[], x: number, grouping: string | null, h: Habits): string {
   const [int, dec] = split(toks, "point");
   const r = roundDigits(digitsOf(x), dec.filter(isDigit).length);
-  const point = toks.some((t) => t.k === "point") ? "." : "";
+  const point = toks.some((t) => t.k === "point") ? h.decimal : "";
   return emitInt(int, r.int, grouping) + point + emitDec(dec, r.frac);
 }
 
-function scientific(toks: readonly Tok[], x: number, grouping: boolean): string {
+function scientific(toks: readonly Tok[], x: number, grouping: string | null, h: Habits): string {
   const at = toks.findIndex((t) => t.k === "exp");
   const exp = toks[at];
   const [int, dec] = split(toks.slice(0, at), "point");
@@ -143,7 +145,7 @@ function scientific(toks: readonly Tok[], x: number, grouping: boolean): string 
     e += step;
     r = roundDigits({ digits: d.digits, point: d.point - e }, places);
   }
-  const point = toks.slice(0, at).some((t) => t.k === "point") ? "." : "";
+  const point = toks.slice(0, at).some((t) => t.k === "point") ? h.decimal : "";
   const zeros = tail.filter((t) => t.k === "digit" && t.ch === "0").length;
   const sign = e < 0 ? "-" : exp?.k === "exp" && exp.sign === "+" ? "+" : "";
   const letter = exp?.k === "exp" ? exp.letter : "E";
@@ -189,10 +191,10 @@ function fraction(toks: readonly Tok[], x: number): string {
     : closest(f, denToks.length);
   if (hasWhole && n === den) [whole, n] = [whole + 1, 0];
   const head = hasWhole
-    ? emitInt(before, whole === 0 ? "" : String(whole), false)
+    ? emitInt(before, whole === 0 ? "" : String(whole), null)
     : before.map(litText).join("");
   if (hasWhole && n === 0) return head + " ".repeat(numToks.length + 1 + denToks.length) + after;
-  const numText = emitInt(numToks, String(n), false);
+  const numText = emitInt(numToks, String(n), null);
   const denShown = fixedDen
     ? denText
     : String(den) +
@@ -204,12 +206,13 @@ function fraction(toks: readonly Tok[], x: number): string {
 }
 
 /** A section of digit placeholders for x >= 0. */
-export function renderDigits(toks: readonly Tok[], x: number): string {
+export function renderDigits(toks: readonly Tok[], x: number, h: Habits = AMERICAN_HABITS): string {
   const s = scaleOf(toks);
+  const grouping = s.grouping ? h.thousands : null;
   const v = x * s.factor;
   const slash = s.toks.findIndex((t) => t.k === "slash");
   if (slash !== -1 && (s.toks[slash + 1]?.k === "digit" || s.toks[slash + 1]?.k === "fixed"))
     return fraction(s.toks, v);
-  if (s.toks.some((t) => t.k === "exp")) return scientific(s.toks, v, s.grouping);
-  return fixed(s.toks, v, s.grouping);
+  if (s.toks.some((t) => t.k === "exp")) return scientific(s.toks, v, grouping, h);
+  return fixed(s.toks, v, grouping, h);
 }

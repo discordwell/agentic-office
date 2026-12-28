@@ -12,7 +12,7 @@ export { type ReviewChoice } from "./decide.ts";
 export { idFloor, maxPackageId, RevisionIds } from "./ids.ts";
 export { heldSplices } from "./held.ts";
 export { paragraphSplices, type ParagraphEdit } from "./paragraph.ts";
-export { acceptRevisions, decideAll, decideRevisions, rejectRevisions, type Decided } from "./review.ts";
+export { acceptRevisions, acceptSteps, decideAll, decideRevisions, rejectRevisions, type Decided } from "./review.ts";
 export { moveAsCut } from "./cut-moves.ts";
 export { afterMoved, copiedMarks, movedAway, movesMarked, movesWhole, type MoveHalf } from "./moves.ts";
 export {
@@ -44,6 +44,7 @@ export {
   cellDeletion,
   bolded,
   cellInsertion,
+  withControl,
   cellMerge,
   MARK_ITEMS,
   rowDeletion,
@@ -53,5 +54,5 @@ export {
   type RunItem,
 } from "./tables.ts";
 export { heldByRuns } from "./own-runs.ts";
-export { tableCopy } from "./table-copy.ts";
+export { rowCopy, tableCopy } from "./table-copy.ts";
 export { tableInsertion, type CellFinish, type TableLook } from "./table-insertion.ts";

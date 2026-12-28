@@ -5,6 +5,7 @@
 // write did what it said.
 import type { DocState, EffectDiff, FormatEffect, OpEffect } from "@agentic-office/contracts";
 import { shownFields } from "@agentic-office/contracts/marks";
+import { atOnce, type Steps } from "@agentic-office/contracts/turns";
 import type { AnchorId } from "@agentic-office/types";
 import { AnchorMapMismatch, bindAnchors, type BoundDoc } from "../anchors/bind.ts";
 import { keyedNotes } from "../anchors/note-names.ts";
@@ -20,7 +21,9 @@ type Expected =
   | { readonly k: "same"; readonly text: string; readonly sig: string; readonly loose: boolean }
   | { readonly k: "changed" | "inserted"; readonly text: string }
   | { readonly k: "formatted"; readonly text: string; readonly formats: readonly FormatEffect[] }
-  | { readonly k: "deleted" };
+  | { readonly k: "deleted" }
+  /** It shows after the write the very body it showed before. */
+  | { readonly k: "still"; readonly block: ViewBlock };
 
 /** What a block shows besides its text, which an operation on another block must not change. Computed labels,
  * pending changes and places are left out: they follow from blocks elsewhere. Its comments are judged against the
@@ -89,7 +92,10 @@ function tableOf(bound: BoundDoc): Map<AnchorId, AnchorId> {
   return out;
 }
 
-/** The anchors under a deleted block, which go with it: a row's cells and paragraphs, a table's rows. */
+/**
+ * The anchors under a deleted block, which go with it: a row's cells and paragraphs, a table's rows; but for a section's
+ * break, which a paragraph without its words holds still.
+ */
 function under(bound: BoundDoc, anchors: ReadonlySet<AnchorId>): AnchorId[] {
   const out: AnchorId[] = [];
   for (const s of bound.stories) {
@@ -101,11 +107,15 @@ function under(bound: BoundDoc, anchors: ReadonlySet<AnchorId>): AnchorId[] {
         (g) => b.path.length > g.length && g.every((x, k) => b.path[k] === x),
       );
       const a = s.anchors[i];
-      if (inside && a !== undefined) out.push(a);
+      if (inside && a !== undefined && b.kind !== "section_mark") out.push(a);
     });
   }
   return out;
 }
+
+/** Whether a block shows after the write the very body it showed before, with no object whose number or name may differ. */
+const isStill = (b: ViewBlock, now: ViewBlock | undefined): boolean =>
+  now !== undefined && now.body === b.body && now.kind === b.kind && !textOf(b).includes("⟦");
 
 /**
  * What each block of `before` should read after the write. `key` names each note token's note alike before and after
@@ -115,6 +125,7 @@ function expectations(
   before: BoundDoc,
   effect: OpEffect,
   key: (text: string) => string,
+  now: ReadonlyMap<AnchorId, ViewBlock>,
 ): Map<AnchorId, Expected> {
   const out = new Map<AnchorId, Expected>();
   const text = (b: ViewBlock): string => key(textOf(b));
@@ -122,6 +133,10 @@ function expectations(
   const tables = tableOf(before);
   const blocks = blocksOf(before);
   for (const [anchor, b] of blocks) {
+    if (!reshaped.has(anchor) && isStill(b, now.get(anchor))) {
+      out.set(anchor, { k: "still", block: b });
+      continue;
+    }
     // A reshaped table, row or cell keeps only its text; every other block of its table keeps all but its place.
     const loose = reshaped.has(tables.get(anchor) ?? ("" as AnchorId));
     out.set(
@@ -172,10 +187,11 @@ function judge(
   anchor: AnchorId,
   want: Expected,
   got: ViewBlock | undefined,
-  byText: ReadonlyMap<string, AnchorId[]>,
+  byText: (text: string) => readonly AnchorId[],
   textOf: (b: ViewBlock) => string,
   sheet: StyleSheet,
 ): EffectDiff | null {
+  if (want.k === "still") return null;
   if (want.k === "deleted")
     return got === undefined
       ? null
@@ -192,7 +208,7 @@ function judge(
     };
   const text = textOf(got);
   if (text !== want.text) {
-    const other = (byText.get(text) ?? []).find((a) => a !== anchor);
+    const other = byText(text).find((a) => a !== anchor);
     if (other !== undefined)
       return {
         anchor,
@@ -220,11 +236,10 @@ function judge(
 }
 
 /** Compares a reopened write with the draft before it and the effect the write declared. */
-export function verifyEffect(
-  before: DocState,
-  reopened: DocState,
-  effect: OpEffect,
-): readonly EffectDiff[] {
+export const verifyEffect = (before: DocState, reopened: DocState, effect: OpEffect): readonly EffectDiff[] => atOnce(verifySteps(before, reopened, effect));
+
+/** As verifyEffect, in steps. */
+export function* verifySteps(before: DocState, reopened: DocState, effect: OpEffect): Steps<readonly EffectDiff[]> {
   const b = bind(before);
   if (typeof b === "string")
     return [
@@ -234,6 +249,7 @@ export function verifyEffect(
         detail: `the draft before the write does not bind: ${b}`,
       },
     ];
+  yield;
   const a = bind(reopened);
   if (typeof a === "string")
     return [
@@ -243,21 +259,26 @@ export function verifyEffect(
         detail: `the reopened write does not bind its anchors: ${a}`,
       },
     ];
+  yield;
   const [noteWas, noteNow] = keyedNotes(b, a);
   // A form field an op types reads as it shows once made.
   const was = (text: string): string => noteWas(shownFields(text));
   const now = (text: string): string => noteNow(shownFields(text));
-  const want = expectations(b, effect, was);
   const got = blocksOf(a);
-  const byText = new Map<string, AnchorId[]>();
-  for (const [anchor, w] of want) {
-    if (w.k === "deleted") continue;
-    const of = byText.get(w.text);
-    if (of === undefined) byText.set(w.text, [anchor]);
-    else of.push(anchor);
-  }
+  yield;
+  const want = expectations(b, effect, was, got);
+  yield;
+  let texts: ReadonlyMap<string | null, AnchorId[]> | null = null;
+  const byText = (text: string): readonly AnchorId[] => {
+    texts ??= Map.groupBy(want.keys(), (anchor) => {
+      const w = want.get(anchor) as Expected;
+      return w.k === "deleted" ? null : w.k === "still" ? was(textOf(w.block)) : w.text;
+    });
+    return texts.get(text) ?? [];
+  };
   const out: EffectDiff[] = [];
   for (const [anchor, w] of want) {
+    yield;
     const d = judge(anchor, w, got.get(anchor), byText, (x) => now(textOf(x)), a.view.wdoc.sheet);
     if (d !== null) out.push(d);
   }

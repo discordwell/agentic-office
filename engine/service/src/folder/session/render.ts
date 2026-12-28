@@ -9,10 +9,12 @@ import type {
   ViewContext,
 } from "@agentic-office/contracts";
 import type { FolderBase, FolderFile, FolderSwitches } from "@agentic-office/contracts/folder";
+import { giveWay, inTurns } from "@agentic-office/contracts/turns";
 import type { AnchorId, CallId, FileId } from "@agentic-office/types";
-import { DEFAULT_LIMITS, openPackage } from "../../core/index.ts";
+import { DEFAULT_LIMITS, openSteps } from "../../core/index.ts";
 import { isBody } from "../docx/diff/index.ts";
-import { folderSource, renderFolder, type Layout } from "../docx/render/index.ts";
+import { keptSteps } from "../../core/kept.ts";
+import { folderSource, renderFolder, type FolderSource, type Layout } from "../docx/render/index.ts";
 import { folderFile } from "./file.ts";
 import { drawnPages } from "./pages.ts";
 
@@ -70,6 +72,9 @@ function inTurnFiles(
   return { files, base: { ...r.base, files } };
 }
 
+/** By the draft's package, for the author who reads it: a second session on the same blocks lays out the same source. */
+const sourceBy = keptSteps<FolderSource>();
+
 async function readOnce(
   doc: DocSession,
   file: FileId,
@@ -81,7 +86,8 @@ async function readOnce(
   const stories = await doc.stories(file);
   const draft = doc.drafts().find((d) => d.file === file);
   if (draft === undefined) throw new Error(`a read of ${file} opened no draft`);
-  const opened = openPackage(draft.save(), DEFAULT_LIMITS);
+  await giveWay();
+  const opened = await inTurns(openSteps(draft.save(), DEFAULT_LIMITS));
   if (!opened.ok) throw new Error(`the draft of ${file} does not open: ${opened.refusal.detail}`);
   if (stories.some((p) => p.header.draft !== draft.draft)) return null;
   const had = turn?.files.some((f) => f.path === "pages.md") ?? false;
@@ -99,28 +105,27 @@ async function readOnce(
     changedSinceBase: header.changedSinceBase,
   };
   const bare = stories.every((p) => !/^(hdr|ftr)\d+$/u.test(p.blocks[0]?.scope ?? "body"));
-  const open = bare && sw.expressible.has("set_section") && (await partsOpen(doc, file, call()));
+  const open = bare && sw.expressible.has("set_section") && partsOpen(doc, file);
+  const faced = sw.voice === "ao";
   const src = {
-    ...folderSource(stories, opened.doc, sw.voice === "ao"),
+    ...(await inTurns(sourceBy(opened.doc, [faced, header.editAuthor, ...stories.map((p) => p.blocks)], () => folderSource(stories, opened.doc, faced)))),
+    header,
     ...(pages === null ? {} : { pages: pages.text }),
     ...(open ? { partsOpen: true } : {}),
   };
   const fresh = pages?.fresh ?? [];
-  if (turn === null) return { ...renderFolder(src, view, sw, laidOut ?? undefined), header, fresh };
-  return { ...inTurnFiles(renderFolder(src, view, sw, layoutOf(turn)), turn), header, fresh };
+  const made = await inTurns(renderFolder(src, view, sw, turn === null ? (laidOut ?? undefined) : layoutOf(turn)));
+  return { ...(turn === null ? made : inTurnFiles(made, turn)), header, fresh };
 }
 
-/** The parts a policy may protect that a new header or footer would be: none of them is, by doc.outline. */
+/** The parts a policy may protect that a new header or footer would be: none of them is. */
 const CLOSED: ReadonlySet<string> = new Set([
   "header",
   "footer",
   "letterhead",
   "section_properties",
 ]);
-async function partsOpen(doc: DocSession, file: FileId, call: CallId): Promise<boolean> {
-  const out = await doc.outline({ doc: file }, call);
-  return "protectedParts" in out && !out.protectedParts.some((p) => CLOSED.has(p));
-}
+const partsOpen = (doc: DocSession, file: FileId): boolean => !doc.protectedParts(file).some((p) => CLOSED.has(p));
 
 /**
  * The folder of the document's draft as it is now; a read opens the draft and follows a person's newer version.

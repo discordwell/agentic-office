@@ -6,9 +6,7 @@
 import type { Finding } from "@agentic-office/service/ao/check";
 import { shownText } from "@agentic-office/service/core/regions";
 import { formatKind, type CellModel, type WorkbookModel } from "@agentic-office/service/core/sml";
-import { codeOf } from "./book-columns.ts";
-import { cellsOn, listed } from "./book-places.ts";
-import { figuresAsTexts } from "./book-text-figures.ts";
+import { cellsOn, codeOf, figuresAsTexts, listed } from "@agentic-office/service/ao/found";
 import { givenColumns, givenLists, headingKey, tableColumns, written, type GivenColumn, type TableColumn } from "./given-columns.ts";
 import type { BookLook } from "./parts.ts";
 

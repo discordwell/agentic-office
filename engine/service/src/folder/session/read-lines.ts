@@ -49,6 +49,9 @@ function headerMissed(wrote: Fixed, now: Fixed, was: Shown | undefined): boolean
   return headerAsked(before, a, wrote.meta ?? []) !== null && a.header !== b.header;
 }
 
+/** An object's line without its words, a list of contents' as that of the control it stands in, which stays when a decision takes the list out. */
+const objectOf = (raw: string): string => withoutWords(raw).replace(/^⟦(?:table of contents|block content control(?: "[^"]*")?)/u, "⟦control");
+
 /**
  * An object's line against the rendering's. Of a table's, whose counts, merged cells and header row its rows give, its
  * style is compared, but one its [ ] named, which shows there once saved, and a header row its tag asked. The words an
@@ -64,7 +67,7 @@ export function fixedDiffers(wrote: Fixed, now: Fixed, was?: Shown): string | nu
     return a[1] === undefined || a[1].trim() === b[1]?.trim() ? null : "the section break";
   const [tag, shown] = [tableTag(wrote.raw), tableTag(now.raw)];
   if (tag === null || shown === null)
-    return withoutWords(wrote.raw) === withoutWords(now.raw) || altAsked(now.raw, wrote.raw) === null
+    return objectOf(wrote.raw) === objectOf(now.raw) || altAsked(now.raw, wrote.raw) === null
       ? null
       : "the object line";
   const named = readLook(wrote.meta ?? [], true).look?.style ?? null;

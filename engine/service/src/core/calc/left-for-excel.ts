@@ -2,7 +2,7 @@
 // than Excel, as the values the formula reads tell.
 import type { CalcOutcome } from "@agentic-office/contracts";
 import type { WorkbookModel } from "../sml/index.ts";
-import { allCells, keyOf } from "./cells.ts";
+import { formulaCells, keyOf } from "./cells.ts";
 import { WHY_UNWRITTEN } from "./number-text.ts";
 import { LEFT } from "./rewriting.ts";
 
@@ -17,7 +17,7 @@ export function leftForExcel(
     return v?.kind === "error" && v.e === LEFT;
   };
   const out = new Map<string, string>();
-  for (const c of allCells(model)) {
+  for (const c of formulaCells(model)) {
     const key = keyOf(c.at);
     if (c.formula === null || c.formula.stored.includes(LEFT) || !holds(key)) continue;
     const read = c.formula.refs.some((r) => {

@@ -90,6 +90,8 @@ export function insertedAs(
   r: Rendered,
 ): void {
   changes.forEach((c, k) => {
+    const copy = c.c === "moved" && c.copied === true ? asked[k]?.find((x) => x.kind === "insert_blocks")?.anchors[0] : undefined;
+    if (c.c === "moved" && copy !== undefined) d.moved.set(c.anchor, copy);
     if (c.c !== "inserted" && !(c.c === "rows" && c.change === "added")) return;
     const lines = mintedLines([c], [asked[k] ?? []], r);
     for (const a of lines) if (!d.inserted.includes(a)) d.inserted.push(a);

@@ -98,7 +98,7 @@ export function collectEdits(
   const unmade = new Set(problems.map((p) => p.file));
   const going = goingSheets(book?.edits ?? []);
   const gone = new Set([...going].map(sheetPath));
-  const known = new Set([...layout.sheets.values()].map((s) => s.name));
+  const known = new Set(layout.model.sheets.map((s) => s.name));
   const renamed = new Map([...renamesOf(book?.edits ?? [])].filter(([to]) => !known.has(to)));
   // A renamed sheet's file under its new name, moved or copied there: the old file's layout, by its new path.
   const moved = new Map(

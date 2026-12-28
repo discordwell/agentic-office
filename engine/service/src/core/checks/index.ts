@@ -8,10 +8,13 @@ import type {
   NotChecked,
   ProposalEntry,
 } from "@agentic-office/contracts";
+import type { Steps } from "@agentic-office/contracts/turns";
+import { compareSteps } from "../compare/compare.ts";
 import { savePackage } from "../opc/index.ts";
-import { checkHonesty } from "./honesty.ts";
+import { checkHonesty, withDecisions } from "./honesty.ts";
 import { engineKeeps } from "./kept.ts";
 import { checkPackage, checkRoundTrip } from "./package.ts";
+import { scanSteps } from "./scan.ts";
 import { checkScope } from "./scope.ts";
 
 export {
@@ -61,6 +64,13 @@ export function checkDraft(
     checkScope(base, draft, ctx),
     checkRoundTrip(draft, bytes, ctx.limits),
   ];
+}
+
+/** What the checks of a draft look at, worked out in steps: each then finds it as it was kept. */
+export function* checksAhead(base: DocState, draft: DocState, ctx: CheckContext): Steps<void> {
+  yield* scanSteps(base.doc);
+  yield* scanSteps(draft.doc);
+  yield* compareSteps(withDecisions(base, ctx), draft);
 }
 
 /** The claims check as a result: silent before any claim, failing on each mismatch or a missing claim. */

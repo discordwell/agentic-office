@@ -6,11 +6,13 @@
 import type { OpenDocument } from "@agentic-office/contracts";
 import type { ContentsHeld } from "@agentic-office/types";
 import type { ViewBlock } from "../projection/model.ts";
+import { replaceParts } from "../opc/index.ts";
 import { viewOf } from "../projection/view.ts";
 import { paragraphStyleName, type StyleSheet } from "../styles/index.ts";
 import type { Named, WDoc, WPara } from "../wml/index.ts";
+import { attributesOf, spliceXml } from "../xml/index.ts";
 import { tocFields, type TocField } from "./fields.ts";
-import { candidates, levelOf, titles } from "./headings.ts";
+import { candidates, inPart, levelOf, titles, type Candidate } from "./headings.ts";
 import { contentsHeld, contentsIn, heldFor, LISTED_UNDER, levelHeld, NOTHING_HELD, numberShown } from "./held.ts";
 import { keptPages } from "./kept-pages.ts";
 import { parted, unnumbered as withoutNumber, words } from "./parted.ts";
@@ -21,8 +23,9 @@ export interface Entry {
   readonly words: string;
   /** Its page number; "" for an entry that shows none. */
   readonly page: string;
-  /** The paragraph it stands for, by its token. */
+  /** The paragraph it stands for, by its token, and the block of the body it stands in. */
   readonly heading: number;
+  readonly block: number;
 }
 
 export const entryText = (e: Entry): string => (e.page === "" ? e.words : `${e.words}⇥${e.page}`);
@@ -40,7 +43,7 @@ const inRange = (range: readonly [number, number] | null, level: number | null):
   range !== null && level !== null && level >= range[0] && level <= range[1];
 
 /**
- * The entries `f` should show, from the body's blocks. `pages`: each block's page as its number reads (pages.ts),
+ * The entries `f` should show, from the body's blocks. `pages`: the page of a heading as its number reads (pages.ts),
  * which a layout gave where `laid`. The counts say which entries no layout checks: always those held in a control
  * or in a numbering not written; with a layout, also those on no page drawn. `held`: what the table held before the
  * save, which it goes on holding.
@@ -49,7 +52,7 @@ export function wantedEntries(
   f: TocField,
   sheet: StyleSheet,
   blocks: readonly ViewBlock[],
-  pages: readonly (string | null | undefined)[],
+  pages: (heading: Candidate) => string | null | undefined,
   laid: boolean,
   held: ContentsHeld = NOTHING_HELD,
 ): Wanted {
@@ -71,13 +74,14 @@ export function wantedEntries(
   let inControl = 0;
   let unnumbered = 0;
   const out = listed.map(({ c, text, level, label }, k): Entry => {
-    const given = laid ? pages[c.block] : undefined;
+    const numbered = pages(c);
+    const given = laid ? numbered : undefined;
     const checked = typeof given === "string" && !c.held;
     const bare = inRange(f.switches.noPages, level);
     if (!bare && c.held) inControl++;
-    else if (!bare && !checked && (laid || pages[c.block] === null)) unnumbered++;
+    else if (!bare && !checked && (laid || numbered === null)) unnumbered++;
     const page = bare ? "" : typeof given === "string" ? given : (kept[k] ?? "");
-    return { level, words: parted(f.entries, level, label, text, held.starts), page, heading: c.para.at };
+    return { level, words: parted(f.entries, level, label, text, held.starts), page, heading: c.para.at, block: c.block };
   });
   return { entries: out, held: inControl, unnumbered };
 }
@@ -121,11 +125,10 @@ function contentsOf(
   const blocks = view.stories.find((s) => s.scope === "body")?.blocks ?? [];
   if (story === undefined) return [];
   const sheet = view.wdoc.sheet;
-  const pages = blocks.map(() => undefined);
   const fields = contentsIn(story, sheet, blocks);
   return fields.map((f) => {
     const held = heldFor(before, f, fields);
-    return { f, held, entries: wantedEntries(f, sheet, blocks, pages, false, held).entries };
+    return { f, held, entries: wantedEntries(f, sheet, blocks, () => undefined, false, held).entries };
   });
 }
 
@@ -217,9 +220,74 @@ export function contentsBehind(before: OpenDocument, now: OpenDocument): string[
   return [...listed(now)].flatMap(([why, entries]) => (was.get(why) === entries ? [] : [why]));
 }
 
+/** A heading or a caption that an entry does not show whole. */
+export interface Unlisted {
+  /** Its paragraph, by its token. */
+  readonly at: number;
+  /** What it shows that the entry goes without, each kind once: "an equation"; nothing for a heading of a number alone. */
+  readonly left: readonly string[];
+  /** It has no entry, as nothing else is in it. */
+  readonly none: boolean;
+}
+
+/** What the first list of the body that begins after token `from` goes without of what it collects. */
+export function contentsUnlisted(doc: OpenDocument, from: number): Unlisted[] {
+  const view = viewOf(doc);
+  const story = view.wdoc.stories.find((s) => s.scope === "body");
+  const blocks = view.stories.find((s) => s.scope === "body")?.blocks ?? [];
+  const f = story && contentsIn(story, view.wdoc.sheet, blocks).find((x) => x.begin > from);
+  return f === undefined
+    ? []
+    : inPart(f, blocks).flatMap(({ para, text, left, label }) => {
+        const none = words(text) === "";
+        const whole = left.length === 0 && !(none && /[\p{L}\p{N}]/u.test(label ?? ""));
+        return whole || levelOf(f.switches, view.wdoc.sheet, para) === null ? [] : [{ at: para.at, left, none }];
+      });
+}
+
+/** A list of contents or captions, and what the pages it shows are of. */
+export interface ContentsList {
+  /** Where its field begins, by its token. */
+  readonly at: number;
+  /** Why no save brings it up to date; null where one does. */
+  readonly left: string | null;
+  /** The paragraphs whose pages its entries show, by their tokens, each with the block of the body it stands in. */
+  readonly paged: readonly { readonly at: number; readonly block: number }[];
+}
+
+/** The lists of the body, in reading order. `before`: what they held in the file as it was. */
+export const contentsLists = (doc: OpenDocument, before: readonly ContentsHeld[]): ContentsList[] =>
+  contentsOf(doc, before).map(({ f, held, entries }) => ({
+    at: f.begin,
+    left: f.unsupported ?? held.off,
+    paged: entries.flatMap((e) => (inRange(f.switches.noPages, e.level) ? [] : [{ at: e.heading, block: e.block }])),
+  }));
+
+/** What each list of the body shows, by where its field begins: the words of its entries, and their page numbers, "" for none. */
+export const contentsShow = (doc: OpenDocument): { readonly at: number; readonly entries: readonly { readonly words: string; readonly page: string }[] }[] =>
+  contentsNow(doc).map(({ f }) => ({ at: f.begin, entries: f.entries.map((e) => ({ words: words(e.words), page: e.page })) }));
+
+/** `doc` whose lists that begin at these tokens no more ask Word to bring them up to date on opening (w:dirty). */
+export function contentsSettled(doc: OpenDocument, at: readonly number[]): OpenDocument {
+  const story = viewOf(doc).wdoc.stories.find((s) => s.scope === "body");
+  if (story === undefined) return doc;
+  const { t, scope } = story.named;
+  const splices = at.flatMap((begin) =>
+    attributesOf(t, begin).flatMap((a) => {
+      if (!a.name.endsWith(":dirty") || scope[begin]?.get(a.name.slice(0, -6)) !== "w") return [];
+      const from = t.source.lastIndexOf(a.name, a.valueStart);
+      return [{ from: from - 1, to: a.valueEnd + 1, text: "" }];
+    }),
+  );
+  if (splices.length === 0) return doc;
+  const r = replaceParts(doc, [{ part: story.part, text: spliceXml(t.source, splices) }]);
+  if (!r.ok) throw new RangeError(r.refusal.detail);
+  return r.doc;
+}
+
 /** A list of contents or captions that the changes to a file left behind. */
 export interface ContentsMissed {
-  /** The paragraph it starts in, by its token in the changed file. */
+  /** Where its field begins, by its token in the changed file. */
   readonly at: number;
   /** The captions it lists, "figure"; null for a list of headings. */
   readonly captions: string | null;
@@ -241,6 +309,6 @@ export function contentsMissed(before: OpenDocument, now: OpenDocument): Content
     const old = was.get(f.instr)?.[k];
     const wants = read(entries);
     if (old === undefined || wants === read(old.entries) || wants === read(f.entries)) return [];
-    return [{ at: f.paras[0]?.at ?? 0, captions: f.switches.captions, left: f.unsupported ?? own.off }];
+    return [{ at: f.begin, captions: f.switches.captions, left: f.unsupported ?? own.off }];
   });
 }

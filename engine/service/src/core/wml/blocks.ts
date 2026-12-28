@@ -1,5 +1,6 @@
 // Block-level content (ECMA-376 17.2 to 17.4): paragraphs with their properties, tables with rows and cells,
 // block-level content controls, and the custom XML that wraps blocks without being one.
+import { atOnce, type Steps } from "@agentic-office/contracts/turns";
 import type { RowHeight } from "@agentic-office/types";
 import { controlProps } from "./controls.ts";
 import { heldLine, holdsLine } from "./held.ts";
@@ -61,22 +62,32 @@ const countedSince = (now: Counted, was: Counted): Counted => {
   return out;
 };
 
-/** The block at `c`, as `read` reads it or as it is known. */
-function blockAt(r: BlockReader, c: number, read: () => WBlock): WBlock {
-  const { fields } = r.ctx;
-  if (fields.active || r.inherited.length > 0) return read();
-  const had = r.known.get(c);
-  if (had !== undefined && had.note === r.note && sameCell(had.cell, r.cell)) {
-    const block = moved(had.block, had.by);
-    if (had.by !== 0) r.known.set(c, { ...had, block, by: 0 });
-    for (const key of Object.keys(had.counted) as (keyof Counted)[]) r.counted[key] = (r.counted[key] ?? 0) + (had.counted[key] ?? 0);
-    return block;
-  }
-  const [loose, led, counted] = [fields.loose, r.ctx.led, { ...r.counted }];
-  const block = read();
-  if (!fields.active && fields.loose === loose)
-    r.known.set(c, { block, by: 0, cell: r.cell, note: r.note, counted: countedSince(r.counted, counted), led: r.ctx.led > led });
-  return block;
+/** Whether what is read now is read alike wherever it stands: no field is open, and no change is on what it is in. */
+const isAlone = (r: BlockReader): boolean => !r.ctx.fields.active && r.inherited.length === 0;
+
+/** The blocks known at `c`, where they are read as they were. */
+function knownAt(r: BlockReader, c: number): Known | null {
+  const had = isAlone(r) ? r.known.get(c) : undefined;
+  if (had === undefined || had.note !== r.note || !sameCell(had.cell, r.cell)) return null;
+  const now = had.by === 0 ? had : { ...had, blocks: had.blocks.map((b) => moved(b, had.by)), last: had.last + had.by, by: 0 };
+  if (now !== had) r.known.set(c, now);
+  for (const key of Object.keys(had.counted) as (keyof Counted)[]) r.counted[key] = (r.counted[key] ?? 0) + (had.counted[key] ?? 0);
+  return now;
+}
+
+/** What had been counted before the blocks at `c` were read. */
+interface Since {
+  readonly at: number;
+  readonly loose: number;
+  readonly led: number;
+  readonly counted: Counted;
+}
+const sinceNow = (r: BlockReader, at: number): Since => ({ at, loose: r.ctx.fields.loose, led: r.ctx.led, counted: { ...r.counted } });
+
+/** Keeps the blocks read from the element at `since` to the one at `last`, which began and ended with no field open. */
+function keep(r: BlockReader, since: Since, last: number, blocks: readonly WBlock[]): void {
+  if (r.ctx.fields.loose !== since.loose) return;
+  r.known.set(since.at, { blocks, last, by: 0, cell: r.cell, note: r.note, counted: countedSince(r.counted, since.counted), led: r.ctx.led > since.led });
 }
 
 /** Reads what a row or cell holds with its own revision's problems inherited by each paragraph in it. */
@@ -243,7 +254,7 @@ function readRow(r: BlockReader, tr: number, table: TableLook, row: number, rows
   return { at: tr, header, whole, height: rowHeight(n, pr), mark, cells };
 }
 
-function readTable(r: BlockReader, tbl: number): WTable {
+function* readTable(r: BlockReader, tbl: number): Steps<WTable> {
   const n = r.n;
   const pr = child(n, tbl, "w:tblPr");
   const style = pr < 0 ? -1 : child(n, pr, "w:tblStyle");
@@ -253,7 +264,11 @@ function readTable(r: BlockReader, tbl: number): WTable {
     look: tableLook(n, pr),
   };
   const trs = collect(n, tbl, "w:tr");
-  const rows = trs.map((tr, k) => readRow(r, tr, table, k, trs.length));
+  const rows: WRow[] = [];
+  for (const [k, tr] of trs.entries()) {
+    rows.push(readRow(r, tr, table, k, trs.length));
+    yield;
+  }
   return { k: "tbl", at: tbl, styleId, rows };
 }
 
@@ -272,7 +287,7 @@ function heldCell(n: Named, tc: number, blocks: readonly WBlock[]): Pick<WCell, 
 }
 
 /** A block-level content control; one round one paragraph may read as that paragraph holding it (held.ts). */
-function readSdtBlock(r: BlockReader, sdt: number): WBlock {
+function* readSdtBlock(r: BlockReader, sdt: number): Steps<WBlock> {
   const props = controlProps(r.n, sdt);
   const inner = props.content < 0 ? [] : children(r.n, props.content);
   const only = inner.length === 1 && r.n.name[inner[0] ?? -1] === "w:p" ? (inner[0] ?? -1) : -1;
@@ -287,26 +302,42 @@ function readSdtBlock(r: BlockReader, sdt: number): WBlock {
     const p = readParagraph(r, only);
     return { ...heldLine(p, sdt, props), held: block([p]) };
   }
-  return block(props.content < 0 ? [] : readBlocks(r, props.content));
+  return block(props.content < 0 ? [] : yield* blocksSteps(r, props.content));
 }
 
 /** The blocks inside a container: a body, a cell, a note, a comment, a header or a text box. */
-export function readBlocks(r: BlockReader, container: number): WBlock[] {
+export const readBlocks = (r: BlockReader, container: number): WBlock[] => atOnce(blocksSteps(r, container));
+
+/** As readBlocks, in steps. */
+export function* blocksSteps(r: BlockReader, container: number): Steps<WBlock[]> {
   const n = r.n;
   const out: WBlock[] = [];
+  /** The blocks being read, from the one a field was opened in to the one it closes in, as a table of contents'. */
+  let open: { readonly since: Since; readonly from: number } | null = null;
+  let last = -1;
   for (const c of children(n, container)) {
+    if (c <= last) continue;
+    yield;
+    const known = knownAt(r, c);
+    if (known !== null) {
+      out.push(...known.blocks);
+      last = known.last;
+      continue;
+    }
+    if (isAlone(r)) open = { since: sinceNow(r, c), from: out.length };
     const name = n.name[c];
-    if (name === "w:p") out.push(blockAt(r, c, () => readParagraph(r, c)));
-    else if (name === "w:tbl") out.push(blockAt(r, c, () => readTable(r, c)));
-    else if (name === "w:sdt") out.push(blockAt(r, c, () => readSdtBlock(r, c)));
+    if (name === "w:p") out.push(readParagraph(r, c));
+    else if (name === "w:tbl") out.push(yield* readTable(r, c));
+    else if (name === "w:sdt") out.push(yield* readSdtBlock(r, c));
     else if (name === "w:customXml") {
       bump(r.counted, "custom_xml");
-      out.push(...readBlocks(r, c));
+      out.push(...(yield* blocksSteps(r, c)));
     } else if (name === "mc:AlternateContent") {
       const choice = child(n, c, "mc:Choice");
-      if (choice >= 0) out.push(...readBlocks(r, choice));
+      if (choice >= 0) out.push(...(yield* blocksSteps(r, choice)));
     } else if (name === "w:bookmarkStart" && !(attr(n, c, "w", "name") ?? "").startsWith("_"))
       bump(r.counted, "bookmark");
+    if (open !== null && isAlone(r) && out.length > open.from) keep(r, open.since, c, out.slice(open.from));
   }
   return out;
 }

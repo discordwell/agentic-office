@@ -1,8 +1,8 @@
 // Pending changes decided by their ids: those around a link or a control, a move, and those a call made before.
 import { expect, test } from "vitest";
 import type { Edit } from "./index.ts";
-import { changed, decided, linesOf, named, texts } from "./testing/calls.ts";
-import { commented, field, ITEM, link, marked, noteMark, para, partOf, run, table, tracked, word } from "./testing/word.ts";
+import { changed, decided, linesOf, named, pendingIn, texts } from "./testing/calls.ts";
+import { commented, field, ITEM, link, marked, noteMark, para, partOf, run, SECTION_END, table, tracked, word } from "./testing/word.ts";
 
 const BY_TOVE = 'w:author="Tove Berg" w:date="2027-03-02T09:00:00Z"';
 const links = { rId20: "https://alder.example/rules" };
@@ -46,6 +46,16 @@ test.each(Object.entries(LINKED))("%s whose words a tracked edit writes over com
   }
 });
 
+test("the last line stays a line of its own where the first change rejected of a table put in after it is the new break", async () => {
+  const file = word(para(run("The quay.")) + para(run("End.")));
+  let { file: left } = await changed(file, [{ after: await named(file, "End."), text: "| a | b |" }], { tracked: true });
+  for (let k = 0; k < 20; k++) {
+    const [id] = await pendingIn(left);
+    if (id !== undefined) ({ file: left } = await changed(left, [{ reject: id }]));
+  }
+  expect((await texts(left)).slice(0, 2)).toEqual(["The quay.", "End."]);
+});
+
 const clauses = word(
   para(run("Dues are paid monthly."), { props: ITEM }) +
     para(marked("_Ref1", 1, run("A berth may not be let.")), { props: ITEM }) +
@@ -70,6 +80,14 @@ test("a number that a second author moves back leaves no empty insertion in the 
   const breach = (await linesOf(file)).at(-1);
   expect(breach?.pending.filter((p) => p.text === "")).toEqual([]);
   expect(breach?.text).toBe('A breach of clause ⟦field REF: "2"⟧ ends the licence.');
+});
+
+test("a paragraph struck right after a section break is accepted and rejected as any other", async () => {
+  const file = word(para(run("Rules")) + SECTION_END + para(run("Boats")) + para(run("Ropes")));
+  const { file: pending } = await changed(file, [{ remove: await named(file, "Boats") }], { tracked: true });
+  const words = async (f: Uint8Array): Promise<string[]> => (await texts(f)).filter((t) => !t.includes("section break"));
+  expect(await words(await decided(pending, "accept"))).toEqual(["Rules", "Ropes"]);
+  expect(await words(await decided(pending, "reject"))).toEqual(["Rules", "Boats", "Ropes"]);
 });
 
 test("a moved line is one change, whose id takes the move back", async () => {

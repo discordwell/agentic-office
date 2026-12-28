@@ -1,20 +1,15 @@
 // Which elements of a part survive a rewrite, by their order among elements of one name, so a block the view shows
 // before and after a review keeps its anchor: the n-th w:p after the review is the old w:p at survivors[n].
-import type { Named } from "../../wml/index.ts";
-import { TOKEN } from "../../xml/index.ts";
+import { keptBy } from "../../kept.ts";
+import { placesOf, type Named } from "../../wml/index.ts";
 
 /** The element names a view block's source can be. */
 export const IDENTITY_NAMES: readonly string[] = ["w:p", "w:tbl", "w:tr", "w:tc", "w:sdt"];
 
 /** Each element of a name, by token index, mapped to its order among elements of that name. */
-export function ordinals(n: Named, name: string): Map<number, number> {
-  const out = new Map<number, number>();
-  for (let i = 0; i < n.t.count; i++) {
-    const kind = n.t.kind[i];
-    if ((kind === TOKEN.start || kind === TOKEN.empty) && n.name[i] === name) out.set(i, out.size);
-  }
-  return out;
-}
+export const ordinals = (n: Named, name: string): ReadonlyMap<number, number> =>
+  ordinalsOf(n, name, () => new Map(placesOf(n, name).map((i, k) => [i, k] as const)));
+const ordinalsOf = keptBy<ReadonlyMap<number, number>>();
 
 export class Survivors {
   /** By name: the old ordinal of each element that is still there, in order. */
@@ -23,7 +18,7 @@ export class Survivors {
   private inOrder = true;
 
   constructor(n: Named) {
-    for (const name of IDENTITY_NAMES) this.byName.set(name, [...ordinals(n, name).values()]);
+    for (const name of IDENTITY_NAMES) this.byName.set(name, placesOf(n, name).map((_, k) => k));
   }
 
   /** Drops the elements of `n` (the part as it is now) whose start lies in one of the ranges [from, to). */

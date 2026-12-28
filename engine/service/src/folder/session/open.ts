@@ -3,10 +3,9 @@
 // files only: ao lays out workbooks, decks and PDFs with folders of its own.
 import type {
   DocSession,
-  OutlineOutput,
   PendingChange,
   ProjectionHeader,
-  Refused,
+  RowBlock,
 } from "@agentic-office/contracts";
 import type {
   EditSeen,
@@ -37,8 +36,10 @@ export interface OpenedFolderSession extends FolderSession {
   reports(): readonly SaveReport[];
   /** The pending changes the ↳ lines under a document's line list, in their order. */
   pendingUnder(anchor: AnchorId): readonly PendingChange[];
-  /** A block of a document as its last save left it, and a row's cells' paragraphs; undefined where it is no more. */
+  /** A block of a document as its last save left it, where that put it too, and a row's cells' paragraphs; undefined where it is no more. */
   blockOf(anchor: AnchorId): FolderBaseBlock | undefined;
+  /** The rows of a table as the document now has them, by the table's anchor when it was read. */
+  rowsOf(table: AnchorId): readonly RowBlock[];
   /** The block that lists a comment, by its own key; undefined where the comment is no more. */
   listing(comment: CommentKey): AnchorId | undefined;
   /** The documents read anew, after a write through the document's session and not the folder's. */
@@ -55,15 +56,6 @@ export function folderNames(names: readonly string[]): string[] {
     const twins = names.filter((m) => stem(m) === stem(n)).length;
     return twins > 1 && ext !== "" ? `${stem(n)} (${ext})` : stem(n);
   });
-}
-
-/** The session's documents, as doc.outline lists them; with one, its outline names it. */
-async function documents(doc: DocSession, call: CallId): Promise<{ file: FileId; name: string }[]> {
-  const out: OutlineOutput | Refused = await doc.outline({}, call);
-  if ("outcome" in out)
-    throw new Error(`the folder could not list the documents: ${out.reason.code}`);
-  if ("documents" in out) return out.documents.map((d) => ({ file: d.file, name: d.doc }));
-  return [{ file: out.header.file, name: out.header.doc }];
 }
 
 function docFolder(
@@ -142,7 +134,7 @@ export async function openFolderSession(
     queue = next.catch(() => undefined);
     return next;
   };
-  const listed = await documents(doc, st.call());
+  const listed = await doc.documents();
   for (const d of listed) {
     if (OTHER_FORMATS.test(d.name))
       throw new Error(
@@ -172,7 +164,9 @@ export async function openFolderSession(
         const block = base.blocks.get(anchor)?.block;
         return block === undefined ? [] : listedUnder(base)(block);
       }),
-    blockOf: (anchor) => st.docs.map(({ base }) => base.blocks.get(anchor)).find((b) => b !== undefined),
+    blockOf: (anchor) => st.docs.map(({ base, moved }) => base.blocks.get(moved.get(anchor) ?? anchor)).find((b) => b !== undefined),
+    rowsOf: (table) =>
+      st.docs.flatMap(({ base, moved }) => [...base.blocks.values()].flatMap(({ block: b }) => (b.kind === "row" && b.table === (moved.get(table) ?? table) ? [b] : []))),
     relaid: () =>
       serial(async () => {
         for (const d of st.docs) renderedAs(d, await renderDraft(doc, d.file, switches, () => st.call(), d.base));

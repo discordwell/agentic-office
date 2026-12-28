@@ -4,7 +4,7 @@ import type { GuideForm } from "@agentic-office/contracts/folder";
 import type { VersionId } from "@agentic-office/files";
 import type { FolderDeck } from "@agentic-office/service/ao/deck";
 import { advisedIn, followed, saidFollowed } from "./advised.ts";
-import { asFiled, type Filed } from "./as-filed.ts";
+import { asFiled, givenBy, type Filed } from "./as-filed.ts";
 import { withDepartures } from "./departs.ts";
 import { faintLines, faintLooks, withFaint } from "./faint.ts";
 import { layoutOf, type DeckBase, type Layout } from "./folder.ts";
@@ -44,7 +44,19 @@ export async function laidAsFiled(t: DeckTurn, keep: readonly VersionId[] = []):
   const d = asFiled(x, bytes);
   if (d === null) throw new DeckUnreadable("its slides do not read");
   const { laid, filed } = d;
-  return { ...layoutOf(version, laid.x, { ...laid, quiet: {}, advised: {}, guide: null }), shown: laid.x, filed };
+  let given: ReturnType<typeof givenBy> | null = null;
+  return {
+    ...layoutOf(version, laid.x, { ...laid, quiet: {}, advised: {}, guide: null }),
+    // A save alone asks for them, of the file it wrote.
+    get sizes() {
+      return (given ??= givenBy(filed)).sizes;
+    },
+    get paras() {
+      return (given ??= givenBy(filed)).paras;
+    },
+    shown: laid.x,
+    filed,
+  };
 }
 
 /** The turn's file laid out from its projection whole; the turn is closed. */

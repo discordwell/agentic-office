@@ -295,13 +295,13 @@ export function writeCharts(w: DeckWork): RefusalReason | null {
     const book = openEmbedded(w.state.doc, part);
     const r =
       typeof book === "string"
-        ? { ok: false as const, why: book }
+        ? { ok: false as const, kept: "workbook" as const, why: book }
         : writtenBook(book, cells, moves);
     if (!r.ok)
       return {
         code: "chart_not_editable",
         anchor,
-        why: r.why.includes("formula") ? "formula" : "workbook",
+        why: r.kept,
         detail: `its workbook: ${r.why}`,
       };
     w.plan.copy(part, r.bytes, null);

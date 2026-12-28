@@ -2,18 +2,18 @@
 // and the layout's holds again; a size typed that is the layout's own is not written on the piece, so its line states
 // none. The receipt names the layout's size in both. A free text box has no layout to give it a size, and a table's
 // sizes are its cells', so a size taken off either stays, which the line not written says (diff-size.ts).
-import type { DeckModel } from "@agentic-office/service/core/pml";
+import type { DeckModel, PieceModel } from "@agentic-office/service/core/pml";
 import { effectiveRun } from "@agentic-office/service/core/pml";
 import { isLines, type PieceNode } from "@agentic-office/service/ao/deck";
 import { COMES } from "./comes.ts";
 import { change, q, sameBox, type At, type Change } from "./change.ts";
 import type { PieceCtx } from "./diff-piece.ts";
-import type { SlideFit } from "./drawn.ts";
 import { isMeasured } from "./facts.ts";
-import { PARA_KEYS, PARA_LOOKS, paraFact, type ParaLook } from "./para-looks.ts";
+import { PARA_KEYS, PARA_LOOKS, paraFact, type ParaLook, type PiecesOf } from "./para-looks.ts";
 import type { Layout } from "./folder.ts";
 import { fontOf, showsFont, themeFonts } from "./piece-font.ts";
 import { linkSet } from "./piece-link.ts";
+import { sizeText } from "./text-size.ts";
 import { putsBack } from "./put-back.ts";
 
 /** What a line states of a piece's own that a save takes off with it: the key of the op's `set`, and how it is shown. */
@@ -32,8 +32,8 @@ const factOf = (p: PieceNode, own: Own): string | undefined => p.facts.find((f) 
 /** The sizes of each piece's words where its runs set none, by its anchor: those its layout gives it. */
 export function sizesGiven(
   deck: DeckModel,
-  fits: readonly (SlideFit | null)[],
-  anchorOf: (p: SlideFit["all"][number][0]) => string | null,
+  fits: readonly (PiecesOf | null)[],
+  anchorOf: (p: PieceModel) => string | null,
 ): Map<string, readonly number[]> {
   const out = new Map<string, readonly number[]>();
   for (const sf of fits)
@@ -101,8 +101,9 @@ export const givenSize = (disk: Pick<Layout, "sizes">, anchor: string | undefine
 
 /** The facts a piece's layout gives it, as its line would show them were they its own, and the theme's fonts, which no line states. */
 export const givenFacts = (disk: Pick<Layout, "sizes" | "paras" | "files">, anchor: string | undefined): readonly string[] => {
-  const pt = givenSize(disk, anchor);
-  return [...(pt === null ? [] : [`text ${pt} pt`]), ...(disk.paras?.get(anchor ?? "") ?? []), ...themeFonts(disk.files.get("theme.md")?.text ?? "")];
+  const sizes = disk.sizes?.get(anchor ?? "") ?? [];
+  const [first, last] = [sizes[0], sizes.at(-1)];
+  return [...(first === undefined || last === undefined ? [] : [sizeText(first, last)]), ...(disk.paras?.get(anchor ?? "") ?? []), ...themeFonts(disk.files.get("theme.md")?.text ?? "")];
 };
 
 /** A written alignment or spacing told so: undefined for a change of none. */

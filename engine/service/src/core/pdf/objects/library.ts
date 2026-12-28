@@ -19,6 +19,7 @@ import {
   PDFString,
   type PDFObject,
 } from "@cantoo/pdf-lib";
+import { unzlibSync } from "fflate";
 import { unpredict } from "./inflate.ts";
 import { objRef, refParts, type PdfDict, type PdfValue } from "./value.ts";
 
@@ -61,7 +62,7 @@ export async function parseBodies(bytes: Uint8Array): Promise<Bodies> {
         .enumerateIndirectObjects()
         .map(([ref]) => ({ num: ref.objectNumber, gen: ref.generationNumber })),
     decode: (stream) =>
-      decodeStream(PDFRawStream.of(libDict(stream.v.dict, context), stream.v.raw)),
+      unpacked(stream) ?? decodeStream(PDFRawStream.of(libDict(stream.v.dict, context), stream.v.raw)),
   };
 }
 
@@ -105,13 +106,25 @@ function decodeStream(
   }
 }
 
+/** A stream packed the usual way unpacked, some ten times as fast as pdf-lib does it; null for any other, and for one that is damaged. */
+function unpacked({ v: { dict, raw } }: PdfValue & { t: "stream" }): Uint8Array | null {
+  const [filter, parms] = [dict.get("Filter"), dict.get("DecodeParms")];
+  if (filter?.t !== "name" || filter.v !== "FlateDecode" || (parms !== undefined && parms.t !== "dict" && parms.t !== "null")) return null;
+  if (parms?.t === "dict" && [...parms.v.values()].some((v) => v.t !== "num")) return null;
+  try {
+    return unpredict(unzlibSync(raw), parms?.t === "dict" ? parms.v : null);
+  } catch {
+    return null;
+  }
+}
+
 const SCRATCH = PDFContext.create();
 
 /** A stream's decoded data with no file around it: crypt/objstm.ts reads an encrypted file's object streams with it. */
 export const decodeAlone = (
   stream: PdfValue & { t: "stream" },
 ): Uint8Array | { readonly refused: "filter"; readonly filter: string } =>
-  decodeStream(PDFRawStream.of(libDict(stream.v.dict, SCRATCH), stream.v.raw));
+  unpacked(stream) ?? decodeStream(PDFRawStream.of(libDict(stream.v.dict, SCRATCH), stream.v.raw));
 
 /** The bytes of a value as the body of an indirect object. A stream's /Length is set to its data's length. */
 export function serialize(value: PdfValue): Uint8Array {

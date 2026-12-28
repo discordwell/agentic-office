@@ -145,8 +145,8 @@ export interface PdfPage extends OnPage {
   readonly height: number;
   /** How far the file turns it, clockwise. */
   readonly turn: 0 | 90 | 180 | 270;
-  /** "scanned": a picture of words that nobody can search. "recognised": such a picture with its words under it. */
-  readonly holds: "words" | "scanned" | "recognised" | "drawing" | "nothing";
+  /** "scanned": a picture of words that nobody can search. "recognised": such a picture with its words under it. Null where the page was not read. */
+  readonly holds: "words" | "scanned" | "recognised" | "drawing" | "nothing" | null;
 }
 
 export type PdfLine = PdfWords | PdfField | PdfMark | PdfRunning | PdfPage;

@@ -1,23 +1,28 @@
+import type { Habits } from "@agentic-office/service/core/sml";
 import type { ReadOptions, Refused } from "../types.ts";
 import { isPlace, meets, placeOf } from "./address.ts";
 import { cellOf, commentsOn } from "./cells.ts";
 import { factsOf, sheetSaid } from "./facts.ts";
-import { linesIn, type Laid } from "./lines.ts";
+import type { Laid } from "./lines.ts";
 import { listSaid, listsOf } from "./lists.ts";
-import { bookIn } from "./open.ts";
+import { bookReady } from "./open.ts";
+import { isReader, readerOf } from "./reader.ts";
+import { inMemory, linesAsOf, LIMIT_MS } from "./session.ts";
 import type { BookCell, BookLine, BookReading } from "./types.ts";
 
 const lineOf = ({ line, part, text, sheet, cells }: Laid): BookLine => ({ line, part, text, sheet, cells });
 
 /** A workbook's lines, sheet by sheet as its folder has them, and the same cells as data. */
-export async function readBook(file: Uint8Array, { part, find }: ReadOptions = {}): Promise<BookReading | Refused> {
-  const opened = bookIn(file);
+export async function readBook(file: Uint8Array, { part, find, country, now, timeZone }: ReadOptions = {}): Promise<BookReading | Refused> {
+  const reader = readerOf({ country, now, timeZone });
+  if (!isReader(reader)) return { ok: false, refused: [reader] };
+  const opened = await bookReady(file);
   if (!opened.ok) return { ok: false, refused: [opened.refused] };
-  const { book } = opened;
+  const { book, lines: laid } = now === undefined ? { book: opened.book, lines: inMemory(opened.file, opened.book).lines } : await linesAsOf(opened, reader, LIMIT_MS);
   const { model } = book;
   const place = part === undefined ? null : placeOf(model, part);
   if (place !== null && !isPlace(place)) return { ok: false, refused: [{ edit: null, ...place }] };
-  const { lines, said } = linesIn(opened.file, book);
+  const { lines, said } = laid;
   const sought = find?.toLowerCase();
   const given = lines.filter((l) => {
     if (place !== null && l.sheet !== place.sheet.name) return false;
@@ -30,13 +35,13 @@ export async function readBook(file: Uint8Array, { part, find }: ReadOptions = {
     lines: given.map(lineOf),
     sheets: model.sheets.map((s) => sheetSaid(book, s, said.get(s.name) ?? [])),
     lists: model.sheets.flatMap((s) => listsOf(model, s).map(listSaid)),
-    cells: cellsOf(book.model, given),
+    cells: cellsOf(book.model, given, reader.habits),
     facts: factsOf(book),
   };
 }
 
 /** The cells of the lines that hold something or have a comment, each once, row by row. */
-function cellsOf(model: Parameters<typeof cellOf>[0], lines: readonly Laid[]): BookCell[] {
+function cellsOf(model: Parameters<typeof cellOf>[0], lines: readonly Laid[], habits: Habits): BookCell[] {
   const on = Map.groupBy(
     lines.filter((l) => l.part === "cells"),
     (l) => l.sheet,
@@ -56,7 +61,7 @@ function cellsOf(model: Parameters<typeof cellOf>[0], lines: readonly Laid[]): B
       .flatMap(([row, cols]) =>
         [...cols]
           .toSorted((a, b) => a - b)
-          .map((col) => cellOf(model, sheet, row, col, comments))
+          .map((col) => cellOf(model, sheet, row, col, comments, habits))
           .filter((c) => c.value !== null || c.formula !== null || c.comments.length > 0),
       );
   });

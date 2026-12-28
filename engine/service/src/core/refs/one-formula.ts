@@ -1,19 +1,19 @@
-// A block's column whose one formula reads another row than its own, a running total =E3+C4 or a change on the month
-// before, keeps that formula down its rows when rows go in. The shift alone bends it: each reference moves with the
-// cell it names, so the row under the new ones reads past them, =E4+C6 in E6, and a new row takes a bent one where it
-// is copied from there. So each cell that held the column's formula before the batch and holds another form after it,
-// and each new row's cell in that column, is given the formula again, as the rows the batch left whole hold it.
-import type { CellAt, OpId, XfIndex } from "@agentic-office/types";
-import { shownFormula, translateFormula } from "../formula/index.ts";
+// A column that carries a value from row to row, as a running total =E3+C4 does or an opening balance =D3 beside the
+// closing one, takes rows put into its block as Excel does: each reference moves with the cell it names, and a row that
+// nobody edited keeps its formula. So the row under the new ones reads past them, =E4+C6 in E6, and what they hold is
+// in no balance below; the receipt names it, with the formula that goes on from the row above it. A new row's cell in
+// such a column takes that formula, as it stands beside it.
+import type { CellAt, OpId } from "@agentic-office/types";
+import { printWith, refText, shownFormula, tokenizeFormula, translateFormula } from "../formula/index.ts";
 import { regionsOf } from "../regions/index.ts";
 import type { CellModel, Region, SheetModel } from "../sml/index.ts";
 import { newAt } from "./between.ts";
 import type { NewCell } from "./fill.ts";
 import type { Done } from "./phases.ts";
 import { cellThrough, lineThrough } from "./plan.ts";
-import type { HolderBook, HolderChange } from "./types.ts";
+import type { HolderBook } from "./types.ts";
 
-/** A cell that gets its column's formula: a new row's, or one of a row the file had, which read past the new rows. */
+/** The formula that goes on from the row above: a new row's cell, or one the file had, which keeps its own and reads past them. */
 export interface Again {
   readonly op: OpId;
   readonly at: CellAt;
@@ -23,22 +23,55 @@ export interface Again {
   readonly fresh: boolean;
 }
 
+/** The columns a formula reads `up` rows above its own, of its own sheet, by a row that moves with it. */
+const readsAt = (c: CellModel, up: 0 | 1): number[] =>
+  (c.formula?.refs ?? []).flatMap((r) =>
+    (r.kind === "cell" || r.kind === "range") &&
+    (r.sheet === null || r.sheet === c.at.sheet) &&
+    !r.absolute[0] && !r.absolute[2] &&
+    r.range.top === c.at.row - up && r.range.bottom === c.at.row - up
+      ? Array.from({ length: r.range.right - r.range.left + 1 }, (_, k) => r.range.left + k)
+      : [],
+  );
+
+/** A column of one formula down the rows, by a cell that holds it. */
+type Column = ReadonlyMap<number, CellModel>;
+
 /**
- * Whether the changes leave a formula cell's references where they were as seen from it: false where the row of one
- * without a $ is nearer or further than it was, or is deleted.
+ * The columns that column `col` reads the row above in and that read `col` in their turn, each by its own row or the
+ * row above it: what the row above comes to goes into every row below.
  */
-function whole(c: CellModel, to: CellAt, changes: readonly HolderChange[]): boolean {
-  return (c.formula?.refs ?? []).every((r) => {
-    if ((r.kind !== "cell" && r.kind !== "range") || (r.sheet !== null && r.sheet !== c.at.sheet)) return true;
-    const ends = [
-      ...(r.absolute[0] ? [] : [r.range.top]),
-      ...(r.absolute[2] ? [] : [r.range.bottom]),
-    ];
-    return ends.every((n) => {
-      const now = lineThrough(n, c.at.sheet, "row", changes);
-      return now !== null && now - to.row === n - c.at.row;
-    });
+function carriedFrom(col: number, columns: Column): ReadonlySet<number> {
+  const own = columns.get(col);
+  const reaches = (from: number): boolean => {
+    const seen = new Set([from]);
+    for (const at of seen) {
+      if (at === col) return true;
+      const c = columns.get(at);
+      if (c !== undefined) for (const x of [...readsAt(c, 0), ...readsAt(c, 1)]) seen.add(x);
+    }
+    return false;
+  };
+  return new Set(own === undefined ? [] : readsAt(own, 1).filter(reaches));
+}
+
+/**
+ * The formula `now` holds, which the batch moved from the one in `was`, with each reference to the row above `was` in
+ * a column of `from` at the row above `now`; null where that is the formula it holds.
+ */
+function goingOn(was: CellModel, now: CellModel, from: ReadonlySet<number>, column: (col: number) => number | null): string | null {
+  const [before, after] = [was.formula, now.formula].map((f) => (f == null ? null : tokenizeFormula(f.stored)));
+  if (before?.ok !== true || after?.ok !== true) return null;
+  const here = new Set((was.formula?.refs ?? []).flatMap((r) => (r.kind === "cell" && (r.sheet === null || r.sheet === was.at.sheet) ? [r.span[0]] : [])));
+  const text = printWith(after.tokens, (t, at) => {
+    const held = before.tokens.list[at];
+    if (held?.kind !== "ref" || held.target.kind !== "cell" || !here.has(held.start)) return null;
+    const { col, row } = held.target.a;
+    const to = column(col.n);
+    if (row.abs || row.n !== was.at.row - 1 || !from.has(col.n) || to === null) return null;
+    return refText(t.prefix, { kind: "cell", a: { col: { ...col, n: to }, row: { ...row, n: now.at.row - 1 } } });
   });
+  return text === now.formula?.stored ? null : text;
 }
 
 type Insert = Done & { readonly insert: NonNullable<Done["insert"]> };
@@ -51,7 +84,7 @@ function newRows(d: Insert, done: readonly Done[]): number[] {
   );
 }
 
-/** One region's columns: the cells to give their column's formula again. */
+/** One region's columns: the new rows' cells that go on from the row above, and those that read past them. */
 function ofRegion(
   r: Region,
   was: SheetModel,
@@ -60,40 +93,50 @@ function ofRegion(
   done: readonly Done[],
 ): Again[] {
   const changes = done.map((d) => d.change);
-  return r.columns.flatMap((p): Again[] => {
+  const column = (col: number): number | null => lineThrough(col, was.key, "col", changes);
+  const held = r.columns.flatMap((p): (readonly [number, readonly CellModel[]])[] => {
     if (p.role !== "formula" || p.group === null || p.group.axis !== "down") return [];
-    const form = p.group.relative;
-    let source: CellModel | undefined;
-    const bent: CellAt[] = [];
+    const cells: CellModel[] = [];
     for (let row = r.data.first; row <= r.data.last; row++) {
       const c = was.cells.get(row, p.col);
-      const at = c?.role === "own" && c.formula?.relative === form ? cellThrough(c.at, changes) : null;
-      if (c === undefined || at === null) continue;
-      if (!whole(c, at, changes)) bent.push(at);
-      else source ??= now.cells.get(at.row, at.col);
+      if (c?.role === "own" && c.formula?.relative === p.group.relative) cells.push(c);
     }
-    const col = lineThrough(p.col, was.key, "col", changes);
-    const from = source?.formula?.stored;
-    if (bent.length === 0 || source === undefined || from === undefined || col === null) return [];
-    const { row, col: left } = source.at;
-    const again = (op: OpId, at: CellAt, fresh: boolean): Again[] => {
-      const stored = translateFormula(from, { row, col: left }, at)?.text;
-      return stored === undefined ? [] : [{ op, at, stored, array: source?.formula?.spill != null, fresh }];
-    };
-    const rows = inserts.map((d) => ({ op: d.change.op, rows: newRows(d, done) }));
+    return cells.length === 0 ? [] : [[p.col, cells]];
+  });
+  const columns: Column = new Map(held.flatMap(([col, [first]]) => (first === undefined ? [] : [[col, first]])));
+  const rows = inserts.map((d) => ({ op: d.change.op, rows: newRows(d, done) }));
+  return held.flatMap(([col, cells]): Again[] => {
+    const from = carriedFrom(col, columns);
+    const to = column(col);
+    if (from.size === 0 || to === null) return [];
+    // Each cell as the batch leaves it, with the formula it then has.
+    const left = cells.flatMap((c) => {
+      const at = cellThrough(c.at, changes);
+      const moved = at === null ? undefined : now.cells.get(at.row, at.col);
+      if (moved?.formula == null) return [];
+      const on = goingOn(c, moved, from, column);
+      return [{ at: moved.at, stored: on ?? moved.formula.stored, array: moved.formula.spill !== null, on: on !== null }];
+    });
     return [
-      ...rows.flatMap((x) => x.rows.flatMap((n) => again(x.op, { sheet: was.key, row: n, col }, true))),
-      ...bent.flatMap((at) => {
+      ...rows.flatMap((x) =>
+        x.rows.flatMap((row): Again[] => {
+          const beside = left.findLast((c) => c.at.row < row) ?? left[0];
+          const at = { sheet: was.key, row, col: to };
+          const stored = beside === undefined ? undefined : translateFormula(beside.stored, beside.at, at)?.text;
+          return stored === undefined ? [] : [{ op: x.op, at, stored, array: beside?.array === true, fresh: true }];
+        }),
+      ),
+      ...left.flatMap(({ at, stored, array, on }): Again[] => {
         // The insert right above it, else the first: the one whose line of the receipt names it.
         const near = rows.filter((x) => (x.rows.at(-1) ?? Infinity) < at.row).toSorted((a, b) => (b.rows.at(-1) ?? 0) - (a.rows.at(-1) ?? 0))[0];
         const op = (near ?? rows[0])?.op;
-        return op === undefined ? [] : again(op, at, false);
+        return !on || op === undefined ? [] : [{ op, at, stored, array, fresh: false }];
       }),
     ];
   });
 }
 
-/** The cells of blocks a batch puts rows in that get their column's formula again. */
+/** The new cells that go on from the row above in the blocks a batch puts rows in, and those that read past them. */
 export function oneFormula(base: HolderBook, book: HolderBook, done: readonly Done[]): Again[] {
   const inserts = done.filter(
     (d): d is Insert => d.insert !== null && d.change.axis === "row" && d.landing !== null,
@@ -108,15 +151,13 @@ export function oneFormula(base: HolderBook, book: HolderBook, done: readonly Do
   });
 }
 
-/** Those cells among the batch's new ones: a new row's where it was filled, and a row's under it in the look it has. */
-export function giveAgain(book: HolderBook, again: readonly Again[], out: Map<string, NewCell>): void {
+/** The new rows' cells of them that were filled, with the formula that goes on. */
+export function giveAgain(again: readonly Again[], out: Map<string, NewCell>): void {
   for (const a of again) {
     const held = out.get(newAt(a.at));
-    if (a.fresh && held?.how !== "filled") continue;
-    const sheet = book.model.sheets.find((s) => s.key === a.at.sheet);
-    const xf = held?.xf ?? sheet?.cells.get(a.at.row, a.at.col)?.xf ?? (0 as XfIndex);
-    const change = { at: a.at, xf, content: { kind: "formula", stored: a.stored, array: a.array } as const };
+    if (!a.fresh || held?.how !== "filled") continue;
+    const change = { at: a.at, xf: held.xf, content: { kind: "formula", stored: a.stored, array: a.array } as const };
     const input = { kind: "formula", text: `=${shownFormula(a.stored)}` } as const;
-    out.set(newAt(a.at), { op: a.op, at: a.at, xf, input, change, how: "filled" });
+    out.set(newAt(a.at), { op: a.op, at: a.at, xf: held.xf, input, change, how: "filled" });
   }
 }

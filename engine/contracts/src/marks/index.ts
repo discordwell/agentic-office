@@ -46,7 +46,7 @@ export {
 export { asShown, leastEscaped, minimalEscapes } from "./escape.ts";
 export { headRule, type RuleAlign } from "./head-rule.ts";
 export { unmarked } from "./page-end.ts";
-export { remembering } from "./remember.ts";
+export { apart, remembering } from "./remember.ts";
 export {
   escapedForm,
   quoteOf,

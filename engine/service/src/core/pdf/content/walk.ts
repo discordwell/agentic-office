@@ -43,6 +43,10 @@ export interface TextState {
   readonly leading: number;
   readonly rise: number;
   readonly mode: number;
+  /** How light the colour is that areas are filled with, 0 for black to 1; null where only its colour space says. */
+  readonly light: number | null;
+  /** What is filled, or drawn, takes a tile that has a content of its own, or a shading with points of its own. */
+  readonly tiled?: { readonly fill: boolean; readonly stroke: boolean };
 }
 
 /** A form XObject drawn, by the name its Do gives and where that operator stands in the content that draws it. */
@@ -84,7 +88,7 @@ export interface Show {
 
 /** A marked-content operator, with its operands and its bytes. */
 export interface Mark {
-  readonly op: "BMC" | "BDC" | "EMC";
+  readonly op: "BMC" | "BDC" | "EMC" | "MP" | "DP";
   readonly in: Drawer;
   readonly operands: readonly Token[];
   readonly at: number;
@@ -92,13 +96,31 @@ export interface Mark {
   readonly resources: PdfValue | null;
 }
 
+/** A picture drawn over the unit square of `ctm`: an XObject's, or one that stands in the content itself. */
+export interface ImageDrawn extends Placed {
+  readonly ref: ObjRef | null;
+  readonly name: string | null;
+  readonly ctm: Matrix;
+  /** The resources of the content it is drawn by. */
+  readonly resources: PdfValue | null;
+}
+
 export interface Visitor {
   show(s: Show): void;
   mark(m: Mark): void;
+  /** A mark at a point of the content, which holds nothing. */
+  point?(m: Mark): void;
   /** A path, a shading or an inline image painted, or an XObject drawn that is no form. */
   paint(): void;
   /** A path painted or set as the clip, whole. */
   path?(p: PathDrawn): void;
+  image?(i: ImageDrawn): void;
+  /** A shading painted that is made of points of its own, as far as the clip goes; null for all of the page. */
+  shaded?(clip: Box | null): void;
+  /** What is drawn from here on shows as far as a form lets it, whose own content is drawn under `ctm`. */
+  masked?(form: PdfValue, ctm: Matrix): void;
+  /** A form XObject or another part of the content that is drawn and cannot be walked. */
+  unread?(): void;
   /** Whether to walk into a form XObject the content draws. */
   enters(): boolean;
 }
@@ -116,7 +138,10 @@ interface Walk {
 }
 
 const PATHS = new Set(["f", "F", "f*", "B", "B*", "b", "b*", "S", "s"]);
+const FILLS = new Set(["f", "F", "f*", "B", "B*", "b", "b*"]);
 const PAINT = new Set([...PATHS, "sh", "EI"]);
+/** The operators that set a colour. */
+const COLOURS = new Set(["g", "G", "rg", "RG", "k", "K", "cs", "CS", "sc", "SC", "scn", "SCN"]);
 /** Form XObjects drawn in one another, past which a file draws itself. */
 const DEEP = 8;
 
@@ -168,7 +193,7 @@ function glyphsOf(s: TextState, parts: readonly Token[]): { glyphs: Glyph[]; wid
 }
 
 /** An operator's place: the content it is in and its bytes there, its operands' included. */
-interface Placed {
+export interface Placed {
   readonly in: Drawer;
   readonly at: number;
   readonly end: number;
@@ -190,6 +215,13 @@ function nextLine(w: Walk, tx: number, ty: number): void {
   w.tlm = times([1, 0, 0, 1, tx, ty], w.tlm);
   w.tm = w.tlm;
 }
+
+/** How light a colour of a device's own space is, by its numbers: grey, red green blue, or cyan magenta yellow black. */
+const lightOf = (n: readonly number[]): number | null => {
+  const [a = 0, b = 0, c = 0, k = 0] = n;
+  if (n.length === 1) return a;
+  return n.length === 3 ? 0.3 * a + 0.59 * b + 0.11 * c : n.length === 4 ? Math.max(0, 1 - (0.3 * a + 0.59 * b + 0.11 * c) - k) : null;
+};
 
 /** The operators that set one number of the text state. */
 const SETS: Readonly<Record<string, (n: number | undefined) => Partial<TextState>>> = {
@@ -232,9 +264,13 @@ function boxThrough(m: Matrix, [x0, y0, x1, y1]: Box): Box {
 /** An XObject drawn: a form's content under its matrix with its own resources, and nothing it sets outlasting it. */
 function draw(w: Walk, name: string, where: Placed, depth: number): void {
   const entry = dictOf(at(w.doc, w.resources, "XObject"))?.get(name) ?? null;
-  if (nameOf(at(w.doc, entry, "Subtype")) !== "Form") return w.to.paint();
+  if (nameOf(at(w.doc, entry, "Subtype")) !== "Form") {
+    if (entry !== null) w.to.image?.({ ...where, ref: entry.t === "ref" ? entry.v : null, name, ctm: w.state.ctm, resources: w.resources });
+    return w.to.paint();
+  }
   const data = entry?.t === "ref" && w.doc.get(entry.v)?.t === "stream" ? w.doc.decoded(entry.v) : null;
-  if (entry?.t !== "ref" || !(data instanceof Uint8Array) || depth >= DEEP || !w.to.enters()) return;
+  if (entry?.t !== "ref" || !(data instanceof Uint8Array) || depth >= DEEP) return w.to.unread?.();
+  if (!w.to.enters()) return;
   const outer = { ...w };
   const own = at(w.doc, entry, "Resources");
   if (own !== null) [w.resources, w.fonts] = [own, fontsOf(w.doc, own)];
@@ -250,10 +286,36 @@ function draw(w: Walk, name: string, where: Placed, depth: number): void {
   Object.assign(w, outer);
 }
 
+/** Whether a shading is made of points of its own, or of a function of the place, and not of a run of colours from one end to the other. */
+function pointed(doc: ObjectDoc, shading: PdfValue | null): boolean {
+  const kind = at(doc, shading, "ShadingType");
+  return kind?.t === "num" && kind.v !== 2 && kind.v !== 3;
+}
+
 function operate(w: Walk, op: string, ops: readonly Token[], where: Placed, depth: number): void {
   const path = w.path.hears(op, ops, where, w.state.ctm, PATHS.has(op));
-  if (path !== null) w.to.path?.(path);
+  const tiled = (w.state.tiled?.fill === true && /^[bBfF]/u.test(op)) || (w.state.tiled?.stroke === true && /^[bBsS]/u.test(op));
+  const filled = FILLS.has(op) && path !== null ? { box: meet(w.state.clip, path.box), light: w.state.light } : null;
+  if (path !== null) w.to.path?.({ ...path, filled, ...(tiled ? { tiled } : {}) });
+  if (COLOURS.has(op)) {
+    const name = ops.at(-1);
+    const pattern = name?.t === "name" && /^scn$/iu.test(op) ? (dictOf(at(w.doc, w.resources, "Pattern"))?.get(nameRead(name.v)) ?? null) : null;
+    const kind = pattern === null ? null : at(w.doc, pattern, "PatternType");
+    const holds = kind?.t === "num" && (kind.v === 1 || pointed(w.doc, at(w.doc, pattern, "Shading")));
+    const had = w.state.tiled ?? { fill: false, stroke: false };
+    w.state = { ...w.state, tiled: op === op.toLowerCase() ? { ...had, fill: holds } : { ...had, stroke: holds } };
+  }
+  if (op === "sh") {
+    const name = ops.at(-1);
+    if (name?.t === "name" && pointed(w.doc, dictOf(at(w.doc, w.resources, "Shading"))?.get(nameRead(name.v)) ?? null)) w.to.shaded?.(w.state.clip);
+  }
   if (path?.clips === true) w.state = { ...w.state, clip: meet(w.state.clip, path.box) };
+  if (op === "gs" && w.to.masked !== undefined) {
+    const name = ops.at(-1);
+    const mask = name?.t === "name" ? at(w.doc, dictOf(at(w.doc, w.resources, "ExtGState"))?.get(nameRead(name.v)) ?? null, "SMask") : null;
+    const form = dictOf(mask)?.get("G");
+    if (form !== undefined) w.to.masked(form, w.state.ctm);
+  }
   if (op === "q") w.saved.push(w.state);
   else if (op === "Q") w.state = w.saved.pop() ?? w.state;
   else if (op === "cm" && ops.length === 6)
@@ -261,7 +323,15 @@ function operate(w: Walk, op: string, ops: readonly Token[], where: Placed, dept
   else if (op === "Do") {
     const name = ops.at(-1);
     if (name?.t === "name") draw(w, nameRead(name.v), where, depth);
-  } else if (PAINT.has(op)) w.to.paint();
+  } else if (PAINT.has(op)) {
+    if (op === "EI") w.to.image?.({ ...where, ref: null, name: null, ctm: w.state.ctm, resources: w.resources });
+    w.to.paint();
+  }
+  else if (op === "g" || op === "rg" || op === "k") w.state = { ...w.state, light: lightOf(nums(ops)) };
+  else if (op === "cs") w.state = { ...w.state, light: null };
+  // One number may be of an ink of its own, whose 1 is dark; three are red, green and blue, whatever profile they go by.
+  else if (op === "sc" || op === "scn") w.state = { ...w.state, light: ops.length > 2 ? lightOf(nums(ops)) : null };
+  else if (op === "MP" || op === "DP") w.to.point?.({ op, ...where, operands: ops, resources: w.resources });
   else if (op === "BMC" || op === "BDC" || op === "EMC")
     w.to.mark({ op, ...where, operands: ops, resources: w.resources });
   else if (op === "Tj" || op === "TJ" || op === "'" || op === '"') showOp(w, op, ops, where);
@@ -270,12 +340,15 @@ function operate(w: Walk, op: string, ops: readonly Token[], where: Placed, dept
 
 function content(w: Walk, data: Uint8Array, by: Drawer, depth: number): void {
   let ops: PlacedToken[] = [];
+  // A picture that stands in the content begins at its BI.
+  let inline: number | null = null;
   for (const t of placedTokens(data)) {
     if (t.token.t !== "op") {
       ops.push(t);
       continue;
     }
-    const where = { in: by, at: ops[0]?.at ?? t.at, end: t.end };
+    if (t.token.v === "BI") inline = t.at;
+    const where = { in: by, at: t.token.v === "EI" && inline !== null ? inline : (ops[0]?.at ?? t.at), end: t.end };
     operate(w, t.token.v, ops.map((o) => o.token), where, depth);
     ops = [];
   }
@@ -299,9 +372,11 @@ export function walkContent(
     leading: 0,
     rise: 0,
     mode: 0,
+    light: 0,
   };
   const fonts = fontsOf(doc, resources);
   const w: Walk = { doc, to, resources, fonts, state, saved: [], tm: IDENTITY, tlm: IDENTITY, path: new PathWalk() };
   for (const [stream, d] of data.entries())
     if (d instanceof Uint8Array) content(w, d, { stream }, 0);
+    else to.unread?.();
 }

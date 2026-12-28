@@ -6,6 +6,7 @@
 // a new one copied from such a part, as a copied slide's is.
 // A relationship or a content type that parses and is of no namespace, or another's, is as lost to that program as one
 // that does not parse, so it is named here too.
+import type { OpenDocument } from "@agentic-office/contracts";
 import type { PartName } from "@agentic-office/types";
 import { attribute, attributesOf, childElements, isElement, localName, namespaceOf, prefixOf, resolvePrefix, tagName, tokenAt } from "../xml/access.ts";
 import { workMeter, type WorkMeter } from "../xml/meter.ts";
@@ -80,12 +81,16 @@ function readOf(entry: ZipEntry, meter: WorkMeter, known?: XmlTokens): Read {
   return lost === null ? { t } : { fault: `${name}: ${lost}` };
 }
 
+/** An entry's tokens in the document its archive was opened as, where it was. */
+const tokensIn = (opened: OpenDocument | undefined, entry: ZipEntry): XmlTokens | undefined =>
+  opened === undefined ? undefined : packagePart(opened, partNameOf(entry.name))?.xml?.tokens;
+
 /** The archive's parts as the rules for workbooks ask for others beside the one at hand, each of those read once. */
-function heldParts(entries: ReadonlyMap<string, ZipEntry>, meter: WorkMeter): HeldParts {
+function heldParts(entries: ReadonlyMap<string, ZipEntry>, meter: WorkMeter, opened?: OpenDocument): HeldParts {
   const read = new Map<string, XmlTokens | null>();
   const tokens = (name: string): XmlTokens | null => {
     const entry = entries.get(name);
-    const r = entry === undefined ? null : readOf(entry, meter);
+    const r = entry === undefined ? null : readOf(entry, meter, tokensIn(opened, entry));
     return r !== null && "t" in r ? r.t : null;
   };
   return {
@@ -131,17 +136,16 @@ export function unreadPart(was: Uint8Array, now: Uint8Array): UnreadPart | null 
   const meter = workMeter();
   const before = entriesOf(was, meter);
   const after = entriesOf(now, meter);
-  // A Word file's save has opened these very bytes, and read each part of them, before it asks here.
-  const opened = openedBefore(now, DEFAULT_LIMITS, ["wordprocessing"]);
+  // The save of a Word file or a workbook has opened these very bytes, and read what it wrote, before it asks here.
+  const opened = openedBefore(now, DEFAULT_LIMITS, ["wordprocessing", "spreadsheet"]);
   const faultOf = (e: ZipEntry): string => {
     const read = readOf(e, meter);
     return "t" in read ? "" : read.fault;
   };
-  const book = isBook(after) ? heldParts(after, meter) : null;
+  const book = isBook(after) ? heldParts(after, meter, opened) : null;
   const stops: Stop[] = [];
   for (const entry of written(before, after)) {
-    const xml = opened === undefined ? undefined : packagePart(opened, partNameOf(entry.name))?.xml;
-    const read = readOf(entry, meter, xml?.tokens);
+    const read = readOf(entry, meter, tokensIn(opened, entry));
     if ("t" in read) {
       if (book !== null) for (const detail of partStops(entry.name, read.t, book)) stops.push({ name: entry.name, detail });
       continue;

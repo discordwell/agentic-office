@@ -8,7 +8,11 @@ import type { Laid } from "./layout.ts";
 import { chartKeptSaid } from "./objects/chart-asked.ts";
 import type { Refusal } from "./types.ts";
 
+const NEW_NOTE = "A new note is an edit of its own: { footnote: line, text, on } or { endnote: line, text, on }, with the words its mark stands after";
 const IN_A_CALL: readonly (readonly [RegExp, string])[] = [
+  [/\bA new note is \[\^[^\]]*\] right after its words in the body, and a line \[\^[^\]]*\]: its words in notes\.md/gu, NEW_NOTE],
+  [/\bA new note is a line \[\^N\]: its words, N a number no note has, with \[\^N\] right after its words in the body/gu, NEW_NOTE],
+  [/\bA (?:footnote|endnote)(?: \d+)? is not text, and a save cannot add one\b/gu, NEW_NOTE],
   [/\bA picture is not text, and a save cannot add one\b/gu, "A new picture goes in with { after, picture }, and one of the file is moved by taking its line out and putting the same text in after another"],
   [/ To keep its point, add it again on kept words, or say it in your reply\.?/gu, ""],
   [/,? and say in your reply that ((?:they|it) (?:are|is)|their link is) (\w+(?: off)? in Word)/gu, "; $1 $2"],
@@ -19,6 +23,7 @@ const IN_A_CALL: readonly (readonly [RegExp, string])[] = [
   [/ back after line \d+(?: of \S+\.md)?/gu, " back where it was"],
   [/\bin a save without --track\b/gu, "in a call with `tracked: false`"],
   [/, or keep your edit and leave the change pending/gu, ", or make the edit in a call of its own"],
+  [/\bwrite ↳ (?:your )?accept .*? under it in this save\b/gu, "`accept` it in this call"],
   [/ on (?:its|that) ↳ line/gu, ""],
   [/\bthose ↳ lines\b/gu, "those changes"],
   [/\b[Aa] ↳ line\b/gu, "a tracked change"],
@@ -52,6 +57,8 @@ const IN_A_CALL: readonly (readonly [RegExp, string])[] = [
   [/\bthis same save\b/gu, "this call"],
   [/(, and in a later call [^:;.]*?) in a later call\b/gu, "$1"],
   [/\b(?:the|The) save\b/gu, "ao"],
+  [/^\{(\w+)\} was moved(?:: it is now after [^.]*)?\. A call cannot move this line, since (.*): put it back [^,:]*, (?:and|or) (.*)$/gu, "The line $1 cannot be moved, since $2: $3"],
+  [/, which a (?:new line|row written anew) cannot hold: save the move in a call with `tracked: false`/gu, ", which no tracked move can hold: move it with `tracked: false`"],
 ];
 
 /** A sentence of ao's words. */
@@ -79,6 +86,10 @@ function reasonSaid(r: RefusalReason, lines: readonly Laid[]): string | null {
       const words = text === "" ? "" : `, "${text}"`;
       return `It would rewrite a tracked change that nobody has decided yet (${change}, a pending ${kind.replaceAll("_", " ")} by ${author === "" ? "no author" : author}${words}): \`accept\` or \`reject\` it in a call before this one, or leave the line as it is.`;
     }
+    case "opaque_target": {
+      const what = r.construct.startsWith("control") ? "a content control round whole paragraphs" : r.construct.startsWith("drawing") ? "a picture or a drawing" : "an object";
+      return `It would take ${what} along (${r.anchor}), which no call takes out: leave that part of the document, or take the object out in Word first.`;
+    }
     case "chart_not_editable":
       return chartKeptSaid(r);
     case "protected_part":
@@ -103,7 +114,7 @@ function reasonSaid(r: RefusalReason, lines: readonly Laid[]): string | null {
 /** A refusal of the core by itself, of an edit that is of no line's words. */
 export const reasonOf = (r: RefusalReason, lines: readonly Laid[]): Pick<Refusal, "code" | "said"> => ({
   code: r.code,
-  said: reasonSaid(r, lines) ?? sentence(reasonLines(r)[0]?.text ?? r.code),
+  said: reasonSaid(r, lines) ?? sentence((reasonLines(r)[0]?.text ?? r.code).replace(/^[a-z_]+: /u, "")),
 });
 
 /** Why the save refused an edit. `named`: the lines of the file that the edit names, or that go with them; `lines`: all. */

@@ -8,6 +8,7 @@ import type { AnchorId, ContentsHeld, OpId, PartName, UpdateToc } from "@agentic
 import { mintForOp } from "../anchors/mint.ts";
 import { showsNow, wantedEntries, type Entry } from "../contents/entries.ts";
 import type { OldEntry, TocField } from "../contents/fields.ts";
+import type { Candidate } from "../contents/headings.ts";
 import { contentsIn, heldFor } from "../contents/held.ts";
 import { bookmarksByPara, contentsLinks } from "../contents/links.ts";
 import { pageLabels } from "../contents/pages.ts";
@@ -20,9 +21,9 @@ import type { Definition } from "../styles/define.ts";
 import type { StyleSheet } from "../styles/index.ts";
 import { child, children, type Named, type WDoc, type WPara } from "../wml/index.ts";
 import { elementRange, spliceXml, type XmlSplice } from "../xml/index.ts";
-import { linesOf, type Line, type NewPara } from "./contents-lines.ts";
+import { linesOf, pagedLines, type Line, type NewPara } from "./contents-lines.ts";
 import { entryRuns, mark, opened, type EntryLook } from "./contents-runs.ts";
-import { apart, entrySplices, markSplices, paragraphXml, type Hand, type NewMark } from "./contents-written.ts";
+import { apart, entrySplices, markSplices, pageField, paragraphXml, type Hand, type NewMark } from "./contents-written.ts";
 import { found, ownBy, refuse, type Context, type Found } from "./targets.ts";
 import { firstRun, tabRunLooks } from "./usual.ts";
 import { markFor, partOf, type Writer } from "./writer.ts";
@@ -65,11 +66,18 @@ function kept(n: Named, el: number, gone: readonly string[]): string {
         .join("");
 }
 
+/** The first id from `from` on that no style of the file has. */
+export function freeId(sheet: StyleSheet, from: string): string {
+  let id = from;
+  for (let k = 1; sheet.byId.has(id); k++) id = `${from}${k}`;
+  return id;
+}
+
 /** The id of the style the document names "toc <level>", or the new one a definition adds; "table of figures" of a list of captions. */
 export function tocStyle(sheet: StyleSheet, f: Pick<TocField, "switches">, level: number, defines: Definition[]): string {
   const name = f.switches.captions === null ? `toc ${level}` : "table of figures";
   for (const [id, s] of sheet.byId) if (s.name?.toLowerCase() === name) return id;
-  const id = f.switches.captions === null ? `TOC${level}` : "TableofFigures";
+  const id = freeId(sheet, f.switches.captions === null ? `TOC${level}` : "TableofFigures");
   if (!defines.some((d) => d.k === "style" && d.id === id)) {
     const normal = sheet.defaultParagraph;
     const base = normal === null ? "" : `<w:basedOn w:val="${normal}"/><w:next w:val="${normal}"/>`;
@@ -122,13 +130,13 @@ interface Update {
   readonly marks: readonly NewMark[];
 }
 
-/** The names of bookmarks to make for headings that hold none their entries can lead to, as Word names its own. */
+/** The names of bookmarks to make for headings that hold none their entries can lead to, as Word names its own; it tells none apart by case. */
 export class ContentsMarks {
   readonly made: Map<number, string> = new Map();
   private last: number;
 
   constructor(bookmarks: ReadonlyMap<number, readonly string[]>) {
-    const numbers = [...bookmarks.values()].flat().map((x) => Number(/^_Toc(\d{1,15})$/u.exec(x)?.[1] ?? 0));
+    const numbers = [...bookmarks.values()].flat().map((x) => Number(/^_Toc(\d{1,15})$/iu.exec(x)?.[1] ?? 0));
     this.last = Math.max(FIRST_MARK, ...numbers);
   }
 
@@ -156,11 +164,11 @@ function rebuilt(
   held: ContentsHeld,
   bookmarks: ReadonlyMap<number, readonly string[]>,
   names: ContentsMarks,
-  pages: { readonly labels: readonly (string | null | undefined)[]; readonly laid: boolean },
+  pages: { readonly of: (heading: Candidate) => string | null | undefined; readonly laid: boolean },
   defines: Definition[],
   unchecked: { held: number; unnumbered: number },
 ): Update | null {
-  const want = wantedEntries(f, c.wdoc.sheet, bodyBlocks(c), pages.labels, pages.laid, held);
+  const want = wantedEntries(f, c.wdoc.sheet, bodyBlocks(c), pages.of, pages.laid, held);
   if (showsNow(f, want.entries)) return null;
   unchecked.held += want.held;
   unchecked.unnumbered += want.unnumbered;
@@ -186,11 +194,13 @@ function rebuilt(
       const at = home.get(name);
       return at === undefined ? !known : at === e.heading || !(headings.has(at) || struck(n, at));
     });
-  const lines = apart(n, f) ? linesOf(f, want.entries, leads, make) : null;
+  // Not tracked, a number goes into the pending change that holds its entry, and out with it where that is rejected.
+  const inField = (old: OldEntry): boolean => c.tracked !== true && pageField(n, old.para, old.page) !== null;
+  const lines = apart(n, f) ? linesOf(f, want.entries, leads, make, inField) : pagedLines(f, want.entries, inField);
   if (lines !== null) return { lines, paras: [], marks };
   marks.length = 0;
   const begin = `${f.before}${opened(w, f.instr)}`;
-  const none = { level: 1, words: f.switches.captions === null ? NONE : NO_CAPTION, page: "", heading: -1 };
+  const none = { level: 1, words: f.switches.captions === null ? NONE : NO_CAPTION, page: "", heading: -1, block: -1 };
   const entries = want.entries.length === 0 ? [none] : want.entries;
   const out = entries.map((e, k): NewPara => {
     const made = make(e);
@@ -286,7 +296,13 @@ export function resolveContents(
   const n = story.named;
   const drawn = new Map((op.pages ?? []).map((p) => [p.anchor, p.page]));
   const labels = pageLabels(n, bound.story.blocks, bound.anchors, drawn);
-  const pages = { labels, laid: op.pages !== undefined };
+  const numbers = new Map((op.numbers ?? []).map((x) => [`${x.anchor} ${x.held ?? ""}`, x.number]));
+  const given = (h: Candidate): string | undefined => {
+    const b = bound.story.blocks[h.block];
+    const held = b?.body.k === "opaque" ? (b.body.held ?? []).findIndex((p) => p.para === h.para) : -1;
+    return numbers.get(`${bound.anchors[h.block]} ${held < 0 ? "" : held}`);
+  };
+  const pages = { of: op.numbers === undefined ? (h: Candidate) => labels[h.block] : given, laid: op.pages !== undefined || op.numbers !== undefined };
   const defines: Definition[] = [];
   const fields: ContentsField[] = [];
   const unchecked = { held: 0, unnumbered: 0 };

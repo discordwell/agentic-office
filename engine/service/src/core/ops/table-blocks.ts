@@ -29,7 +29,7 @@ export function blocksProblem(
   literal?: boolean,
 ): RefusalReason | null {
   const cells = kind === "row" || kind === "cell";
-  if (!cells && op.blocks.length === 1 && op.blocks.every(isMovedWhole)) return null;
+  if (kind !== "cell" && op.blocks.length === 1 && op.blocks.every(isMovedWhole)) return null;
   const want = cells ? "cells" : op.blocks.some((b) => b.rows !== undefined) ? "rows" : "text";
   for (const [k, b] of op.blocks.entries()) {
     if ((b.picture !== undefined || b.contents !== undefined) && want === "text") continue;

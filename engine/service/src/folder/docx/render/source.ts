@@ -15,6 +15,7 @@ import type {
   TextBlock,
   ViewContext,
 } from "@agentic-office/contracts";
+import type { Steps } from "@agentic-office/contracts/turns";
 import type { AnchorId, StoryScope } from "@agentic-office/types";
 import type { FieldSpan, OwnPages, Pointing, StyleGap } from "@agentic-office/contracts/folder";
 import { heightWord, type EquationPart, type Script } from "@agentic-office/contracts/marks";
@@ -29,6 +30,7 @@ import {
   shownProperties,
   storedPages,
   headingLevel,
+  heldSteps,
   listIndent,
   paragraphStyleName,
   project,
@@ -39,10 +41,13 @@ import {
   metricPage,
   styleParaProps,
   viewOf,
+  viewSteps,
   type ContentsShown,
   type Named,
   type Protection,
   type StyleSheet,
+  type ViewBlock,
+  type WDoc,
   type WPara,
 } from "../../../core/index.ts";
 import { bookmarkNames, formFacts, slotsInUse, type FormFacts } from "../../../core/constructs/index.ts";
@@ -57,7 +62,7 @@ import type { SharedSpace } from "./look-words.ts";
 import { indentWords, ownLooksInto } from "./own-para.ts";
 import type { MarkFace } from "./faces.ts";
 import { faced } from "./paragraph-face.ts";
-import { keptWith } from "../../../core/kept.ts";
+import { keptByRun, keptWith } from "../../../core/kept.ts";
 import { ownPagesOf, placementOf } from "./placement.ts";
 import { pointingOf, spansOf } from "./pointing.ts";
 import { holdsFields } from "./holds.ts";
@@ -170,49 +175,138 @@ export function storiesOf(state: DocState, view: ViewContext): Projection[] {
   );
 }
 
+/** What blocks say of themselves alone, by their anchors. */
+const noFacts = () => ({
+  styleMarks: new Map<AnchorId, readonly Mark[]>(),
+  tableBorders: new Map<AnchorId, string>(),
+  tableLooks: new Map<AnchorId, readonly string[]>(),
+  rowKeeps: new Set<AnchorId>(),
+  rowHeights: new Map<AnchorId, string>(),
+  cellFills: new Map<AnchorId, string>(),
+  bookmarked: new Set<AnchorId>(),
+  equations: new Map<AnchorId, readonly (readonly EquationPart[] | null)[]>(),
+  cells: new Map<AnchorId, TextBlock>(),
+  listIndents: new Map<AnchorId, readonly string[]>(),
+  styleListed: new Set<AnchorId>(),
+  inlines: new Map<AnchorId, readonly InlineToken[]>(),
+  faces: new Map<AnchorId, RunLook>(),
+  markFaces: new Map<AnchorId, MarkFace>(),
+  paraLooks: new Map<AnchorId, readonly string[]>(),
+});
+type Facts = ReturnType<typeof noFacts>;
+
+function gather(all: Facts, run: Facts): void {
+  for (const key of Object.keys(all) as (keyof Facts)[]) {
+    const [into, from]: [Facts[keyof Facts], unknown] = [all[key], run[key]];
+    if (into instanceof Set) for (const a of from as Set<AnchorId>) into.add(a);
+    else for (const [a, x] of from as Map<AnchorId, never>) into.set(a, x);
+  }
+}
+
+/** A story's blocks, each with the core's own and a cell paragraph's table's shared space, and what they are read by. */
+interface Reading {
+  readonly blocks: readonly ProjectedBlock[];
+  readonly shown: readonly ViewBlock[];
+  readonly spaces: readonly (SharedSpace | undefined)[];
+  readonly named: Named | undefined;
+  readonly scope: StoryScope | undefined;
+  readonly withFaces: boolean;
+  readonly metric: boolean;
+  readonly wdoc: WDoc;
+  /** The look of each paragraph style, by its name. */
+  readonly looks: ReadonlyMap<string, StyleLook>;
+  readonly scripts: readonly Script[];
+  readonly author: string | undefined;
+}
+const factsByRun = keptByRun<Facts>();
+const spacesOf = keptWith<ReturnType<typeof sharedSpaces>>();
+
+function factsOf(o: Reading, from: number, to: number): Facts {
+  const { named, withFaces, wdoc } = o;
+  const { sheet } = wdoc;
+  const facts = noFacts();
+  for (let i = from; i < to; i++) {
+    const [b, source] = [o.blocks[i], o.shown[i]?.source];
+    if (b === undefined) continue;
+    if (b.kind === "table" && source?.k === "tbl" && named !== undefined) {
+      const own = readBorders(named, child(named, child(named, source.table.at, "w:tblPr"), "w:tblBorders"));
+      const drawn = styleBorders(sheet, source.table.styleId);
+      facts.tableBorders.set(b.anchor, bordersText({ ...drawn, ...own }));
+      const words = tableLookWords(named, source.table, withFaces, drawn);
+      if (words.length > 0) facts.tableLooks.set(b.anchor, words);
+    }
+    if (b.kind === "row" && source?.k === "row") {
+      if (keeps(source.row)) facts.rowKeeps.add(b.anchor);
+      if (source.row.height !== null) facts.rowHeights.set(b.anchor, heightWord(source.row.height, o.metric));
+      // A row's grid names its cells in the order its w:tr holds them (projection/table-view.ts).
+      if (withFaces && named !== undefined)
+        b.grid.forEach((g, k) => {
+          const tc = source.row.cells[k]?.at;
+          const fill = tc === undefined ? "none" : cellFill(named, tc);
+          if (fill !== "none") facts.cellFills.set(g.anchor, fill);
+        });
+    }
+    if (!("text" in b) || source?.k !== "p") continue;
+    const { para } = source;
+    if (named !== undefined && holdsBookmark(named, para.at)) facts.bookmarked.add(b.anchor);
+    const shapes = named === undefined ? [] : equationShapes(named, para);
+    if (shapes.length > 0) facts.equations.set(b.anchor, shapes);
+    const id = para.styleId ?? sheet.defaultParagraph;
+    // A cell paragraph shows its own style, whose look styles.md shows as a body line's (styles.ts).
+    const own = withFaces && b.inCell !== null ? ownCell(b, para, sheet) : null;
+    if (own !== null) facts.cells.set(b.anchor, own);
+    if (withFaces && b.kind === "list_item" && b.inCell === null) {
+      facts.listIndents.set(b.anchor, indentWords(listIndent(wdoc, para, id)));
+      if ((para.numPr?.numId ?? null) === null) facts.styleListed.add(b.anchor);
+    }
+    const style = b.inCell === null ? o.looks.get(b.style) : undefined;
+    const face = withFaces ? faced(b, para, wdoc, markPending(named, para, o.author), o.scripts) : null;
+    if (face !== null) {
+      facts.inlines.set(b.anchor, face.inline);
+      facts.faces.set(b.anchor, face.style);
+      facts.markFaces.set(b.anchor, face.mark);
+      ownLooksInto(facts.paraLooks, b.anchor, named, para, style ?? { cell: lookOf(sheet, id), shared: o.spaces[i] });
+    }
+    facts.styleMarks.set(b.anchor, styleMarksOf(sheet, para));
+  }
+  return facts;
+}
+
 /**
  * The folder's source from each story read whole and the draft's package. Throws when a projection is not its
  * story whole, which is the caller's mistake, not the document's. `withFaces`: each text carries its own face.
  */
-export function folderSource(
+export function* folderSource(
   stories: readonly Projection[],
   doc: OpenDocument,
   withFaces = false,
-): FolderSource {
-  const view = viewOf(doc);
+): Steps<FolderSource> {
+  const view = yield* viewSteps(doc);
   const sheet = view.wdoc.sheet;
+  yield;
   const slots = slotsInUse(view);
+  yield;
   const scripts = slots.map((s) => SLOT_SCRIPT[s]);
-  const styleMarks = new Map<AnchorId, readonly Mark[]>();
+  const facts = noFacts();
   const looks = new Map<string, StyleLook>();
-  const tableBorders = new Map<AnchorId, string>();
-  const tableLooks = new Map<AnchorId, readonly string[]>();
-  const rowKeeps = new Set<AnchorId>();
+  const ids = new Map<string, string | null>();
   const captions: AnchorId[] = [];
-  const bookmarked = new Set<AnchorId>();
   const held = new Set<AnchorId>();
   const asItIs = new Set<AnchorId>();
   const places = heldPlaces(view.wdoc);
+  yield;
   const standsOn = new Map<AnchorId, AnchorId>();
-  const faces = new Map<AnchorId, RunLook>();
-  const markFaces = new Map<AnchorId, MarkFace>();
-  const inlines = new Map<AnchorId, readonly InlineToken[]>();
-  const paraLooks = new Map<AnchorId, readonly string[]>();
   const shared = new Map<WPara, SharedSpace>();
-  const cellFills = new Map<AnchorId, string>();
-  const rowHeights = new Map<AnchorId, string>();
   const bodyPart = view.wdoc.stories.find((s) => s.scope === "body")?.named;
   const metric = bodyPart !== undefined && metricPage(bodyPart);
-  const listIndents = new Map<AnchorId, readonly string[]>();
-  const styleListed = new Set<AnchorId>();
-  const cells = new Map<AnchorId, TextBlock>();
-  const equations = new Map<AnchorId, (readonly EquationPart[] | null)[]>();
+  const notes = [...view.wdoc.noteNumbers].join();
   const shownStories: ShownStory[] = [];
   let pointing: Pointing[] = [];
   let spans: FieldSpan[] = [];
   let copies: string[] = [];
   let sections: SectionLines | undefined;
   for (const p of stories) {
+    yield;
     const scope = p.blocks[0]?.scope;
     const shown =
       view.stories.find((s) => s.scope === scope)?.blocks.filter((b) => b.kind !== "cell") ?? [];
@@ -221,6 +315,7 @@ export function folderSource(
     const story = view.wdoc.stories.find((s) => s.scope === scope);
     const named = story?.named;
     const stands = scope === "body" && named !== undefined ? goAsTheyStand(named) : undefined;
+    yield;
     if (story !== undefined)
       shownStories.push({
         part: story.part,
@@ -229,8 +324,11 @@ export function folderSource(
         sources: shown.map((s) => s.source),
       });
     if (withFaces && scope === "body" && named !== undefined) {
-      pointing = pointingOf(view.wdoc, named, p.blocks, shown);
+      pointing = yield* pointingOf(view.wdoc, named, p.blocks, shown);
+      yield* heldSteps(doc);
+      yield;
       spans = spansOf(named, p.blocks, shown, contentsRebuilt(doc));
+      yield;
       copies = story === undefined ? [] : [...fieldCopies(story, view.wdoc).keys()];
       const marks = p.blocks.flatMap((b, i) => {
         const s = shown[i]?.source;
@@ -238,111 +336,90 @@ export function folderSource(
       });
       sections = sectionLines(named, marks, view.stories);
     }
+    yield;
     for (const [a, on] of standsOnOf(p.blocks, shown)) standsOn.set(a, on);
+    for (const { source } of shown) if (source.k === "tbl") for (const [para, space] of spacesOf(source.table, [], () => sharedSpaces(source.table))) shared.set(para, space);
+    yield;
+    const spaces = shown.map(({ source }) => (source.k === "p" ? shared.get(source.para) : undefined));
+    // Two styles of one name show the look of the first, wherever its line stands: then nothing is kept.
+    let oneName: object | null = null;
     p.blocks.forEach((b, i) => {
       const source = shown[i]?.source;
-      if (b.kind === "table" && source?.k === "tbl" && named !== undefined) {
-        const pr = child(named, child(named, source.table.at, "w:tblPr"), "w:tblBorders");
-        const own = readBorders(named, pr);
-        const drawn = styleBorders(sheet, source.table.styleId);
-        tableBorders.set(b.anchor, bordersText({ ...drawn, ...own }));
-        for (const [p, space] of sharedSpaces(source.table)) shared.set(p, space);
-        const words = tableLookWords(named, source.table, withFaces, drawn);
-        if (words.length > 0) tableLooks.set(b.anchor, words);
-      }
-      if (b.kind === "row" && source?.k === "row" && keeps(source.row)) rowKeeps.add(b.anchor);
-      if (b.kind === "row" && source?.k === "row" && source.row.height !== null)
-        rowHeights.set(b.anchor, heightWord(source.row.height, metric));
-      // A row's grid names its cells in the order its w:tr holds them (projection/table-view.ts).
-      if (withFaces && b.kind === "row" && source?.k === "row" && named !== undefined)
-        b.grid.forEach((g, k) => {
-          const tc = source.row.cells[k]?.at;
-          const fill = tc === undefined ? "none" : cellFill(named, tc);
-          if (fill !== "none") cellFills.set(g.anchor, fill);
-        });
+      if (source?.k === "row" && b.kind === "row" && stands?.has(source.row.at) === true && source.row.cells.every((x) => x.vmerge === null)) asItIs.add(b.anchor);
       if (!("text" in b) || source?.k !== "p") return;
-      if (named !== undefined && holdsBookmark(named, source.para.at)) bookmarked.add(b.anchor);
+      const id = source.para.styleId ?? sheet.defaultParagraph;
+      const name = b.inCell === null ? b.style : withFaces ? paragraphStyleName(sheet, source.para.styleId) : null;
+      if (name !== null) {
+        styleLook(looks, sheet, name, id, slots);
+        if (ids.get(name) !== id && ids.has(name)) oneName = {};
+        ids.set(name, id);
+      }
       if (scope === "body" && places.has(source.para.at)) held.add(b.anchor);
       if (stands?.has(source.para.at) === true) asItIs.add(b.anchor);
-      const shapes = named === undefined ? [] : equationShapes(named, source.para);
-      if (shapes.length > 0) equations.set(b.anchor, shapes);
-      const id = source.para.styleId ?? sheet.defaultParagraph;
-      // A cell paragraph shows its own style, whose look styles.md shows as a body line's (styles.ts).
-      const own = withFaces && b.inCell !== null ? ownCell(b, source.para, sheet) : null;
-      if (own !== null) {
-        cells.set(b.anchor, own);
-        styleLook(looks, sheet, own.style, id, slots);
-      }
-      if (withFaces && b.kind === "list_item" && b.inCell === null) {
-        listIndents.set(b.anchor, indentWords(listIndent(view.wdoc, source.para, id)));
-        if ((source.para.numPr?.numId ?? null) === null) styleListed.add(b.anchor);
-      }
-      const style = b.inCell === null ? styleLook(looks, sheet, b.style, id, slots) : undefined;
-      const face = withFaces
-        ? faced(b, source.para, view.wdoc, markPending(named, source.para, stories[0]?.header.editAuthor), scripts)
-        : null;
-      if (face !== null) {
-        inlines.set(b.anchor, face.inline);
-        faces.set(b.anchor, face.style);
-        markFaces.set(b.anchor, face.mark);
-        const cell = { cell: lookOf(sheet, id), shared: shared.get(source.para) };
-        ownLooksInto(paraLooks, b.anchor, named, source.para, style ?? cell);
-      }
-      const kept = source.para.para.keepNext ?? styleParaProps(sheet, id).keepNext === true;
-      if (b.style.toLowerCase() === "caption" && p.blocks[i + 1]?.kind === "table" && !kept)
-        captions.push(b.anchor);
-      styleMarks.set(b.anchor, styleMarksOf(sheet, source.para));
+      if (b.style.toLowerCase() !== "caption" || p.blocks[i + 1]?.kind !== "table") return;
+      if (!(source.para.para.keepNext ?? styleParaProps(sheet, id).keepNext === true)) captions.push(b.anchor);
     });
+    const read: Reading = { blocks: p.blocks, shown, spaces, named, scope, withFaces, metric, wdoc: view.wdoc, looks, scripts, author: stories[0]?.header.editAuthor };
+    const by = [scope, withFaces, metric, sheet, view.wdoc.numbering, notes, slots.join(), read.author, oneName];
+    for (const run of factsByRun(shown, [p.blocks, spaces], by, (from, to) => factsOf(read, from, to))) {
+      gather(facts, run);
+      yield;
+    }
   }
   const header = stories[0]?.header;
   if (header === undefined) throw new Error("a folder needs the body's projection");
+  yield;
   const every = everyChange(shownStories, view.wdoc, header.editAuthor);
+  yield;
   const blocks = stories.flatMap((p) => p.blocks);
   const language = shownLanguages(doc);
   const marked = language === undefined ? undefined : shownMarks(doc);
   const pageCount = storedPages(doc);
   const bookmarks = bookmarkNames(view.wdoc);
   const protection = protectionOf(doc);
+  yield;
+  const contents = withFaces ? { contents: contentsShown(doc) } : {};
+  yield;
+  const forms = formFacts(view);
+  yield;
+  const changes = [...changeCount(doc).authors].map(([author, n]) => ({ author, n, yours: author === header.editAuthor }));
+  yield;
   return {
     header,
     blocks: blocks.map((b) =>
       withChanges(
-        withInline(cells.get(b.anchor) ?? b, inlines.get(b.anchor)),
+        withInline(facts.cells.get(b.anchor) ?? b, facts.inlines.get(b.anchor)),
         every.more.get(b.anchor),
       ),
     ),
     end: every.end,
-    changes: [...changeCount(doc).authors].map(([author, n]) => ({
-      author,
-      n,
-      yours: author === header.editAuthor,
-    })),
-    styleMarks,
+    changes,
+    styleMarks: facts.styleMarks,
     looks,
-    tableBorders,
-    tableLooks,
-    rowKeeps,
-    ...(rowHeights.size === 0 ? {} : { rowHeights }),
+    tableBorders: facts.tableBorders,
+    tableLooks: facts.tableLooks,
+    rowKeeps: facts.rowKeeps,
+    ...(facts.rowHeights.size === 0 ? {} : { rowHeights: facts.rowHeights }),
     placement: placementOf(doc),
     ownPages: ownPagesOf(doc),
     protection,
     captions,
-    ...(equations.size === 0 ? {} : { equations }),
+    ...(facts.equations.size === 0 ? {} : { equations: facts.equations }),
     ...(withFaces
       ? {
-          faces,
-          markFaces,
-          paraLooks,
-          cellFills,
-          listIndents,
-          styleListed,
+          faces: facts.faces,
+          markFaces: facts.markFaces,
+          paraLooks: facts.paraLooks,
+          cellFills: facts.cellFills,
+          listIndents: facts.listIndents,
+          styleListed: facts.styleListed,
           gaps: styleGaps(sheet),
           pointing,
           spans,
           copies,
-          unused: unusedStyles(sheet, [...blocks, ...cells.values()]),
-          unseen: unseenLooks(sheet, [...blocks, ...cells.values()], looks, slots),
-          contents: contentsShown(doc),
+          unused: unusedStyles(sheet, [...blocks, ...facts.cells.values()]),
+          unseen: unseenLooks(sheet, [...blocks, ...facts.cells.values()], looks, slots),
+          ...contents,
         }
       : {}),
     properties: {
@@ -351,11 +428,11 @@ export function folderSource(
       ...(marked === undefined ? {} : { marked }),
       ...(protection !== null || holdsFields(blocks) ? { editing: shownEditing(protection) } : {}),
     },
-    forms: formFacts(view.stories.flatMap((s) => s.blocks)),
+    forms,
     ...(sections === undefined ? {} : { sections }),
     ...(pageCount === null ? {} : { pageCount }),
     ...(bookmarks.length === 0 ? {} : { bookmarks }),
-    ...(bookmarked.size === 0 ? {} : { bookmarked, held }),
+    ...(facts.bookmarked.size === 0 ? {} : { bookmarked: facts.bookmarked, held }),
     ...(asItIs.size === 0 ? {} : { asItIs }),
     ...(standsOn.size === 0 ? {} : { standsOn }),
   };

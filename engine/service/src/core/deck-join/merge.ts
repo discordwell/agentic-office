@@ -131,18 +131,13 @@ export class Merge {
   }
 
   /**
-   * Both changed what this act changed: whether theirs is to stand. An act is told once. `wrote`: who wrote words in what
-   * the other took out, which stand whoever is preferred.
+   * Both changed what this act changed: whether theirs is to stand. An act is told once. `wrote`: whose words stand
+   * there whatever is preferred, as the other took out what they were written into.
    */
   clash(act: Act, now: Place | null, wrote: "now" | "theirs" | null = null): boolean {
     const stands = wrote ?? this.prefer;
     if (!this.clashes.some((c) => c.act === act)) this.clashes.push({ act, now, stands });
     return stands === "theirs";
-  }
-
-  /** Both put words in at one place of a line, and both stand. */
-  beside(at: Place): void {
-    this.notes.push({ code: "both_put_in", said: "Both sides put words in at one place of this line, and both stand: those of `now` first.", at });
   }
 
   /** The edits handed to the plan. */

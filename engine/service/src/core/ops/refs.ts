@@ -4,6 +4,7 @@
 // step first (captions.ts), as a reference to one shows it. The fields whose result needs a layout or a rebuild, a
 // table of contents and page numbers, are counted, not refreshed.
 import type { ApplyContext, DocState, OpEffect, ReceiptNote } from "@agentic-office/contracts";
+import { atOnce, type Steps } from "@agentic-office/contracts/turns";
 import {
   type AnchorId,
   type OpId,
@@ -13,16 +14,21 @@ import {
 } from "@agentic-office/types";
 import { bindAnchors } from "../anchors/bind.ts";
 import { replaceParts } from "../opc/index.ts";
+import { deletedNotes } from "../projection/flatten.ts";
+import { keptWith } from "../kept.ts";
 import type { ViewBlock } from "../projection/model.ts";
-import { viewOf } from "../projection/view.ts";
+import { viewOf, viewSteps } from "../projection/view.ts";
 import { acceptRevisions, idFloor, rejectRevisions, RevisionIds } from "../revisions/write/index.ts";
 import { revisionsOf } from "../revisions/registry/index.ts";
 import {
   attr,
   child,
   fieldName,
+  placesAmong,
+  placesOf,
   type Named,
   type Piece,
+  type WDoc,
   type WPara,
 } from "../wml/index.ts";
 import { spliceXml, type XmlSplice } from "../xml/index.ts";
@@ -77,23 +83,39 @@ export function numbersByPara(state: DocState): ReadonlyMap<number, Counted> {
 const markDeleted = (n: Named, p: number): boolean =>
   child(n, child(n, child(n, p, "w:pPr"), "w:rPr"), "w:del") >= 0;
 
+const NOTES: Readonly<Record<string, "fn" | "en">> = { "w:footnoteReference": "fn", "w:endnoteReference": "en" };
+/** The note whose mark in the text is `at`, "fn:<w:id>". */
+const noteAt = (n: Named, at: number | undefined): string => (at === undefined ? "" : `${NOTES[n.name[at] ?? ""]}:${attr(n, at, "w", "id")}`);
+/** The numbers of the notes without those that are `going`. */
+function countsOf(wdoc: WDoc, going: ReadonlySet<string>): ReadonlyMap<string, string> {
+  const past = { fn: 0, en: 0 };
+  return new Map([...wdoc.noteNumbers].sort(([, a], [, b]) => a - b).map(([key, number]) => {
+    const kind = key.startsWith("fn:") ? "fn" : "en";
+    if (going.has(key)) past[kind] += 1;
+    return [key, `${number - past[kind]}`] as const;
+  }));
+}
+
 /**
  * By bookmark name, what the bookmark stands for: the body paragraph that holds its start, or the next one; none for
- * one struck with its words and its paragraph.
+ * one struck with its words and its paragraph. `going`: the notes that a direct write takes out, "fn:<w:id>", which
+ * its tracked draft still counts.
  */
-export function targets(
-  state: DocState,
-  numbers: ReadonlyMap<number, Counted> = numbersByPara(state),
-): ReadonlyMap<string, Target> {
-  const n = viewOf(state.doc).wdoc.stories.find((s) => s.scope === "body")?.named;
+export const targets = (state: DocState, numbers?: ReadonlyMap<number, Counted>, going?: ReadonlySet<string>): ReadonlyMap<string, Target> =>
+  targetsBy(viewOf(state.doc), [numbers, going], () => targetsIn(state, numbers ?? numbersByPara(state), going ?? new Set()));
+const targetsBy = keptWith<ReadonlyMap<string, Target>>();
+
+function targetsIn(state: DocState, numbers: ReadonlyMap<number, Counted>, going: ReadonlySet<string>): ReadonlyMap<string, Target> {
+  const { wdoc } = viewOf(state.doc);
+  const n = wdoc.stories.find((s) => s.scope === "body")?.named;
   const out = new Map<string, Target>();
   if (n === undefined) return out;
+  const notes = placesAmong(n, Object.keys(NOTES));
+  const counts = notes.length === 0 ? new Map<string, string>() : countsOf(wdoc, going);
   const moved = movedTo(state);
   const ends = new Map<string, number>();
-  for (let i = 0; i < n.t.count; i++)
-    if (n.name[i] === "w:bookmarkEnd") ends.set(attr(n, i, "w", "id") ?? "", i);
-  for (let i = 0; i < n.t.count; i++) {
-    if (n.name[i] !== "w:bookmarkStart") continue;
+  for (const i of placesOf(n, "w:bookmarkEnd")) ends.set(attr(n, i, "w", "id") ?? "", i);
+  for (const i of placesOf(n, "w:bookmarkStart")) {
     const name = attr(n, i, "w", "name");
     if (name === undefined || out.has(name)) continue;
     const para = paraAt(n, i);
@@ -104,6 +126,7 @@ export function targets(
     out.set(name, {
       numbers: numbers.get(at)?.numbers ?? [],
       words: whole ? textBetween(n, i, end) : null,
+      note: counts.get(noteAt(n, notes.find((x) => x > i && x < end))) ?? null,
       at,
       moved: at !== para,
     });
@@ -176,7 +199,7 @@ function withResults(base: DocState, w: Draft, first: OpId, ids: RevisionIds, r:
   for (const anchor of anchors)
     if (
       !changed.some((c) => c.anchor === anchor) &&
-      !w.effect.inserted.some((c) => c.anchor === anchor)
+      !w.effect.inserted.some((c) => c.anchor === anchor && c.moved !== true)
     )
       changed.push({
         op: first,
@@ -205,21 +228,27 @@ function withResults(base: DocState, w: Draft, first: OpId, ids: RevisionIds, r:
  * batch's first operation, and a note of the fields left as they were. Null when a part no longer reads. `other`: a
  * state besides the base whose numbers a field may show, as Word leaves one until it is updated.
  */
-export function withRefs(
+export const withRefs = (...given: Parameters<typeof refsSteps>): (Draft & { readonly notes: ReceiptNote[] }) | null => atOnce(refsSteps(...given));
+
+/** As withRefs, in steps. */
+export function* refsSteps(
   base: DocState,
   draft: DocState,
   w: Written,
   first: OpId,
   ctx: Pick<ApplyContext, "mode" | "stamp" | "floor">,
   other: DocState | null = null,
-): (Draft & { readonly notes: ReceiptNote[] }) | null {
+): Steps<(Draft & { readonly notes: ReceiptNote[] }) | null> {
   const idsOf = (state: DocState): RevisionIds => new RevisionIds(idFloor(state.doc, ctx.floor));
   const some = idsOf(draft);
   const before = other === null ? [base] : [base, other];
   const numbered = withResults(base, { ...w, state: draft }, first, some, recounted(before, draft, some, ctx));
   if (numbered === null) return null;
+  yield* viewSteps(numbered.state.doc);
+  yield;
   const more = idsOf(numbered.state);
-  const r = refreshRefs(before, numbered.state, more, ctx);
+  const r = yield* refreshRefs(before, numbered.state, more, ctx);
+  yield;
   const out = withResults(base, numbered, first, more, r);
   const notes: ReceiptNote[] = r.left.length === 0 ? [] : [{ note: "fields_left", fields: r.left }];
   return out === null ? null : { ...out, notes };
@@ -237,7 +266,7 @@ export const NO_EFFECT: OpEffect = {
   parts: [],
 };
 
-const COUNTS = /\b(?:REF|PAGEREF|STYLEREF|SEQ|TOC)\b/u;
+const COUNTS = /\b(?:REF|NOTEREF|PAGEREF|STYLEREF|SEQ|TOC)\b/u;
 
 /**
  * The draft that decisions on pending changes left, with the numbers of its captions and references as its clauses have
@@ -302,16 +331,20 @@ function refreshed(
 }
 
 /** The REF fields of every story that show what the write changed, each written as Word would show it now. */
-function refreshRefs(
+function* refreshRefs(
   before: readonly DocState[],
   draft: DocState,
   ids: RevisionIds,
   ctx: Pick<ApplyContext, "mode" | "stamp">,
-): RefsDone {
+): Steps<RefsDone> {
   const { stamp } = ctx;
   const view = viewOf(draft.doc);
   const was = before.map((state) => targets(state));
-  const now = targets(draft);
+  yield;
+  const struck = ctx.mode === "direct" ? deletedNotes(view.wdoc) : new Set<string>();
+  const had = struck.size === 0 || before[0] === undefined ? struck : deletedNotes(viewOf(before[0].doc).wdoc);
+  const now = targets(draft, undefined, new Set([...struck].filter((k) => !had.has(k))));
+  yield;
   const made = ctx.mode === "tracked" ? markCopies(draft, view.wdoc, ids, stamp) : NO_COPIES;
   const movedHere = new Set(movedTo(draft).values());
   const changes = { was, now, copies: made.names, movedHere, ids, stamp, direct: ctx.mode === "direct" };
@@ -319,15 +352,17 @@ function refreshRefs(
   const renumbered = [...(was[0] ?? [])].some(
     ([name, t]) => own(t) !== undefined && own(now.get(name)) !== own(t),
   );
+  yield;
   const sources = new Set<ViewBlock["source"]>();
   const splices = new Map<PartName, XmlSplice[]>(made.part === null ? [] : [[made.part, [...made.splices]]]);
   const left = new Set<string>();
-  view.stories.forEach((story, k) => {
+  for (const [k, story] of view.stories.entries()) {
     const n = view.wdoc.stories[k]?.named;
-    if (n === undefined) return;
+    if (n === undefined) continue;
     const led = made.names.size === 0 ? [] : pointersIn(n);
     const references = new Set(led.flatMap((p) => (p.k === "reference" ? [p.at] : [])));
-    for (const { source } of story.blocks)
+    for (const { source } of story.blocks) {
+      yield;
       for (const p of parasIn(source))
         for (const f of fieldsIn(p.pieces)) {
           const kind = fieldName(f.instr);
@@ -340,6 +375,7 @@ function refreshRefs(
           splices.set(story.part, [...(splices.get(story.part) ?? []), ...done.splices]);
           sources.add(source);
         }
-  });
+    }
+  }
   return { sources, splices, left: [...left] };
 }

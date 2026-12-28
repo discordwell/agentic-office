@@ -5,12 +5,16 @@
 // gives one space.
 import type { CellValue } from "@agentic-office/contracts";
 import type { NumberFormatKind } from "./model.ts";
+import { AMERICAN_HABITS, inEnglish, type Habits } from "./habits.ts";
 import { isMinute, renderDate } from "./numfmt-date.ts";
 import { digitsOf, renderDigits, roundDigits } from "./numfmt-number.ts";
 import { literalOf, parseCode, type Section, type Tok } from "./numfmt-parse.ts";
 
 export type Rendered = { readonly shown: string } | { readonly notRendered: true };
 const NOT: Rendered = { notRendered: true };
+
+/** A tag of a language of English, [$-409]: the last two digits of its number say which language it is. */
+const ENGLISH_TAG = /\[\$[^\]]*-[0-9A-F]*09\]/iu;
 
 const parsed = new Map<string, readonly Section[]>();
 function sectionsOf(code: string): readonly Section[] {
@@ -53,10 +57,10 @@ export function generalText(x: number): string {
 }
 
 /** A section of literals only, or literals around General, for x >= 0. */
-function plainSection(toks: readonly Tok[], x: number): string | null {
+function plainSection(toks: readonly Tok[], x: number, h: Habits): string | null {
   let out = "";
   for (const t of toks) {
-    const lit = t.k === "general" ? generalText(x) : literalOf(t);
+    const lit = t.k === "general" ? generalText(x).replace(".", h.decimal) : literalOf(t);
     if (lit === null) return null;
     out += lit;
   }
@@ -112,23 +116,23 @@ function choose(sections: readonly Section[], v: number): Chosen | null {
   return { section: a, minus: false };
 }
 
-function renderSection(s: Section, x: number, date1904: boolean): string | null {
+function renderSection(s: Section, x: number, date1904: boolean, h: Habits): string | null {
   const toks = s.toks;
   if (toks.some((t) => t.k === "unsupported")) return null;
-  if (s.isDate) return renderDate(toks, x, date1904);
-  if (toks.some((t) => t.k === "digit")) return renderDigits(toks, x);
-  if (toks.length === 1 && toks[0]?.k === "at") return generalText(x);
-  return plainSection(toks, x);
+  if (s.isDate) return renderDate(toks, x, date1904, h);
+  if (toks.some((t) => t.k === "digit")) return renderDigits(toks, x, h);
+  if (toks.length === 1 && toks[0]?.k === "at") return generalText(x).replace(".", h.decimal);
+  return plainSection(toks, x, h);
 }
 
-function renderNumeric(n: number, code: string, date1904: boolean): Rendered {
+function renderNumeric(n: number, code: string, date1904: boolean, h: Habits): Rendered {
   const sections = sectionsOf(code);
   const chosen = choose(sections, n);
   if (chosen === null) return NOT;
   const { section, minus } = chosen;
   // A date shows its serial's own sign: Excel draws #### for a negative date.
   const x = section.isDate ? n : Math.abs(n);
-  const text = renderSection(section, x, date1904);
+  const text = renderSection(section, x, date1904, h);
   if (text === null) return NOT;
   return { shown: minus && !section.isDate ? `-${text}` : text };
 }
@@ -181,15 +185,16 @@ export const showsHours = (code: string): boolean =>
     (t) => t.k === "elapsed" || (t.k === "date" && (t.unit === "h" || t.unit === "s")),
   );
 
-export function renderNumber(value: CellValue, code: string, date1904: boolean): Rendered {
+/** `habits`: those of the country whose Excel shows it. */
+export function renderNumber(value: CellValue, code: string, date1904: boolean, habits: Habits = AMERICAN_HABITS): Rendered {
   switch (value.kind) {
     case "bool":
-      return { shown: value.b ? "TRUE" : "FALSE" };
+      return { shown: habits.truths[value.b ? 0 : 1] };
     case "error":
       return { shown: value.e };
     case "text":
       return renderText(value.s, code);
     case "number":
-      return Number.isFinite(value.n) ? renderNumeric(value.n, code, date1904) : NOT;
+      return Number.isFinite(value.n) ? renderNumeric(value.n, code, date1904, ENGLISH_TAG.test(code) ? inEnglish(habits) : habits) : NOT;
   }
 }

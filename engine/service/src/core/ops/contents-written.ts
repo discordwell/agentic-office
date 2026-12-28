@@ -3,6 +3,7 @@
 // whole; a new one a paragraph of its own; and the bookmark a new entry's link needs around its heading.
 import type { TurnStamp } from "@agentic-office/types";
 import type { TocField } from "../contents/fields.ts";
+import { symbolAt } from "../contents/listed.ts";
 import { deleted } from "../contents/struck.ts";
 import type { RevisionIds } from "../revisions/write/index.ts";
 import { changeProperties } from "../revisions/write/props.ts";
@@ -12,10 +13,11 @@ import {
   markRevision,
   newRun,
   openRevision,
+  runContent,
   wAt,
   type W,
 } from "../revisions/write/xml.ts";
-import { child, children, type Named, type WPara } from "../wml/index.ts";
+import { attr, child, children, type Named, type WPara } from "../wml/index.ts";
 import { elementRange, textContent, TOKEN, type XmlSplice } from "../xml/index.ts";
 import type { Line, NewPara } from "./contents-lines.ts";
 import type { Region } from "./diff.ts";
@@ -78,9 +80,10 @@ function shownBy(n: Named, from: number, to: number): Shown[] {
   for (let i = from; i < to; i++) {
     const run = n.t.parent[i] ?? -1;
     const text = n.name[i] === "w:t";
-    if (n.t.kind[i] === TOKEN.end || n.name[run] !== "w:r" || (!text && n.name[i] !== "w:tab")) continue;
+    const sign = n.name[i] === "w:tab" ? "⇥" : symbolAt(n, i);
+    if (n.t.kind[i] === TOKEN.end || n.name[run] !== "w:r" || (!text && sign === "")) continue;
     if (deleted(n, i)) continue;
-    const words = text ? textContent(n.t, i) : "⇥";
+    const words = text ? textContent(n.t, i) : sign;
     const span = { from: at, to: at + words.length };
     out.push({ run, el: i, seg: text ? { k: "text", text: words, ...span } : { k: "char", ...span } });
     at += words.length;
@@ -141,13 +144,50 @@ function retyped(n: Named, f: TocField, line: Extract<Line, { k: "retyped" }>, h
   return [...(props?.ok === true ? [props.splice] : []), ...struck, { from: to, to, text }];
 }
 
+/** The runs that end the code and the result of the last field of an entry that shows its page number, `page`, and nothing else; null for none. */
+export function pageField(n: Named, para: WPara, page: string): { readonly separate: number; readonly end: number } | null {
+  let found: { readonly separate: number; readonly end: number } | null = null;
+  const open: { code: string; separate: number }[] = [];
+  for (let i = para.at; i < (n.t.pair[para.at] ?? para.at); i++) {
+    const last = open.at(-1);
+    if (n.t.kind[i] === TOKEN.end || (n.name[i] !== "w:instrText" && n.name[i] !== "w:fldChar") || deleted(n, i)) continue;
+    if (n.name[i] === "w:instrText" && last !== undefined) last.code += textContent(n.t, i);
+    const type = attr(n, i, "w", "fldCharType");
+    if (type === "begin") open.push({ code: "", separate: -1 });
+    else if (type === "separate" && last !== undefined) last.separate = runOf(n, i);
+    else if (type === "end") {
+      const done = open.pop();
+      if (done !== undefined && done.separate >= 0 && /^\s*PAGEREF\b/iu.test(done.code)) found = { separate: done.separate, end: runOf(n, i) };
+    }
+  }
+  if (found === null || (page === "" && n.t.parent[found.separate] !== n.t.parent[found.end])) return null;
+  const shown = shownBy(n, found.separate, found.end);
+  const text = shown.map(({ el, seg }) => (seg.k === "text" ? seg.text : n.name[el] === "w:tab" ? "⇥" : symbolAt(n, el))).join("");
+  return text === page ? found : null;
+}
+
+/** A page number written where its field shows it, in the look and in the pending change that it has there. */
+function paged(n: Named, { para, was, page }: Extract<Line, { k: "paged" }>): XmlSplice[] {
+  const at = pageField(n, para, was);
+  if (at === null) return [];
+  const w = wAt(n.t, at.separate);
+  const [first, ...more] = shownBy(n, at.separate, at.end);
+  if (first !== undefined)
+    return [{ ...elementRange(n.t, first.el), text: runContent(w, page) }, ...more.map((s) => ({ ...elementRange(n.t, s.el), text: "" }))];
+  const before = shownBy(n, para.at + 1, at.separate).at(-1)?.run;
+  const { from } = elementRange(n.t, at.end);
+  return [{ from, to: from, text: newRun(w, before === undefined ? "" : looksOf(n, before), page) }];
+}
+
 /** The splices that make one line of the plan of its paragraph; none for one kept, struck or new. */
 export const entrySplices = (n: Named, f: TocField, line: Line, hand: Hand): XmlSplice[] =>
   line.k === "edited"
     ? editedEntry(n, within(n, f, line.para), line.regions, hand)
     : line.k === "retyped"
       ? retyped(n, f, line, hand)
-      : [];
+      : line.k === "paged"
+        ? paged(n, line)
+        : [];
 
 /** The splices that put a bookmark around a paragraph's words, as Word's _Toc ones stand around a heading's. */
 export function markSplices(n: Named, mark: NewMark, ids: RevisionIds): XmlSplice[] {

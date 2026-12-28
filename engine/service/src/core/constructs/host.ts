@@ -21,6 +21,7 @@ import type { Named, NotePartKind, WDoc } from "../wml/index.ts";
 import type { XmlSplice } from "../xml/index.ts";
 import type { ShownBy } from "../fields/write.ts";
 import type { Edge } from "./edges.ts";
+import type { OwnLook } from "./note-look.ts";
 import type { LinkWork } from "./write-link.ts";
 
 type Mutable<T> = { -readonly [K in keyof T]: T[K] extends readonly (infer E)[] ? E[] : T[K] };
@@ -50,6 +51,8 @@ export interface NotesWork {
   /** The part, or its new name when the package lacks it. */
   readonly part: PartName;
   readonly exists: boolean;
+  /** How the part's own notes look (note-look.ts). */
+  readonly like: OwnLook | null;
   next: number;
   readonly xml: string[];
 }

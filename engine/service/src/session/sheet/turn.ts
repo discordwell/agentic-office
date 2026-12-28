@@ -10,7 +10,7 @@ import type {
   WorkbookHeader,
 } from "@agentic-office/contracts";
 import type { CellAt, DraftRev, SheetOp } from "@agentic-office/types";
-import { addressOf, cellOfKey, keyOf } from "../../core/calc/index.ts";
+import { addressOf, askedAt, cellOfKey, keyOf, type TrustAsk } from "../../core/calc/index.ts";
 import { mapForward } from "../../core/refs/map.ts";
 import { uncrossed } from "../../core/refs/restored.ts";
 import { laysPages } from "../../core/printing/index.ts";
@@ -86,12 +86,9 @@ export function inBase(view: SheetView, at: CellAt): CellAt | null {
   return p;
 }
 
-/** The open check's trust of a formula cell at its address in this draft; undefined for a cell the turn wrote. */
-export function trustOf(view: SheetView, at: CellAt): Trust | undefined {
-  if (view.state.turn.declared.has(keyOf(at))) return undefined;
-  const was = inBase(view, at);
-  return was === null ? undefined : view.state.open.trust.get(keyOf(was));
-}
+/** The trust of the base's formula cells at their addresses in this draft; undefined for a cell the turn wrote. */
+export const trustedIn = (view: SheetView): TrustAsk =>
+  askedAt(view.state.trusted, (at) => (view.state.turn.declared.has(keyOf(at)) ? null : inBase(view, at)));
 
 /** Each formula cell the open check could not compute here, at its address in this draft: a read's "not computed here". */
 export function untrustedAt(view: SheetView): CellAt[] {

@@ -1,8 +1,11 @@
 // Which page of one state of a file is which page of another. A page has no name that every program keeps, so it is
 // known by what it prints: its streams as they stand in the file, else its words, else its place among the rest.
 import { digest } from "@agentic-office/crypto/keyless";
+import { blackDrawn } from "@agentic-office/service/core/pdf/black";
 import { arrayOf, dictOf, refOf, type ObjectDoc, type PdfValue } from "@agentic-office/service/core/pdf/objects";
 import { pageTree, resolve, type PageNode } from "@agentic-office/service/core/pdf/read";
+import type { Box } from "../types.ts";
+import type { Read } from "./open.ts";
 import type { PdfLine } from "./types.ts";
 
 /** A page as it is known again. */
@@ -21,12 +24,33 @@ export interface PagesPaired {
   readonly alike: ReadonlySet<number>;
   /** Those that stand in another order among the rest than they did: as few as say it all. */
   readonly moved: ReadonlySet<number>;
+  /** The black boxes that pages of the new file have, by their place from 0, and the old ones had not. */
+  readonly black?: ReadonlyMap<number, readonly Box[]>;
 }
 
 /** Every page is the one that it was, and prints what it printed. */
 export function asTheyWere(count: number): PagesPaired {
   const all = Array.from({ length: count }, (_, i) => i);
   return { was: all, alike: new Set(all), moved: new Set() };
+}
+
+/** The pages paired, with what is blacked out on each. */
+export function withBlack(pages: PagesPaired, old: Read, now: Read): PagesPaired {
+  const nodes = new Map([old, now].map((r) => [r, pageTree(r.doc)] as const));
+  const boxes = (read: Read, i: number | null): Box[] => {
+    const node = nodes.get(read)?.[i ?? -1];
+    const drawn = [...(read.model.pages[i ?? -1]?.darkBoxes ?? []).map((b) => b.rect), ...(node === undefined ? [] : blackDrawn(read.doc, node))];
+    return drawn.map((r) => [r.x0, r.top, r.x1 - r.x0, r.bottom - r.top] as const);
+  };
+  const black = new Map(
+    pages.was.flatMap((i, j) => {
+      if (pages.alike.has(j)) return [];
+      const had = boxes(old, i);
+      const fresh = boxes(now, j).filter((b) => !had.some((h) => h.every((v, n) => Math.abs(v - (b[n] ?? 0)) < 0.5)));
+      return fresh.length === 0 ? [] : [[j, fresh] as const];
+    }),
+  );
+  return { ...pages, black };
 }
 
 /** So much of a stream tells it from another, beside its length. */
@@ -112,11 +136,11 @@ export function staying(order: readonly number[]): Set<number> {
   return out;
 }
 
-/** How much two pages have in common of their words, from 0 to 1. */
-function shared(a: Face, b: Face): number {
-  const count = (f: Face): Map<string, number> => {
+/** How much two texts have in common of their words, from 0 to 1. */
+export function sharedWords(a: string, b: string): number {
+  const count = (text: string): Map<string, number> => {
     const out = new Map<string, number>();
-    for (const w of f.words.join(" ").split(/\s+/u)) if (w !== "") out.set(w, (out.get(w) ?? 0) + 1);
+    for (const w of text.split(/\s+/u)) if (w !== "") out.set(w, (out.get(w) ?? 0) + 1);
     return out;
   };
   const [x, y] = [count(a), count(b)];
@@ -125,7 +149,18 @@ function shared(a: Face, b: Face): number {
   return both / Math.max(1, size(x), size(y));
 }
 
-export function pairPages(old: readonly Face[], now: readonly Face[]): PagesPaired {
+/** Whether a program gave the pages other numbers when it wrote the file anew, so that a page's number says nothing of which it is. */
+function numberedAnew(old: readonly Face[], now: readonly Face[]): boolean {
+  const once = (faces: readonly Face[]): Map<string, string> => new Map([...Map.groupBy(faces, (f) => f.print)].flatMap(([print, on]) => (on.length === 1 ? [[print, on[0]?.key ?? ""]] : [])));
+  const [a, b] = [once(old), once(now)];
+  const both = [...a].filter(([print]) => b.has(print));
+  if (both.length > 0) return both.every(([print, key]) => b.get(print) !== key);
+  const [olds, news] = [new Set(old.map((f) => f.key)), new Set(now.map((f) => f.key))];
+  return olds.difference(news).size > 0 && news.difference(olds).size > 0;
+}
+
+export function pairPages(old: readonly Face[], given: readonly Face[]): PagesPaired {
+  const now = numberedAnew(old, given) ? given.map((f, j) => ({ ...f, key: `anew ${j}` })) : given;
   const was: (number | null)[] = now.map(() => null);
   const taken = new Set<number>();
   const pair = (i: number, j: number): void => {
@@ -145,11 +180,20 @@ export function pairPages(old: readonly Face[], now: readonly Face[]): PagesPair
     }
   };
   alikeBy((f) => `${f.key} ${f.print}`);
+  // A page that prints other things now is still itself, where its object is, and not a copy of what it was.
+  const prints = new Set(old.map((f) => f.print));
+  const changed = new Set(now.flatMap((f, j) => (was[j] === null && !prints.has(f.print) ? [f.key] : [])));
+  alikeBy((f) => (changed.has(f.key) ? null : f.print));
+  for (const [j, f] of now.entries()) {
+    const i = changed.has(f.key) && was[j] === null ? old.findIndex((o, k) => o.key === f.key && !taken.has(k)) : -1;
+    const [a, b] = [old[i]?.words.join(" ") ?? "", f.words.join(" ")];
+    if (i >= 0 && (a === "" || b === "" || sharedWords(a, b) >= 0.5)) pair(i, j);
+  }
   alikeBy((f) => f.print);
   alikeBy((f) => (f.words.length === 0 ? null : f.words.join("\n")));
   const rest = (): [number[], number[]] => [old.flatMap((_, i) => (taken.has(i) ? [] : [i])), now.flatMap((_, j) => (was[j] === null ? [j] : []))];
   const [olds, news] = rest();
-  const near = olds.flatMap((i) => news.map((j) => ({ i, j, share: shared(old[i] as Face, now[j] as Face) }))).filter((x) => x.share >= 0.5);
+  const near = olds.flatMap((i) => news.map((j) => ({ i, j, share: sharedWords(old[i]?.words.join(" ") ?? "", now[j]?.words.join(" ") ?? "") }))).filter((x) => x.share >= 0.5);
   for (const { i, j } of near.sort((a, b) => b.share - a.share)) if (!taken.has(i) && was[j] === null) pair(i, j);
   // What prints other things altogether is the page that stands in its place between the same two.
   const [lost, found] = rest();

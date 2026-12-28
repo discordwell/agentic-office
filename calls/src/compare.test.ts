@@ -1,14 +1,14 @@
 // What two files differ in, told line by line whoever made one of the other.
 import { xlsxStarter } from "@agentic-office/service/core";
 import { expect, test } from "vitest";
-import { compare, type WordChange } from "./index.ts";
+import { compare, join, type WordChange } from "./index.ts";
 import { changed, compared, named, texts } from "./testing/calls.ts";
 import { commented, edited, field, HEADING, ITEM, marked, para, run, table, tracked, word } from "./testing/word.ts";
 
 const between = async (old: Uint8Array, now: Uint8Array): Promise<readonly WordChange[]> => (await compared(old, now)).changes;
 const brief = (changes: readonly WordChange[]): unknown[] => changes.map((c) => [c.kind, c.was, c.now]);
 /** A change without what only `change` can say: which edit asked for it. */
-const plain = (changes: readonly WordChange[]): unknown[] => changes.map(({ edit: _e, followed: _f, what: _w, ...c }) => c);
+const plain = (changes: readonly WordChange[]): unknown[] => changes.map(({ edit: _e, edits: _es, followed: _f, what: _w, ...c }) => c);
 
 /** The start tag as another program writes it, by which a file written anew is known. */
 const OTHER = (xml: string): string => xml.replace("<w:document ", '<w:document xmlns:v="urn:schemas-microsoft-com:vml" ');
@@ -141,6 +141,26 @@ test("what a program does to every line when it writes the file anew is a note, 
   expect(brief(r.changes)).toEqual([["text", LINES[0], "[Liberation Serif 11 pt · 7 pt after] The loft is swept daily."]]);
   expect(r.notes).toMatchObject([{ code: "written_anew", line: null }]);
   expect(r.notes[0]?.said).toContain("Liberation Serif");
+});
+
+test("a style that a person changed is told where the program that wrote both files wrote every line anew", async () => {
+  const by = (file: Uint8Array, root: string): Uint8Array => edited(edited(file, "/docProps/app.xml", () => "<Properties><Application>Loft Writer</Application></Properties>"), "/word/document.xml", (x) => x.replace(/<w:document /u, `<w:document ${root}`));
+  const lines = (props: string): Uint8Array => word(LINES.map((l) => para(run(l), { props })).join(""));
+  const now = edited(lines('<w:widowControl/>'), "/word/styles.xml", (x) => x.replace(/(w:styleId="Normal"[^]*?)(<\/w:style>)/u, '$1<w:rPr><w:sz w:val="26"/></w:rPr>$2'));
+  const r = await compared(by(lines(""), ""), by(now, 'xmlns:q="urn:q" '));
+  expect(r.changes).toMatchObject([{ kind: "style", now: "Normal: 13 pt" }]);
+});
+
+test("change, compare and join say which lines are called otherwise, and which of them stand elsewhere", async () => {
+  const file = word(LINES.map((l) => para(run(l))).join(""));
+  const [loft, needles, gate] = [await named(file, "loft"), await named(file, "needles"), await named(file, "gate")];
+  const done = await changed(file, [{ line: loft, text: "The loft is swept daily." }, { remove: needles }, { after: gate, text: "The needles are kept in a tin." }]);
+  const to = await named(done.file, "loft");
+  expect(done.renamed).toEqual([{ from: loft, to }]);
+  expect((await compared(file, done.file)).renamed).toEqual(done.renamed);
+  expect((await compared(done.file, file)).renamed).toEqual([{ from: to, to: loft }]);
+  const r = await join({ base: file, theirs: done.file, now: file }, { author: "Ann Teal" });
+  expect(r).toMatchObject({ ok: true, renamed: done.renamed });
 });
 
 test("a file that is no Word document is refused by name", async () => {

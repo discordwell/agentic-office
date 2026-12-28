@@ -4,7 +4,7 @@
 // and the clause that has the number once the save is written is one that had it before, or none had (SetRef.was).
 import type { ProjectedBlock } from "@agentic-office/contracts";
 import type { FolderBase } from "@agentic-office/contracts/folder";
-import { refShown, TOKENS } from "@agentic-office/contracts/marks";
+import { refShown, remembering, TOKENS, tokensIn } from "@agentic-office/contracts/marks";
 import type { AnchorId } from "@agentic-office/types";
 import { wordDiff } from "../../../core/ops/diff.ts";
 import { anotherBefore, ELSEWHERE, ITEMS, JOINED, NO_UNIT, NUMBER, OF_ANOTHER, PARTS, typedNumber } from "./pointer-words.ts";
@@ -31,7 +31,9 @@ interface PlainRef {
 /** Whether the word has a plural of its own, so it names one number: in "clause 3 and 4 boats" the 4 is none. */
 const single = (word: string): boolean => ["s", "n", "en", "e", "es"].some((end) => WORD.test(`${word}${end}`));
 
-function phrasesIn(text: string): PlainRef[] {
+const phrasesIn: (text: string) => readonly PlainRef[] = remembering((text) => phrasesAnew(text));
+
+function phrasesAnew(text: string): PlainRef[] {
   const plain = text.replace(TOKENS, (t) => "\uFFFC".repeat(t.length));
   return [...plain.matchAll(PHRASE)].flatMap((m): PlainRef[] => {
     const [before, after] = [plain.slice(0, m.index), plain.slice(m.index + m[0].length)];
@@ -86,13 +88,19 @@ export interface PlainFacts {
   readonly had: ReadonlyMap<string, readonly AnchorId[]>;
 }
 
+/** The words that a text's own references follow, and those of its references that show a number. */
+const liveIn = remembering((text) => ({
+  words: [...text.matchAll(LIVE)].map((m) => m.groups?.["word"] ?? ""),
+  numbers: tokensIn(text).filter((x) => /\d/u.test(refShown(x) ?? "")),
+}));
+
 /** What the document says of its references; null: they are plain words, in the main, and new ones stay so. */
 export function plainFacts(base: FolderBase): PlainFacts | null {
   const blocks = [...base.blocks.values()].map((b) => b.block);
   const body = blocks.filter((b) => "scope" in b && b.scope === "body");
   const texts = body.flatMap((b) => ("text" in b ? [b.text] : []));
-  const words = texts.flatMap((t) => [...t.matchAll(LIVE)].map((m) => m.groups?.["word"] ?? ""));
-  const live = texts.flatMap((t) => (t.match(/⟦[^⟦⟧]*⟧/gu) ?? []).filter((x) => /\d/u.test(refShown(x) ?? "")));
+  const words = texts.flatMap((t) => liveIn(t).words);
+  const live = texts.flatMap((t) => liveIn(t).numbers);
   const plain = texts.flatMap(phrasesIn).filter((p) => words.some((w) => sameWord(w, p.word)));
   if (words.length === 0 || live.length <= plain.length) return null;
   return { words: [...new Set(words.map((w) => w.toLowerCase()))], had: numbered(body) };

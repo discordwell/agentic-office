@@ -140,6 +140,11 @@ export interface NewBlock {
    */
   readonly covered?: readonly boolean[];
   /**
+   * A new column's rows, in the order of `cells`, that take no cell of it: one that leaves out the first or the last
+   * columns of its table leaves out this one too, and one that ends before it stays as it is.
+   */
+  readonly leaves?: readonly boolean[];
+  /**
    * A new row's, column's or table's cells merged down their columns, in the order of `covered`: "continue" for one that
    * joins the cell above it, whose text is "", and "restart" for one the cell below joins; null for one the rows on
    * either side say it of, or no merge.
@@ -760,7 +765,8 @@ export interface ContentsHeld {
  * Word's Update Table on each table of contents of the body whose entries no longer match the headings it collects:
  * its entries rebuilt from those headings, as its field's switches say, with page numbers. `pages`: the page a layout
  * drew each block on, counted from 1, by the block's anchor; a block it leaves out lies on the page of the block
- * before, and each page is numbered as its section's page numbering says. With no pages, an entry keeps the number
+ * before, and each page is numbered as its section's page numbering says. `numbers`, in place of pages: the numbers of
+ * the pages that some headings stand on, by the block's anchor and, in a control, which of its paragraphs it is, from 0. With no pages, an entry keeps the number
  * its heading's old entry showed; one of a new heading, or one that moved, takes the number the entries on both sides
  * of it show, 1 above one on page 1, or none. `held`: what each table held before the save, in reading order; one
  * that cannot be numbered is left as it is. Tracked entry by entry: one that stays holds no change, one whose number,
@@ -770,6 +776,7 @@ export interface ContentsHeld {
 export interface UpdateToc {
   readonly op: "update_toc";
   readonly pages?: readonly { readonly anchor: AnchorId; readonly page: number }[];
+  readonly numbers?: readonly { readonly anchor: AnchorId; readonly held?: number; readonly number: string }[];
   readonly held?: readonly ContentsHeld[];
 }
 /** Writes, or with null removes, one entry of the custom XML data part whose root is in `namespace`. */

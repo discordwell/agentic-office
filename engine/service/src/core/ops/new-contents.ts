@@ -3,10 +3,11 @@
 // field collects from the draft, each in its level's style, a link to a bookmark on its heading. No layout is made here,
 // so the field of an entry's page number has no result, and the list's own field is marked as out of date (w:dirty), at
 // which Word asks on opening whether to update it, and updates it alone.
+import type { RefusalReason } from "@agentic-office/contracts";
 import type { AnchorId, MarkSpan, NewContents } from "@agentic-office/types";
 import { wantedEntries, type Entry } from "../contents/entries.ts";
 import { tocSwitches, type TocField } from "../contents/fields.ts";
-import { contentsIn } from "../contents/held.ts";
+import { contentsHeld, contentsIn, heldFor } from "../contents/held.ts";
 import { bookmarksByPara, contentsLinks } from "../contents/links.ts";
 import { replaceParts } from "../opc/index.ts";
 import { viewOf } from "../projection/view.ts";
@@ -18,7 +19,7 @@ import { effectiveProps, styleHeadingLevel, styleNumbering, styleParaProps, styl
 import { attr, type Named } from "../wml/index.ts";
 import { elementRange, escapeAttribute, spliceXml, TOKEN } from "../xml/index.ts";
 import { captionLabels, labelledAs } from "./caption-copy.ts";
-import { ContentsMarks, tocStyle } from "./contents.ts";
+import { ContentsMarks, freeId, tocStyle } from "./contents.ts";
 import type { NewPara } from "./contents-lines.ts";
 import { entryRuns, mark, opened } from "./contents-runs.ts";
 import { paragraphXml, type Hand, type NewMark } from "./contents-written.ts";
@@ -34,10 +35,11 @@ export interface ListSpot {
   readonly index: number;
   readonly at: number;
 }
+type Listed = Pick<Extract<RefusalReason, { code: "contents_refused" }>, "list" | "left" | "lines">;
 type Why = "place" | "no_heading" | "no_caption" | "listed";
 
-const refused = <T>(c: Context, t: Target, why: Why, list: AnchorId | null = null): Found<T> =>
-  refuse({ code: "contents_refused", anchor: t.anchor, why, list, labels: captionLabels(bodyOf(c)) });
+const refused = <T>(c: Context, t: Target, why: Why, has: Listed = { list: null, left: null, lines: [] }): Found<T> =>
+  refuse({ code: "contents_refused", anchor: t.anchor, why, ...has, labels: captionLabels(bodyOf(c)) });
 
 const bodyOf = (c: Context) => c.wdoc.stories.find((s) => s.scope === "body");
 
@@ -58,30 +60,32 @@ export function placeOfList(c: Context, t: Target, { where, at }: ListSpot): Fou
 /** The field a new list is, before it is in the file. */
 function fieldOf(n: Named, instr: string): TocField {
   const { switches } = tocSwitches(instr);
-  const none = { begin: -1, separate: -1, end: -1, before: "", after: "", unsupported: null };
+  const none = { begin: -1, separate: -1, end: -1, before: "", after: "", unsupported: null, alone: true };
   return { ...none, instr, switches, paras: [], entries: [], under: [], part: { from: 0, to: n.t.count } };
 }
 
-/** The first block of a list that collects what `f` does, whatever else its switches ask; null for none. */
-function listedAt(c: Context, f: TocField): AnchorId | null {
+/** A list that collects what `f` does, whatever else its switches ask; null for none. */
+function listedAs(c: Context, f: TocField): Listed | null {
   const [story, bound] = [bodyOf(c), c.bound.stories.find((s) => s.story.scope === "body")];
   if (story === undefined || bound === undefined) return null;
   const { blocks } = bound.story;
-  const same = contentsIn(story, c.wdoc.sheet, blocks).find(
+  const fields = contentsIn(story, c.wdoc.sheet, blocks);
+  const same = fields.find(
     ({ switches: s }) => s.bookmark === null && s.captions === f.switches.captions && (s.captions !== null || s.levels !== null || s.outline),
   );
-  const first = same?.paras[0]?.at ?? -1;
-  const at = blocks.findIndex(({ source: s }) =>
-    s.k === "p" ? s.para.at === first : s.k === "sdt" && s.sdt.at < first && first < (story.named.t.pair[s.sdt.at] ?? 0),
-  );
-  return bound.anchors[at] ?? null;
-}
-
-/** The first id from `from` on that no style of the file has. */
-function freeId(sheet: StyleSheet, from: string): string {
-  let id = from;
-  for (let k = 1; sheet.byId.has(id); k++) id = `${from}${k}`;
-  return id;
+  if (same === undefined) return null;
+  /** The blocks with lines of their own that hold one of these places. */
+  const holding = (places: readonly number[]): AnchorId[] =>
+    blocks.flatMap(({ source: s, kind, path }, k) => {
+      const el = s.k === "p" ? s.para.at : s.k === "sdt" ? s.sdt.at : s.k === "row" && kind === "row" ? s.row.at : -1;
+      const anchor = path.length === (s.k === "row" ? 2 : 1) ? bound.anchors[k] : undefined;
+      return anchor !== undefined && places.some((x) => el <= x && x < (story.named.t.pair[el] ?? 0)) ? [anchor] : [];
+    });
+  return {
+    list: holding([same.begin])[0] ?? null,
+    left: same.unsupported ?? heldFor(contentsHeld(c.state.doc), same, fields).off,
+    lines: same.alone ? holding(same.paras.map((p) => p.at)) : [],
+  };
 }
 
 /** The file's style for a line over such a list, or Word's: as Heading 1, but no heading itself and with no number. */
@@ -198,10 +202,10 @@ export function newContents(
   if ("captions" in asked && series === null) return refused(c, t, "no_caption");
   const instr = "levels" in asked ? ` TOC \\o "1-${asked.levels}" \\h \\z \\u ` : ` TOC \\h \\z \\c "${series}" `;
   const f = fieldOf(n, instr);
-  const has = listedAt(c, f);
+  const has = listedAs(c, f);
   if (has !== null) return refused(c, t, "listed", has);
   const blocks = c.bound.stories.find((s) => s.story.scope === "body")?.story.blocks ?? [];
-  const { entries } = wantedEntries(f, sheet, blocks, blocks.map(() => undefined), false);
+  const { entries } = wantedEntries(f, sheet, blocks, () => undefined, false);
   if (entries.length === 0) return refused(c, t, series === null ? "no_heading" : "no_caption");
 
   const w = wAt(n.t, spot.at);
@@ -212,7 +216,7 @@ export function newContents(
   const marks: NewMark[] = [];
   const old = contentsLinks(n, f, bookmarks);
   const to = (heading: number): string => {
-    const own = (bookmarks.get(heading) ?? []).find((x) => /^_Toc\d+$/u.test(x));
+    const own = (bookmarks.get(heading) ?? []).find((x) => /^_Toc\d+$/iu.test(x));
     if (own !== undefined) return own;
     const name = names.of(heading);
     if (!marks.some((m) => m.para === heading)) marks.push({ para: heading, name });

@@ -25,6 +25,8 @@ export interface GridRow {
   readonly cells: readonly GridSlot[];
   /** How many of the table's columns the row leaves out before its first (w:gridBefore). */
   readonly skipped: number;
+  /** How many it leaves out after its last (w:gridAfter). */
+  readonly after: number;
 }
 export interface TableGrid {
   readonly w: WTable;
@@ -54,9 +56,9 @@ const byElement = (
   return out;
 };
 
-/** The columns of its table that the row at `row` leaves out before its first cell. */
-function skippedBy(n: Named | undefined, row: number): number {
-  const skip = n === undefined ? -1 : child(n, child(n, row, "w:trPr"), "w:gridBefore");
+/** The columns of its table that the row at `row` leaves out before its first cell or after its last. */
+function leftOutBy(n: Named | undefined, row: number, side: "w:gridBefore" | "w:gridAfter"): number {
+  const skip = n === undefined ? -1 : child(n, child(n, row, "w:trPr"), side);
   return n === undefined || skip < 0 ? 0 : (intAttr(n, skip, "w", "val") ?? 0);
 }
 
@@ -82,7 +84,7 @@ export function gridOf(wdoc: WDoc, story: BoundStory, w: WTable, index: number):
       column += c.span;
       return slot;
     });
-    return { w: r, anchor: anchorOf(rowAt.get(r)), cells, skipped: skippedBy(n, r.at) };
+    return { w: r, anchor: anchorOf(rowAt.get(r)), cells, skipped: leftOutBy(n, r.at, "w:gridBefore"), after: leftOutBy(n, r.at, "w:gridAfter") };
   });
   return { w, anchor: anchorOf(index) ?? ("" as AnchorId), index, story, rows };
 }
@@ -104,6 +106,19 @@ export function tableTarget(c: Context, t: Target): Found<TableTarget> {
   const row = grid.rows.find((r) => r.w === s.row) ?? null;
   const cell = s.cell === undefined ? null : (row?.cells.find((x) => x.w === s.cell) ?? null);
   return found({ target: t, grid, row, cell });
+}
+
+/**
+ * The target with each cell's column counted among its table's, for an edit of a column: a row may leave out the first,
+ * and a struck cell is of none, as the grid and the joined cells of other rows went on without it.
+ */
+export function amongColumns(t: TableTarget): TableTarget {
+  const rows = t.grid.rows.map((r) => {
+    let column = r.skipped + 1;
+    return { ...r, cells: r.cells.flatMap((s) => (s.w.mark?.kind === "del" ? [] : [{ ...s, column: (column += s.span) - s.span }])) };
+  });
+  const row = rows[t.row === null ? -1 : t.grid.rows.indexOf(t.row)] ?? null;
+  return { ...t, grid: { ...t.grid, rows }, row, cell: row?.cells.find((s) => s.w === t.cell?.w) ?? null };
 }
 
 /** The rows a reader sees. */

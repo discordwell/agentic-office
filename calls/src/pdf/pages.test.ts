@@ -3,7 +3,8 @@
 import { expect, test } from "vitest";
 import { changed, latin1, part, reading, refused, said } from "./testing/calls.ts";
 import { comparePdf } from "./between.ts";
-import { pdf, textField } from "./testing/pdf.ts";
+import { pairPages, type Face } from "./same-pages.ts";
+import { BOX_LOOKS, pdf, textField } from "./testing/pdf.ts";
 
 const page = (words: string, ...more: Parameters<typeof pdf>[0]): Parameters<typeof pdf>[0] => [{ text: [{ at: [72, 100], words }] }, ...more];
 const FILE = pdf([
@@ -39,6 +40,19 @@ test("a page turned is one change, and what lies on it is where it was", async (
   const r = await changed(FILE, [{ pages: [1, 2, { page: 3, turn: 90 }] }]);
   expect(r.changes).toMatchObject([{ kind: "format", part: "pages", page: 3, was: expect.stringContaining("portrait"), now: expect.stringContaining("landscape") }]);
   expect(part(await reading(r.file), "pages")[2]).toMatchObject({ turn: 90, width: 842, height: 595 });
+});
+
+test("a turned page whose heading and lines are read in another order has no other words", async () => {
+  const file = pdf([{ text: [{ at: [72, 90], words: "Mooring licence", size: 20 }, { at: [72, 130], words: "Boat" }, { at: [72, 170], words: "Owner of the boat" }, { at: [72, 210], words: "Berth" }] }]);
+  const r = await changed(file, [{ pages: [{ page: 1, turn: 90 }] }]);
+  expect(kinds(r)).toEqual([["format", "pages", 1, 0]]);
+});
+
+test("pages that print the same are the ones in their places where a program gave them other numbers", () => {
+  const blank = (...keys: readonly string[]): Face[] => keys.map((key) => ({ key, print: "blank", words: [] }));
+  const { was, moved } = pairPages(blank("6 0", "8 0", "10 0"), blank("8 0", "10 0", "12 0"));
+  expect([was, moved.size]).toEqual([[0, 1, 2], 0]);
+  expect(pairPages(blank("6 0", "8 0", "10 0"), blank("10 0", "6 0", "8 0")).was).toEqual([2, 0, 1]);
 });
 
 test("pages come from another file, and blank ones of the size beside them or their own", async () => {
@@ -117,4 +131,21 @@ test("two files that say the same under other object numbers have no change betw
   const [one, other] = [notes, notes.toReversed()].map((on) => pdf([{ text: [{ at: [72, 100], words: "The first berth is let." }], on }]));
   const r = await comparePdf(one ?? FILE, other ?? FILE);
   expect(r.ok && r.changes).toEqual([]);
+});
+
+test("a choice whose button goes with its page is chosen no more, and can be made anew", async () => {
+  const button = (state: string): string => `/Subtype /Widget /Parent {o0} /AS /Off /F 4 /AP << /N << /${state} {o1} /Off {o2} >> >>`;
+  const file = pdf(["north", "south", "east"].map((name) => ({ text: [{ at: [72, 100] as const, words: `The ${name} berth` }], on: [{ box: [72, 200, 12, 12] as const, keys: button(name) }] })), {
+    catalog: "/AcroForm << /Fields [{o0}] >>",
+    objects: ["<< /FT /Btn /Ff 49152 /T (berth) /V /north /Kids [{m0} {m1} {m2}] >>", ...BOX_LOOKS],
+  });
+  const r = await changed(file, [{ remove: "p1" }]);
+  expect(part(await reading(r.file), "fields")).toMatchObject([{ value: null, fixed: null }]);
+  expect(part(await reading((await changed(r.file, [{ field: "berth", value: "south" }])).file), "fields")[0]?.value).toBe("south");
+});
+
+test("a page that is turned keeps the running line printed on it, which is no change", async () => {
+  const on = await changed(FILE, [{ running: "Page 1", pages: [1, 2, 3], at: "bottom centre", numbered: true }]);
+  const r = await changed(on.file, [{ pages: [1, 2, { page: 3, turn: 90 }] }]);
+  expect(r.changes.filter((c) => c.kind === "removed" || c.kind === "added")).toEqual([]);
 });

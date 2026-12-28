@@ -1,23 +1,15 @@
 // Some lines of a Word file as a small one: they read as in the long file, with their numbers, notes, comments, tracked
 // changes, tables and paper, and `places` says where each stands there.
-import { DEFAULT_LIMITS, openPackage, packageParts, replaceParts, savePackage } from "@agentic-office/service/core";
-import type { PartName } from "@agentic-office/types";
+import { DEFAULT_LIMITS, openPackage, packageParts } from "@agentic-office/service/core";
 import { expect, test } from "vitest";
-import { cut, type Cut, type WordLine } from "../index.ts";
+import { cut, forget, type Cut, type WordLine } from "../index.ts";
 import { linesOf, named, reading, texts } from "../testing/calls.ts";
-import { commented, control, field, HEADING, ITEM, link, noteMark, para, partOf, run, table, tracked, word } from "../testing/word.ts";
+import { commented, control, field, HEADING, ITEM, link, noteMark, para, partOf, replaced, run, table, tracked, word } from "../testing/word.ts";
 
 async function cutOf(file: Uint8Array, ...words: string[]): Promise<Cut> {
   const r = await cut(file, await Promise.all(words.map((w) => named(file, w))));
   if (!r.ok) throw new Error(JSON.stringify(r.refused));
   return r;
-}
-/** A file with one part's text made another. */
-function replaced(file: Uint8Array, part: string, to: (xml: string) => string): Uint8Array {
-  const r = openPackage(file, DEFAULT_LIMITS);
-  const made = r.ok ? replaceParts(r.doc, [{ part: part as PartName, text: to(partOf(file, part)) }]) : r;
-  if (!made.ok) throw new Error(made.refusal.detail);
-  return savePackage(made.doc);
 }
 const partsOf = (file: Uint8Array): string[] => {
   const r = openPackage(file, DEFAULT_LIMITS);
@@ -61,6 +53,29 @@ test("a few lines come out as a small file that reads as they do, and places say
   expect(small.file.length).toBeLessThan(rules.length);
 });
 
+test("a line is asked for by its name, by Word's id of its paragraph or by the paragraph's number, and the cut is the same", async () => {
+  const by = async (...lines: Parameters<typeof cut>[1]): Promise<Cut> => {
+    const r = await cut(rules, lines);
+    if (!r.ok) throw new Error(JSON.stringify(r.refused));
+    return r;
+  };
+  const main = "/word/document.xml";
+  const named_ = await cutOf(rules, "swept", "Tern |");
+  for (const lines of [[{ partName: main, para: "1a2b3c4d" }, { partName: main, at: 10 }], [{ para: "1A2B3C4D" }, { at: 11 }], [await named(rules, "swept"), { at: 10 }]])
+    expect(Buffer.compare((await by(...lines)).file, named_.file)).toBe(0);
+  expect(await texts((await by({ partName: "/word/header1.xml", at: 0 })).file)).toContainEqual(expect.stringContaining("Heron Rowers"));
+  const twice = word(para(run("One."), { id: "1A2B3C4D" }) + para(run("Two."), { id: "1A2B3C4D" }));
+  const refused = async (file: Uint8Array, line: unknown): Promise<unknown> => {
+    const r = await cut(file, [{ at: 0 }, line as { at: number }]);
+    return r.ok ? r.places : r.refused.map((x) => [x.edit, x.code]);
+  };
+  expect(await refused(rules, { at: 99 })).toEqual([[1, "line_unknown"]]);
+  expect(await refused(rules, { para: "0BADF00D" })).toEqual([[1, "line_unknown"]]);
+  expect(await refused(rules, { partName: "/word/none.xml", at: 0 })).toEqual([[1, "line_unknown"]]);
+  expect(await refused(twice, { para: "1A2B3C4D" })).toEqual([[1, "para_twice"]]);
+  for (const line of [{ at: -1 }, { at: "3" }, { para: 7 }, {}, null, 7]) expect(await refused(rules, line)).toEqual([[1, "line_unread"]]);
+});
+
 test("items keep the numbers they have in the long file, also after a gap, and places names the list each new one is of", async () => {
   const gap = await cutOf(rules, "club keeps", "berth may not", "Keys are");
   expect((await texts(gap.file)).slice(0, 3)).toEqual([
@@ -75,11 +90,12 @@ test("items keep the numbers they have in the long file, also after a gap, and p
   expect(partOf(beside.file)).toContain('<w:numId w:val="2"/>');
 });
 
-test("a row comes in its table, a table whole, and a file ends with a paragraph", async () => {
-  const row = await cutOf(rules, "Heron |");
-  expect(await texts(row.file)).toEqual([expect.stringContaining("⟦table · 1 row × 2 columns"), "| Heron | 7 m |", ""]);
-  expect(row.places.blocks).toMatchObject([{ at: 12, cutAt: 0, count: 2 }]);
-  expect((await texts((await cutOf(rules, "⟦table")).file)).slice(1, 4)).toEqual(["| Berth | Length |", "| Tern | 9 m |", "| Heron | 7 m |"]);
+test("a row brings its whole table, and a file ends with a paragraph", async () => {
+  for (const words of ["Heron |", "⟦table"]) {
+    const some = await cutOf(rules, words);
+    expect(await texts(some.file)).toEqual([expect.stringContaining("⟦table · 3 rows × 2 columns"), "| Berth | Length |", "| Tern | 9 m |", "| Heron | 7 m |", ""]);
+    expect(some.places.blocks).toEqual([{ partName: "/word/document.xml", at: 8, cutAt: 0, count: 6 }]);
+  }
 });
 
 test("notes, comments with their answers and tracked changes come with their lines, and a struck paragraph with the next line", async () => {
@@ -139,13 +155,6 @@ test("a field tied to data brings its data, and a line without one brings none",
   expect(partsOf((await cutOf(file, "loft")).file)).not.toContain("/customXml/item1.xml");
 });
 
-test("a row that is not its table's first does not take the look of the first", async () => {
-  const headed = table([["Berth", "Length"], ["Tern", "9 m"], ["Heron", "7 m"]]).replace("</w:tblPr>", '<w:tblLook w:val="04E0" w:firstRow="1" w:lastRow="1" w:firstColumn="1" w:lastColumn="0" w:noHBand="0" w:noVBand="1"/></w:tblPr>');
-  const look = async (...rows: string[]): Promise<string> => /<w:tblLook [^>]*>/u.exec(partOf((await cutOf(word(headed), ...rows)).file))?.[0] ?? "";
-  expect(await look("Tern |")).toContain('w:val="0480" w:firstRow="0" w:lastRow="0" w:firstColumn="1"');
-  expect(await look("Berth |", "Heron |")).toContain('w:val="04E0" w:firstRow="1" w:lastRow="1"');
-});
-
 test("a comment, a bookmark and a note's comment that run past a line come with it", async () => {
   const mark = '<w:r><w:commentReference w:id="3"/></w:r>';
   const file = word(
@@ -193,4 +202,38 @@ test("a name that is no line's is refused by its place in the list, and so is an
   const line = await named(rules, "swept");
   expect(await cut(rules, [line, "zzzzzz"])).toMatchObject({ ok: false, refused: [{ edit: 1, code: "line_unknown" }] });
   expect(await cut(rules, [])).toMatchObject({ ok: false, refused: [{ edit: null, code: "lines_missing" }] });
+});
+
+test("a cut of a file that nobody has opened is the cut of the file opened, whatever numbers, notes, marks and fields stand before its lines", async () => {
+  const mark = (type: string): string => `<w:r><w:fldChar w:fldCharType="${type}"/></w:r>`;
+  const ends = '<w:sectPr><w:pgSz w:w="8000" w:h="9000"/></w:sectPr>';
+  const file = word(
+    para(run("Loft rules") + noteMark(1), { props: HEADING }) +
+      para(`${mark("begin")}<w:r><w:instrText> TOC </w:instrText></w:r>${mark("separate")}${run("Dues 1")}`) +
+      para(run("Keys 2")) +
+      para(run("Gates 3") + mark("end")) +
+      ["Dues are paid.", "The club keeps a list."].map((t) => para(run(t), { props: ITEM })).join("") +
+      para(tracked("del", 41, "Oars are lent."), { props: `${ITEM}<w:rPr><w:del w:id="42" w:author="Tove Berg" w:date="2027-03-02T09:00:00Z"/></w:rPr>` }) +
+      para(`<w:commentRangeStart w:id="1"/>${run("Guests sign.")}`, { props: ITEM }) +
+      Array.from({ length: 30 }, (_, k) => para(run(`Berth ${k}.`), k % 3 === 0 ? { props: ITEM } : {})).join("") +
+      para(run("Keys go back.") + '<w:commentRangeEnd w:id="1"/><w:r><w:commentReference w:id="1"/></w:r>', { props: ITEM }) +
+      para(run("The end of a part."), { props: ends }) +
+      table([["Berth", "Length"], ["Tern", "9 m"]]) +
+      para(run("The gate is shut.") + noteMark(2), { props: ITEM, id: "1A2B3C4D" }) +
+      para(run("The beam is tarred.")),
+    { comments: { 1: "On all of it." }, footnotes: { 1: "Since May.", 2: "At dusk." }, header: para(run("Heron Rowers")) },
+  );
+  const count = partOf(file).match(/<w:p[ >]/gu)?.length ?? 0;
+  const asked = [...Array.from({ length: count }, (_, at) => [{ at }]), [{ at: 4 }, { at: 20 }, { at: count - 2 }], [{ para: "1A2B3C4D" }]];
+  const cuts = async (open: boolean): Promise<unknown[]> => {
+    const out: unknown[] = [];
+    for (const lines of asked) {
+      forget();
+      if (open) await linesOf(file);
+      const r = await cut(file, lines);
+      out.push(r.ok ? { places: r.places, notes: r.notes, file: Buffer.from(r.file).toString("base64") } : r);
+    }
+    return out;
+  };
+  expect(await cuts(false)).toEqual(await cuts(true));
 });

@@ -94,12 +94,13 @@ function newOnes(side: SideCtx, part: PartName, names: ReadonlyMap<string, strin
     answers,
     on: childElements(t, el)
       .filter((c) => !["replyLst", "txBody"].includes(localName(tagName(t, c))))
-      .flatMap((c) => inside(t, c, "spMk").map((m) => Number(attr(t, m, "id")))),
+      // The shape itself first, before the groups that hold it, whatever kind of shape.
+      .flatMap((c) => ["spMk", "picMk", "graphicFrameMk", "cxnSpMk", "inkMk", "grpSpMk"].flatMap((mk) => inside(t, c, mk).toReversed().map((m) => Number(attr(t, m, "id"))))),
   });
   return childElements(t, t.root).flatMap((el) => {
     const top = one(el, null);
     const list = child(t, el, "replyLst");
-    return [top, ...(list === undefined ? [] : childElements(t, list).map((r) => one(r, top.key)))];
+    return [top, ...(list === undefined ? [] : childElements(t, list).map((r) => ({ ...one(r, top.key), on: top.on })))];
   });
 }
 

@@ -17,6 +17,7 @@ import {
   type FaceOf,
   type Script,
 } from "@agentic-office/contracts/marks";
+import type { Steps } from "@agentic-office/contracts/turns";
 import type { AnchorId } from "@agentic-office/types";
 import { keptWith } from "../../../core/kept.ts";
 import { isGuidanceInk, textInk, type Inked } from "../../../core/styles/guidance.ts";
@@ -155,13 +156,16 @@ interface Setting {
   readonly size: number | undefined;
 }
 /** The settings a text's words show, with their style's font and size where they set none of their own. */
-const setOf = (tokens: readonly InlineToken[], style: RunLook): Setting[] =>
-  wordsIn([tokens])
-    .filter((w) => w.n > 0)
-    .map(({ text, look }) => ({
-      fonts: scriptsShown(text).map((s) => [s, faceIn(look, s) ?? faceIn(style, s)] as const),
-      size: look.size ?? style.size,
-    }));
+const setOf = (tokens: readonly InlineToken[], style: RunLook): readonly Setting[] =>
+  settings(tokens, [style], () =>
+    wordsIn([tokens])
+      .filter((w) => w.n > 0)
+      .map(({ text, look }) => ({
+        fonts: scriptsShown(text).map((s) => [s, faceIn(look, s) ?? faceIn(style, s)] as const),
+        size: look.size ?? style.size,
+      })),
+  );
+const settings = keptWith<readonly Setting[]>();
 
 /** The typefaces words share, one for each script they are written in; null where a script has several. */
 function fontsShared(words: readonly Setting[]): Fonts | null {
@@ -198,10 +202,10 @@ function emptyOwn(
  * What each row's words and each column's below the first row, a head's, show; by the table and the number. Guidance in
  * a row of one cell, as over or under a form's answer box, is no word of its column.
  */
-function wordsByLine(
+function* wordsByLine(
   blocks: readonly ProjectedBlock[],
   styles: ReadonlyMap<AnchorId, RunLook>,
-): Map<string, Setting[]> {
+): Steps<Map<string, Setting[]>> {
   const out = new Map<string, Setting[]>();
   const add = (key: string, words: readonly Setting[]): void => {
     const had = out.get(key);
@@ -211,6 +215,7 @@ function wordsByLine(
   const cells = blocks.flatMap((b) => ("text" in b && b.inCell !== null ? [{ b, at: b.inCell }] : []));
   const shared = new Set(cells.filter((c) => c.at.column > 1).map((c) => lineKeys(c.at).row));
   for (const { b, at } of cells) {
+    yield;
     const { row, column } = lineKeys(at);
     const style = styles.get(b.anchor) ?? {};
     add(row, setOf(b.inline, style));
@@ -245,11 +250,11 @@ function inkOf(blocks: readonly ProjectedBlock[], styles: ReadonlyMap<AnchorId, 
  * guidance's colour where no empty cell has it too; an empty cell's own is its row's or column's where their words share
  * one. `styles`: each text block's paragraph style face; `faces`: its mark's (source.ts).
  */
-export function facesOf(
+export function* facesOf(
   blocks: readonly ProjectedBlock[],
   styles: ReadonlyMap<AnchorId, RunLook>,
   faces: ReadonlyMap<AnchorId, MarkFace> = new Map(),
-): Map<AnchorId, LineFaces> {
+): Steps<Map<AnchorId, LineFaces>> {
   const empty = new Map<AnchorId, RunLook>();
   for (const b of blocks) {
     const mark = "text" in b && b.text === "" ? faces.get(b.anchor) : undefined;
@@ -268,7 +273,9 @@ export function facesOf(
       if (mark !== undefined) marks.set(t, [...(marks.get(t) ?? []), mark]);
       if (!first.has(t)) first.set(t, styles.get(b.anchor) ?? {});
     }
+  yield;
   const beside = marks.size === 0 ? null : wordsBeside(blocks, empty);
+  yield;
   const ink = cells.size === 0 ? "auto" : inkOf(blocks, styles);
   const shared = (t: AnchorId, texts: readonly TextBlock[]): Most => tableMost(texts[0] ?? texts, [ink, ...(marks.get(t) ?? []), ...texts], () => {
     const most = mostOf(texts.map((b) => b.inline));
@@ -277,8 +284,14 @@ export function facesOf(
     const { color: _guidance, ...rest } = own;
     return { ...most, look: rest };
   });
-  const tables = new Map([...cells].map(([t, texts]) => [t, shared(t, texts)]));
-  const lines = empty.size === 0 ? new Map<string, Setting[]>() : wordsByLine(blocks, styles);
+  yield;
+  const tables = new Map<AnchorId, Most>();
+  for (const [t, texts] of cells) {
+    tables.set(t, shared(t, texts));
+    yield;
+  }
+  const lines = empty.size === 0 ? new Map<string, Setting[]>() : yield* wordsByLine(blocks, styles);
+  yield;
   const cellOwn = (b: TextBlock, c: NonNullable<TextBlock["inCell"]>): RunLook => {
     const table = tables.get(c.table)?.look ?? {};
     const mark = empty.get(b.anchor);
@@ -295,6 +308,7 @@ export function facesOf(
   const out = new Map<AnchorId, LineFaces>();
   for (const [t, own] of tables) out.set(t, { style: first.get(t) ?? {}, own: own.look, ...inScripts(own.scripts) });
   for (const b of blocks) {
+    yield;
     if (!("text" in b)) continue;
     const style = styles.get(b.anchor) ?? {};
     const cells = b.inCell === null ? undefined : tables.get(b.inCell.table);

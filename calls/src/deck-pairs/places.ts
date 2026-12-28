@@ -6,8 +6,8 @@ import { bindDeckAnchors, deckAnchors } from "@agentic-office/service/core/ancho
 import type { Place } from "@agentic-office/service/core/deck-compare";
 import { slideView, viewEnv } from "@agentic-office/service/core/pieces";
 import { coreProps } from "@agentic-office/service/core/pml";
-import { linesOfSlide, type Laid } from "../deck/lines.ts";
-import type { DeckFile } from "./open.ts";
+import { linesFrom, linesOfSlide, type Laid } from "../deck/lines.ts";
+import type { DeckFile } from "../deck/open.ts";
 
 /** As a call's reading shows a deck (place.ts). */
 const SWITCHES = { ...CONTROL_DECK_VIEW, classes: false, geometry: "boxes" as const };
@@ -22,11 +22,12 @@ export function linesIn({ open, side }: DeckFile): SlideLines {
     bindDeckAnchors(deck, anchors);
     const env = viewEnv({ doc, deck, anchors }, { switches: SWITCHES });
     const filed: FiledDeck = { doc, deck, lang: coreProps(doc)?.language ?? "" };
+    const from = linesFrom(doc, deck);
     const made = new Map<number, readonly Laid[]>();
     return (n) => {
       const slide = deck.slides[n];
       if (slide === undefined) return [];
-      const lines = made.get(n) ?? linesOfSlide(filedSlide(filed, slideView(env, slide, n + 1, new Map()), slide), doc, slide.key, "");
+      const lines = made.get(n) ?? linesOfSlide(from, filedSlide(filed, slideView(env, slide, n + 1, new Map()), slide), slide.key, "");
       made.set(n, lines);
       return lines;
     };

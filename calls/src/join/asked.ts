@@ -13,38 +13,51 @@ export interface Chosen {
   readonly revisions: ReadonlySet<string>;
   readonly styles: ReadonlySet<string>;
   readonly pages: boolean;
-  /** The changes themselves, as `compare(base, theirs)` tells them. */
-  readonly changes: readonly WordChange[];
+  /** The page heads that one of the files has not, all lines of which are named. */
+  readonly heads: { readonly base: ReadonlySet<Laid["scope"]>; readonly theirs: ReadonlySet<Laid["scope"]> };
+  /** The ids named that do nothing alone, each with those it comes and goes with. */
+  readonly apart: readonly (readonly [string, readonly string[]])[];
+  readonly changes: readonly Taken[];
+}
+/** A change that is asked for, and its lines in `base` and in `theirs`. */
+export interface Taken {
+  readonly c: WordChange;
+  readonly base: Laid | undefined;
+  readonly theirs: Laid | undefined;
+  /** What it was and what it is, `theirs` as the newer file: a change can be told from the other side. */
+  readonly was: string | null;
+  readonly is: string | null;
 }
 export interface Asked {
   readonly did: Difference;
   readonly pairs: Pairs;
   /** null: everything. */
   readonly only: Chosen | null;
+  /** The ids that name no change of the two files. */
+  readonly unknown: readonly string[];
 }
 
 /** What `accept` and `reject` take names a change here too. */
 const PENDING = /^\d+(?:\+\d+)*$/u;
-const bare = (id: string): string => id.replace(/-\d+$/u, "");
+export const bare = (id: string): string => id.replace(/-\d+$/u, "");
 
-/** `only`: the ids; null for everything. Or the first id that names no change of the two files. */
-export function askedIn(B: Layout, T: Layout, only: readonly string[] | null): Asked | string {
+/** `only`: the ids; null for everything. */
+export function askedIn(B: Layout, T: Layout, only: readonly string[] | null): Asked {
   const pairs = pairsOf(B, T);
   const did = changesBetween(B, T, pairs);
-  if (only === null) return { did, pairs, only: null };
-  const back = changesBetween(T, B, turned(pairs));
-  const has = (id: string): boolean => PENDING.test(id) || [did, back].some((d) => d.changes.some((c) => c.id === id));
-  const lost = only.filter((id) => !has(id));
-  if (lost.length > 0) {
-    const [known, apart] = told(B, T, did.changes, lost);
-    if (known.length + apart.length === 0) return lost[0] ?? "";
-    const again = pairsOf(B, T, known, new Set(apart));
-    const differ = changesBetween(B, T, again);
-    const still = lost.find((id) => !differ.changes.some((c) => bare(c.id) === bare(id)));
-    if (still !== undefined) return still;
-    return { did: differ, pairs: again, only: chosen(B, T, differ, changesBetween(T, B, turned(again)), only) };
-  }
-  return { did, pairs, only: chosen(B, T, did, back, only) };
+  if (only === null) return { did, pairs, only: null, unknown: [] };
+  const asked = (by: Pairs, d: Difference): Asked => {
+    const back = changesBetween(T, B, turned(by));
+    const unknown = only.filter((id) => !PENDING.test(id) && ![d, back].some((x) => x.changes.some((c) => c.id === id || (by !== pairs && bare(c.id) === bare(id)))));
+    return { did: d, pairs: by, only: chosen(B, T, by, d, back, only.filter((id) => !unknown.includes(id))), unknown };
+  };
+  const first = asked(pairs, did);
+  if (first.unknown.length === 0) return first;
+  const [known, apart] = told(B, T, did.changes, first.unknown);
+  if (known.length + apart.length === 0) return first;
+  const again = pairsOf(B, T, known, new Set(apart));
+  const second = asked(again, changesBetween(B, T, again));
+  return second.unknown.length < first.unknown.length ? second : first;
 }
 
 const turned = (p: Pairs): Pairs => ({ was: p.nowOf, nowOf: p.was, moved: new Set([...p.moved].flatMap((l) => p.was.get(l) ?? [])), units: p.units });
@@ -67,13 +80,16 @@ function told(B: Layout, T: Layout, changes: readonly WordChange[], ids: readonl
   return [known, apart];
 }
 
-function chosen(B: Layout, T: Layout, did: Difference, back: Difference, only: readonly string[]): Chosen {
+function chosen(B: Layout, T: Layout, pairs: Pairs, did: Difference, back: Difference, only: readonly string[]): Chosen {
   const [base, theirs, revisions, styles] = [new Set<Laid>(), new Set<Laid>(), new Set<string>(), new Set<string>()];
   let pages = false;
-  const changes: WordChange[] = [];
+  const changes: Taken[] = [];
   const [inB, inT] = [B, T].map((l) => new Map(l.lines.map((x) => [x.line as string, x] as const))) as [Map<string, Laid>, Map<string, Laid>];
-  const take = (c: WordChange, atB: string | null, atT: string | null): void => {
-    changes.push(c);
+  const take = (c: WordChange, turned = false): void => {
+    const [was, is] = turned ? [c.now, c.was] : [c.was, c.now];
+    const [atB, atT] = [turned ? c.line : c.oldLine, turned ? c.oldLine : c.line];
+    const [x, y] = [was === null ? undefined : inB.get(atB ?? ""), is === null ? undefined : inT.get(atT ?? "")];
+    changes.push({ c, base: x, theirs: y, was, is });
     if (c.comment !== undefined) return;
     const name = c.kind === "style" ? /^(.*?): /u.exec(c.now ?? "")?.[1] : undefined;
     if (name !== undefined) styles.add(name);
@@ -81,7 +97,6 @@ function chosen(B: Layout, T: Layout, did: Difference, back: Difference, only: r
     // Of a line that has revisions besides, those alone are taken and not what was written there directly.
     if (c.revisions.length > 0) for (const r of c.revisions) revisions.add(String(r));
     if (c.revisions.length > 0 && c.was !== null && c.now !== null && c.kind !== "moved") return;
-    const [x, y] = [inB.get(atB ?? ""), inT.get(atT ?? "")];
     if (x !== undefined) base.add(x);
     if (y !== undefined) theirs.add(y);
   };
@@ -89,13 +104,47 @@ function chosen(B: Layout, T: Layout, did: Difference, back: Difference, only: r
     if (PENDING.test(id)) {
       for (const r of id.split("+")) revisions.add(r);
       for (const c of [...did.changes, ...back.changes])
-        if (c.revisions.length > 0 && c.revisions.every((r) => id.split("+").includes(String(r)))) take(c, back.changes.includes(c) ? c.line : c.oldLine, back.changes.includes(c) ? c.oldLine : c.line);
+        if (c.revisions.length > 0 && c.revisions.every((r) => id.split("+").includes(String(r)))) take(c, back.changes.includes(c));
       continue;
     }
     // Several pending changes of one line, decided, are one change seen from the other side: that is the one it was.
     const whole = back.changes.find((c) => c.id === id && c.revisions.length > 0 && c.kind !== "accepted" && c.kind !== "rejected");
-    if (whole !== undefined) take(whole, whole.now === null ? null : whole.line, whole.oldLine);
-    else for (const c of did.changes) if (c.id === id || (bare(c.id) === bare(id) && !did.changes.some((x) => x.id === id))) take(c, c.oldLine, c.now === null ? null : c.line);
+    if (whole !== undefined) take(whole, true);
+    else for (const c of did.changes) if (c.id === id || (bare(c.id) === bare(id) && !did.changes.some((x) => x.id === id))) take(c);
   }
-  return { base, theirs, revisions, styles, pages, changes };
+  const heads = { base: new Set<Laid["scope"]>(), theirs: new Set<Laid["scope"]>() };
+  const apart: (readonly [string, readonly string[]])[] = [];
+  for (const { c, base: x, theirs: y } of [...changes]) {
+    const l = x ?? y;
+    if (l === undefined || (x !== undefined && y !== undefined)) continue;
+    const side = x === undefined ? ("theirs" as const) : ("base" as const);
+    const [there, to] = side === "theirs" ? [inT, pairs.was] : [inB, pairs.nowOf];
+    /** The line of a change that puts a line in, or takes one out, as this one does. */
+    const kin = (o: WordChange, turned: boolean): Laid | undefined => {
+      const [was, is] = turned ? [o.now, o.was] : [o.was, o.now];
+      if ((side === "theirs" ? was : is) !== null) return undefined;
+      return there.get((side === (turned ? "base" : "theirs") ? o.line : o.oldLine) ?? "");
+    };
+    const all = [...did.changes.map((o) => [o, kin(o, false)] as const), ...back.changes.map((o) => [o, kin(o, true)] as const)];
+    const named = (o: WordChange): boolean => changes.some((t) => bare(t.c.id) === bare(o.id));
+    if (l.scope.startsWith("hdr") || l.scope.startsWith("ftr")) {
+      if ([...there.values()].some((o) => o.scope === l.scope && to.has(o))) continue;
+      const others = did.changes.filter((o) => kin(o, false)?.scope === l.scope && !named(o));
+      if (others.length === 0) heads[side].add(l.scope);
+      else apart.push([c.id, others.map((o) => o.id)]);
+    } else if (l.scope === "fn" || l.scope === "en") {
+      // A note goes where its mark goes: a line that changed by the mark alone is taken with it.
+      const mark = /^\[\^[^\]]+\](?=: )/u.exec(l.text)?.[0];
+      const holds = mark === undefined ? undefined : did.changes.find((o) => (side === "theirs" ? o.now : o.was)?.includes(mark) === true && o.part !== l.part);
+      if (mark === undefined || holds === undefined || named(holds)) continue;
+      const read = (text: string | null): string => (text ?? "").replace(/\[\^[^\]]+\]/gu, "[^]");
+      const [other, own] = side === "theirs" ? [holds.was, holds.now] : [holds.now, holds.was];
+      if (other !== null && read(other) === read((own ?? "").replace(mark, ""))) take(holds);
+      else apart.push([c.id, [holds.id]]);
+    } else if (l.kind === "row") {
+      const table = all.find(([, o]) => o?.kind === "table" && o.scope === l.scope && o.path.join(".") === l.path.slice(0, -1).join("."))?.[0];
+      if (table !== undefined && !named(table)) apart.push([c.id, [table.id]]);
+    }
+  }
+  return { base, theirs, revisions, styles, pages, heads, apart, changes };
 }

@@ -23,9 +23,11 @@ export { transitionalType, type Conformance, type PackageKind } from "./kind.ts"
 export {
   changedParts,
   isXmlPart,
+  keptBytes,
   kindOfBytes,
   mainDocumentPart,
   openPackage,
+  openSteps,
   packageConformance,
   packageKind,
   packagePart,
@@ -56,6 +58,7 @@ export {
   propertiesPart,
   propertyPart,
   propertySplice,
+  rootChildSplice,
   shownProperties,
   storedPages,
   type FileProperty,
@@ -63,8 +66,8 @@ export {
 export { withoutLostLinks } from "./link-rels.ts";
 export type { Relationship } from "./relationships.ts";
 export { readOnce } from "./read-once.ts";
-export { openBeside, reopenPackage } from "./reopen.ts";
-export { samePart } from "./same-part.ts";
+export { likeSteps, openPackageLike, reopenPackage, reopenSteps } from "./reopen.ts";
+export { sameFile, samePart } from "./same-part.ts";
 export { replaceParts, withoutParts } from "./replace.ts";
 export { unreadPart, type UnreadPart } from "./written-parts.ts";
 export { usedParts } from "./used-parts.ts";

@@ -3,7 +3,7 @@
 // new, so the record keeps it with its line's anchor. A break before an empty page is left to what is said of pages.
 import { leftPointingIn, pointless } from "@agentic-office/service/ao";
 import type { FolderNote, LineAt } from "@agentic-office/contracts/folder";
-import type { StillFault } from "./still-faults.ts";
+import type { StillFault } from "@agentic-office/service/ao/found";
 
 const KIND = "pointing";
 

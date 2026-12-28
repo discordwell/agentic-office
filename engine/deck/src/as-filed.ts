@@ -11,8 +11,8 @@ import {
   linesFact,
   outlineFact,
   runFacts,
-  type FolderDeck,
   type FolderPiece,
+  type FolderSlide,
 } from "@agentic-office/service/ao/deck";
 import { DEFAULT_LIMITS, openPackage, packagePart } from "@agentic-office/service/core";
 import { readDeck, type ColorContext, type DeckModel, type PieceModel, type SlideModel } from "@agentic-office/service/core/pml";
@@ -21,8 +21,10 @@ import { ownColours } from "./behind.ts";
 import { bare, colorsOf, fillFact, insetFact, paired, styleFact, withStyle, type Departed, type Pair } from "./departs.ts";
 import { isMeasured } from "./facts.ts";
 import { groundSaid } from "./ground.ts";
+import { masterFacts } from "./master-facts.ts";
 import { langsOf } from "./languages.ts";
-import { paraLooks } from "./para-looks.ts";
+import { sizesGiven } from "./own-looks.ts";
+import { paraFacts, paraLooks } from "./para-looks.ts";
 import { sizeFacts } from "./text-size.ts";
 import { unprintedMarks } from "./unprinted.ts";
 
@@ -38,7 +40,13 @@ export interface Filed {
   readonly pieces: ReadonlyMap<string, PieceModel>;
 }
 
-type FolderSlide = FolderDeck["slides"][number];
+/** What each piece's layout gives it, by its anchor, which its line does not say (own-looks.ts). */
+export function givenBy({ deck, pieces }: Filed): { readonly sizes: ReadonlyMap<string, readonly number[]>; readonly paras: ReadonlyMap<string, readonly string[]> } {
+  const names = new Map([...pieces].map(([a, m]) => [m, a] as const));
+  const all = deck.slides.map((slide) => ({ slide, all: withPaths(slide.pieces) }));
+  const anchorOf = (m: PieceModel): string | null => names.get(m) ?? null;
+  return { sizes: sizesGiven(deck, all, anchorOf), paras: paraFacts(deck, all, anchorOf).given };
+}
 
 /** What a slide's lines are read from beside its view. */
 export interface FiledDeck {
@@ -55,8 +63,14 @@ export interface FiledSlide {
   readonly filled: readonly string[];
 }
 
+/** What was made of a slide's view, with what beside it that was made of. */
+const FILED = new WeakMap<SlideView, { readonly lang: string; readonly masters: DeckModel["masters"]; readonly made: FiledSlide }>();
+
 /** One slide's lines as the file has them, from its view alone. */
 export function filedSlide({ doc, deck, lang }: FiledDeck, s: SlideView, slide: SlideModel): FiledSlide {
+  // A slide's view is one object for as long as it, what it is drawn on and its names stay (core/pieces views.ts).
+  const kept = FILED.get(s);
+  if (kept !== undefined && kept.lang === lang && kept.masters.length === deck.masters.length && kept.masters.every((m, k) => m === deck.masters[k])) return kept.made;
   const i = s.number - 1;
   const xml = (part: string): string => packagePart(doc, part)?.xml?.text ?? "";
   const pieces = new Map<string, PieceModel>();
@@ -111,7 +125,7 @@ export function filedSlide({ doc, deck, lang }: FiledDeck, s: SlideView, slide: 
       ...(v.chart === null ? {} : { chart: chartView(doc, m, true) }),
     };
   };
-  return {
+  const made: FiledSlide = {
     slide: {
       ...s,
       pieces: s.pieces.map(filed),
@@ -121,6 +135,8 @@ export function filedSlide({ doc, deck, lang }: FiledDeck, s: SlideView, slide: 
     pieces,
     filled,
   };
+  FILED.set(s, { lang, masters: deck.masters, made });
+  return made;
 }
 
 /** The deck's lines as its file has them; null for a file whose model does not read. */
@@ -137,6 +153,7 @@ export function asFiled(x: DeckProjection, bytes: Uint8Array): { readonly laid: 
   const slides = made.map((m) => m.slide);
   const laid = {
     ...bare({ ...x, slides }),
+    masters: masterFacts(deck, { fits: deck.slides.map(() => null), anchorOf: () => null, doc }),
     parts: new Map(x.slides.map((s, i) => [s.anchor, deck.slides[i]?.part.split("/").at(-1) ?? ""] as const)),
     filled: made.flatMap((m) => m.filled),
     unprinted: unprintedMarks(deck, x.slides),

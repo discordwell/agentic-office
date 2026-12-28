@@ -84,7 +84,8 @@ export function newImage(
     "of" in asked
       ? [{ from: asked.of.anchor }, `the image of ${pictureNamed(asked.of.piece) ?? ""} {${asked.of.anchor}}`]
       : [{ image: asked.image }, asked.image];
-  const name = "of" in asked ? pictureNamed(now) : renamed(base, now, asked.image);
+  // What another program finds the picture by stays, where the edit asks for no other name.
+  const name = "of" in asked ? pictureNamed(now) : onlyAsked ? null : renamed(base, now, asked.image);
   const made = change(
     at,
     `{${anchor}} picture: ${what} in its place${is === was ? "" : `, its alt text ${q(is)}`}`,

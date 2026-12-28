@@ -88,6 +88,17 @@ function byWords(p: readonly string[], q: readonly string[], news: Said | null):
     const j = pairs.has(i) ? -1 : q.findIndex((v, k) => v === w && !taken.has(k));
     if (j >= 0) take(i, j);
   });
+  // One with half its cells or more as they stood in one other alone is that one, whatever went from before it.
+  const cells = (w: string): string[] => w.split(" ⇥ ");
+  const share = (x: string, y: string): number => {
+    const [a, b] = [cells(x), cells(y)];
+    return a.length !== b.length ? 0 : a.filter((c, k) => c === b[k] && c !== "").length / a.length;
+  };
+  q.forEach((v, j) => {
+    if (taken.has(j)) return;
+    const near = p.map((w, i) => [i, pairs.has(i) ? 0 : share(w, v)] as const).sort((x, y) => y[1] - x[1]);
+    if ((near[0]?.[1] ?? 0) >= 0.5 && near[0]?.[1] !== near[1]?.[1]) take(near[0]?.[0] ?? 0, j);
+  });
   const [as, bs] = [p.map((_, k) => k).filter((k) => !pairs.has(k)), q.map((_, k) => k).filter((k) => !taken.has(k))];
   // One that says something else altogether is the same line only between the same two.
   const stands = (i: number, j: number): boolean => (i === 0 ? j === 0 : pairs.get(i - 1) === j - 1) && (i === p.length - 1 ? j === q.length - 1 : pairs.get(i + 1) === j + 1);

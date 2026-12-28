@@ -1,0 +1,252 @@
+// The paragraphs of a cut in a file that has moved on since the cut was made. Word's id of a paragraph tells which it is;
+// else its words do, with the lines beside it, which a cut keeps note of; and a line that somebody wrote anew is the one
+// between the same two others. One that nothing tells is not guessed at: what was typed into it would land in another.
+import type { OpenDocument } from "@agentic-office/contracts";
+import type { PartName } from "@agentic-office/types";
+import { hash32 } from "../anchors/mint.ts";
+import { packageParts } from "../opc/index.ts";
+import { attr, namedPart, readDocument, type Named } from "../wml/index.ts";
+import { alike, wordsOf } from "./align.ts";
+import type { Asked } from "./asked.ts";
+import type { Block, Standing } from "./paste.ts";
+import { oncePerPart, paragraphsIn } from "./units.ts";
+
+/** A line of the long file near one of the cut, by which that one is found again. */
+export interface LineBeside {
+  readonly part: PartName;
+  /** The number of its paragraph in its part, Word's id of it, and what its words come to. */
+  readonly at: number;
+  readonly para: string | null;
+  readonly words: string;
+}
+
+interface Paragraph {
+  readonly el: number;
+  /** Word's id, where it is the paragraph's own for good. */
+  readonly para: string | null;
+  readonly text: string;
+  readonly words: string;
+}
+
+/** Ids below this are counted up from 1, as some programs write them, and name no paragraph for good. */
+const COUNTED = 0x10000;
+const BLANK = "";
+const sumOf = (text: string): string => (text.trim() === "" ? BLANK : hash32(text).toString(36));
+
+/** The paragraphs of a part, in its order. */
+const paragraphsOf = oncePerPart((n): readonly Paragraph[] => {
+  const ids = new Map<string, number>();
+  const idAt = (el: number): string => (attr(n, el, "w14", "paraId") ?? "").toUpperCase();
+  const all = n.name.flatMap((name, i) => (name === "w:p" ? [i] : []));
+  for (const el of all) ids.set(idAt(el), (ids.get(idAt(el)) ?? 0) + 1);
+  return all.map((el) => {
+    const [id, text] = [idAt(el), wordsOf(n, el)];
+    return { el, para: Number.parseInt(id, 16) >= COUNTED && ids.get(id) === 1 ? id : null, text, words: sumOf(text) };
+  });
+});
+
+/** So many lines with words are kept note of on each side of a stretch of the cut, where it has few stretches, and among so many paragraphs. */
+const LINES = 3;
+const WITHIN = 10;
+const FEW = 12;
+
+/** The lines beside the stretches of a cut in one part of the long file. */
+export function besideOf(n: Named, part: PartName, places: readonly Pick<Block, "at" | "count">[]): LineBeside[] {
+  const blocks = places.filter((b) => b.count > 0);
+  const all = paragraphsOf(n);
+  const own = new Set(blocks.flatMap(({ at, count }) => Array.from({ length: count }, (_, k) => at + k)));
+  const ends = blocks.flatMap(({ at, count }) => [...(own.has(at - 1) ? [] : [{ from: at - 1, by: -1 }]), ...(own.has(at + count) ? [] : [{ from: at + count, by: 1 }])]);
+  const most = ends.length > 2 * FEW ? 1 : LINES;
+  const out = new Map<number, LineBeside>();
+  for (const { from, by } of ends) {
+    let lines = 0;
+    for (let k = 0; k < WITHIN && lines < most; k++) {
+      const at = from + by * k;
+      const p = all[at];
+      if (p === undefined || own.has(at)) break;
+      if (p.words === BLANK) continue;
+      out.set(at, { part, at, para: p.para, words: p.words });
+      lines++;
+    }
+  }
+  return [...out.values()].sort((a, b) => a.at - b.at);
+}
+
+/** A paragraph as the cut or its notes of the lines beside it have it. */
+interface Known {
+  readonly at: number;
+  readonly para: string | null;
+  readonly words: string;
+  /** Its words themselves, of a paragraph of the cut. */
+  readonly text: string | null;
+}
+
+/** So far to either side of where it is due a line is looked for, and so like it must one be that was changed. */
+const NEAR = 40;
+const LIKE = 0.5;
+/** So far around a line others are looked at that tell it from one that reads the same. */
+const AROUND = 12;
+/** So many paragraphs may have come or gone between two lines that stood so far apart. */
+const LOOSE = 3;
+
+/** Where each of these paragraphs, in their order, stands among `all`; left out where that is not told. */
+function placesAmong(known: readonly Known[], all: readonly Paragraph[]): Map<Known, number> {
+  const at = new Map<Known, number>();
+  const used = new Set<number>();
+  const take = (x: Known, j: number | undefined): void => {
+    if (j === undefined || used.has(j) || at.has(x)) return;
+    used.add(j);
+    at.set(x, j);
+  };
+  const byPara = new Map(all.flatMap((p, j) => (p.para === null ? [] : [[p.para, j] as const])));
+  const byWords = Map.groupBy(all.keys(), (j) => all[j]?.words ?? BLANK);
+  for (const x of known) if (x.para !== null) take(x, byPara.get(x.para));
+  // Where ids are kept, a paragraph with another one is another paragraph, whatever it says.
+  const kept = at.size > 0;
+  const another = (x: Known, j: number): boolean => kept && x.para !== null && all[j]?.para !== null;
+
+  /** The nearest line found before and after the k-th. */
+  const beside = (k: number, by: 1 | -1): Known | undefined => {
+    for (let i = k + by; i >= 0 && i < known.length; i += by) if (at.has(known[i] as Known)) return known[i];
+    return undefined;
+  };
+  const due = (k: number): number | null => {
+    const x = known[k] as Known;
+    const near = [beside(k, -1), beside(k, 1)].filter((y) => y !== undefined).sort((a, b) => Math.abs(a.at - x.at) - Math.abs(b.at - x.at))[0];
+    return near === undefined ? null : (at.get(near) ?? 0) + x.at - near.at;
+  };
+  /** How much the lines round the k-th stand round place `j` as they stood round it. */
+  const around = (k: number, j: number): number => {
+    const x = known[k] as Known;
+    let sum = 0;
+    for (const by of [-1, 1])
+      for (let i = k + by; i >= 0 && i < known.length && Math.abs((known[i] as Known).at - x.at) <= AROUND; i += by) {
+        const y = known[i] as Known;
+        const own = j + y.at - x.at;
+        const there = (p: number): boolean => (at.has(y) ? at.get(y) === p : all[p]?.words === y.words && !used.has(p));
+        const worth = y.words === BLANK ? 0.1 : 1;
+        if (there(own)) sum += worth;
+        else if (y.words !== BLANK && Array.from({ length: 2 * LOOSE + 1 }, (_, d) => own - LOOSE + d).some((p) => Math.sign(p - j) === by && there(p))) sum += worth / 2;
+      }
+    return sum;
+  };
+  const lonely = known.length === 1;
+
+  // Lines that read the same: those most like in what stands round them first, since each one found tells of the next.
+  for (let more = true; more;) {
+    more = false;
+    const told = known.flatMap((x, k): { x: Known; j: number; sure: number }[] => {
+      if (at.has(x)) return [];
+      const own = due(k);
+      const some = (byWords.get(x.words) ?? []).filter((j) => !used.has(j) && !another(x, j) && (own === null || x.words !== BLANK || Math.abs(j - own) <= NEAR));
+      if (some.length === 0 || (x.words === BLANK && own === null)) return [];
+      const tried = some.map((j) => ({ x, j, sure: around(k, j), off: own === null ? 0 : Math.abs(j - own) })).sort((a, b) => b.sure - a.sure || a.off - b.off);
+      const [best, next] = tried;
+      if (best === undefined || (best.sure === 0 && !(lonely && some.length === 1))) return [];
+      return next !== undefined && next.sure === best.sure && next.off === best.off ? [] : [best];
+    });
+    const surest = Math.max(0, ...told.map((t) => t.sure));
+    for (const t of told) {
+      if (t.sure < Math.min(surest, 1)) continue;
+      const before = at.size;
+      take(t.x, t.j);
+      more ||= at.size > before;
+    }
+  }
+
+  // A line that somebody changed stands between the same two others.
+  for (const [k, x] of known.entries()) {
+    if (at.has(x) || x.text === null) continue;
+    const [prev, next, own] = [beside(k, -1), beside(k, 1), due(k)];
+    if (own === null) continue;
+    const from = Math.max(0, own - NEAR, prev === undefined ? 0 : (at.get(prev) ?? 0) + 1);
+    const to = Math.min(all.length - 1, own + NEAR, next === undefined ? all.length : (at.get(next) ?? 0) - 1);
+    const some = Array.from({ length: Math.max(0, to - from + 1) }, (_, i) => from + i).filter((j) => !used.has(j) && !another(x, j));
+    const [best] = some.map((j) => ({ j, like: alike(x.text ?? "", all[j]?.text ?? "") })).sort((a, b) => b.like - a.like || Math.abs(a.j - own) - Math.abs(b.j - own));
+    if (best === undefined) continue;
+    const alone = from === to && prev?.at === x.at - 1 && next?.at === x.at + 1;
+    if (alone || (x.words !== BLANK && best.like >= LIKE)) take(x, best.j);
+  }
+  return at;
+}
+
+/** A block of the cut with what of it the long file has now, and its words. */
+export interface FoundBlock {
+  readonly asked: readonly Asked[];
+  readonly words: string;
+}
+
+const xmlRoot = (n: Named): string => n.name[n.t.root] ?? "";
+
+/** What the blocks of a cut are in `long` now. `small`: the cut, which `stood` so in the file as it was. */
+export function foundIn(small: OpenDocument, stood: Standing, long: OpenDocument): FoundBlock[] {
+  const { blocks, beside, renamed } = stood;
+  const ownPart = (part: PartName): PartName => (renamed.find((r) => r.what === "part" && r.of === part)?.cut ?? part) as PartName;
+  const paraNow = new Map(renamed.flatMap((r) => (r.what === "para" ? [[r.cut, r.of] as const] : [])));
+  const stories = readDocument(long).stories;
+  const out = new Map<Block, FoundBlock>();
+  for (const [part, own] of Map.groupBy(blocks, (b) => b.part)) {
+    const c = namedPart(small, ownPart(part));
+    if (c === null) continue;
+    const mine = paragraphsOf(c);
+    const of = new Map<Known, Block>();
+    const known = beside.filter((x) => x.part === part).map((x): Known => ({ ...x, text: null }));
+    for (const b of own)
+      for (let k = 0; k < b.count; k++) {
+        const p = mine[b.cutAt + k];
+        if (p === undefined) continue;
+        const x: Known = { at: b.at + k, para: p.para === null ? null : (paraNow.get(p.para) ?? p.para), words: p.words, text: p.text };
+        known.push(x);
+        of.set(x, b);
+      }
+    known.sort((a, b) => a.at - b.at);
+    // A program that writes the file anew may number its headers and footers otherwise.
+    const parts = packageParts(long).flatMap(({ name }) => {
+      const n = namedPart(long, name);
+      return n !== null && xmlRoot(n) === xmlRoot(c) ? [{ name, n }] : [];
+    });
+    const tried = parts.map(({ name, n }) => ({ name, n, at: placesAmong(known, paragraphsOf(n)) }));
+    const [best] = tried.sort((a, b) => b.at.size - a.at.size || Number(b.name === part) - Number(a.name === part));
+    const scope = stories.find((s) => s.part === best?.name)?.scope;
+    if (best === undefined || scope === undefined) continue;
+    const there = paragraphsOf(best.n);
+    for (const b of own) {
+      const first = mine[b.cutAt]?.el ?? -1;
+      const up = heldBy(c, first, b.count);
+      const asked = [...of].flatMap(([x, block]): Asked[] => {
+        const el = block === b ? there[best.at.get(x) ?? -1]?.el : undefined;
+        return el === undefined ? [] : [{ scope, el: climbed(best.n, el, up) }];
+      });
+      out.set(b, { asked, words: Array.from({ length: b.count }, (_, k) => mine[b.cutAt + k]?.text ?? "").join(" ").trim() });
+    }
+  }
+  return blocks.map((b) => out.get(b) ?? { asked: [], words: "" });
+}
+
+/**
+ * The controls that a block of so many paragraphs has whole, by their names, from its first paragraph outwards; one that
+ * has no more than a paragraph or a table is told by that.
+ */
+function heldBy(n: Named, first: number, count: number): string[] {
+  const out: string[] = [];
+  let had = 1;
+  for (let el = n.t.parent[first] ?? -1; el >= 0; el = n.t.parent[el] ?? -1) {
+    const [name, has] = [n.name[el] ?? "", paragraphsIn(n, el)];
+    if (has > count) break;
+    if (name === "w:sdt" && has > had) out.push(name);
+    if (name === "w:tbl" || name === "w:sdt") had = has;
+  }
+  return out;
+}
+
+/** The outermost of these round an element, which are named from inside out. */
+function climbed(n: Named, from: number, names: readonly string[]): number {
+  let at = from;
+  for (const name of names) {
+    let up = n.t.parent[at] ?? -1;
+    while (up >= 0 && n.name[up] !== name) up = n.t.parent[up] ?? -1;
+    if (up < 0) return at;
+    at = up;
+  }
+  return at;
+}

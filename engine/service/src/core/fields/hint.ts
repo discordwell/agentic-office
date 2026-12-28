@@ -12,11 +12,24 @@ export interface Hint {
   readonly style?: string;
 }
 
+const known = new WeakMap<OpenDocument, Map<string, Hint | null>>();
+
 export function hintOf(doc: OpenDocument, wdoc: WDoc, n: Named, props: ControlProps): Hint | null {
   const holder = child(n, props.pr, "w:placeholder");
   const named = holder < 0 ? -1 : child(n, holder, "w:docPart");
   const name = named < 0 ? undefined : wVal(n, named);
-  const g = name === undefined ? null : namedPart(doc, related(relationshipsOf(doc, mainDocumentPart(doc)), "glossaryDocument"));
+  if (name === undefined) return null;
+  const all = known.get(doc) ?? new Map<string, Hint | null>();
+  known.set(doc, all);
+  const had = all.get(name);
+  if (had !== undefined) return had;
+  const hint = hintNamed(doc, wdoc, name);
+  all.set(name, hint);
+  return hint;
+}
+
+function hintNamed(doc: OpenDocument, wdoc: WDoc, name: string): Hint | null {
+  const g = namedPart(doc, related(relationshipsOf(doc, mainDocumentPart(doc)), "glossaryDocument"));
   if (g === null) return null;
   for (let i = 0; i < g.t.count; i++) {
     if (g.name[i] !== "w:docPart" || (g.t.pair[i] ?? i) <= i) continue;

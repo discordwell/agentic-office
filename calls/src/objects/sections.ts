@@ -1,6 +1,5 @@
 // Pages, their heads and feet, and new sections, as the engine's set_section and its section break write them.
-import { storedPages } from "@agentic-office/service/core";
-import { PAPERS, typedLines, type TypedLines } from "@agentic-office/service/folder";
+import { PAPERS, type TypedLines } from "@agentic-office/service/folder";
 import type { AnchorId, DocOp, NewBlock, NewStory, PageSetup, SetSection } from "@agentic-office/types";
 import { sectionsOf } from "../file.ts";
 import type { Laid, Layout } from "../layout.ts";
@@ -8,6 +7,7 @@ import type { Asked } from "./asked.ts";
 import { Unwritten, type Draft } from "./draft.ts";
 import { headsGiven, type AskedHead } from "./heads.ts";
 import type { Places } from "./place.ts";
+import { typedIn } from "./typed.ts";
 import type { Page } from "./types.ts";
 
 class Sections {
@@ -62,7 +62,7 @@ class Sections {
     const { edit } = a;
     const [first, ...rest] = a.typed.blocks as readonly [NewBlock, ...NewBlock[]];
     const { text = "", marks, fields, links } = first;
-    this.#draft.by.set(anchor, edit);
+    this.#draft.mark(anchor, edit);
     if (text !== "")
       await this.#draft.write([
         { edit, op: { op: "replace_text", anchor, expect: "", replace: text, ...(marks === undefined ? {} : { marks }), ...(fields === undefined ? {} : { fields }) } },
@@ -104,9 +104,8 @@ function setupOf({ paper, orientation, margins, columns, numbersFrom }: Page): P
   };
 }
 
-/** The words of a head read in the notation of a line, less the place `read` shows before them. */
-export const headLines = (text: string, layout: Layout): TypedLines =>
-  typedLines(text.replace(/\r\n?/gu, "\n").replace(/^\[sections? [^\]]*\] ?/gmu, ""), storedPages(layout.doc) ?? 1);
+/** The words of a head, less the place that `read` shows before them. */
+export const headLines = (text: string, layout: Layout): TypedLines => typedIn(text.replace(/^\[sections? [^\]]*\] ?/gmu, ""), layout, true);
 
 /** Pages first, by the sections of the file given, then heads and feet, then what parts a section in two. */
 export async function writeSections(draft: Draft, layout: Layout, asked: readonly Asked[], places: Places, onlyAsked: boolean): Promise<void> {

@@ -3,12 +3,11 @@
 import { packagePart } from "@agentic-office/service/core";
 import { actsOf, compareDecks, notesOf, type Act, type Acts, type DeckDiff, type Place } from "@agentic-office/service/core/deck-compare";
 import { withIds } from "../change-id.ts";
-import type { Note, Refused } from "../types.ts";
 import type { Laid } from "../deck/lines.ts";
-import { editsIn, type Asked } from "./edit-of.ts";
-import { openedDeck, type DeckFile } from "./open.ts";
-import { lineAt, lineBefore, NOWHERE, sideIn, type Line, type Side } from "./places.ts";
+import { openedDeck, type DeckFile } from "../deck/open.ts";
 import type { DeckChange, DeckCompared, DeckMoved } from "../deck/types.ts";
+import type { Note, Refused } from "../types.ts";
+import { lineAt, lineBefore, NOWHERE, sideIn, type Line, type Side } from "./places.ts";
 
 /** Two decks compared, `turned` where the later one is the comparison's first. */
 export interface Difference {
@@ -78,23 +77,35 @@ function byOrder(x: readonly number[], y: readonly number[]): number {
   return 0;
 }
 
-/** The changes in the order of the newer file. `asked`: the edits that made it. */
-export function changesOf({ old, now, diff, acts, told, turned }: Difference, asked: Asked | null = null): DeckChange[] {
+/** The slides of both decks that stand in another section now: `slide 3 in the section "Counts"`; null for none. */
+function sectionsSaid(pairs: ReadonlyMap<number, number>, old: Side, now: Side): string | null {
+  const nameIn = ({ file: { side: { deck } } }: Side, k: number): string | null => deck.sections.find((s) => s.slides.includes(deck.slides[k]?.key ?? (-1 as never)))?.name ?? null;
+  const said = [...pairs].flatMap(([i, j]) => {
+    const name = nameIn(now, j);
+    return name === nameIn(old, i) ? [] : [`slide ${j + 1} in ${name === null ? "no section" : `the section ${JSON.stringify(name)}`}`];
+  });
+  return said.length === 0 ? null : said.join(", ");
+}
+
+/** The changes in the order of the newer file. */
+export function changesOf({ old, now, diff, acts, told, turned }: Difference): DeckChange[] {
   const pairs = new Map([...diff.slidePairs].map(([i, j]): [number, number] => (turned ? [j, i] : [i, j])));
   const slideNow = (gone: number): number => {
     for (let k = gone; k >= 0; k--) if (pairs.has(k)) return (pairs.get(k) ?? 0) + 0.5;
     return -0.5;
   };
-  const editOf = asked === null ? null : editsIn(now, asked);
+  const sections = sectionsSaid(pairs, old, now);
   const made = acts.all.flatMap((act) => {
     const said = told.get(act);
     const [from, to] = turned ? [act.b, act.a] : [act.a, act.b];
     const at = to ?? from;
     if (at === null || said === undefined) return [];
     const kind = !isWhole(act) ? act.kind : to === null ? "removed" : "added";
-    const what = act.what?.[turned ? 1 : 0];
+    const own = act.what?.[turned ? 1 : 0];
+    // The slides that came, went or moved tell by themselves which are in a section now.
+    if (own === "sections" && sections === null) return [];
+    const what = own === "sections" ? (sections ?? own) : own;
     const here = to === null ? said.was : said.now;
-    const edit = editOf?.(kind, from, said, to === null);
     const change: DeckChange = {
       id: said.id,
       kind,
@@ -112,7 +123,6 @@ export function changesOf({ old, now, diff, acts, told, turned }: Difference, as
       was: said.was.text,
       now: said.now.text,
       ...(what === undefined ? {} : { what }),
-      ...(editOf === null ? {} : edit === undefined ? { followed: true as const } : { edit }),
     };
     return [{ change, order: orderOf(at, to === null ? null : at, slideNow) }];
   });
@@ -158,7 +168,8 @@ export const programNotes = ({ diff, turned }: Difference): Note[] => notesOf(di
 export const notesFor = (d: Difference): Note[] => [...programNotes(d), ...renumbered(d)];
 
 export async function compareDeck(old: Uint8Array, now: Uint8Array): Promise<DeckCompared | Refused> {
-  const [a, b] = [openedDeck(old, "old"), openedDeck(now, "now")];
+  const a = openedDeck(old, { name: "old" });
+  const b = openedDeck(now, { name: "now", like: a.ok ? a.file : undefined });
   if (!a.ok || !b.ok) return { ok: false, refused: [a, b].flatMap((x) => (x.ok ? [] : [x.refused])) };
   const d = differenceOf(sideIn(a.file), sideIn(b.file));
   return { ok: true, format: "deck", changes: changesOf(d), moved: movedOf(d), notes: notesFor(d) };

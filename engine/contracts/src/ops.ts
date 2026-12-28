@@ -194,6 +194,7 @@ export const NewBlockSchema: Schema<NewBlock> = z.strictObject({
   fills: opt(z.array(z.nullable(z.string().regex(FILL)))),
   cellsLike: opt(z.array(z.nullable(z.union([z.literal("plain"), AnchorIdSchema])))),
   covered: opt(z.array(z.boolean())),
+  leaves: opt(z.array(z.boolean())),
   merges: opt(z.array(z.nullable(z.enum(["restart", "continue"])))),
   body: opt(z.literal(true)),
   widths: opt(z.array(z.number().positive())),
@@ -588,6 +589,7 @@ export const SetTableSchema: Schema<SetTable> = z.strictObject({
 export const UpdateTocSchema: Schema<UpdateToc> = z.strictObject({
   op: z.literal("update_toc"),
   pages: opt(z.array(z.strictObject({ anchor: AnchorIdSchema, page: z.number().int().min(1) }))),
+  numbers: opt(z.array(z.strictObject({ anchor: AnchorIdSchema, held: opt(z.number().int().min(0)), number: z.string() }))),
   held: opt(
     z.array(
       z.strictObject({

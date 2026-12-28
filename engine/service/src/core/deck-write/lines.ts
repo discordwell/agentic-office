@@ -10,6 +10,7 @@ import { bulletKey } from "../pieces/looks.ts";
 import { paragraphTokens, plainText } from "../pieces/text.ts";
 import {
   effectivePara,
+  onceForSlide,
   pieceAt,
   type ParagraphModel,
   type PieceModel,
@@ -21,9 +22,11 @@ import type { DeckState } from "../pieces/state.ts";
 export function paragraphLine(state: DeckState, loc: BodyLoc, p: number): string {
   const para = loc.body.paragraphs[p];
   if (para === undefined) return "";
-  const tokens = paragraphTokens(state.doc, state.deck, loc.slide, loc.at, p, para);
-  const bullet = bulletKey(effectivePara(state.deck, loc.slide, loc.at, p).bullet);
-  return `L${para.level}|${bullet}|${markedText(tokens, [])}`;
+  return onceForSlide(state.deck, loc.slide, `line ${JSON.stringify([loc.at, p])}`, () => {
+    const tokens = paragraphTokens(state.doc, state.deck, loc.slide, loc.at, p, para);
+    const bullet = bulletKey(effectivePara(state.deck, loc.slide, loc.at, p).bullet);
+    return `L${para.level}|${bullet}|${markedText(tokens, [])}`;
+  });
 }
 
 /** The plain text a unit holds: its paragraph, or the one paragraph its piece or cell stands for. */

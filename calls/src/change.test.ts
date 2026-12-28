@@ -244,7 +244,7 @@ test("a row goes after a row, a line after a whole table, and a table goes with 
 });
 
 test("no edits, and edits that ask for what stands there, give back the bytes given", async () => {
-  expect(await change(rules, [], BY)).toEqual({ ok: true, format: "word", file: rules, changes: [], notes: [], refused: [] });
+  expect(await change(rules, [], BY)).toEqual({ ok: true, format: "word", file: rules, changes: [], renamed: [], notes: [], refused: [] });
   const r = await changed(rules, [{ line: await named(rules, "swept"), text: "The loft is swept weekly." }], { tracked: true });
   expect(r.file).toBe(rules);
   expect(r.changes).toEqual([]);
@@ -317,6 +317,15 @@ test("calls run at once in one process, each on its own file and under its own n
     const names = new Set([...partOf(r.file).matchAll(/w:author="([^"]*)"/gu)].map((m) => m[1]));
     expect([...names]).toEqual([author]);
   });
+});
+
+test("a call that tracks nothing needs no name, but for a comment", async () => {
+  const [sweep, gate] = [await named(rules, "swept"), await named(rules, "gate")];
+  const NOBODY = { author: "", tracked: false };
+  const r = await changed(rules, [{ line: sweep, text: "The loft is swept daily." }, { remove: gate }], NOBODY);
+  expect(partOf(r.file)).not.toContain("w:author");
+  expect((await texts(r.file)).filter((t) => /swept|gate/u.test(t))).toEqual(["The loft is swept daily."]);
+  expect(await change(rules, [{ remove: gate }, { comment: sweep, text: "Since when?" }], NOBODY)).toMatchObject({ refused: [{ edit: 1, code: "author_missing" }] });
 });
 
 test("another format is refused, and no edit is looked at", async () => {

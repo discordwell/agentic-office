@@ -23,6 +23,7 @@ import {
   type TextAt,
   type TextBody,
 } from "../pml/index.ts";
+import { onceForSlide } from "../pml/by-slide.ts";
 import { chartView } from "./chart.ts";
 import type { ClassSet } from "./classes.ts";
 import { withAnchors, type DepartureAt } from "./departures.ts";
@@ -324,12 +325,32 @@ function twinned(env: ViewEnv, index: number, i: number, p: ParagraphView): Para
   return slide === undefined ? p : { ...p, flags: [...p.flags, { flag: "same_notes", slide }] };
 }
 
+/** Each slide's anchors, with the unit each names. */
+const NAMES = new WeakMap<BoundDeck, ReadonlyMap<number, string>>();
+function namesOn(bound: BoundDeck, slide: SlideModel): string {
+  let all = NAMES.get(bound);
+  if (all === undefined) {
+    const by = Map.groupBy(bound.map.entries, (e) => e.slide as number);
+    NAMES.set(bound, (all = new Map([...by].map(([k, es]) => [k, es.map((e) => `${e.kind} ${e.path.join(".")} ${e.anchor}`).sort().join("\n")] as const))));
+  }
+  return all.get(slide.key) ?? "";
+}
+
+/** A slide as a deck's results show it. In a plain view it is worked out once for as long as it and its names stay. */
 export function slideView(
   env: ViewEnv,
   slide: SlideModel,
   number: number,
   geometry: ReadonlyMap<string, PieceGeometry>,
 ): SlideView {
+  if (env.classesOn || env.geometry === "flags") return viewAnew(env, slide, number, geometry);
+  const { deck } = env.state;
+  const section = deck.sections.find((s) => s.slides.includes(slide.key))?.name ?? "";
+  const key = JSON.stringify(["view", env.geometry, number, section, env.twins.get(number - 1) ?? 0, namesOn(env.bound, slide)]);
+  return onceForSlide(deck, slide, key, () => viewAnew(env, slide, number, geometry));
+}
+
+function viewAnew(env: ViewEnv, slide: SlideModel, number: number, geometry: ReadonlyMap<string, PieceGeometry>): SlideView {
   const deck = env.state.deck;
   const w: At = { slide, index: number - 1, geometry, shape: null };
   const notes = slide.notes?.body ?? null;
