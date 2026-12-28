@@ -187,6 +187,7 @@ test("a tracked edit at a link's edge leaves every link as it was when it is rej
     [link("rId8", run("our [Client")) + run("] x"), { place: "Client", value: "Ann" }],
     [run("the [Cli") + link("rId8", run("ent] of ours")), { place: "Client", value: "Ann" }],
     [link("rId8", run("[Cli")) + link("rId9", run("ent]")), { place: "Client", value: "Ann" }],
+    [run("the persons.") + field('HYPERLINK "https://c.example/"', "[5]"), { place: "[5]", value: "Ann" }],
   ] as const) {
     const file = word(para(run("See ") + inner + run(" now")), { links });
     const direct = await changed(file, [edit]);

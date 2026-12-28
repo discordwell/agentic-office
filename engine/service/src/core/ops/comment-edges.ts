@@ -3,8 +3,7 @@
 // link's end with the words of the next one. A change stops at such an edge where the letters past it stay, and is cut
 // there where each old word has its new one. At a link's it is cut too where signs alone are past it, as half the brackets
 // of a mark, "[Client" and "]": the new words go where the old ones stood, so that they are on one side of the edge.
-import type { Named, WPara } from "../wml/index.ts";
-import { TOKEN } from "../xml/index.ts";
+import type { Named, Piece, WPara } from "../wml/index.ts";
 import { tokenize, type NewRun, type Region } from "./diff.ts";
 import type { Layout } from "./layout.ts";
 import { isWord } from "./words.ts";
@@ -20,9 +19,15 @@ function edgesIn(n: Named, para: WPara, { segments, text }: Layout): Edges {
   const [comments, links]: [number[], number[]] = [[], []];
   const shown = segments.flatMap((s) => (s.k === "gone" ? [] : [{ at: s.k === "atom" ? s.first : s.leaf.el, from: s.from }]));
   const after = (i: number): number => shown.find((s) => s.at > i)?.from ?? text.length;
-  for (let i = para.at; i < (n.t.pair[para.at] ?? para.at); i++)
-    if (EDGES.has(n.name[i] ?? "")) comments.push(after(i));
-    else if (n.name[i] === "w:hyperlink" && n.t.kind[i] !== TOKEN.end) links.push(...[i, n.t.pair[i] ?? i].map(after));
+  for (let i = para.at; i < (n.t.pair[para.at] ?? para.at); i++) if (EDGES.has(n.name[i] ?? "")) comments.push(after(i));
+  // A link is a w:hyperlink, or a HYPERLINK field from its begin marker to its end.
+  const walk = (pieces: readonly Piece[]): void => {
+    for (const p of pieces) {
+      if (p.k === "link") links.push(after(p.at), after(p.field?.end ?? n.t.pair[p.at] ?? p.at));
+      if (p.k === "control") walk(p.children);
+    }
+  };
+  walk(para.pieces);
   return { comments, links };
 }
 
