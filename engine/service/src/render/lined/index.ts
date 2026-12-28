@@ -30,7 +30,7 @@ export const textOf = (l: LineInfo): string =>
 /** The visible lines of a page's characters, in the order the converter wrote them. */
 export function visibleLines(chars: Chars, shown: ShownPage): LineInfo[] {
   const placed = placedChars(chars, shown);
-  return linesDrawnApart(chars, placed, new Map())
+  return linesDrawnApart(chars, placed, null)
     .filter((l) => !l.invisible && l.text.trim() !== "")
     .map((l) => ({ l, first: l.chars.toSorted(asDrawn)[0] }))
     .sort((a, b) => (a.first === undefined || b.first === undefined ? 0 : asDrawn(a.first, b.first)))

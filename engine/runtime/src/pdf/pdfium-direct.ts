@@ -1,14 +1,27 @@
-// PDFium's functions that a page's reader calls for every character, called at the WebAssembly build itself. The loader's
+// PDFium's functions that a page's reader calls for every character or every blank, called at the WebAssembly build itself. The loader's
 // own wrapper converts each argument by its type and collects them in lists first: numbers need none of it, and over a
 // page of text it takes longer than PDFium does.
 import type { WrappedPdfiumModule } from "@embedpdf/pdfium";
 
 /** Those that answer a number, and those that answer whether they could, 0 or 1 in the build. */
-const NUMBERS = ["FPDFText_GetTextObject", "FPDFText_GetUnicode", "FPDFText_CountChars"] as const;
+const NUMBERS = [
+  "FPDFText_GetTextObject",
+  "FPDFText_GetUnicode",
+  "FPDFText_CountChars",
+  "FPDFText_GetFontInfo",
+  "FPDFText_GetFontSize",
+  "FPDFText_GetFontWeight",
+  "FPDFText_GetCharAngle",
+  "FPDFTextObj_GetFont",
+  "FPDFTextObj_GetTextRenderMode",
+] as const;
 const WHETHER = [
   "FPDFText_GetCharBox",
   "FPDFText_GetCharOrigin",
   "FPDFText_GetLooseCharBox",
+  "FPDFText_GetFillColor",
+  "FPDFText_GetMatrix",
+  "FPDFFont_GetGlyphWidth",
   "FPDF_PageToDevice",
 ] as const;
 

@@ -333,17 +333,17 @@ function spansOf(
   return spans;
 }
 
-/** A page's lines, in no particular order: blocks.ts orders them. */
+/** A page's lines, in no particular order: blocks.ts orders them. `fonts`: null where no span is asked, and each line has none. */
 export function linesOf(
   chars: readonly EngineChar[],
   placed: readonly PlacedChar[],
-  fonts: ReadonlyMap<ObjRef, string>,
+  fonts: ReadonlyMap<ObjRef, string> | null,
 ): LineInfo[] {
   const groups = withScripts(baselineGroups(withInitials(placed, chars)));
   const gutters = guttersOf(groups.filter((g) => g[0] !== undefined && !isAcross(g[0].c)));
   return groups.flatMap((group) =>
     splitAtGaps(group, chars, neighbours(group, groups), gutters).map((run): LineInfo => {
-      const spans = spansOf(run, chars, fonts);
+      const spans = fonts === null ? [] : spansOf(run, chars, fonts);
       const head = run[0] as PlacedChar;
       return {
         rect: union(run.map((p) => p.c.rect)),

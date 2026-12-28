@@ -125,6 +125,7 @@ export function blanksInWords(glyphs: readonly Glyph[]): Set<number> {
   const most = glyphs.some((g) => !g.generated && isBlank(g)) ? SET_APART_DRAWN : SET_APART;
   return new Set(
     linesOf(glyphs).flatMap((line) => {
+      if (line.every((p) => p.generated.length === 0)) return [];
       const ofLine = setApart(line, most) ?? 0;
       return piecesOf(line).flatMap((piece) => {
         const apart = setApart(piece, most) ?? ofLine;
