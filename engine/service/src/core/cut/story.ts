@@ -9,7 +9,8 @@ import { elementsOf, isProperty, paragraphsBefore, type Unit } from "./units.ts"
 
 /** Where a unit's paragraphs stand: the first one's number in the file and in the cut, and how many. */
 export interface PlacedUnit {
-  readonly el: number;
+  /** Its elements in the file, side by side: itself, and the struck ones that go with it. */
+  readonly elements: readonly number[];
   readonly at: number;
   readonly count: number;
   readonly cutAt: number;
@@ -120,7 +121,7 @@ export class CutStory {
   /** What was written, ended with a paragraph as a story is. */
   text(): string {
     if (this.open) this.paragraph();
-    for (const [{ el }, place] of this.held) this.placed.push({ el, ...place });
+    for (const [{ el, beside }, place] of this.held) this.placed.push({ elements: [el, ...beside].sort((a, b) => a - b), ...place });
     return this.out.join("");
   }
 }

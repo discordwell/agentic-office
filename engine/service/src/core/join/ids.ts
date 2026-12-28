@@ -176,6 +176,13 @@ export class Taken {
     return new Renamed(renamed);
   }
 
+  /** `id` itself where no part taken has it, else a new one; taken from here on. */
+  free(kind: IdKind, id: string): string {
+    if (this.used.get(kind)?.has(keyOf(id)) === true) return this.fresh(kind, id);
+    this.keep(kind, id);
+    return id;
+  }
+
   /** A new id of a kind, near `old` where the kind's are names. */
   fresh(kind: IdKind, old: string): string {
     const top = this.top.get(kind) ?? 0;

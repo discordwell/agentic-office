@@ -14,7 +14,7 @@ import { PPR_ORDER } from "../revisions/write/para.ts";
 import { styleParaProps, type StyleSheet } from "../styles/index.ts";
 import { attr, child, children, namedPart, relTypeIs, wVal, type Named, type Story } from "../wml/index.ts";
 import { elementRange, type XmlSplice } from "../xml/index.ts";
-import { CutLists, type CutItem } from "./lists.ts";
+import { CutLists, type CutItem, type MoreList } from "./lists.ts";
 import { numberingText } from "./numbering.ts";
 import { fontsNamed, Reached, without } from "./reached.ts";
 import { CutSections } from "./sections.ts";
@@ -36,8 +36,10 @@ export type CutOutcome =
       readonly ok: true;
       readonly bytes: Uint8Array;
       readonly places: readonly CutPlace[];
-      /** The lists the cut has beside those of the file, each by the file's list that its items are of. */
-      readonly lists: readonly { readonly numId: number; readonly from: number }[];
+      /** The lists the cut has beside those of the file. */
+      readonly lists: readonly MoreList[];
+      /** The section of the file that each of the cut's sections is, by its w:sectPr in the body. */
+      readonly sections: readonly number[];
       /** Notes stand between two that the cut has in one section, so the second has another number there. */
       readonly notesApart: boolean;
     }
@@ -170,7 +172,7 @@ export function cutDocument(doc: OpenDocument, asked: readonly Asked[]): CutOutc
   for (const [name, text] of texts) if (packagePart(doc, name) !== undefined) plan.reshape(name, () => text);
   const built = plan.build(true);
   if (!built.ok) return built;
-  return { ok: true, bytes: savePackage(built.doc), places, lists: lists.more.map(({ numId, from }) => ({ numId, from })), notesApart: sections.gap };
+  return { ok: true, bytes: savePackage(built.doc), places, lists: lists.more, sections: sections.written, notesApart: sections.gap };
 }
 
 /** The units of the lines asked for: those of the body, those of each header and footer, and the ids of the notes asked for. */
@@ -251,7 +253,7 @@ function keptPlaces(n: Named, kept: readonly number[], has: (c: number) => boole
   let cutAt = 0;
   return kept.flatMap((el) => {
     const [at, end] = [before[el] ?? 0, before[(n.t.pair[el] ?? el) + 1] ?? 0];
-    const one = { el, at, count: end - at, cutAt };
+    const one = { elements: [el], at, count: end - at, cutAt };
     cutAt += end - at;
     return has(el) ? [one] : [];
   });

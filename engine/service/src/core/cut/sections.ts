@@ -35,6 +35,8 @@ export class CutSections {
   private readonly sects: readonly number[];
   /** The sections the cut has, in order. */
   private readonly some: readonly number[];
+  /** The file's section properties that each of the cut's are, in order. */
+  readonly written: number[] = [];
   /** Two notes of one section with others between them in the file: the second one's number cannot be said. */
   gap = false;
 
@@ -111,7 +113,10 @@ export class CutSections {
   write(story: CutStory): string {
     const { n, body } = this.b;
     const pPr = story.m.w.el("pPr");
-    const ends = (k: number): void => story.paragraph(`<${pPr}>${this.text(k)}</${pPr}>`);
+    const ends = (k: number): void => {
+      story.paragraph(`<${pPr}>${this.text(k)}</${pPr}>`);
+      this.written.push(this.sects[k] ?? -1);
+    };
     const last = this.some.at(-1) ?? -1;
     let k = 0;
     // The sections before the first block have no lines but in their headers.
@@ -124,6 +129,7 @@ export class CutSections {
       const own = this.of(block);
       const inside = (this.sects[own] ?? -1) > block && (this.sects[own] ?? -1) < (n.t.pair[block] ?? block);
       closed = inside && own === last;
+      if (inside) this.written.push(this.sects[own] ?? -1);
       if (next === undefined) {
         if (own === last) return;
       } else if (this.of(next) === own) return;
@@ -133,7 +139,9 @@ export class CutSections {
     upTo(last);
     if (closed) story.paragraph();
     if (this.some.length === 0) return "";
-    return this.text(closed ? Math.min(last + 1, this.sects.length - 1) : last);
+    const ending = closed ? Math.min(last + 1, this.sects.length - 1) : last;
+    this.written.push(this.sects[ending] ?? -1);
+    return this.text(ending);
   }
 }
 
