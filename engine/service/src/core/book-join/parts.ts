@@ -60,21 +60,25 @@ function ownRows(d: SheetDiff): readonly Span[] {
 
 /**
  * The blocks that went by themselves on a side, or got or lost a row of their own there, each with what either side wrote
- * in the blank columns right beside it. Null where the two sides' blocks do not cover one another, or the columns themselves stand in another order.
+ * in the blank columns right beside it. Columns that went together on one side and apart on the other are apart. Null where
+ * that would part columns with no blank one between them, or the columns themselves stand in another order. `at`: a column
+ * of the block that holds something in the base.
  */
-function blocksIn(t: SheetDiff, n: SheetDiff): readonly Block[] | null {
-  const spans = [t, n].flatMap((side) => [...side.strips.map((x) => x.old), ...ownRows(side).filter((x) => !side.strips.some((y) => y.old.left === x.left))].map((x) => ({ side, ...x }))).sort((a, b) => a.left - b.left);
-  if (spans.length === 0) return [];
+function blocksIn(t: SheetDiff, n: SheetDiff): readonly (Block & { readonly at: number })[] | null {
+  const spans = [t, n].map((side) => [...side.strips.map((x) => x.old), ...ownRows(side).filter((x) => !side.strips.some((y) => isWithin(y.old, x.left)))]);
+  if (spans.every((x) => x.length === 0)) return [];
   if (t.map.cols.reordered.length + n.map.cols.reordered.length > 0) return null;
-  const all: { left: number; right: number; sides: SheetDiff[] }[] = [];
-  for (const { side, left, right } of spans) {
+  const all: { left: number; right: number; at: number; of: string }[] = [];
+  let before = { col: 0, of: "" };
+  for (const col of [...filledCols(t.old)].sort((a, b) => a - b)) {
+    const of = spans.map((x) => x.findIndex((s) => isWithin(s, col))).join();
+    if (before.col > 0 && before.col === col - 1 && before.of !== of) return null;
     const last = all.at(-1);
-    if (last === undefined || left > last.right) all.push({ left, right, sides: [side] });
-    else {
-      if (last.sides.includes(side)) return null;
-      last.sides.push(side);
-      last.right = Math.max(last.right, right);
+    if (of !== "-1,-1") {
+      if (last !== undefined && before.of === of) last.right = col;
+      else all.push({ left: col, right: col, at: col, of });
     }
+    before = { col, of };
   }
   const base = filledCols(t.old);
   const own = [t, n].map((d) => ({ d, filled: filledCols(d.now) }));
@@ -98,11 +102,11 @@ function blocksIn(t: SheetDiff, n: SheetDiff): readonly Block[] | null {
     if (first < left && !filled.has(first - 1)) left = first;
     return Array.from({ length: right - left + 1 }, (_, k) => d.map.cols.from(left + k)).every((c) => c === null || isWithin(x, c)) ? { left, right } : null;
   };
-  const out: Block[] = [];
-  for (const { left, right } of all) {
+  const out: (Block & { at: number })[] = [];
+  for (const { left, right, at } of all) {
     const [theirs, now] = own.map((o) => inSide(o, { left, right }));
     if (theirs == null || now == null) return null;
-    out.push({ base: { left, right }, theirs, now });
+    out.push({ base: { left, right }, theirs, now, at });
   }
   return out;
 }
@@ -125,7 +129,7 @@ function namesIn(part: SheetDiff, whole: SheetDiff, told: Map<string, readonly s
       else if (each.length > 0) told.set(own, each.map(([, item]) => item));
     }
   }
-  const strip = whole.strips.find((x) => part.part?.isIn(x.now.left) === true);
+  const strip = whole.strips.find((x) => Array.from({ length: x.now.right - x.now.left + 1 }, (_, k) => x.now.left + k).some((c) => part.part?.isIn(c) === true));
   for (const run of [...part.sorts.rows, ...part.map.rows.reordered]) {
     const sort = whole.sorts.rows.find((x) => x.first <= run.last && x.last >= run.first);
     const item = strip !== undefined ? itemOf.strip(whole, strip) : sort === undefined ? null : itemOf.order(whole, "rows", sort);
@@ -141,9 +145,9 @@ export function partsOf(did: BookDiff, meanwhile: BookDiff, t: SheetDiff, n: She
   const blocks = blocksIn(t, n);
   if (blocks === null) return null;
   if (blocks.length === 0) return [{ block: null, t, n }];
-  const within = (d: BookDiff, s: SheetDiff, side: "theirs" | "now", block: Block | null): SheetDiff => {
+  const within = (d: BookDiff, s: SheetDiff, side: "theirs" | "now", block: (typeof blocks)[number] | null): SheetDiff => {
     const isIn = (of: keyof Block) => (col: number): boolean => (block === null ? !blocks.some((x) => isWithin(x[of], col)) : isWithin(block[of], col));
-    const rows: AxisMap = block === null ? s.map.rows : (s.strips.find((x) => isWithin(block.base, x.old.left))?.rows ?? s.map.rows);
+    const rows: AxisMap = block === null ? s.map.rows : (s.strips.find((x) => isWithin(x.old, block.at))?.rows ?? s.map.rows);
     const part = diffWithin(d, s, { name: `|${block?.base.left ?? ""}`, isIn: isIn(side) }, isIn("base"), rows);
     namesIn(part, s, told);
     return part;

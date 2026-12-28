@@ -187,6 +187,9 @@ export function bringBeside(plan: PartPlan, book: HolderBook, { base, theirs, no
 function placeOf(k: Kind, o: Onto, all: readonly Thing[], x: Thing, gone: ReadonlySet<number>): number {
   const own = o.meanwhile?.s.now;
   if (own === undefined) return -1;
+  // None of them went or came yet where there are as many: a rule stays on its cells where the rows of these are sorted.
+  const n = k.all(own).length === all.length ? k.all(own).indexOf(x) : -1;
+  if (n >= 0 && !gone.has(n)) return n;
   const areas = ledAreas(o.routes.now, own.key, k.areas(x));
   const alike = (a: readonly Area[]): boolean => a.length === areas.length && a.every((b, n) => { const c = areas[n]; return c !== undefined && isOne(b, c); });
   const free = all.flatMap((y, n) => (gone.has(n) || (y.from ?? "main") !== (x.from ?? "main") ? [] : [n]));

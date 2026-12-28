@@ -3,7 +3,7 @@
 // end, a result of no letters stored as none.
 import type { SheetKey } from "@agentic-office/types";
 import { formatKind, type CellModel, type CellValue, type SheetModel, type WorkbookModel } from "../sml/index.ts";
-import { filledAlike, FormulaReader, isDataTable, readsOwnRow, type BookMaps, type Sameness } from "./formulas.ts";
+import { filledAlike, FormulaReader, isDataTable, isRepeatedIn, nextRowOf, readsOwnRow, type BookMaps, type Sameness } from "./formulas.ts";
 import type { Reordered } from "./line-map.ts";
 import { sortsOf } from "./order.ts";
 import { reasoned } from "./reasons.ts";
@@ -98,6 +98,8 @@ export function mergesIn(s: SheetModel): ReadonlyMap<number, SheetModel["merges"
 const RESULT = 1e-9;
 /** How far apart a typed figure is that a program wrote with one digit less. */
 const TYPED = 1e-14;
+/** Whether two typed figures are one, of which a program wrote the last digit otherwise. */
+export const sameFigure = (a: number, b: number): boolean => near(a, b, TYPED);
 const near = (a: number, b: number, by: number): boolean => a === b || Math.abs(a - b) <= by * Math.max(Math.abs(a), Math.abs(b)) || (by === RESULT && Math.abs(a - b) < 1e-12);
 
 const empty = (v: CellValue | null): boolean => v === null || (v.kind === "text" && v.s === "");
@@ -160,9 +162,18 @@ class SheetReader {
     if (this.#still && a.stored === b.stored) return "same";
     const isFilled = filledAlike(x, y);
     if (isFilled && this.#map.cols.same && readsOwnRow(x)) return "same";
+    // One that goes on from the row over it, as a balance does, is filled down once more where that row went or another came.
+    if (isFilled && this.#map.cols.same && isRepeatedIn(this.#a, x) && isRepeatedIn(this.#b, y) && this.#goesOn(x, y)) return "same";
     // A row that a sort moved reads as far from itself as before.
     if (isFilled && (!this.#map.rows.stays(x.at.row) || (this.#strips.length > 0 && x.at.row !== y.at.row))) return "same";
     return this.#reader.sameness(a.stored, x.at.sheet, b.stored, y.at.sheet);
+  }
+
+  /** Whether a formula goes on from the row next to it in both sheets: something stands there in the one where it does in the other. */
+  #goesOn(x: CellModel, y: CellModel): boolean {
+    const steps = nextRowOf(x);
+    const next = (s: SheetModel, c: CellModel, [down, across]: readonly [number, number]): boolean => holds(s.cells.get(c.at.row + down, c.at.col + across));
+    return steps !== null && steps.length > 0 && steps.every((step) => next(this.#a, x, step) === next(this.#b, y, step));
   }
 
   cell(x: CellModel | undefined, y: CellModel | undefined, was: CellDiff["was"], is: CellDiff["is"]): CellDiff | null {
@@ -196,13 +207,19 @@ class SheetReader {
     return [...all.filter((c) => !strips.some((x) => isIn(c, x))), ...strips.flatMap((x) => { const at = own(x.rows); return at === null ? [] : s.row(at).filter((c) => isIn(c, x)); })].sort((x, y) => x.at.col - y.at.col);
   }
 
-  /** The cells of rows that are gone from one block, or from the columns of none, while others of the row still stand. */
-  #goneIn(isTold: (row: number, col: number) => boolean): CellDiff[] {
+  /**
+   * The cells of rows that are gone from one block, or from the columns of none, while others of the row still stand.
+   * `isMet`: a row of the newer sheet whose cells were held against those of the older.
+   */
+  #goneIn(isTold: (row: number, col: number) => boolean, isMet: (row: number) => boolean): CellDiff[] {
     const strips = this.#strips;
     if (strips.length === 0) return [];
     const rowsAt = (col: number): AxisMap => strips.find((x) => isWithin(x.old, col))?.rows ?? this.#map.rows;
     return this.#a.cells.rowNumbers().flatMap((row) =>
-      this.#a.cells.row(row).flatMap((c) => (rowsAt(c.at.col).to(row) !== null || isTold(row, c.at.col) ? [] : (this.cell(c, undefined, { row, col: c.at.col }, { row, col: this.#map.cols.to(c.at.col) ?? c.at.col }) ?? []))),
+      this.#a.cells.row(row).flatMap((c) => {
+        const to = rowsAt(c.at.col).to(row);
+        return (to !== null && isMet(to)) || isTold(row, c.at.col) ? [] : (this.cell(c, undefined, { row, col: c.at.col }, { row: to ?? row, col: this.#map.cols.to(c.at.col) ?? c.at.col }) ?? []);
+      }),
     );
   }
 
@@ -273,7 +290,7 @@ class SheetReader {
       if (!shows(a, r) && a.row(r).some(fills) && !this.#across("now", is, (x) => x.to(r)).some(fills) && (is === null || (!shows(b, is) && !b.row(is).some(fills)))) rowsRemoved.push(r);
     }
     const told = new Set(rowsRemoved);
-    cells.push(...this.#goneIn((r, c) => told.has(r) || skipOld.has(c)));
+    cells.push(...this.#goneIn((r, c) => told.has(r) || skipOld.has(c), (r) => shows(b, r) || b.row(r).some(fills)));
     const last = (s: SheetModel): number => s.used?.bottom ?? 0;
     if (!rows.same) {
       const [news, gone] = [new Set(rowsAdded), new Set(rowsRemoved)];
@@ -293,18 +310,19 @@ class SheetReader {
   }
 
   /**
-   * The filled columns of `now` that `old` has not: those put in between others, and those written past its last one, but
+   * The filled columns of `now` that `old` has not: those put in between others, and those written where a blank one was, but
    * for a lone cell there, which is a cell. A cell in a row that is new is the row's: `isOld` tells of the others.
    */
   #newCols(old: SheetModel, now: SheetModel, from: (c: number) => number | null, isOld: (row: number) => boolean): number[] {
     const count = new Map<number, number>();
     const right = old.used?.right ?? 0;
-    const wide = (now.used?.right ?? 0) > right;
-    if (!wide && this.#map.cols.same) return [];
     for (const r of now.cells.rowNumbers())
       if (isOld(r)) for (const c of now.cells.row(r)) if (holds(c) && !isShownFrom(c)) count.set(c.at.col, (count.get(c.at.col) ?? 0) + 1);
+    if (count.size === 0) return [];
+    const filled = new Set<number>();
+    for (const r of old.cells.rowNumbers()) for (const c of old.cells.row(r)) if (holds(c)) filled.add(c.at.col);
     return [...count]
-      .filter(([c, n]) => { const was = from(c); return was === null || (was > right && right > 0 && n > 1); })
+      .filter(([c, n]) => { const was = from(c); return was === null || (right > 0 && n > 1 && !filled.has(was)); })
       .map(([c]) => c)
       .sort((x, y) => x - y);
   }

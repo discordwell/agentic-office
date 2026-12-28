@@ -42,7 +42,9 @@ export function typedIn(d: SheetDiff, things: ThingsDiff | undefined, wants: (it
     if (c !== undefined && c.formula === null && holds(c) && (wants(item) || wants(itemOf.within(item, across)))) out.push({ item, of, row: rows.from(c.at.row), col: cols.from(c.at.col), at: c.at });
   };
   const news = new Set(d.rowsAdded);
-  for (const r of d.rowsAdded) for (const c of d.now.cells.row(r)) put(c, "row", itemOf.added(d, "rows", r), c.at.col);
+  // What a new row holds in a new column comes with both.
+  const past = new Set(d.colsAdded.filter((c) => !wants(itemOf.added(d, "cols", c))));
+  for (const r of d.rowsAdded) for (const c of d.now.cells.row(r)) if (!past.has(c.at.col)) put(c, "row", itemOf.added(d, "rows", r), c.at.col);
   if (d.colsAdded.length > 0) for (const r of d.now.cells.rowNumbers()) if (!news.has(r)) for (const col of d.colsAdded) put(d.now.cells.get(r, col), "column", itemOf.added(d, "cols", col), r);
   return out;
 }

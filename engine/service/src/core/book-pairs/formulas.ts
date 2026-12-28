@@ -266,5 +266,14 @@ const OWN_ROW = /R(?:\[|\d)|!/u;
 
 /** Whether two cells' formulas read as far from their own cells, so that one is the other filled along. */
 export const filledAlike = (a: CellModel, b: CellModel): boolean => a.formula !== null && b.formula !== null && a.formula.relative === b.formula.relative;
+const STEP = /R\[(-?\d+)\]C(?:\[(-?\d+)\])?/gu;
+/** The cells of the row next to its own that a formula reads, as steps down and across; null for one that reads cells further off, or on another sheet. */
+export function nextRowOf(c: CellModel): readonly (readonly [down: number, across: number])[] | null {
+  const own = c.formula?.relative ?? "";
+  const steps = [...own.matchAll(STEP)].map((m) => [Number(m[1]), Number(m[2] ?? 0)] as const);
+  return own.includes("!") || steps.some(([down]) => Math.abs(down) !== 1) ? null : steps;
+}
+/** Whether the cell over a formula or under it goes on with it. */
+export const isRepeatedIn = (s: SheetModel, c: CellModel): boolean => c.formula !== null && [-1, 1].some((by) => s.cells.get(c.at.row + by, c.at.col)?.formula?.relative === c.formula?.relative);
 /** Whether such a formula can only read what it read: the cells of its own row, no column having moved. */
 export const readsOwnRow = (c: CellModel): boolean => c.formula !== null && !OWN_ROW.test(c.formula.relative);

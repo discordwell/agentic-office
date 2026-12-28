@@ -75,6 +75,18 @@ function leftOut(theirs: WorkbookModel, l: LeftOut, change: BookChange | undefin
   return { code: "not_brought", line, said: `${line ?? "A change"} did not come over: ${WHY[code] ?? `the file does not take it (${code})`}. \`differs\` has it.` };
 }
 
+const BROKEN = "#REF!";
+/** The cells whose formulas read what the other side took out, as Excel leaves them. */
+function readsGone(changes: readonly BookChange[]): Note[] {
+  const all = [...new Set(changes.flatMap((c) => {
+    const had = new Set(c.held.filter((x) => x.formula?.includes(BROKEN) === true).map((x) => x.cell));
+    // A row that is new has it where its side did not have it: the other list of changes tells that.
+    return c.kind === "added" || c.sheet === null ? [] : c.holds.filter((x) => x.formula?.includes(BROKEN) === true && (had.size === 0 || !had.has(x.cell))).map((x) => `${quoteSheet(x.sheet)}!${x.cell}`);
+  }))];
+  const [first] = all;
+  return first === undefined ? [] : [{ code: "reads_gone", line: first, said: `The formula in ${first}${all.length === 1 ? "" : ` and ${all.length - 1} more`} reads cells that one side took out while the other had it read them: it says ${BROKEN} there, as Excel would.` }];
+}
+
 export async function joinWorkbooks({ base, theirs, now }: Versions, { prefer = "now", only, date = new Date(), limitMs = LIMIT_MS, country, timeZone }: JoinOptions): Promise<BookJoined | Refused> {
   const reader = readerOf({ country, timeZone, now: date });
   if (!isReader(reader)) return { ok: false, refused: [reader] };
@@ -123,6 +135,7 @@ export async function joinWorkbooks({ base, theirs, now }: Versions, { prefer = 
     written(file, made.book, third.file);
   }
   const back = diffBooks(t.model, model);
+  const differs = changesOf(back, reader.habits);
   const byNow = new Map(made.clashes.some((c) => c.of === "thing") ? toldOf(made.meanwhile, reader.habits).map((x) => [x.item, x.change]) : []);
   return {
     ok: true,
@@ -142,13 +155,14 @@ export async function joinWorkbooks({ base, theirs, now }: Versions, { prefer = 
       if (at === null || change === undefined) return [];
       return [{ id: change.id, part: change.part, ...at, base: textAt(b.model, c.base, c.of), theirs: textAt(t.model, c.theirs, c.of), now: textAt(n.model, c.now, c.of), stands: c.stands }];
     }),
-    differs: changesOf(back, reader.habits),
+    differs,
     notes: [
       ...unknownIds(unknown),
       ...notesOf(made.did, thingsOf(made.did)),
       ...unsaidNotes(b, t, made.did, ", and it did not come over"),
       ...emptyNotes(made.recalc, limitMs),
       ...made.left.map((l) => leftOut(t.model, l, changeOf(l.item))),
+      ...readsGone([...changes, ...differs]),
       ...(file === now ? [] : [...macroNotes(n.doc, changes, moved), ...signatureNotes(n.doc, "`now`")]),
     ],
   };

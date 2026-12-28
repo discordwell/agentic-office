@@ -206,6 +206,8 @@ function bring(a: LineAsk, head: Node, byBase: ReadonlyMap<number, Node>, fresh:
       continue;
     }
     if (node !== undefined && !(isNew && node.now !== null && a.fillsNow(node.now) && !a.alike(t, node.now))) {
+      // Its blank place went to one that `theirs` put in before it.
+      if (node.theirs !== null) continue;
       const isFirst = isNew && !(node.now !== null && a.fillsNow(node.now));
       const elsewhere = isFirst ? putInToo(t) : null;
       if (elsewhere !== null) {
@@ -217,12 +219,19 @@ function bring(a: LineAsk, head: Node, byBase: ReadonlyMap<number, Node>, fresh:
       at = node;
       continue;
     }
-    // Two rows written on the same blank one: that of `now` stands there, and the other goes under it.
-    if (node !== undefined) at = node;
+    // Two rows written on the same blank one: that of `now` stands there, and the other goes under it, and after the one it follows.
+    const isAfter = node !== undefined && fresh.has(t - 1) && isBefore(node, at);
+    if (node !== undefined && !isAfter) at = node;
     if (base !== null && node === undefined) {
       if (!a.typedTheirs(base)) continue;
       clashes.push({ kind: "gone", base, by: "now" });
-    } else if (!isNew) continue;
+    } else if (!isNew) {
+      // One that is not to come over and that `now` has already is that one.
+      const its = base === null && a.fillsTheirs(t) ? (at.after !== null && at.after.now !== null && at.after.theirs === null && isNewIn(a.now, at.after.now) && a.alike(t, at.after.now) ? at.after : putInToo(t)) : null;
+      if (its !== null) at = its;
+      if (its !== null) its.theirs = t;
+      continue;
+    }
     // A blank line is the room for the one that `now` put in at the same place, or the same one.
     const beside = node === undefined ? at.after : null;
     if (base === null && !a.fillsTheirs(t) && beside !== null && beside.now !== null && beside.theirs === null && a.now.from(beside.now) === null) {
@@ -234,13 +243,15 @@ function bring(a: LineAsk, head: Node, byBase: ReadonlyMap<number, Node>, fresh:
     let same: Node | null = null;
     let under = at;
     let isOver = false;
-    for (let n = node === undefined ? at.after : node; isOwn(n) || n === node; n = n.after) {
+    for (let n = node === undefined || isAfter ? at.after : node; isOwn(n) || (n === node && !isAfter); n = n.after) {
       if (n === null) break;
       if (n.now !== null && a.alike(t, n.now) && n.theirs === null) same ??= n;
       if (!isOver && n.now !== null && a.isTotalNow(n.now) && !a.isTotalTheirs(t)) {
         isOver = true;
         if (n === node) under = n.before ?? under;
       }
+      // Before one that `theirs` has further down as well.
+      if (same === null && n !== node && n.now !== null && hasLater(a, t, n.now)) break;
       if (!isOver) under = n;
     }
     if (same !== null) {
@@ -263,6 +274,18 @@ function bring(a: LineAsk, head: Node, byBase: ReadonlyMap<number, Node>, fresh:
   }
 }
 
+/** Whether one of the new lines that follow one of `theirs` there is a new one of `now`. */
+function hasLater(a: LineAsk, t: number, now: number): boolean {
+  for (let k = t + 1; k <= a.theirsEnd && k <= t + MOST_LATER && a.fillsTheirs(k) && isNewIn(a.theirs, k); k++) if (a.alike(k, now)) return true;
+  return false;
+}
+const MOST_LATER = 40;
+
+/** Whether one of the lines of `now` that follow one another there comes before another. */
+function isBefore(a: Node, b: Node): boolean {
+  for (let n: Node | null = a; n !== null; n = n.after) if (n === b) return a !== b;
+  return false;
+}
 /** Whether a line of `now` was put in there, or written where a blank one stood. */
 const isNewIn = (now: AxisMap, n: number): boolean => now.from(n) === null || now.isBlank(now.from(n) ?? 0);
 /** Whether the base line of one of `now` is blank in `theirs` too, or none of its. */

@@ -1,5 +1,6 @@
 // core/book-pairs: which sheet, row and column of a newer workbook each of an older one's is, by what stands in them, and
 // what the two differ in.
+export { nextRowOf } from "./formulas.ts";
 export { diffBooks, diffWithin, sameResult, sameTyped, type BookDiff, type CellDiff, type SheetDiff } from "./diff.ts";
 export { namesOf, type BookMaps } from "./formulas.ts";
 export { itemOf, type Axis } from "./items.ts";

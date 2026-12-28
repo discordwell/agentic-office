@@ -108,6 +108,7 @@ export function reasoned(old: WorkbookModel, now: WorkbookModel, sheets: readonl
     if (s.rowsRemoved.length + s.rowsAdded.length + s.colsAdded.length + s.colsRemoved.length + s.map.rows.reordered.length + s.map.cols.reordered.length > 0) changed = true;
   }
   const out = new Set<CellDiff>();
+  const hasMoved = sheets.some((s) => !s.map.rows.same || !s.map.cols.same || s.strips.length > 0);
   const names = ledElsewhere(old, now);
   if (names.size > 0) changed = true;
   if (!changed) return () => false;
@@ -119,7 +120,9 @@ export function reasoned(old: WorkbookModel, now: WorkbookModel, sheets: readonl
     if (c.role === "pivot_cell") return pivots(m, on, c);
     if (c.formula === null) return null;
     // One whose text names no cell it reads: OFFSET, INDIRECT, or a function that a macro makes.
-    return c.formula.volatile === "indirect" || !c.formula.parsed ? null : areasRead(m, on, c.formula.refs);
+    if (c.formula.volatile === "indirect" || !c.formula.parsed) return null;
+    // "Jan:Mar!B2" stays B2 where the rows of one of the sheets move, and reads another cell there.
+    return hasMoved && c.formula.refs.some((r) => r.kind === "three_d") ? null : areasRead(m, on, c.formula.refs);
   };
   const waiting = followed.map(({ c, s }) => ({ c, s, old: reads(old, s.old.key, c.old), now: reads(now, s.now.key, c.now) }));
   const found = (w: (typeof waiting)[number]): boolean =>

@@ -175,6 +175,12 @@ describe("compare of two workbooks", () => {
     expect(r).toMatchObject({ ok: false, refused: [{ code: "file_unreadable" }] });
   });
 
+  it("tells the last row that is gone from one of two lists, while rows of the other went by themselves", async () => {
+    const of = (boats: readonly number[], berths: readonly number[]): Uint8Array => book({ Hires: [["Boat", "Fee", null, "Berth", "Rate"], ...boats.map((fee, k) => [`Gig ${fee}`, fee, null, `Pier ${berths[k] ?? 0}`, berths[k] ?? null])] });
+    const r = await compare(of([21, 24, 27, 30], [8, 12, 7, 6]), of([21, 24, 27], [8, 7, 6]));
+    expect(r.ok && r.changes.flatMap((c) => (c.now === null ? [c.was] : []))).toEqual(expect.arrayContaining([expect.stringContaining("Gig 30"), expect.stringContaining("Pier 12")]));
+  });
+
   it("tells no other formula where a script put a row in and left the text of a sum over a wider range as it was", async () => {
     const of = (fees: readonly number[]): Uint8Array => book({ Hires: [["Boat", "Fee"], ...fees.map((fee) => [`Gig ${fee}`, fee])], Sum: [[{ f: "SUM(Hires!B2:B40)", v: fees.reduce((n, x) => n + x, 0) }]] });
     const r = await compare(of([21, 24, 27]), of([21, 24, 26, 27]));

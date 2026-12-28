@@ -20,6 +20,8 @@ export interface LineChange {
   readonly delta: number;
   /** Of a change of rows: whether what stands over these columns moves with it, as one of two lists side by side may alone. Left out, all does. */
   readonly moves?: (left: number, right: number) => boolean;
+  /** A reference over several sheets, "Jan:Mar!B2", stays as it is written, as Excel leaves it where one of them changes; without it, it refuses the change. */
+  readonly keepsSpans?: true;
 }
 /** Tab order, for a 3D reference's span of sheets. */
 export interface SheetOrder extends SheetNames {
@@ -97,7 +99,7 @@ function placement(t: RefToken, site: FormulaSite, change: LineChange): Placemen
   const y = last === null ? null : site.sheets.position(last);
   const z = site.sheets.position(change.sheet);
   if (x === null || y === null || z === null) return { why: "unparsed" };
-  return z >= Math.min(x, y) && z <= Math.max(x, y) ? { why: "three_d_reference" } : "elsewhere";
+  return change.keepsSpans !== true && z >= Math.min(x, y) && z <= Math.max(x, y) ? { why: "three_d_reference" } : "elsewhere";
 }
 
 export function shiftTokens(tokens: Tokens, site: FormulaSite, change: LineChange): Shifted {

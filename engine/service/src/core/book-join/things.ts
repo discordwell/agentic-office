@@ -451,7 +451,8 @@ class ThingsJoin {
       if (a.put !== null && led !== null && standing?.formula === led.text && standing.name === a.put.name) continue;
       if (a.grew) {
         const still = standing === undefined ? null : ledFormula(standing.formula, standing.scope ?? model.sheets[0]?.key ?? (0 as SheetKey), stillIn(this.#book));
-        const both = led === null || still === null ? null : united(led, still);
+        // Where `now` left it alone it is over what `theirs` has it over, and that may be less.
+        const both = led === null || still === null ? null : mine === undefined ? led.text : united(led, still);
         if (both === null || el === undefined || both === standing?.formula) continue;
         splices.push({ ...elementRange(t, el), text: grafted(t, el, { prefix: cellPrefix(t), text: () => both }) });
         continue;

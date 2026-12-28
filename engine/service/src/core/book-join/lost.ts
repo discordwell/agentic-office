@@ -1,5 +1,6 @@
 // No word goes without a word: what one side has typed and neither took out stands in the file made, or a clash tells it.
 // Values are counted over the whole workbook, whatever cells they are in, so nothing that the join does is taken on trust.
+import { sameFigure } from "../book-pairs/diff.ts";
 import { FORMULA, rowLines, type Line } from "../book-pairs/signs.ts";
 import type { SheetModel, WorkbookModel } from "../sml/index.ts";
 
@@ -30,6 +31,28 @@ function moreIn(a: WorkbookModel, b: WorkbookModel): ReadonlyMap<string, number>
 
 const fewerOf = (more: ReadonlyMap<string, number>): ReadonlySet<string> => new Set([...more].flatMap(([sign, n]) => (n < 0 ? [sign] : [])));
 
+const figureOf = (sign: string): number => Number(sign.slice(1));
+/** The figures of `signs` that stand in the workbook with another last digit, as some program wrote them. */
+function sameIn(m: WorkbookModel, signs: ReadonlySet<string>): string[] {
+  const all = [...signs].filter((s) => s.startsWith("n")).sort((a, b) => figureOf(a) - figureOf(b));
+  const found = new Set<string>();
+  if (all.length > 0)
+    for (const s of m.sheets)
+      for (const line of rowLines(s))
+        for (const sign of line.signs) {
+          if (!sign.startsWith("n")) continue;
+          const n = figureOf(sign);
+          let [lo, hi] = [0, all.length];
+          while (lo < hi) {
+            const mid = (lo + hi) >> 1;
+            if (figureOf(all[mid] ?? "") < n) lo = mid + 1;
+            else hi = mid;
+          }
+          for (const x of [all[lo - 1], all[lo]]) if (x !== undefined && sameFigure(figureOf(x), n)) found.add(x);
+        }
+  return [...found];
+}
+
 export interface Lost {
   /** The values that a side has, that neither took out, and that the file made has nowhere: "tGig 1", "n24". */
   readonly words: readonly string[];
@@ -46,6 +69,7 @@ export function lostIn({ base, theirs, now, made }: Readonly<Record<"base" | "th
   for (const [sign, n] of done) if (n < 0) gone.add(sign);
   if (typed === null) for (const [sign, n] of did) if (n > 0 && (done.get(sign) ?? 0) <= 0) gone.add(sign);
   if (gone.size > 0) for (const s of made.sheets) for (const line of rowLines(s)) for (const sign of line.signs) gone.delete(sign);
+  for (const sign of sameIn(made, gone)) gone.delete(sign);
   const isLost = (sign: string): boolean => (meanwhile.get(sign) ?? 0) >= 0 && (typed === null ? (did.get(sign) ?? 0) >= 0 : typed.includes(sign));
   return { words: [...gone].filter(isLost), texts: [...gone].some((sign) => sign.startsWith("t") && (done.get(sign) ?? 0) < 0), fewer: { theirs: fewerOf(did), now: fewerOf(meanwhile) } };
 }
@@ -58,7 +82,9 @@ interface Beside {
 }
 
 const signIn = (line: Line | undefined, col: number): string => { const k = line?.at.indexOf(col) ?? -1; return k < 0 ? "" : (line?.signs[k] ?? ""); };
-const words = (signs: readonly string[]): Set<string> => new Set(signs.filter((s) => s !== "" && s !== FORMULA));
+/** Figures as far as every program writes them. */
+const plain = (sign: string): string => (sign.startsWith("n") ? `n${figureOf(sign).toPrecision(12)}` : sign);
+const words = (signs: readonly string[]): Set<string> => new Set(signs.filter((s) => s !== "" && s !== FORMULA).map(plain));
 /** What stands over and under a cell of a sheet, and at the head of its column. */
 function nearOf(lines: readonly Line[], byRow: ReadonlyMap<number, Line>, row: number, col: number): string[] {
   return [signIn(byRow.get(row - 1), col), signIn(byRow.get(row + 1), col), signIn(lines.find((l) => l.at.includes(col)), col)];
@@ -87,13 +113,16 @@ export function strayIn(side: SheetModel, at: readonly { readonly row: number; r
   const lines = rowLines(side);
   const isWith = runsOf(lines);
   const byRow = new Map(lines.map((l) => [l.n, l]));
+  // What stands nowhere in the file made, as where both sides wrote it anew, says nothing of the place.
+  const there = new Set(made.sheets.flatMap((s) => rowLines(s).flatMap((l) => l.signs.map(plain))));
+  const known = (signs: ReadonlySet<string>): Set<string> => new Set([...signs].filter((s) => there.has(s)));
   const all = at.flatMap(({ row, col }): Beside[] => {
     const line = byRow.get(row);
     const sign = signIn(line, col);
     if (line === undefined || sign === "" || sign === FORMULA) return [];
     const isOwn = isWith(col);
-    const own = words(line.signs.filter((s, k) => line.at[k] !== col && isOwn(line.at[k] ?? 0) && !fewer.has(s)));
-    const near = words(nearOf(lines, byRow, row, col).filter((s) => s !== sign && !fewer.has(s)));
+    const own = known(words(line.signs.filter((s, k) => line.at[k] !== col && isOwn(line.at[k] ?? 0) && !fewer.has(s))));
+    const near = known(words(nearOf(lines, byRow, row, col).filter((s) => s !== sign && !fewer.has(s))));
     return own.size + near.size === 0 ? [] : [{ sign, row: own, near }];
   });
   const left = new Map(all.map((b) => [b, true]));
@@ -101,12 +130,14 @@ export function strayIn(side: SheetModel, at: readonly { readonly row: number; r
   for (const s of made.sheets) {
     const its = rowLines(s);
     let rows: ReadonlyMap<number, Line> | null = null;
+    // Beside one that stands alone in its row, rows may have gone in over it and under it.
+    const columnOf = (col: number): string[] => its.map((l) => signIn(l, col));
     for (const line of its)
       for (const [k, sign] of line.signs.entries())
         for (const b of bySign.get(sign) ?? []) {
           if (!left.has(b)) continue;
           rows ??= new Map(its.map((l) => [l.n, l]));
-          if (line.signs.some((x, j) => j !== k && b.row.has(x)) || nearOf(its, rows, line.n, line.at[k] ?? 0).some((x) => b.near.has(x))) left.delete(b);
+          if (line.signs.some((x, j) => j !== k && b.row.has(plain(x))) || (b.row.size === 0 ? columnOf(line.at[k] ?? 0) : nearOf(its, rows, line.n, line.at[k] ?? 0)).some((x) => b.near.has(plain(x)))) left.delete(b);
         }
   }
   return [...new Set([...left.keys()].map((b) => b.sign))];
