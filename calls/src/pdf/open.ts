@@ -7,12 +7,6 @@ import type { PdfModel } from "@agentic-office/service/core/pdf/read";
 import { readOnce, type PdfDraft } from "@agentic-office/service/session/pdf";
 import type { Refusal } from "../types.ts";
 
-/** A PDF may have up to a kilobyte of anything before its header. A package with one in it starts as a package does. */
-export function isPdf(file: Uint8Array): boolean {
-  const head = new TextDecoder("latin1").decode(file.subarray(0, 1024));
-  return head.includes("%PDF-") && !head.startsWith("PK");
-}
-
 export interface Read {
   readonly doc: ObjectDoc;
   readonly model: PdfModel;

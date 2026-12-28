@@ -93,6 +93,17 @@ function place(i: number, c: EngineChar, rotate: number, bold: boolean): PlacedC
   };
 }
 
+/**
+ * Whether a character is drawn once more later, by another object on the same spot and alike: a page may draw its words
+ * twice, which a reader sees once, by what is drawn last. The letters of one glyph stand on one spot too, in one object.
+ */
+export function drawnAgain(chars: readonly EngineChar[]): (c: EngineChar) => boolean {
+  const spot = (c: EngineChar): string => `${c.ch} ${c.origin.x} ${c.origin.y} ${c.size} ${c.mode} ${c.color}`;
+  const last = new Map<string, number>();
+  for (const c of chars) last.set(spot(c), Math.max(c.obj, last.get(spot(c)) ?? -1));
+  return (c) => (last.get(spot(c)) ?? c.obj) > c.obj;
+}
+
 /** The characters a page shows text with: no generated character, no blank, nothing outside the crop box. */
 export function placedChars(
   chars: readonly EngineChar[],
@@ -100,13 +111,8 @@ export function placedChars(
 ): PlacedChar[] {
   const out: PlacedChar[] = [];
   let set = { font: "", weight: 0, bold: isBold("", 0) };
-  // A page may draw its words twice on the same spot, which a reader sees once.
-  const drawn = new Set<string>();
   chars.forEach((c, i) => {
     if (isGenerated(c) || isSpace(c.ch) || outsideCrop(c.rect, page.w, page.h)) return;
-    const spot = `${c.ch} ${c.origin.x} ${c.origin.y} ${c.size} ${c.mode} ${c.color}`;
-    if (drawn.has(spot)) return;
-    drawn.add(spot);
     if (set.font !== c.font || set.weight !== c.weight) set = { font: c.font, weight: c.weight, bold: isBold(c.font, c.weight) };
     // PDFium reports a hyphen that ends a line as U+0002.
     out.push(place(i, c.ch === "\u0002" ? { ...c, ch: "-" } : c, page.rotate, set.bold));

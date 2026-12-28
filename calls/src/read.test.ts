@@ -123,3 +123,8 @@ test("what is no Word file is refused with a code, and nothing is read", async (
   expect(await code(new TextEncoder().encode("{\\rtf1 The beam.}"))).toBe("format_not_served");
   expect(await code(word(para(run("The beam."))).slice(0, 900))).toBe("file_unreadable");
 });
+
+test("words that begin with a dash are shown with no backslash where nothing could take the dash for an item", async () => {
+  const file = word(table([["Berth", "Dues"], ["-", "-5"]]) + para(run("-5 °C is no frost.")) + para(run("- 4"), { props: ITEM }));
+  expect(texts((await reading(file)).lines).slice(1)).toEqual(["| Berth | Dues |", "| - | -5 |", "-5 °C is no frost.", "- ⟨1.⟩ - 4"]);
+});

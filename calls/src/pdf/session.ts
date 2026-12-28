@@ -12,7 +12,7 @@ import {
 import { policyOf } from "@agentic-office/host/session";
 import { newId, type Entropy, type ToolActor } from "@agentic-office/ids";
 import { SideStore } from "@agentic-office/runtime/ao";
-import { packageFaces } from "@agentic-office/runtime/pdf";
+import { packageFaces } from "@agentic-office/runtime/faces";
 import { DEFAULT_LIMITS } from "@agentic-office/service/core";
 import { openPdfSession } from "@agentic-office/service/engine";
 import { regexRunner } from "@agentic-office/tools/regex";

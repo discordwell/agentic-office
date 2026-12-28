@@ -69,14 +69,22 @@ export function changesOf({ before, after, entries, lineNow, receipts, contents,
   const revisions = newRevisions(before, after, was, gone, tracked, author);
   for (const l of [...after.lines, ...gone]) if (revisions.has(l)) touch(l, false, undefined);
   const order = orderOf(before, after, nowOf);
-  let n = 0;
-  const made = (c: Omit<WordChange, "id">): WordChange => ({ id: c.revisions.length > 0 ? idOf(c.revisions) : `c${++n}`, ...c });
+  const made = (c: Omit<WordChange, "id">): WordChange => ({ id: changeId(c), ...c });
   return [...order]
     .flatMap((l): WordChange[] => {
       const isGone = gone.includes(l);
       const old = isGone ? l : was.get(l);
       const now = isGone ? null : l;
-      const place = { part: l.part, line: l.line, para: l.para, was: old?.text ?? null, now: now?.text ?? null };
+      const place = {
+        part: l.part,
+        line: l.line,
+        para: l.para,
+        oldLine: old?.line ?? null,
+        oldPara: old?.para ?? null,
+        ...(old === undefined ? { after: lineBefore(after, l) } : {}),
+        was: old?.text ?? null,
+        now: now?.text ?? null,
+      };
       const decisions = old === undefined ? [] : written.decided.filter((d) => d.line === old);
       const t = touched.get(l);
       const at = t?.at === undefined ? undefined : written.editAt(t.at);
@@ -98,6 +106,18 @@ export function changesOf({ before, after, entries, lineNow, receipts, contents,
             ];
       return [...own, ...Map.groupBy(decisions, (d) => d.edit).values().map((of) => decision(of, place, made))];
     });
+}
+
+/** A change's id: its revisions, or the names of its line in both files, the same whichever file is the older. */
+export function changeId({ revisions, line, oldLine, now }: Omit<WordChange, "id">): string {
+  if (revisions.length > 0) return idOf(revisions);
+  return [oldLine, now === null ? null : line].flatMap((name) => name ?? []).sort().join(".");
+}
+
+/** The line that stands before one in its part. */
+function lineBefore({ lines }: Layout, l: Laid): string | null {
+  const before = lines[lines.indexOf(l) - 1];
+  return before?.part === l.part ? before.line : null;
 }
 
 /** What one edit decides on a line. */

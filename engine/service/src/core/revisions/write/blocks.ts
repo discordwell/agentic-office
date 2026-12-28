@@ -54,6 +54,8 @@ interface Copied {
   readonly mark: string;
   /** The text's run properties: a copied paragraph's text's look, else its mark's. */
   readonly run: Look;
+  /** Those a marked piece's format is set on: the same with the marks (bold, italic …) of the paragraph's mark. */
+  readonly under: Look;
 }
 type Look = readonly { readonly name: string; readonly xml: string }[];
 
@@ -71,6 +73,8 @@ function textLook(n: Named, p: number): Look | null {
     .map((c) => item(n, c));
 }
 
+/** The marks a line writes, as a run has them. */
+const MARKS = new Set(["w:b", "w:bCs", "w:i", "w:iCs", "w:u", "w:strike", "w:dstrike", "w:vertAlign"]);
 const BY_HAND = ["w:rFonts", "w:color", "w:sz", "w:szCs"];
 const IN_LINE = new Set(["w:ins", "w:moveTo", "w:smartTag"]);
 
@@ -107,9 +111,9 @@ function copiedProps(n: Named, like: ParagraphLike, w: W): Copied {
       style === null ? "" : `<${w.el("pStyle")} ${w.el("val")}="${escapeAttribute(style)}"/>`;
     const look = like.look;
     const run = look?.run ?? [];
-    return { pPr: `${pStyle}${look?.pPr ?? ""}`, mark: run.map((x) => x.xml).join(""), run };
+    return { pPr: `${pStyle}${look?.pPr ?? ""}`, mark: run.map((x) => x.xml).join(""), run, under: run };
   }
-  if (like === null) return { pPr: "", mark: "", run: [] };
+  if (like === null) return { pPr: "", mark: "", run: [], under: [] };
   const pPr = child(n, like, "w:pPr");
   const kept = pPr < 0 ? [] : children(n, pPr).filter((c) => !NOT_COPIED.has(n.name[c] ?? ""));
   const rPr = pPr < 0 ? -1 : child(n, pPr, "w:rPr");
@@ -119,10 +123,12 @@ function copiedProps(n: Named, like: ParagraphLike, w: W): Copied {
   const listed = pPr >= 0 && child(n, pPr, "w:numPr") >= 0;
   const words = listed ? wordsLook(n, like) : textLook(n, like);
   const rest = listed ? marked.filter((x) => !BY_HAND.includes(x.name)) : [];
+  const run = words === null ? marked : [...rest, ...words];
   return {
     pPr: kept.map((c) => source(n, c)).join(""),
     mark: marked.map((x) => x.xml).join(""),
-    run: words === null ? marked : [...rest, ...words],
+    run,
+    under: [...run, ...marked.filter((x) => MARKS.has(x.name) && !run.includes(x))],
   };
 }
 
@@ -256,7 +262,7 @@ export function newParagraphs(
             insertedControl(w, ids, stamp),
           );
         if (piece.format === null) return write(rPr);
-        const inner = withFormat(w, piece.format.clear === true ? cleared : props.run, piece.format);
+        const inner = withFormat(w, piece.format.clear === true ? cleared : props.under, piece.format);
         return write(inner === "" ? "" : `<${w.el("rPr")}>${inner}</${w.el("rPr")}>`);
       });
       const run = text === "" ? "" : (moved ?? changed(runs.join("")));

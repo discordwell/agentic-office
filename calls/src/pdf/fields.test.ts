@@ -113,7 +113,7 @@ const certified = (p: 1 | 2): Uint8Array =>
   pdf(
     [{ on: [{ box: [120, 88, 200, 16], keys: textField("boat.name") }, { box: [120, 300, 200, 40], keys: "/Subtype /Widget /FT /Sig /T (office) /V {o0} /F 4", look: "0.5 g 0 0 200 40 re f" }] }],
     {
-      objects: [`<< /Type /Sig /Filter /Adobe.PPKLite /SubFilter /adbe.pkcs7.detached /Name (Harbour Office) /Contents <00> /ByteRange [0 200 210 300] /Reference [<< /Type /SigRef /TransformMethod /DocMDP /TransformParams << /Type /TransformParams /P ${p} /V /1.2 >> >>] >>`],
+      objects: [`<< /Type /Sig /Filter /Adobe.PPKLite /SubFilter /adbe.pkcs7.detached /Name (Berth office) /Contents <00> /ByteRange [0 200 210 300] /Reference [<< /Type /SigRef /TransformMethod /DocMDP /TransformParams << /Type /TransformParams /P ${p} /V /1.2 >> >>] >>`],
       catalog: "/Perms << /DocMDP {o0} >>",
     },
   );

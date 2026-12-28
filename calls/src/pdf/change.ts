@@ -20,7 +20,9 @@ type Numbered = readonly (readonly [number, unknown])[];
 
 const starts = (file: Uint8Array, head: Uint8Array): boolean => file.length >= head.length && head.every((b, i) => file[i] === b);
 
-export async function changePdfFile(file: Uint8Array, edits: readonly unknown[], options: ChangeOptions): Promise<PdfChanged | Refused> {
+export async function changePdf(file: Uint8Array, edits: readonly unknown[], options: ChangeOptions): Promise<PdfChanged | Refused> {
+  const unread = callUnread(edits, options);
+  if (unread !== null) return { ok: false, refused: [unread] };
   const { author, allOrNothing = true, breakSignature = false, now = new Date() } = options;
   const pagesOf: PagesOf = (doc) => pagesTouched(doc, edits);
   const first = await mended(file, pagesOf);
@@ -55,6 +57,15 @@ export async function changePdfFile(file: Uint8Array, edits: readonly unknown[],
     left = left.filter(([k]) => !not.has(k));
   }
   return { ok: true, format: "pdf", file, changes: [], notes: [], refused: told(), written: "as_given" };
+}
+
+/** What a call as a whole asks that cannot be read: a program may be in no typed language. */
+function callUnread(edits: unknown, options: unknown): Refusal | null {
+  if (!Array.isArray(edits)) return refuse(null, "edits_unread", "`edits` is a list of edits");
+  const { author, now } = (options ?? {}) as Readonly<Record<string, unknown>>;
+  if (typeof author !== "string") return refuse(null, "author_missing", "`author` is the name that the marks carry, or \"\" for none");
+  if (now !== undefined && !(now instanceof Date && !Number.isNaN(now.getTime()))) return refuse(null, "date_unread", "`now` is a Date");
+  return null;
 }
 
 /** The file read to be changed. One whose cross-reference viewers must mend first is written anew, whole, and gone on from. */

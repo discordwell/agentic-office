@@ -12,5 +12,4 @@ export {
   type PdfiumReply,
 } from "./pdfium.ts";
 export { pdfjsHost, pdfjsReader, SecondReadFailed, type PdfjsReader } from "./pdfjs.ts";
-export { packageFaces } from "./faces-here.ts";
 export { pdfiumHere } from "./pdfium-here.ts";

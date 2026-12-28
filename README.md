@@ -189,8 +189,11 @@ import vitest, fast-check, yauzl and saxes, which the package names as optional 
 #### Files from a program
 
 `agentic-office/calls` reads and changes a file that a program holds as bytes. It writes nothing to disk and starts no
-process, and any number of calls may run at once. The format is found from the bytes, and `format` in the answer says
-it: `"word"`, `"deck"` or `"pdf"`. `Line`, `Edit`, `Change` and `Facts` differ by it over a common part.
+process, and any number of calls may run at once. The few files opened last stay in memory, so a call on the bytes of
+one before, or on those it gave back, takes a part of the time; no answer depends on it, and `forget()` lets go of them.
+
+The format is found from the bytes, and `format` in the answer says it: `"word"`, `"workbook"`, `"deck"` or `"pdf"`.
+`Line`, `Edit`, `Change` and `Facts` differ by it over a common part.
 
 ##### Word files
 
@@ -231,21 +234,61 @@ revisions in the file, and which edit asked for it. The last one above follows f
 the number 4 now. Word tracks no change of a link's address, a tick or an alt text: a note, `not_tracked`, says where a
 `reject` leaves one as it was written.
 
-The text of an edit is in the same notation as the lines of `read`. So plain words that begin as an item, a heading, a
-table's row or a look do, or that hold a mark, take a backslash there: `12\. March is a Friday.`, `\- 5 °C`, `\# 4`,
-`\| a |`, `\[draft]`, `\*`, `\<u>`.
+The text of an edit is in the same notation as the lines of `read`. Words that a person typed go through `plain` first,
+which writes them so that they read as those words: `{ after: line, text: plain("12. March is a Friday") }` adds a
+paragraph and no item 12, and `` `- ${plain("5 * 3")}` `` an item with two figures and a star. It takes the words of one
+line. A straight quote is written as the document has its own.
 
 An edit that cannot be made refuses the whole call, and the answer says which edit, with a code and a sentence. With
 `allOrNothing: false` the others are written. With `onlyAsked: false` a call also does what `ao save` does for an agent
 beside its edits, such as keeping a caption on the page of its table. A file that is no Word document answers with the
 code `format_not_served`.
 
+##### Workbooks
+
+The types below stand. Until a version serves them, a workbook is answered with the code `format_not_served`.
+
+`read` gives the lines of each sheet as `ao open` writes them, for an agent, and the same cells as data, for a program:
+
+```js
+const found = await read(file, { part: "Hires" }); // or "Hires!A1:D20"; with none, the whole workbook
+if (!found.ok || found.format !== "workbook") throw new Error("no workbook");
+
+found.lines[2]; // { line: "Hires!3:3", part: "cells", text: "3 | Gig 4 | 2027-04-04 | 3 | 27 | →", sheet: "Hires", cells: "A3:E3" }
+found.cells.find((c) => c.cell === "B3"); // { sheet: "Hires", cell: "B3", value: { date: "2027-04-04" }, shown: "4 Apr", formula: null, comments: [] }
+found.lists[0].headings.map((h) => h.text); // ["Boat", "Day", "Hours", "Fee", "Total"]
+```
+
+A line's name is its address in Excel's notation, so a program can name a cell it has not read. Edits come by line, as
+with a Word file, and by address, with values:
+
+```js
+const done = await change(
+  file,
+  [
+    { line: "Hires!3:3", text: "3 | Gig 4 | 2027-04-04 | 5 | 27 | →" },
+    { cell: "Hires!D2", value: 30 },
+    { rows: [{ Boat: "Gig 7", Day: { date: "2027-04-08" }, Hours: 2, Fee: 27 }], into: "Hires" },
+  ],
+  { author: "Ann Teal" },
+);
+if (!done.ok || done.format !== "workbook") throw new Error("not written");
+
+for (const c of done.changes) console.log(c.kind, c.was, "→", c.now, c.followed ? "(follows)" : "");
+// text D2: 27 → D2: 30
+// text E2: =C2*D2 → 54 → E2: =C2*D2 → 60 (follows)
+// …
+```
+
+Every formula is worked out again. The answer lists each cell whose value is another one now, also where only a formula
+changed it, and each formula left with no value, with the reason. `held` and `holds` are its data before and after.
+
 ##### Decks
 
 The types below stand. Until a version serves them, a deck is answered with the code `format_not_served`.
 
 ```js
-const file = await readFile("harbour.pptx");
+const file = await readFile("club.pptx");
 const deck = await read(file);
 if (!deck.ok || deck.format !== "deck") throw new Error("no deck");
 
@@ -273,7 +316,7 @@ const done = await change(
   { author: "Ann Teal" },
 );
 if (!done.ok) throw new Error(done.refused[0].said);
-await writeFile("harbour.pptx", done.file);
+await writeFile("club.pptx", done.file);
 ```
 
 A line of a deck stands on a slide (`slide`, from 1; `slideId`, the file's own id of it) or in its notes, and in a shape
@@ -302,7 +345,7 @@ of("words")[0]; // { line: "p1x72y65", page: 1, box: [72, 65.5, 148, 18.8], text
 of("fields")[0]; // { line: "f8", field: "boat.name", kind: "text", label: "Boat", value: null, required: true, fixed: null, … }
 of("marks")[0]; // { line: "m12", kind: "highlight", on: "two days", words: "Three?", author: "Karl Wren", … }
 of("pages")[0]; // { line: "p1", page: 1, width: 595, height: 842, turn: 0, holds: "words", … }
-pdf.facts.signatures; // [{ by: "Harbour Office", intact: true, addedSince: false, … }]
+pdf.facts.signatures; // [{ by: "Berth office", intact: true, addedSince: false, … }]
 pdf.facts.may; // { fill: true, mark: true, words: false, pages: false }
 ```
 
@@ -367,6 +410,32 @@ await change(file, [{ blackOut: "Karl Wren" }, { blackOut: [[72, 300, 180, 14]],
 A signed file takes what its signatures allow, written after the signed bytes, which stay as they were. An edit that would
 break a signature is refused, unless the call has `breakSignature: true`. `written` in the answer says how the file was
 written: `"whole"`, with nothing left in it of what was replaced, or `"added"`, with the given bytes first.
+
+#### What changed between two files, and two versions made into one
+
+The types of `compare` and `join` are there to write against; the two calls themselves come next.
+
+```js
+import { compare, join } from "agentic-office/calls";
+
+// `base` was opened in an editor and saved there as `theirs`; meanwhile a script made `now` of it.
+const seen = await compare(base, theirs);
+for (const c of seen.changes) console.log(c.kind, c.was, "→", c.now);
+// text The loft is swept weekly. → The loft is swept daily.
+// moved The gate is shut at dusk. → The gate is shut at dusk.
+
+const one = await join({ base, theirs, now }, { author: "Ann Teal" });
+await writeFile("rules.docx", one.file);
+for (const c of one.clashes) console.log(c.base, c.theirs, c.now, c.stands);
+
+// One change taken back later, with everything written since staying:
+const back = await join({ base: theirs, theirs: base, now: one.file }, { author: "Ann Teal", only: [seen.changes[0].id] });
+```
+
+`compare` gives the changes between two files in the shape of `change`'s: for a file that `change` gave back, the same
+list. `join` puts what `theirs` did to `base` onto `now`. Where both changed one line at different words, both stand; at
+the same words `now` stands, or `theirs` with `prefer: "theirs"`, and `clashes` has the texts of all three. `differs`
+says what a program that shows `theirs` has to change to show the file given back.
 
 ### What else it uses
 

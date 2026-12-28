@@ -1,6 +1,6 @@
 // What a program gives and gets of a deck (.pptx): each slide's lines as ao's folder writes them, with the numbers other
 // programs know a slide and a shape by, a table's cells and a chart's figures as data, and edits by line or by those.
-import type { Box, ChangeBase, LineBase } from "../types.ts";
+import type { Box, ChangeBase, ChangedBase, LineBase, ReadingBase } from "../types.ts";
 
 /** Where a line stands: on its slide, or in the notes for its speaker. */
 export type DeckPart = "slide" | "notes";
@@ -107,8 +107,7 @@ export interface DeckFacts {
   readonly signed: boolean;
 }
 
-export interface DeckReading {
-  readonly ok: true;
+export interface DeckReading extends ReadingBase {
   readonly format: "deck";
   readonly lines: readonly DeckLine[];
   readonly facts: DeckFacts;
@@ -164,8 +163,14 @@ export interface DeckChange extends ChangeBase {
    */
   readonly kind: "text" | "added" | "removed" | "moved" | "format" | "comment";
   readonly part: DeckPart;
+  readonly line: string;
   /** Where the line stands in the file given back; for a removed one, in the file given. */
   readonly slide: number;
   readonly slideId: number;
   readonly shape: number | null;
+}
+
+export interface DeckChanged extends ChangedBase {
+  readonly format: "deck";
+  readonly changes: readonly DeckChange[];
 }
