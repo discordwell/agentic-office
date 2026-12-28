@@ -4,7 +4,7 @@ import { expect, test } from "vitest";
 import { join, type WordJoined } from "./index.ts";
 import { decided, NOW } from "./testing/calls.ts";
 import { cutOf, joined as joinedCut } from "./testing/cuts.ts";
-import { commented, HEADING, ITEM, marked, para, partOf, replaced, run, word } from "./testing/word.ts";
+import { commented, field, HEADING, ITEM, marked, para, partOf, replaced, run, word } from "./testing/word.ts";
 
 const [LOFT, TAR, GATE, KEYS] = ["The loft is swept weekly.", "The tar is kept outside.", "The gate is shut at dusk.", "Bring the keys."] as const;
 const [CENTRE, LAND] = ['<w:jc w:val="center"/>', '<w:sectPr><w:pgSz w:w="16838" w:h="11906" w:orient="landscape"/></w:sectPr>'];
@@ -42,6 +42,8 @@ const STEPS: Readonly<Record<string, readonly string[]>> = {
   "Enter in a line with a bookmark, and the next line joined to its end": [first + line(2, START + run(TAR) + END) + line(3, run(GATE)) + last, first + line(2, START + run("The tar")) + line(4, run(" is kept outside.") + END + run(GATE)) + last],
   "Enter at the end of a bookmark, which goes along": [first + line(2, START + run(TAR) + END) + last, first + line(2, START + run(TAR)) + line(4, END + run("Tar, not pitch.")) + last],
   "a line of one short word with a bookmark joined to another": [first + line(2, run(TAR)) + line(3, marked("Tar", 7, run("Tar"))) + last, first + line(2, run(TAR) + marked("Tar", 7, run("Tar"))) + last],
+  "Enter in front of a line, whose name the empty line takes, and the next one joined to it": [two("", HEADING), first + line(2, "") + para(run(TAR) + run(GATE)) + last],
+  "a line taken out beside a bold one, and taken back": [first + line(2, `<w:r><w:rPr><w:b/></w:rPr><w:t>${TAR}</w:t></w:r>`) + line(3, field("PAGE", "3")) + last, first + line(2, `<w:r><w:rPr><w:b/></w:rPr><w:t>${TAR}</w:t></w:r>`) + last, first + line(2, `<w:r><w:rPr><w:b/></w:rPr><w:t>${TAR}</w:t></w:r>`) + line(3, field("PAGE", "3")) + last],
   "Enter, and a comment on the second half, and taken back": [first + line(2, run(TAR)) + last, first + line(2, run("The tar ")) + line(4, commented(1, run("is kept outside."))) + last, first + line(2, run(TAR)) + last],
 };
 test.each(Object.entries(STEPS))("%s", async (_, bodies) => {
@@ -50,8 +52,18 @@ test.each(Object.entries(STEPS))("%s", async (_, bodies) => {
   for (const theirs of files.slice(1)) {
     const r = await joined(now, theirs);
     expect([seen(r.file), r.differs]).toEqual([seen(theirs), []]);
+    const ids = partOf(r.file).match(/w14:paraId="\w+"/gu) ?? [];
+    expect(new Set(ids).size).toBe(ids.length);
     now = r.file;
   }
+});
+
+test("a line that theirs left as it was keeps its markup, though the lines round it were changed as one and an editor dropped what it does not know", async () => {
+  const own = line(3, run(GATE), '<w:widowControl w:val="0"/><w:snapToGrid w:val="0"/>');
+  const base = word(first + line(2, run(TAR), LAND) + own + last);
+  const r = await joined(base, word(first + line(2, run(TAR)) + line(3, run(GATE)) + line(9, run(KEYS), LAND)));
+  expect(partOf(r.file)).toContain(own);
+  expect(seen(r.file)).toEqual([LOFT, TAR, GATE, `§ ${KEYS}`]);
 });
 
 test("a heading that is joined to a line through a cut, and taken back, is a heading in the whole file", async () => {

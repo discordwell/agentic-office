@@ -104,6 +104,22 @@ export class Carrying {
       .replace(/<w:numId(\s+w:val=)"(\d+)"/gu, (_, a: string, id: string) => `<w:numId${a}"${String(this.list(Number(id)))}"`);
   }
 
+  /**
+   * These paragraphs of `now` go, and others of `theirs` come in their place: these keep the ids and the names that stood
+   * there. `bookmarks`: by its number in `theirs`, the number in `now` of a bookmark that both have.
+   */
+  instead(n: Named, paras: readonly number[], bookmarks: ReadonlyMap<string, string>): void {
+    this.#ownControls ??= this.#named(/<w:id\s+w:val="([^"]*)"/gu);
+    for (const p of paras)
+      for (let i = p; i <= (n.t.pair[p] ?? p); i++) {
+        const name = n.name[i];
+        if (name === "w:p") this.#paras.delete((attr(n, i, "w14", "paraId") ?? "").toUpperCase());
+        else if (name === "w:bookmarkStart") this.#marks.delete(attr(n, i, "w", "name") ?? "");
+        else if (name === "w:id") this.#ownControls.delete(wVal(n, i) ?? "");
+      }
+    for (const [theirs, now] of bookmarks) this.#ids.set(`mark|${theirs}`, now);
+  }
+
   /** Whether `now` lacks a bookmark of this name, which it has from here on. */
   takesBookmark(name: string): boolean {
     if (this.#marks.has(name)) return false;

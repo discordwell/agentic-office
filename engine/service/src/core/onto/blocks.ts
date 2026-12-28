@@ -18,6 +18,7 @@ import { DECIDED, markedWith, mergedParagraph, paragraphLike, pendingEnd, record
 import { decidedIn, elementsOf, insert, patched, propsIn, withProp, wrapped, type Kind, type Prop } from "./props.ts";
 import { kindred } from "./shared.ts";
 import type { Side } from "./side.ts";
+import { takenLines } from "./taken.ts";
 import { elements, movedHalf, struck, written } from "./tracked.ts";
 import { movesMarked } from "../revisions/write/index.ts";
 
@@ -72,6 +73,10 @@ export interface Wishes {
   readonly whole: (made: () => string) => string;
   /** The markup of a block of `now` that stands twice, struck where it was and put in elsewhere: the comments on it are others there. */
   readonly again: (xml: string) => string;
+  /** The comments that `theirs` and `now` both have, by their numbers in each. */
+  readonly both: ReadonlyMap<string, string>;
+  /** A comment of `theirs` stands where a line taken as it is has it. */
+  readonly keeps: (id: string) => void;
   /** By the part of a page head in each version, the part it is in `base`; `only`: those asked for, null for all. */
   readonly heads: { readonly theirs: ReadonlyMap<string, string>; readonly now: ReadonlyMap<string, string>; readonly only: ReadonlySet<string> | null };
 }
@@ -598,9 +603,9 @@ export class Blocks {
       return holds ? next : undefined;
     };
     /** Paragraphs of all three that are one stretch of text. */
-    const group = (gB: readonly number[], gT: readonly number[], gN: readonly number[]): void => {
+    const group = (gB: readonly number[], gT: readonly number[], gN: readonly number[], taken: readonly MergedLine[] | null = null): void => {
       const [x, y, z] = [gB[0], gT[0], gN[0]] as [number, number, number];
-      const m = mergedParagraph(b.version(x, gB), t.version(y, gT, all.fromT), n.version(z, gN, all.fromN), this.#carry, { ...this.#ask, only: null, box: (p, q, r) => this.#box(p, q, r, true) });
+      const m = taken !== null ? { xml: "", lines: taken, clash: false, stands: null } : mergedParagraph(b.version(x, gB), t.version(y, gT, all.fromT), n.version(z, gN, all.fromN), this.#carry, { ...this.#ask, only: null, box: (p, q, r) => this.#box(p, q, r, true) });
       const more = Array.from({ length: Math.max(gB.length, gT.length, gN.length) - 1 }, (_, k) => ({ base: gB[k + 1] ?? null, theirs: gT[k + 1] ?? null, now: gN[k + 1] ?? null }));
       if (m.clash) this.clashes.push({ base: x, theirs: y, now: z, more, ...(m.stands === null ? {} : { stands: m.stands }) });
       // Where no word and no look is another one, the end of a section can still stand in another line.
@@ -623,7 +628,7 @@ export class Blocks {
         done.begins.set(p, z);
       }
     };
-    if (this.#ask.only === null || whole) for (const some of this.#stretches(all)) group(...some);
+    if (this.#ask.only === null || whole) for (const some of this.#stretches(all)) group(...some, this.#taken(some, all));
     for (const x of all.B) {
       const [y, z] = [all.toT.get(x), all.toN.get(x)];
       if (!isP(b, x) || !isP(t, y) || !isP(n, z) || done.has(x)) continue;
@@ -729,6 +734,30 @@ export class Blocks {
       }
     }
     return out;
+  }
+
+  /** The lines of a stretch as `theirs` has them, where nothing in it is anything but `theirs`' doing; null where they are to be made one. */
+  #taken([gB, gT, gN]: readonly [readonly number[], readonly number[], readonly number[]], { fromT, toN }: Kids): MergedLine[] | null {
+    const [b, t, n] = [this.#b, this.#t, this.#n];
+    if (this.#ask.stamp !== null || this.#ask.anew || this.#ask.revised) return null;
+    if (gN.some((z, k) => this.#ask.newer.now.has(z) || quiet(n.source(z)) !== quiet(b.source(gB[k] as number)))) return null;
+    const stays = new Map(
+      gT.flatMap((y) => {
+        const x = fromT.get(y);
+        const z = x === undefined ? undefined : toN.get(x);
+        const isAsBefore = x !== undefined && z !== undefined && !this.#holds.base.has(x) && !this.#holds.theirs.has(y) && b.marksIn(x).join("|") === t.marksIn(y).join("|") && !this.#ask.remarked.has(y);
+        return isAsBefore ? [[y, z] as const] : [];
+      }),
+    );
+    const come = takenLines(t, n, { theirs: gT, now: gN, stays, comments: this.#ask.both }, this.#carry, this.#ask.keeps);
+    if (come === null) return null;
+    return gT.map((y): MergedLine => {
+      const z = toN.get(fromT.get(y) ?? -1);
+      const own = come.get(y);
+      // A program that keeps no names leaves a line that both have the one it had.
+      const named = own === undefined || z === undefined || !gN.includes(z) || this.#name(t, y) !== "" || this.#name(n, z) === "" || t.n.t.source.includes(` w14:paraId="${this.#name(n, z)}"`) ? own : own.replace(/^<w:p\b/u, `<w:p w14:paraId="${this.#name(n, z)}"`);
+      return { xml: withSection(named ?? n.source(stays.get(y) ?? -1), null), theirs: [y], now: z === undefined || !gN.includes(z) ? [] : [z] };
+    });
   }
 
   /**
@@ -929,7 +958,8 @@ export class Blocks {
   }
   #brought(y: number, into: number): string {
     if (this.#t.n.name[y] === "w:p" && MOVED.test(this.#t.source(y))) return this.#stamped(this.#withMarks(y, this.#carry.element(this.#t.n, this.#t.story.part, y, this.#n.story.part)));
-    const own = this.#ask.whole(() => this.#likeNeighbour(y) ?? this.#carry.element(this.#t.n, this.#t.story.part, y, this.#n.story.part));
+    // One that `theirs` made has the look that it has there; what a program puts into every line it writes is none of that.
+    const own = this.#ask.whole(() => (this.#ask.anew ? this.#likeNeighbour(y) : null) ?? this.#carry.element(this.#t.n, this.#t.story.part, y, this.#n.story.part));
     const xml = this.#t.n.name[y] === "w:tr" ? this.#fit(own, into) : own;
     return this.#stamped(xml);
   }
