@@ -26,6 +26,7 @@ export type DocOp =
   | FillSlot
   | FillPlace
   | SetField
+  | RepeatItem
   | InsertNote
   | SetLink
   | SetControl
@@ -600,6 +601,20 @@ export interface SetField {
   readonly nth?: number;
   readonly value: string | boolean;
   readonly day?: string;
+}
+/**
+ * An item of a form's repeating section (w15:repeatingSection), as the rows of one boat in a list of boats. `anchor`: a
+ * block whose line shows it, one of its rows or the block that holds the whole section; `item`: its w:id, and `nth`: which
+ * of the block's items of that id, from 1. With `as`, a w:id no control has, a copy of it stands right after it: its words
+ * and fields as they are, less what ties a field to data, comments, bookmarks and all but the first item of a section in
+ * it. Without, it goes, and the section keeps one item at least.
+ */
+export interface RepeatItem {
+  readonly op: "repeat_item";
+  readonly anchor: AnchorId;
+  readonly item: string;
+  readonly nth?: number;
+  readonly as?: number;
 }
 /** A note reference after the words, and a new note that holds the blocks. */
 export interface InsertNote extends SpanRef {

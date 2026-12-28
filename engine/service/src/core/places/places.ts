@@ -4,7 +4,7 @@ import { mergeFieldName } from "../constructs/slots.ts";
 import { attr, child, controlProps, fieldName, wVal, type ControlProps, type Named } from "../wml/index.ts";
 import { formData, type FormField } from "../wml/form-field.ts";
 import { marksIn } from "./marks.ts";
-import { around, atomsIn, GAP, paragraphsOf, past, type Atom } from "./words.ts";
+import { around, atomsIn, GAP, isTwin, paragraphsOf, past, type Atom } from "./words.ts";
 
 interface PlaceBase {
   /** The names it goes by, the one a person sees first. */
@@ -38,7 +38,6 @@ export interface Worked {
   readonly parts: readonly ({ readonly text: string } | { readonly name: string; readonly code: string } | Worked)[];
 }
 
-const FALLBACK = new Set(["mc:Fallback"]);
 const ROW = new Set(["w:tr"]);
 const PARA = new Set(["w:p"]);
 const BOX = new Set(["w:txbxContent"]);
@@ -116,7 +115,7 @@ const hinted = (hint: string): string | null => {
 
 export function placesToFill(n: Named): Place[] {
   const out: Place[] = [];
-  const base = (at: number, para: number) => ({ at, para, row: around(n, at, ROW, BOX), twin: around(n, at, FALLBACK) >= 0 });
+  const base = (at: number, para: number) => ({ at, para, row: around(n, at, ROW, BOX), twin: isTwin(n, at) });
   /** The ends of the controls found, whose words are no places of their own. */
   let inside = -1;
   for (let i = 0; i < n.t.count; i++) {

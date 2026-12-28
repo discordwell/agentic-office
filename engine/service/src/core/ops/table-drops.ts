@@ -4,7 +4,7 @@
 // width (table-widths.ts) and the grid changed. A tracked draft still shows a deleted column's cells, each with its
 // pending deletion, so the direct draft that accepts them declares them deleted apart (Writer.directDeleted).
 import type { AnchorId, OpId } from "@agentic-office/types";
-import { cellDeletion, cellMerge, rowDeletion, withControl } from "../revisions/write/index.ts";
+import { cellDeletion, cellMerge, rowDeletion, tagsRound, withControl } from "../revisions/write/index.ts";
 import { markRevision, wAt } from "../revisions/write/xml.ts";
 import { children, type Named, type WCell, type WDoc } from "../wml/index.ts";
 import { elementRange, type XmlSplice } from "../xml/index.ts";
@@ -18,7 +18,11 @@ import { minter, reshape, reshapeGrid, tableProperties, uneven, writeLeftOut, wr
 import { ownBy } from "./targets.ts";
 import { partOf, type Writer } from "./writer.ts";
 
-const removed = (n: Named, el: number): XmlSplice => ({ ...elementRange(n.t, withControl(n, el, "both")), text: "" });
+/** A row or a cell taken out with the control round it alone, and the marks that this is new. */
+function removed(n: Named, el: number): XmlSplice[] {
+  const round = withControl(n, el, "both");
+  return [round, ...(round === el ? [] : tagsRound(n, round))].map((x) => ({ ...elementRange(n.t, x), text: "" }));
+}
 
 /**
  * An empty paragraph after a table that ends the body, which nothing but the section's properties follows: once the
@@ -72,7 +76,7 @@ export function dropCell(
   op: OpId,
 ): void {
   const mine = s.w.mark?.kind === "ins" && ownBy(w.ctx.stamp)(s.w.mark);
-  splices.push(...(mine ? [removed(n, s.w.at)] : cellDeletion(n, s.w.at, w.ids, w.ctx.stamp)));
+  splices.push(...(mine ? removed(n, s.w.at) : cellDeletion(n, s.w.at, w.ids, w.ctx.stamp)));
   if (s.anchor === null) return;
   if (mine) {
     declareGone(w, t, op, s.anchor);
@@ -124,11 +128,11 @@ function writeRowDrop(
   const table = d.t.grid.anchor;
   if (d.whole) splices.push(...lastParagraph(w, n, d.t.grid.w.at, table, op));
   // A table this turn inserted, every row of it going, goes whole: a table holds at least one row.
-  if (d.whole && d.t.grid.rows.every(mine)) splices.push(removed(n, d.t.grid.w.at));
+  if (d.whole && d.t.grid.rows.every(mine)) splices.push(...removed(n, d.t.grid.w.at));
   else
     for (const r of d.rows)
       splices.push(
-        ...(mine(r) ? [removed(n, r.w.at)] : rowDeletion(n, r.w.at, w.ids, w.ctx.stamp)),
+        ...(mine(r) ? removed(n, r.w.at) : rowDeletion(n, r.w.at, w.ids, w.ctx.stamp)),
       );
   if (d.whole) declareGone(w, d.t, op, d.t.grid.anchor, false, d.text);
   else {

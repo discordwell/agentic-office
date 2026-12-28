@@ -12,9 +12,9 @@ const asKept = ({ file, places }: CutFile): CutFile => ({ file, places: JSON.par
 const swap = (file: Uint8Array, was: string | RegExp, now: string, part = DOC): Uint8Array => replaced(file, part, (x) => x.replace(was, () => now));
 const bodyOf = (file: Uint8Array): string => (/<w:body>(.*)<\/w:body>/su.exec(partOf(file))?.[1] ?? "").replace(/<w:p><\/w:p>/gu, "<w:p/>");
 const parasOf = (file: Uint8Array): string[] => bodyOf(file).match(/<w:p(?: [^>]*)?>.*?<\/w:p>|<w:p\/>/gsu) ?? [];
-/** A small file with these paragraphs, as an editor writes it: a blank one where it has none. */
+/** A small file with these paragraphs, as an editor writes it. */
 const holding = (small: Uint8Array, paras: readonly string[]): Uint8Array =>
-  replaced(small, DOC, (x) => x.replace(/(<w:body>).*?(<w:sectPr(?:(?!<w:sectPr).)*<\/w:body>)/su, (_, open: string, end: string) => `${open}${paras.length === 0 ? "<w:p/>" : paras.join("")}${end}`));
+  replaced(small, DOC, (x) => x.replace(/(<w:body>).*?(<w:sectPr(?:(?!<w:sectPr).)*<\/w:body>)/su, (_, open: string, end: string) => `${open}${paras.join("")}${end}`));
 const orders = (all: readonly string[]): string[][] => (all.length < 2 ? [[...all]] : all.flatMap((one) => orders(all.filter((x) => x !== one)).map((rest) => [one, ...rest])));
 
 test("lines taken out one by one come back one by one, in every order, each where it stood and as it was", async () => {
@@ -29,9 +29,13 @@ test("lines taken out one by one come back one by one, in every order, each wher
           const first = await cutOf(file, ...out);
           const paras = parasOf(first.file);
           const gone = new Set<string>();
+          // An editor cannot take the last paragraph out: it is emptied, and is so until its words come back.
+          let emptied = "";
           let [base, now]: [CutFile, Uint8Array] = [first, file];
           const step = async (): Promise<void> => {
-            const r = await joined({ base, theirs: holding(base.file, paras.filter((p) => ![...gone].some((t) => p.includes(t)))), now });
+            if (!gone.has(emptied)) emptied = gone.size === out.length ? ([...gone].at(-1) ?? "") : "";
+            const kept = paras.flatMap((p) => (emptied !== "" && p.includes(emptied) ? [p.replace(/<w:r>.*<\/w:r>/su, "")] : [...gone].some((t) => p.includes(t)) ? [] : [p]));
+            const r = await joined({ base, theirs: holding(base.file, kept), now });
             [base, now] = [asKept(r.cut), r.file];
             expect((await texts(now)).map((t) => t.replace(/^.*[ ⟩]/u, "")).filter((t) => names.includes(t))).toEqual(names.filter((t) => !gone.has(t)));
           };
@@ -59,10 +63,12 @@ test("a line typed after one of the cut and another taken out in the next step: 
   expect(await texts(back.file)).toEqual(await texts(file));
 });
 
-test("where every line of a cut goes as a tracked change, its paragraphs do, and a row goes with its words", async () => {
+test("where a line of a cut goes as a tracked change its paragraph does, one that is emptied stays, and a row goes with its words", async () => {
   const file = word(para(run("One.")) + para(run("Two.")) + para(run("Three.")) + table([["Berth", "Length"], ["Tern", "9 m"]]) + para(run("End.")));
-  const two = await cutOf(file, "Two.");
-  const out = await joined({ base: two, theirs: holding(two.file, []), now: file }, { tracked: true });
+  const two = await cutOf(file, "Two.", "Three.");
+  const empty = await joined({ base: two, theirs: swap(two.file, run("Two."), ""), now: file }, { tracked: true });
+  expect(parasOf(empty.file)[1]).toMatch(/^<w:p><w:del .*Two\./su);
+  const out = await joined({ base: two, theirs: holding(two.file, parasOf(two.file).slice(1)), now: file }, { tracked: true });
   expect(parasOf(out.file)[1]).toMatch(/<w:pPr><w:rPr><w:del [^>]*\/><\/w:rPr><\/w:pPr><w:del .*Two\./su);
   expect(parasOf(out.file)).toHaveLength(parasOf(file).length);
   const rows = await cutOf(file, "Tern |");
@@ -98,11 +104,11 @@ test("a line that still reads as it did is the cut's, and not one like it that s
   expect(r.clashes).toEqual([]);
 });
 
-test("a line of a header goes without a blank one in its place, and comes back though the file has changed", async () => {
+test("a line of a header goes, and comes back though the file has changed", async () => {
   const file = word(para(run("One.")) + para(run("Two.")), { header: para(run("Club of boats")) + para(run("Rules")) });
-  const base = await cutOf(file, "Rules");
+  const base = await cutOf(file, "Club of", "Rules");
   const [part = ""] = base.places.blocks.map((b) => b.partName);
-  const out = await joined({ base, theirs: swap(base.file, run("Rules"), "", part), now: file });
+  const out = await joined({ base, theirs: swap(base.file, para(run("Rules")), "", part), now: file });
   expect((await texts(out.file)).filter((t) => t.includes("header"))).toHaveLength(1);
   const back = await joined({ base: asKept(out.cut), theirs: base.file, now: swap(out.file, "Two.", "Two!") });
   expect(await texts(back.file)).toEqual((await texts(file)).map((t) => t.replace("Two.", "Two!")));

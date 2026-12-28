@@ -12,6 +12,7 @@ import { movesTold } from "./moves.ts";
 import { drawingLines, drawnOtherwise } from "./objects/drawn.ts";
 import { movedLines } from "./objects/moved.ts";
 import { pageEdits, pagesChanged } from "./objects/pages.ts";
+import { itemTurns } from "./repeats.ts";
 import { restyled, unlooked } from "./objects/styles.ts";
 import type { Wrote } from "./objects/write.ts";
 import { columnRevisions, hasColumnPending, lastPageRevisions, newRevisions, pendingBefore, sameMarkup, storiesOf } from "./revisions.ts";
@@ -39,6 +40,8 @@ export interface Saved {
   readonly asked: AskedOf;
   /** The lines whose fields the edits gave values, each with the first edit that did, and those of a table with each edit of its columns. */
   readonly lines: ReadonlyMap<Laid, readonly number[]>;
+  /** The tables whose columns came or went, by their own lines. */
+  readonly widths: ReadonlySet<Laid>;
   /** The edits are tracked. */
   readonly tracked: boolean;
   readonly author: string;
@@ -67,7 +70,7 @@ function placesOf(said: readonly ChangeLine[]): Map<AnchorId, LineAt> {
 }
 
 /** The changes, and the edits that made one: a line moved has two, which takes it out and which puts it in. */
-export function changesOf({ before, after, lineNow, isOwn, receipts, contents, refresh, said, written, typed, asked, lines, tracked, author }: Saved): {
+export function changesOf({ before, after, lineNow, isOwn, receipts, contents, refresh, said, written, typed, asked, lines, widths, tracked, author }: Saved): {
   readonly changes: readonly SaidChange[];
   readonly made: ReadonlySet<number>;
   /** Each line of the file given back that the file given had, by its line there. */
@@ -125,10 +128,11 @@ export function changesOf({ before, after, lineNow, isOwn, receipts, contents, r
   // No receipt names a line whose look alone a rejection takes back.
   const decidedOn = (written?.decided ?? []).flatMap((d) => nowOf.get(d.line) ?? []);
   const styled = restyled(before, after, was, new Set([...touched.keys(), ...decidedOn]));
-  const beside = new Map([...new Set([...styled.keys(), ...drawingLines(after), ...paged.keys()])].flatMap((now) => {
+  const items = itemTurns(before, after, was);
+  const beside = new Map([...new Set([...styled.keys(), ...drawingLines(after), ...items.keys(), ...paged.keys()])].flatMap((now) => {
     const old = was.get(now);
     if (old === undefined) return [];
-    const what = [styled.get(now) ?? null, drawnOtherwise(before, old, after, now), paged.get(now) ?? null].filter((x) => x !== null);
+    const what = [styled.get(now) ?? null, drawnOtherwise(before, old, after, now), items.get(now) ?? null, paged.get(now) ?? null].filter((x) => x !== null);
     return what.length === 0 ? [] : [[now, what.join(" · ")] as const];
   }));
   for (const [l, what] of paged) if (!beside.has(l)) beside.set(l, what);
@@ -177,8 +181,9 @@ export function changesOf({ before, after, lineNow, isOwn, receipts, contents, r
       const note = old === undefined ? written?.editNew(l.text) : undefined;
       const [inside, put] = old === undefined ? [[], []] : [lines.get(old) ?? [], written?.moved.get(old) ?? []];
       const edits = [...put, old === undefined ? undefined : written?.named.get(old), ...(byTyped.get(l) ?? []), byPage.get(l), listed.has(l) ? refresh : undefined, at, note, ...inside].filter((x) => x !== undefined);
-      const [edit] = edits;
-      const all = [...new Set(edits.flatMap((x) => [x, ...(written?.together.get(x) ?? [])]))].sort((a, b) => a - b);
+      // A decision on the line is a change of its own, beside what another edit did there.
+      const [edit] = [...edits.filter((x) => !decisions.some((d) => d.edit === x)), ...edits];
+      const all = [...new Set([...edits, ...(old === undefined ? [] : (written?.together.get(old) ?? []))])].sort((a, b) => a - b);
       // A decision beside a line, or in its table, names it too where it leaves it as it was.
       const still = (): boolean =>
         !moved.has(l) && !beside.has(l) && old !== undefined && now !== null && !revisions.has(l) &&
@@ -199,7 +204,7 @@ export function changesOf({ before, after, lineNow, isOwn, receipts, contents, r
       if (own.length > 0) for (const x of edits) had.add(x);
       return [...own, ...Map.groupBy(decisions, (d) => d.edit).values().map((of) => decision(of, place)), ...(comments.get(l) ?? [])];
     });
-  const wide = widened(all, before, after, lines, author);
+  const wide = widened(all, before, after, widths, author);
   const told = written === null ? wide : movesTold(wide, { written, before, after, nowOf });
   const by = (edit: number | undefined): Pick<SaidChange, "edit" | "followed"> => (edit === undefined ? { followed: true } : { edit });
   const lastPage = lastPageChange(before, after);
@@ -217,12 +222,11 @@ export function changesOf({ before, after, lineNow, isOwn, receipts, contents, r
  * The change of a table's own line, where a column came or went, with the revisions of its rows, and of an earlier
  * column that is pending: one decision takes all.
  */
-function widened(changes: readonly SaidChange[], before: Layout, after: Layout, lines: Saved["lines"], author: string): SaidChange[] {
+function widened(changes: readonly SaidChange[], before: Layout, after: Layout, widths: Saved["widths"], author: string): SaidChange[] {
   const all = before.lines;
   return changes.map((c) => {
     const table = all.find((l) => l.kind === "table" && l.line === c.oldLine);
-    const edits = table === undefined ? undefined : lines.get(table);
-    if (table === undefined || edits === undefined || c.comment !== undefined) return c;
+    if (table === undefined || !widths.has(table) || c.comment !== undefined) return c;
     const rows = new Set(all.filter((l) => within(l, table)).map((l) => l.line as string));
     const own = [c, ...changes.filter((x) => rows.has(x.oldLine ?? ""))].flatMap((x) => x.revisions);
     const now = after.lines.find((l) => l.line === c.line);

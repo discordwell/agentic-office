@@ -15,7 +15,7 @@ export interface ParaLook {
 const NUMBER = "(-?\\d+(?:\\.\\d+)?)";
 const INDENT = new RegExp(`^(indent|right indent|first line|hanging) ${NUMBER} pt$`, "u");
 /** A line spacing as a save reads it, a number of lines. */
-const LINES = /^line \d+(?:\.\d+)?$/u;
+const LINES = /^line -?\d+(?:\.\d+)?$/u;
 const ALIGNS = ["center", "right", "decimal", "bar"] as const;
 const LEADERS: Readonly<Record<string, NonNullable<TabStop["leader"]>>> = {
   dotted: "dot",

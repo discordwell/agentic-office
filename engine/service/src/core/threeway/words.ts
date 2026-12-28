@@ -1,7 +1,7 @@
 // What stands of a line that two people changed, each in a file of their own: one rule for every format. No sum, day or
 // number comes out that neither of them wrote, so a word is never made of two, and changes of both stand only where they
 // are clearly apart. Everything else is a clash, and one side's words stand for all of it.
-import { diffOf, type Edit, type Keyed } from "./diff.ts";
+import { diffOf, editsOf, type Edit, type Keyed } from "./diff.ts";
 
 export interface Word extends Keyed {
   /**
@@ -9,6 +9,10 @@ export interface Word extends Keyed {
    * between words. "space": what is between words. "object": a picture, a note's mark, which reads as no word.
    */
   readonly kind: "word" | "sign" | "space" | "object";
+  /** A place of its own that it stands in, as a field of a form: a change there is clearly apart from any outside. */
+  readonly place?: string;
+  /** What it reads, where `key` says more. */
+  readonly text?: string;
 }
 export type Span = readonly [from: number, to: number];
 /** Words that a side or both have otherwise than `base`, by their places in the three rows. */
@@ -41,12 +45,14 @@ interface Unit extends Keyed {
   readonly word: number;
   /** The space as it is written. */
   readonly before: string;
+  readonly place: string;
+  readonly text: string;
 }
 function unitsOf(row: readonly Word[]): Unit[] {
   const out: Unit[] = [];
   let space = 0;
   const add = (key: string, kind: Unit["kind"], word: number): void => {
-    out.push({ key, kind, space, word, before: reads(row.slice(space, word)) });
+    out.push({ key, kind, space, word, before: reads(row.slice(space, word)), place: row[word]?.place ?? "", text: row[word]?.text ?? key });
     space = word + 1;
   };
   row.forEach((w, i) => {
@@ -71,15 +77,19 @@ interface Side {
   /** An edit that leaves the words as they read: a picture, a note's mark, a tab or a space within what stood there. */
   readonly wordless: (e: Edit) => boolean;
 }
-function sideOf(base: readonly Unit[], row: readonly Word[]): Side {
+/** Which word of a side a word of `base` is, by their places, where the file itself says so; -1 for none. */
+export type Placed = (word: number) => number;
+function sideOf(base: readonly Unit[], row: readonly Word[], placed: Placed | null): Side {
   const units = unitsOf(row);
+  const by = new Map(units.map((u, k) => [u.word, k] as const));
+  const known = placed === null ? null : editsOf(Int32Array.from(base, (u, k) => (k === base.length - 1 ? units.length - 1 : (by.get(placed(u.word)) ?? -1))), units.length);
   // Words put in or taken out beside the same words can lie to either side of them: two hands' one edit is found at one place.
   const edits: Edit[] = [];
-  for (const e of diffOf(base, units, lettersOf).edits) {
+  for (const e of known ?? diffOf(base, units, lettersOf).edits) {
     let { from, to, a, b } = e;
     const least = (edits.at(-1)?.to ?? -1) + 1;
     const last = (): string | undefined => (from === to ? units[b - 1]?.key : base[to - 1]?.key);
-    if (from === to || a === b) while (from > least && last() === base[from - 1]?.key) [from, to, a, b] = [from - 1, to - 1, a - 1, b - 1];
+    if (known === null && (from === to || a === b)) while (from > least && last() === base[from - 1]?.key) [from, to, a, b] = [from - 1, to - 1, a - 1, b - 1];
     edits.push({ from, to, a, b });
   }
   const at = new Int32Array(base.length).fill(-1);
@@ -92,10 +102,10 @@ function sideOf(base: readonly Unit[], row: readonly Word[]): Side {
   return { units, edits, at, spaced, wordless: (e) => lettersIn(base.slice(e.from, e.to)) === lettersIn(units.slice(e.a, e.b)) };
 }
 
-/** The changed stretches of a line, in their order. */
-export function stretchesOf(base: readonly Word[], theirs: readonly Word[], now: readonly Word[]): Stretch[] {
+/** The changed stretches of a line, in their order. `placed`: where a side's own marks say which word is which. */
+export function stretchesOf(base: readonly Word[], theirs: readonly Word[], now: readonly Word[], placed: { readonly theirs: Placed | null; readonly now: Placed | null } = { theirs: null, now: null }): Stretch[] {
   const B = unitsOf(base);
-  const [T, N] = [sideOf(B, theirs), sideOf(B, now)];
+  const [T, N] = [sideOf(B, theirs, placed.theirs), sideOf(B, now, placed.now)];
   const written = (s: Side, e: Edit): string => s.units.slice(e.a, e.b).map((u, k) => (k === 0 ? u.key : `${u.before}\u0001${u.key}`)).join("\u0001");
   const twin = new Map<Edit, Edit>();
   for (const t of T.edits) {
@@ -107,12 +117,19 @@ export function stretchesOf(base: readonly Word[], theirs: readonly Word[], now:
   const [still, digits] = [[0], [0]];
   B.forEach((u, i) => {
     still.push((still[i] ?? 0) + (changed.has(i) ? 0 : weigh(u)));
-    digits.push((digits[i] ?? 0) + (writes([u]) && DIGIT.test(u.key) ? 1 : 0));
+    digits.push((digits[i] ?? 0) + (writes([u]) && DIGIT.test(u.text) ? 1 : 0));
   });
   const between = (of: readonly number[], from: number, to: number): number => (of[to] ?? 0) - (of[from] ?? 0);
   /** Whether something that is no word is in the way of a change from `from` to `to`: inside it, or taken out by it. */
   const within = (e: Edit, from: number, to: number): boolean => (e.from < e.to ? e.from < to && e.to > from : from < e.from && e.to < to);
+  /** The one place that a change stands in; null for one that goes over several. */
+  const placeOf = (s: Side, e: Edit): string | null => {
+    const all = new Set([...B.slice(e.from, e.to), ...s.units.slice(e.a, e.b)].filter((u) => u.kind !== "end").map((u) => u.place));
+    return all.size === 1 ? ([...all][0] ?? null) : null;
+  };
   const near = (t: Edit, n: Edit): boolean => {
+    const [p, q] = [placeOf(T, t), placeOf(N, n)];
+    if (p !== null && q !== null && p !== q) return false;
     if (T.wordless(t)) return within(t, n.from, n.to) || within(n, t.from, t.to);
     if (N.wordless(n)) return within(n, t.from, t.to);
     const [end, start] = [Math.min(t.to, n.to), Math.max(t.from, n.from)];

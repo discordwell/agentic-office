@@ -6,7 +6,7 @@ import type { ConstructPlan } from "../constructs/resolve.ts";
 import { tickSplices } from "../constructs/write-check.ts";
 import { inlineSplices, ownLook, valueProps, writeBlock } from "../constructs/write-fill.ts";
 import { olderWords, olderWritten } from "../constructs/write-older.ts";
-import type { Target } from "../ops/targets.ts";
+import { ownBy, type Target } from "../ops/targets.ts";
 import { boxWords, isTextBox, shownText } from "../projection/box-words.ts";
 import { atomToken, quote } from "../projection/coverage.ts";
 import { present } from "../projection/present.ts";
@@ -14,7 +14,7 @@ import { wordsAlone } from "@agentic-office/contracts/marks";
 import type { ParagraphLike } from "../revisions/write/blocks.ts";
 import { newRun, wAt, type W } from "../revisions/write/xml.ts";
 import { holdsLine } from "../wml/held.ts";
-import { child, children, type ControlProps, type Named, type Piece, type WBlock } from "../wml/index.ts";
+import { child, children, type ControlProps, type Named, type Piece, type Revision, type WBlock } from "../wml/index.ts";
 import { elementRange, type XmlSplice } from "../xml/index.ts";
 import { hintOf, type Hint } from "./hint.ts";
 import type { FieldItem, FieldPlan } from "./resolve.ts";
@@ -77,6 +77,12 @@ function hintLook(rPr: string, hint: Hint | null, w: W): string {
   return rPr === "" ? `<${w.el("rPr")}>${style}</${w.el("rPr")}>` : rPr.replace(own, "").replace(/^<[^>]*>/u, (open) => `${open}${style}`);
 }
 
+/** Whether a control and all it shows is new and the author's own, as in a new item of a section, which a rejection takes whole. */
+const isNew = (s: ConstructState, { slot, layout: { segments } }: InlineItem): boolean => {
+  const own = (r: Revision | null): boolean => r?.kind === "ins" && ownBy(s.host.ctx.stamp)(r);
+  return s.host.ctx.mode === "tracked" && own(slot.para.mark) && segments.every((x) => "leaf" in x && x.leaf.revs.some(own));
+};
+
 /** A run at the end of a control that no decision takes: a control with nothing left in it goes with what was decided. */
 function lastingRun(s: ConstructState, { n, slot, layout }: InlineItem, hint: Hint | null): XmlSplice {
   const { props, at } = slot.control;
@@ -90,14 +96,18 @@ function lastingRun(s: ConstructState, { n, slot, layout }: InlineItem, hint: Hi
 }
 
 /**
- * An emptied control. Written direct, it shows its hint again, as Word has it; tracked, nothing, as Word keeps no
- * revision of the hint's flag.
+ * An emptied control. Written direct, or new, it shows its hint again, as Word has it; tracked, nothing, as Word keeps
+ * no revision of the hint's flag.
  */
 function emptied(s: ConstructState, item: InlineItem): { readonly splices: XmlSplice[]; readonly shows: string } {
   const { n } = item;
   const { props } = item.slot.control;
-  const hint = s.host.ctx.mode === "direct" && props.pr >= 0 ? hintOf(s.host.state.doc, s.host.wdoc, n, props) : null;
-  const flag = hint === null ? [] : [hintFlag(n, props, wAt(n.t, props.content))];
+  const isFresh = isNew(s, item);
+  const hint = (s.host.ctx.mode === "direct" || isFresh) && props.pr >= 0 ? hintOf(s.host.state.doc, s.host.wdoc, n, props) : null;
+  const w = wAt(n.t, props.content);
+  const flag = hint === null ? [] : [hintFlag(n, props, w)];
+  // The hint of a new control is as new as that, in the place of the words it came with.
+  if (isFresh) return { splices: [...inlineSplices(s, { ...item, text: hint?.words ?? "" }, "", (rPr) => hintLook(rPr, hint, w)), ...flag], shows: hint?.words ?? "" };
   return { splices: [...inlineSplices(s, item), ...(item.layout.segments.length === 0 ? [] : [lastingRun(s, item, hint)]), ...flag], shows: hint?.words ?? "" };
 }
 
@@ -127,7 +137,7 @@ function splicesOf(s: ConstructState, item: FieldItem, plan: FieldPlan): { reado
   const { at, props } = item.slot.control;
   if (item.text === "" && props.content >= 0) return { ...emptied(s, item), at };
   // One that held nothing has nothing left again once the change is rejected.
-  const bare = props.content >= 0 && !item.layout.segments.some((x) => x.k !== "gone");
+  const bare = props.content >= 0 && !isNew(s, item) && !item.layout.segments.some((x) => x.k !== "gone");
   return { splices: inlineSplices(s, item, bare ? newRun(wAt(item.n.t, props.content), "", "") : ""), at, shows: item.text };
 }
 

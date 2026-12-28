@@ -18,6 +18,7 @@ import {
 } from "../opc/index.ts";
 import { definitionEdits, type Definition } from "../styles/define.ts";
 import { maxPackageId } from "../revisions/write/ids.ts";
+import { tagsRound } from "../revisions/write/index.ts";
 import { attr, child, children, namedPart, NOTE_PARTS, readDocument, related, settingsWithNotes, wVal, type Named, type WDoc } from "../wml/index.ts";
 import { attributesOf, decodeAttribute, elementRange, escapeAttribute, localName, spliceXml, TOKEN, type XmlSplice } from "../xml/index.ts";
 
@@ -82,13 +83,17 @@ export class Carrying {
     const range = elementRange(n.t, el);
     const own = this.#splices(n, from, el, n.t.pair[el] ?? el, into);
     const splices = own.map((s) => ({ ...s, from: s.from - range.from, to: s.to - range.from }));
-    return this.#declared(n, into, spliceXml(n.t.source.slice(range.from, range.to), splices));
+    const xml = this.#declared(n, into, spliceXml(n.t.source.slice(range.from, range.to), splices));
+    // The marks that a control's tags are new or struck stand on both sides of each.
+    const marks = n.name[el] === "w:sdt" ? tagsRound(n, el) : [];
+    const beside = (before: boolean): string => marks.filter((m) => m < el === before).map((m) => this.element(n, from, m, into)).join("");
+    return marks.length === 0 ? xml : `${beside(true)}${xml}${beside(false)}`;
   }
 
   /** A stretch of markup of `theirs` that has no more than tags and properties, as a run's or a link's opening. */
   loose(xml: string, from: PartName, into: PartName): string {
     const n = /<(?!\/?w:)[^\/]|\s(?!w:)[\w.-]+:\w+=/u.test(xml) ? namedPart(this.#theirs, from) : null;
-    const own = xml.replace(/(<w:(?:\w+PrChange|ins|del|cellIns|cellDel|cellMerge)\b[^>]*?\sw:id=")[^"]*"/gu, (_, open: string) => `${open}${String(this.next())}"`);
+    const own = xml.replace(/(<w:(?:\w+PrChange|ins|del|moveFrom|moveTo|cellIns|cellDel|cellMerge)\b[^>]*?\sw:id=")[^"]*"/gu, (_, open: string) => `${open}${String(this.next())}"`);
     return this.#led(n === null ? own : this.#declared(n, into, own), from, into);
   }
   #led(xml: string, from: PartName, into: PartName): string {
@@ -235,7 +240,11 @@ export class Carrying {
         const now =
           x.kind === "para"
             ? this.#id("para", x.value, () => this.#para(x.value))
-            : ["mark", "drawing", "textbox", "control"].includes(x.kind)
+            : x.kind === "control"
+              ? this.#id("control", x.value, () => this.#control(x.value))
+            : x.kind === "move"
+              ? this.#id("move", x.value, () => this.#move(x.value))
+            : ["mark", "drawing", "textbox"].includes(x.kind)
               ? this.#id(x.kind, x.value, () => String(this.next()))
               : x.kind === "bookmark" && name === "w:bookmarkStart"
                 ? (this.#marks.add(x.value), x.value)
@@ -244,6 +253,25 @@ export class Carrying {
       }
     }
     return out;
+  }
+
+  #ownMoves: Set<string> | null = null;
+  /** The name that ties the two places of a move together: another one where `now` has a move of it. */
+  #move(name: string): string {
+    this.#ownMoves ??= this.#named(/<w:move(?:From|To)RangeStart\b[^>]*\sw:name="([^"]*)"/gu);
+    let to = name;
+    for (let k = 1; this.#ownMoves.has(to); k++) to = `move${String(k)}`;
+    this.#ownMoves.add(to);
+    return to;
+  }
+  #ownControls: Set<string> | null = null;
+  /** A control's number, which is its field's name: its own where `now` has none of it. */
+  #control(id: string): string {
+    this.#ownControls ??= this.#named(/<w:id\s+w:val="([^"]*)"/gu);
+    let to = id;
+    for (let k = 1; this.#ownControls.has(to); k++) to = String((hash(`${id}/${String(k)}`) % 0x7ffffffe) + 1);
+    this.#ownControls.add(to);
+    return to;
   }
 
   /** The paragraph keeps its id where `now` has none of it, so that a program that shows `theirs` finds it again. */
@@ -357,10 +385,14 @@ export class Carrying {
       at(mine.part).push({ from: end, to: end, text: xml });
     }
     for (const part of this.#roots.keys()) at(part).push(...this.rootSplices(part));
+    const texts = new Map<PartName, string>();
     for (const [part, some] of splices) {
       const n = some.length === 0 ? null : namedPart(this.#now, part);
-      if (n !== null) this.#fill.put({ part, text: spliceXml(n.t.source, joined(some)) }, null);
+      if (n !== null) texts.set(part, spliceXml(n.t.source, joined(some)));
     }
+    this.#namedControls(texts);
+    for (const [part, text] of texts) texts.set(part, withoutDecided(namedPart(this.#now, part)?.t.source ?? "", text));
+    for (const [part, text] of texts) this.#fill.put({ part, text }, null);
     this.#newLists();
     const filled = this.#fill.finish();
     if (!filled.ok) return filled.refusal.detail;
@@ -372,6 +404,16 @@ export class Carrying {
     if (lists === null) return done.doc;
     const last = replaceParts(done.doc, [lists]);
     return last.ok ? last.doc : last.refusal.detail;
+  }
+
+  /** A control that came has the id it had, by which a program finds its field, where none of the file has it any more. */
+  #namedControls(texts: Map<PartName, string>): void {
+    const came = [...this.#ids].flatMap(([key, now]) => (key.startsWith("control|") && key !== `control|${now}` ? [[key.slice("control|".length), now] as const] : []));
+    if (came.length === 0) return;
+    const all = this.#sheets.now.stories.map((s) => texts.get(s.part) ?? s.named.t.source);
+    const has = new Set(all.flatMap((text) => [...text.matchAll(CONTROL_ID)].map((m) => m[2])));
+    const back = new Map(came.flatMap(([id, now]) => (has.has(id) ? [] : [[now, id] as const])));
+    if (back.size > 0) for (const [part, text] of texts) texts.set(part, text.replace(CONTROL_ID, (whole, open: string, id: string) => (back.has(id) ? `${open}"${back.get(id) ?? id}"` : whole)));
   }
 
   /** A part that `now` lacks, by its kind, which is the end of its name and of its types. */
@@ -445,6 +487,28 @@ export class Carrying {
     return { part, text: spliceXml(t.source, joined([...root.splices().filter((s) => s.text !== "" || s.from !== s.to), { from: before, to: before, text: bound(defs) }, { from: after, to: after, text: bound(nums) }])) };
   }
 }
+
+/** The marks of moves in a part that hold nothing any more that waits, by the number of each. */
+function emptyMoves(text: string): Set<string> {
+  const out = new Set<string>();
+  for (const m of text.matchAll(/<w:(moveFrom|moveTo)RangeStart\b[^>]*\sw:id="([^"]*)"[^>]*>/gu)) {
+    const [, kind = "", id = ""] = m;
+    const end = text.slice(m.index).search(new RegExp(`<w:${kind}RangeEnd\\b[^>]*\\sw:id="${id}"`, "u"));
+    const open = Math.max(text.lastIndexOf("<w:p>", m.index), text.lastIndexOf("<w:p ", m.index));
+    const from = open < 0 || text.slice(open, m.index).includes("</w:p>") ? m.index : open;
+    if (end >= 0 && !new RegExp(`<w:${kind}[\\s>]`, "u").test(text.slice(from, m.index + end))) out.add(`${kind} ${id}`);
+  }
+  return out;
+}
+/** A part without the marks of the moves that were decided on the way from `was`. */
+function withoutDecided(was: string, text: string): string {
+  if (!was.includes("RangeStart")) return text;
+  const before = emptyMoves(was);
+  const gone = [...emptyMoves(text)].filter((x) => !before.has(x));
+  return gone.length === 0 ? text : text.replace(/<w:(moveFrom|moveTo)Range(?:Start|End)\b[^>]*\sw:id="([^"]*)"[^>]*>/gu, (whole, kind: string, id: string) => (gone.includes(`${kind} ${id}`) ? "" : whole));
+}
+
+const CONTROL_ID = /(<w:id\s+w:val=)"([^"]*)"/gu;
 
 /** Splices in order, those at one place in the order they were asked for made one. */
 function joined(splices: readonly XmlSplice[]): XmlSplice[] {
