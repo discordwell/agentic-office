@@ -116,6 +116,18 @@ export interface BookReading extends ReadingBase {
   /** The cells of the lines given that hold something or have a comment, row by row. */
   readonly cells: readonly BookCell[];
   readonly facts: BookFacts;
+  /** Where `list` was asked for: its rows that `where` finds, from `from` on, and how many it finds in all. */
+  readonly rows?: readonly BookListRow[];
+  readonly found?: number;
+}
+
+/** A row of a list as data. */
+export interface BookListRow {
+  /** "Hires!5:5", as `after` and `remove` take it. */
+  readonly line: string;
+  readonly row: number;
+  /** By heading; by the column's letters where a heading is empty or stands twice. A cell that holds nothing is null. */
+  readonly values: Readonly<Record<string, CellValue>>;
 }
 
 /** A row for a list: values by its headings, or in the order of its columns. A column with a formula fills itself. */

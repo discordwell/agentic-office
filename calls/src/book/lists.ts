@@ -3,7 +3,7 @@ import { isCounted, isFilled, regionsOf, shownText, TOTAL_LABEL } from "@agentic
 import type { Region, SheetModel, TableModel, WorkbookModel } from "@agentic-office/service/core/sml";
 import { tablesIn } from "@agentic-office/service/ao/xlsx";
 import { columnLetters, type Area } from "@agentic-office/types";
-import { cellsSaid, meets } from "./address.ts";
+import { addressOf, cellsSaid, meets, type Place } from "./address.ts";
 import type { BookList } from "./types.ts";
 
 /** A list with its rows by number: `first` to `last` are its own, between its headings and its total. */
@@ -90,6 +90,18 @@ export function listsOf(model: WorkbookModel, sheet: SheetModel): List[] {
     .filter((r) => isList(r) && !taken.some((t) => meets(t, r.range)))
     .flatMap((r) => ofRegion(model, sheet, r));
   return [...tables, ...others].toSorted((a, b) => a.first - b.first || a.left - b.left);
+}
+
+/** The one list at a place, of all that the workbook has; or why it is none. `name`: the place as it was given. */
+export function listChosen(all: readonly List[], name: string, { sheet, area }: Pick<Place, "sheet" | "area">): List | { readonly code: string; readonly said: string } {
+  const on = all.filter((l) => l.at === sheet);
+  const found = area === null ? on : on.filter((l) => area.top <= (l.total ?? l.last) && (l.header ?? l.first) <= area.bottom && area.left <= l.right && l.left <= area.right);
+  const [only, second] = found;
+  if (only !== undefined && second === undefined) return only;
+  const lists = on.map((l) => addressOf(l.sheet, l.cells)).join(", ");
+  return only === undefined
+    ? { code: "list_unknown", said: `${name} holds no rows under headings${lists === "" ? "" : `; the lists of ${sheet.name} are ${lists}`}` }
+    : { code: "list_unclear", said: `${name} holds ${found.length} lists, ${lists}: name one of them` };
 }
 
 export const listSaid = ({ sheet, cells, table, headings, header, total }: List): BookList => ({ sheet, cells, table, headings, header, total });

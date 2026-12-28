@@ -12,7 +12,7 @@ import type { Note, Refusal } from "../types.ts";
 import { addressOf, cellSaid, cellsSaid, isPlace, placeOf, type Place } from "./address.ts";
 import { ofCell, ofGiven, RowsBy } from "./doubles.ts";
 import { bookLines, type Laid } from "./lines.ts";
-import { listsOf, type List } from "./lists.ts";
+import { listChosen, listsOf, type List } from "./lists.ts";
 import type { Reader } from "./reader.ts";
 import type { InMemory } from "./session.ts";
 import type { BookEdit, BookRow } from "./types.ts";
@@ -507,19 +507,9 @@ class Plan {
     if (table !== undefined) return table;
     if (this.#names.get(into.trim().toLowerCase()) === null)
       throw new Unread("list_unknown", `${into} is a sheet this call adds, which holds no list yet: write its headings and rows as { cells: "${addressOf(into.trim(), "A1:B3")}", values }, or add the rows in a call after this one.`);
-    const place = this.#place(into);
-    const on = all.filter((l) => l.at === place.sheet);
-    const { area } = place;
-    const found = area === null ? on : on.filter((l) => area.top <= (l.total ?? l.last) && (l.header ?? l.first) <= area.bottom && area.left <= l.right && l.left <= area.right);
-    const [only, second] = found;
-    if (only !== undefined && second === undefined) return only;
-    const lists = on.map((l) => addressOf(l.sheet, l.cells)).join(", ");
-    throw new Unread(
-      only === undefined ? "list_unknown" : "list_unclear",
-      only === undefined
-        ? `${into} holds no rows under headings to add to${lists === "" ? "" : `; the lists of ${place.sheet.name} are ${lists}`}: write the cells by their addresses, as { cells, values }.`
-        : `${into} holds ${found.length} lists, ${lists}: name one of them in \`into\`.`,
-    );
+    const chosen = listChosen(all, into, this.#place(into));
+    if (!("code" in chosen)) return chosen;
+    throw new Unread(chosen.code, chosen.code === "list_unknown" ? `${chosen.said.replace("under headings", "under headings to add to")}: write the cells by their addresses, as { cells, values }.` : `${chosen.said} in \`into\`.`);
   }
 
   /** The column under a heading. */

@@ -562,6 +562,9 @@ A formula into another workbook, `=[Rates.xlsx]Rates!B2*2`, is worked out from t
 With that workbook handed in, `books: { "Rates.xlsx": bytes }` among the options, the file remembers it as it is now, and
 every formula that reads it follows, also with no edit; a formula may then read any cell of it.
 
+A program that wants one list and no lines asks for it: `read(file, { list: "Hires", where: { Boat: "Gig 1" } })` gives
+its `rows`, each with its values by heading, and how many it `found`; `from` and `count` take some of them.
+
 A workbook does not say whose Excel it is for. `country` does, the two letters of a person's country: formulas then read
 and write words by its habits, `shown` is what that person sees, and a line may hold words as they type them. Values and
 the lines of `read` are the same everywhere. `now` and `timeZone` say which day `TODAY()` is; `read` works out what counts

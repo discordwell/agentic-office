@@ -5,20 +5,30 @@ import { cellOf, commentsOn } from "./cells.ts";
 import { factsOf, sheetSaid } from "./facts.ts";
 import type { Laid } from "./lines.ts";
 import { listSaid, listsOf } from "./lists.ts";
-import { bookReady } from "./open.ts";
+import { bookReady, type Book } from "./open.ts";
 import { isReader, readerOf } from "./reader.ts";
 import { sentence } from "./said.ts";
-import { inMemory, linesAsOf, LIMIT_MS } from "./session.ts";
+import { rowsOf } from "./rows.ts";
+import { bookFor, inMemory, linesAsOf, LIMIT_MS } from "./session.ts";
 import type { BookCell, BookLine, BookReading } from "./types.ts";
 
 const lineOf = ({ line, part, text, sheet, cells }: Laid): BookLine => ({ line, part, text, sheet, cells });
 
 /** A workbook's lines, sheet by sheet as its folder has them, and the same cells as data. */
-export async function readBook(file: Uint8Array, { part, find, country, now, timeZone }: ReadOptions = {}): Promise<BookReading | Refused> {
+export async function readBook(file: Uint8Array, { only, part, find, list, where, from, count, country, now, timeZone }: ReadOptions = {}): Promise<BookReading | Refused> {
   const reader = readerOf({ country, now, timeZone });
   if (!isReader(reader)) return { ok: false, refused: [reader] };
   const opened = await bookReady(file);
   if (!opened.ok) return { ok: false, refused: [opened.refused] };
+  const alone = { ok: true, format: "workbook", lines: [], lists: [], cells: [] } as const;
+  const sheetsOf = (book: Book): BookReading["sheets"] => book.model.sheets.map((s) => sheetSaid(book, s, []));
+  if (only === "facts") return { ...alone, sheets: sheetsOf(opened.book), facts: factsOf(opened.book) };
+  if (list !== undefined) {
+    const book = now === undefined ? opened.book : await bookFor(opened.book, reader, LIMIT_MS);
+    const found = rowsOf(book.model, { list, where, from, count });
+    if ("code" in found) return { ok: false, refused: [found] };
+    return { ...alone, sheets: sheetsOf(book), lists: [listSaid(found.list)], facts: factsOf(book), rows: found.rows, found: found.found };
+  }
   const { book, lines: laid, older } = now === undefined ? { book: opened.book, lines: inMemory(opened.file, opened.book).lines, older: null } : await linesAsOf(opened, reader, LIMIT_MS);
   const dated = (c: BookCell): BookCell => {
     const why = older?.get(addressOf(c.sheet, c.cell));

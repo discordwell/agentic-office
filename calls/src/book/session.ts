@@ -78,6 +78,10 @@ function laidOut(file: OpenFile, book: Book): InMemory {
   };
 }
 
+/** A workbook as it is at another moment: with the cells that count by the day worked out for it. */
+export const bookFor = async (book: Book, reader: Reader, limitMs: number): Promise<Book> =>
+  (await bookAsOf(book, { region: reader.region, now: nowIn(book.model, reader) }, calculator(), limitMs)).book;
+
 /** The lines of a file as they are at another moment: with the cells that count by the day worked out for it. */
 export async function linesAsOf({ book, file }: { readonly book: Book; readonly file: OpenFile }, reader: Reader, limitMs: number): Promise<{ readonly book: Book; readonly lines: Lines; readonly older: AsOf["older"] }> {
   const { book: then, older } = await bookAsOf(book, { region: reader.region, now: nowIn(book.model, reader) }, calculator(), limitMs);
