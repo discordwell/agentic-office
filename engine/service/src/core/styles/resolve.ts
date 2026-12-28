@@ -138,6 +138,7 @@ export function effectiveProps(
 
 const KEYS = new WeakMap<RunProps, string>();
 function directKey(direct: RunProps): string {
+  if (Object.keys(direct).length === 0) return "";
   const had = KEYS.get(direct);
   if (had !== undefined) return had;
   const key = JSON.stringify(direct);

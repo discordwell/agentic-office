@@ -2,7 +2,7 @@
 // whole paragraph or row is on no line of the new file, which shows them no more: it goes to the line that is gone. Words
 // written over in a change that the same author has pending are that change's still, and a struck note's mark is its line's.
 import type { OpenDocument } from "@agentic-office/contracts";
-import { attr, REVISION_ELEMENTS, textContent, viewOf, type Named } from "@agentic-office/service/core";
+import { attr, placesAmong, REVISION_ELEMENTS, textContent, viewOf, type Named } from "@agentic-office/service/core";
 import type { StoryScope } from "@agentic-office/types";
 import type { Laid, Layout } from "./layout.ts";
 
@@ -13,8 +13,11 @@ export function storiesOf(doc: OpenDocument): Map<StoryScope, Named> {
   return new Map(viewOf(doc).wdoc.stories.map((s) => [s.scope, s.named] as const));
 }
 
+/** Where a part's revisions stand, in its order. */
+const revisionsIn = (n: Named): number[] => placesAmong(n, [...REVISION_ELEMENTS]);
+
 export function idsIn(n: Named): string[] {
-  return n.name.flatMap((_, i) => idAt(n, i) || []);
+  return revisionsIn(n).flatMap((i) => idAt(n, i) || []);
 }
 
 /** The words in an element, without spaces: those that stand, or those the revisions of `by` struck. */
@@ -73,7 +76,7 @@ export function newRevisions(
   const old = storiesOf(before.doc);
   const had = new Set([...old.values()].flatMap(idsIn));
   for (const [scope, n] of storiesOf(after.doc)) {
-    const mine = new Set(n.name.flatMap((_, i) => (had.has(idAt(n, i)) || (attr(n, i, "w", "author") ?? author) !== author ? [] : idAt(n, i) || [])));
+    const mine = new Set(revisionsIn(n).flatMap((i) => (had.has(idAt(n, i)) || (attr(n, i, "w", "author") ?? author) !== author ? [] : idAt(n, i) || [])));
     if (mine.size === 0) continue;
     const lines = after.lines.filter((l) => l.scope === scope);
     // An object that floats has a line beside that of the paragraph it stands in, whose words the revisions are of.
@@ -81,7 +84,8 @@ export function newRevisions(
     const shown = new Map([...floats, ...lines.filter((l) => l.kind !== "opaque")].map((l) => [l.el, l] as const));
     const struck = new Map<number, Struck>();
     const marks: { readonly line: Laid; readonly id: string; readonly name: string }[] = [];
-    n.name.forEach((name, i) => {
+    revisionsIn(n).forEach((i) => {
+      const name = n.name[i] ?? "";
       const id = idAt(n, i);
       if (id === "" || !mine.has(id)) return;
       const round = up(n, i);
@@ -206,7 +210,7 @@ function beside(n: Named, a: number, b: number): boolean {
 
 /** `by` with the revisions that one decision decides on one line: the first of them's, and a move's on both its lines. */
 function whole(by: ReadonlyMap<Laid, readonly number[]>, { lines, doc }: Layout): Map<Laid, number[]> {
-  const moved = new Set([...storiesOf(doc).values()].flatMap((n) => n.name.flatMap((name, i) => (MOVES.has(name) ? idAt(n, i) || [] : []))));
+  const moved = new Set([...storiesOf(doc).values()].flatMap((n) => placesAmong(n, [...MOVES]).flatMap((i) => idAt(n, i) || [])));
   const line = new Map([...by].flatMap(([l, ids]) => ids.map((id) => [id, l] as const)));
   for (const p of lines.flatMap((l) => l.pending)) {
     const ids = p.id.split("+").map(Number).filter((id) => line.has(id));

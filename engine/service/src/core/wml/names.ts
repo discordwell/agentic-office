@@ -132,6 +132,10 @@ export function placesOf(n: Named, name: string): readonly number[] {
   return places.get(name) ?? NOWHERE;
 }
 
+/** Where the elements with any of these names stand, in the part's order. */
+export const placesAmong = (n: Named, names: readonly string[]): number[] =>
+  names.flatMap((name) => placesOf(n, name)).sort((a, b) => a - b);
+
 const BREAKS = /[\n\r]+/u;
 
 /** A text on its own, not as a part of the source it was cut from, which it would hold in memory after its draft is gone. */

@@ -182,6 +182,7 @@ function codeLine(view: BaseView, seq: Seq, k: number, line: BlockLine): boolean
 function typedRow(e: Entry, line: RowLine, kinds: QuoteKinds, said: Said): RowLine | null {
   const row = e.base?.line;
   const was = row?.kind === "row" ? row.cells : null;
+  if (was === line.cells) return null;
   let changed = false;
   const cells = line.cells.map((place, p) =>
     place.map((para, j) => {
@@ -220,6 +221,7 @@ export function typeQuotes(view: BaseView, seq: Seq, kinds: QuoteKinds, out: Sin
     else if (line.kind === "block") {
       const was = (e.base ?? e.from)?.line;
       const base = was?.kind === "block" ? was.text : null;
+      if (base === line.text) return;
       const text = typedIn(line.text, base, kinds, said, codeLine(view, seq, k, line));
       typed = text === null ? null : { ...line, text };
     }

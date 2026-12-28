@@ -15,3 +15,15 @@ export function keptWith<T>(): (of: object, by: readonly unknown[], make: () => 
     return made;
   };
 }
+
+/** For each object and name, what `make` made of them once: for what is read of the object by the name alone. */
+export function keptBy<T>(): (of: object, name: string, make: () => T) => T {
+  const kept = new WeakMap<object, Map<string, { readonly made: T }>>();
+  return (of, name, make) => {
+    const names = kept.get(of) ?? new Map<string, { readonly made: T }>();
+    kept.set(of, names);
+    const had = names.get(name) ?? { made: make() };
+    names.set(name, had);
+    return had.made;
+  };
+}
