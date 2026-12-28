@@ -679,7 +679,9 @@ export class Blocks {
       const at = to.get(x);
       if (!isP(b, next) || to.has(next) || at === undefined) return undefined;
       const y = there.get(next);
-      const holds = hasFields(s, at, b, next) || [bare(b, next), ...(y === undefined ? [] : [bare(other, y)])].some((words) => words.length >= TELLS && often(bare(s, at), words) > often(bare(b, x), words));
+      // However short the line is, the two can read together as the one does.
+      const isBoth = by === 1 ? bare(s, at) === bare(b, x) + bare(b, next) : bare(s, at) === bare(b, next) + bare(b, x);
+      const holds = (isBoth && bare(b, next) !== "") || hasFields(s, at, b, next) || [bare(b, next), ...(y === undefined ? [] : [bare(other, y)])].some((words) => words.length >= TELLS && often(bare(s, at), words) > often(bare(b, x), words));
       return holds ? next : undefined;
     };
     /** Paragraphs of all three that are one stretch of text. */

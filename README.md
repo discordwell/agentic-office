@@ -912,8 +912,9 @@ over, as a tick. `differs` says what a program that shows `theirs` has to change
 that wait in `now` are words like others: whoever wrote them can change them or take them out in the next copy.
 
 `only` takes single changes by their ids, and `join({ base: after, theirs: before, now })` takes back what was done
-between the two. A footnote goes with its mark. A change that cannot be alone, as a row of a table that came whole, does
-nothing, and a note, `not_alone`, says which to name with it; an id that names no change has a note, `change_unknown`.
+between the two. A footnote goes with its mark. A change that cannot be alone, as a row of a table that came whole or one
+half of a line parted with Enter, does nothing, and a note, `not_alone`, says which to name with it; an id that names no
+change has a note, `change_unknown`.
 
 A cut can be `base`: `theirs` is then what somebody made of the small file, and `now` the whole one, as it was cut or
 changed since. Here an editor shows two paragraphs of a contract and writes the small file at each pause in typing:
