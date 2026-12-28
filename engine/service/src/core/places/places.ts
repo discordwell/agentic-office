@@ -25,14 +25,17 @@ export type Place =
   /** `atoms`: its own, from the begin marker to the end; `simple`: the w:fldSimple, or -1; `inCode`: in another field's code;
    *  `into`: where its words go, the first that it showed, else its begin marker. */
   | (PlaceBase & { readonly k: "merge"; readonly atoms: readonly Atom[]; readonly simple: number; readonly code: string; readonly inCode: boolean; readonly into: Atom | undefined })
-  /** An IF field that asks for merge fields, which `names` are; `condition` null where it asks for more than those. */
-  | (PlaceBase & { readonly k: "if"; readonly atoms: readonly Atom[]; readonly condition: Condition | null; readonly into: Atom })
+  /**
+   * A field that is worked out from merge fields, which `names` are; `worked` null where it needs more than their values,
+   * or goes on past its paragraph.
+   */
+  | (PlaceBase & { readonly k: "worked"; readonly atoms: readonly Atom[]; readonly worked: Worked | null; readonly into: Atom })
   | (PlaceBase & { readonly k: "control"; readonly props: ControlProps; readonly section: boolean })
   | (PlaceBase & { readonly k: "older"; readonly atoms: readonly Atom[]; readonly form: FormField | null; readonly box: number });
 
-/** What an IF field asks and says: words of its code, merge fields by name, and conditions in it. */
-export interface Condition {
-  readonly parts: readonly ({ readonly text: string } | { readonly name: string; readonly code: string } | Condition)[];
+/** The code of a field that Word works out, an IF or a formula: its words, merge fields by name, and such fields in it. */
+export interface Worked {
+  readonly parts: readonly ({ readonly text: string } | { readonly name: string; readonly code: string } | Worked)[];
 }
 
 const FALLBACK = new Set(["mc:Fallback"]);
@@ -53,7 +56,8 @@ const isField = (x: Node): x is Field => "atoms" in x;
 /** The code of a field by itself, without what the fields in it say. */
 const codeOf = (f: Field): string => f.code.flatMap((x) => (isField(x) ? [] : [x.text])).join("");
 
-function nodesOf(atoms: readonly Atom[]): Node[] {
+/** `cut`: the fields in the code of an IF that ends in a later paragraph. */
+function nodesOf(atoms: readonly Atom[]): { readonly nodes: Node[]; readonly cut: Field[] } {
   interface Open {
     readonly from: number;
     readonly code: Node[];
@@ -77,8 +81,13 @@ function nodesOf(atoms: readonly Atom[]): Node[] {
     } else into().push(a);
   });
   // One that ends in a later paragraph, as a list of contents does, is what stands in it here.
-  for (const o of open) out.push(...o.code.filter(isField), ...o.result);
-  return out;
+  const cut: Field[] = [];
+  for (const o of open) {
+    const asks = fieldName(o.code.flatMap((x) => (isField(x) ? [] : [x.text])).join("")) === "IF";
+    (asks ? cut : out).push(...o.code.filter(isField));
+    out.push(...o.result);
+  }
+  return { nodes: out, cut };
 }
 
 const OLDER = new Set(["FORMTEXT", "FORMDROPDOWN", "FORMCHECKBOX"]);
@@ -131,13 +140,32 @@ export function placesOf(n: Named): Place[] {
     }
   }
   const taken = out.filter((p) => p.k === "merge" || (p.k === "control" && p.props.placeholder)).map((p) => [p.at, past(n, p.at)] as const);
-  for (const p of paragraphsOf(n)) out.push(...inParagraph(n, p, taken, base));
+  const going = goingOn(n);
+  for (const p of paragraphsOf(n)) out.push(...inParagraph(n, p, taken, going, base));
   return out.sort((a, b) => a.at - b.at);
+}
+
+/** The begin markers in the code of an IF that goes on past its paragraph: nothing there can be filled by itself. */
+function goingOn(n: Named): ReadonlySet<number> {
+  const out = new Set<number>();
+  const open: { readonly para: number; code: string; shows: boolean }[] = [];
+  for (const para of paragraphsOf(n))
+    for (const a of atomsIn(n, para)) {
+      const last = open.at(-1);
+      if (a.kind === "begin") {
+        if (open.some((f) => f.para !== para && !f.shows && fieldName(f.code) === "IF")) out.add(a.el);
+        open.push({ para, code: "", shows: false });
+      } else if (last === undefined) continue;
+      else if (a.kind === "code" && !last.shows) last.code += a.text;
+      else if (a.kind === "separate") last.shows = true;
+      else if (a.kind === "end") open.pop();
+    }
+  return out;
 }
 
 type Base = (at: number) => Omit<PlaceBase, "names" | "mark">;
 
-function inParagraph(n: Named, para: number, taken: readonly (readonly [number, number])[], baseOf: (at: number, para: number) => ReturnType<Base>): Place[] {
+function inParagraph(n: Named, para: number, taken: readonly (readonly [number, number])[], going: ReadonlySet<number>, baseOf: (at: number, para: number) => ReturnType<Base>): Place[] {
   const atoms = atomsIn(n, para).filter((a) => !taken.some(([from, to]) => a.el > from && a.el < to));
   if (atoms.length === 0) return [];
   const base: Base = (at) => baseOf(at, para);
@@ -150,6 +178,11 @@ function inParagraph(n: Named, para: number, taken: readonly (readonly [number, 
         if (!inCode) shown.push(x);
         continue;
       }
+      const begin = x.atoms[0];
+      if (begin !== undefined && going.has(begin.el)) {
+        for (const name of mergeNames([x])) out.push({ k: "worked", names: [name], mark: `«${name}»`, atoms: x.atoms, worked: null, into: begin, ...base(begin.el) });
+        continue;
+      }
       const own = fieldPlace(n, x, inCode, base);
       if (own !== null) out.push(own);
       else {
@@ -159,7 +192,9 @@ function inParagraph(n: Named, para: number, taken: readonly (readonly [number, 
       if (!inCode) shown.push({ kind: "gap", el: -1, run: -1, text: GAP });
     }
   };
-  walk(nodesOf(atoms), false);
+  const { nodes, cut } = nodesOf(atoms);
+  walk(nodes, false);
+  for (const x of cut) for (const name of mergeNames([x])) out.push({ k: "worked", names: [name], mark: `«${name}»`, atoms: x.atoms, worked: null, into: x.atoms[0] as Atom, ...base(x.atoms[0]?.el ?? -1) });
   let at = 0;
   const starts = shown.map((a) => (at += a.text.length) - a.text.length);
   const text = shown.map((a) => a.text).join("");
@@ -177,14 +212,13 @@ function inParagraph(n: Named, para: number, taken: readonly (readonly [number, 
 
 const textsOf = (nodes: readonly Node[]): Atom[] => nodes.flatMap((x) => (isField(x) ? textsOf(x.result) : x.kind === "text" ? [x] : []));
 const isMerge = (f: Field): boolean => mergeFieldName(codeOf(f)) !== null;
-const isCondition = (f: Field): boolean => fieldName(codeOf(f)) === "IF";
+const isWorked = (f: Field): boolean => fieldName(codeOf(f)) === "IF" || /^\s*=/u.test(codeOf(f));
 /** Whether a merge field stands in this code, at any depth; and whether nothing else does that only Word works out. */
 const holdsMerge = (nodes: readonly Node[]): boolean => nodes.some((x) => isField(x) && (isMerge(x) || holdsMerge(x.code)));
-const isKnown = (nodes: readonly Node[]): boolean => nodes.every((x) => !isField(x) || isMerge(x) || (isCondition(x) && isKnown(x.code)));
+const isKnown = (nodes: readonly Node[]): boolean => nodes.every((x) => !isField(x) || isMerge(x) || (isWorked(x) && isKnown(x.code)));
 
-/** The parts of a condition's code: its words, and the merge fields and conditions in it. */
-function conditionOf(f: Field): Condition {
-  return { parts: f.code.map((x) => (!isField(x) ? { text: x.text } : isMerge(x) ? { name: mergeFieldName(codeOf(x)) ?? "", code: codeOf(x) } : conditionOf(x))) };
+function workedOf(f: Field): Worked {
+  return { parts: f.code.map((x) => (!isField(x) ? { text: x.text } : isMerge(x) ? { name: mergeFieldName(codeOf(x)) ?? "", code: codeOf(x) } : workedOf(x))) };
 }
 
 function fieldPlace(n: Named, f: Field, inCode: boolean, base: Base): Place | null {
@@ -194,9 +228,9 @@ function fieldPlace(n: Named, f: Field, inCode: boolean, base: Base): Place | nu
   const merge = mergeFieldName(code);
   const into = textsOf(f.result)[0] ?? begin;
   if (merge !== null) return { k: "merge", names: [merge], mark: wordsOf(f.atoms), atoms: f.atoms, simple: -1, code, inCode, into, ...base(begin.el) };
-  if (isCondition(f) && holdsMerge(f.code)) {
+  if (isWorked(f) && holdsMerge(f.code)) {
     const names = known(mergeNames(f.code));
-    return { k: "if", names, mark: wordsOf(f.atoms), atoms: f.atoms, condition: isKnown(f.code) && !inCode ? conditionOf(f) : null, into, ...base(begin.el) };
+    return { k: "worked", names, mark: wordsOf(f.atoms), atoms: f.atoms, worked: isKnown(f.code) && !inCode ? workedOf(f) : null, into, ...base(begin.el) };
   }
   if (!OLDER.has(fieldName(code))) return null;
   const { name, form, box } = olderAt(n, begin.el);

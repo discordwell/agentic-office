@@ -142,6 +142,35 @@ test("rows made ready several times over become as many as the list has, and a l
   expect((await texts(none.file)).filter((t) => t.startsWith("|"))).toEqual(["| Boat |"]);
 });
 
+test("two lists with a column of one name fill each its own rows, and a row's own value stands before a plain one of that name", async () => {
+  const template = word(
+    table([["Work", "Hours"], ["[Item]", "[Hours]"]]) + para(run("Costs")) + table([["Cost", "Sum"], ["[Item]", "[Total]"]]) + para(run("Total due: [Total]")) + para(run("Task: [Task]")) + para(run("Signed when [Task] is done")),
+  );
+  const made = await filled(template, {
+    Total: 300,
+    Work: [{ Item: "Survey", Hours: 3 }],
+    Costs: [{ Item: "Travel", Total: 80 }, { Item: "Paint", Total: 20 }],
+    Tasks: [{ Task: "Tar" }, { Task: "Row" }],
+  });
+  expect((await texts(made.file)).filter((t) => t !== "" && !t.includes("⟦table"))).toEqual([
+    ...["| Work | Hours |", "| Survey | 3 |", "Costs", "| Cost | Sum |", "| Travel | 80 |", "| Paint | 20 |", "Total due: 300"],
+    ...["Task: Tar", "Signed when Tar is done", "Task: Row", "Signed when Row is done"],
+  ]);
+  expect(made.unused).toEqual([]);
+});
+
+test("a field worked out from merge fields goes by the numbers given, as the document's language writes them", async () => {
+  const char = (type: string): string => `<w:r><w:fldChar w:fldCharType="${type}"/></w:r>`;
+  const code = (text: string): string => `<w:r><w:instrText xml:space="preserve">${text}</w:instrText></w:r>`;
+  const merge = (name: string): string => field(`MERGEFIELD ${name}`, `«${name}»`);
+  const worked = (codes: string): string => para(`${char("begin")}${codes}${char("separate")}${run("0")}${char("end")}`);
+  const german = para(run("Die Miete ist mit dem Boot zu zahlen und wird nicht von der Werft oder für den Hafen erhoben."));
+  const made = await filled(word(german + worked(code(" IF ") + merge("Stunden") + code(' &gt; 100 "viel" "wenig"')) + worked(code(" = ") + merge("Stunden") + code(" * ") + merge("Preis") + code(String.raw` \# "#.##0,00 €"`))), { Stunden: 12.5, Preis: 200 });
+  expect((await texts(made.file)).slice(1)).toEqual(["wenig", "2.500,00 €"]);
+  const words = await filled(word(para(field(String.raw`MERGEFIELD Fee \* CardText`, "«Fee»"))), { Fee: 1240 });
+  expect(await texts(words.file)).toEqual(["one thousand two hundred forty"]);
+});
+
 test("a repeating section has an item for each row, without the ids that a file has once", async () => {
   const item = `<w:sdt><w:sdtPr><w:id w:val="77"/><w15:repeatingSectionItem/></w:sdtPr><w:sdtContent>${para(control('<w:alias w:val="Who"/><w:id w:val="78"/><w:text/>', run("somebody")), { id: "0A0B0C0D" })}</w:sdtContent></w:sdt>`;
   const template = word(`<w:sdt xmlns:w15="http://schemas.microsoft.com/office/word/2012/wordml"><w:sdtPr><w:alias w:val="Crew"/><w15:repeatingSection/></w:sdtPr><w:sdtContent>${item}</w:sdtContent></w:sdt>`);

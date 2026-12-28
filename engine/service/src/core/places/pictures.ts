@@ -2,7 +2,7 @@
 // place has no pattern.
 
 /** The mark between whole and part of a number in this language, "," in German. */
-const pointOf = (lid: string): string => {
+export const pointOf = (lid: string): string => {
   try {
     return new Intl.NumberFormat(lid).formatToParts(1.5).find((p) => p.type === "decimal")?.value ?? ".";
   } catch {
@@ -15,7 +15,7 @@ const pointOf = (lid: string): string => {
 export const plainNumber = (n: number, lid: string): string =>
   n.toLocaleString("en-US", { useGrouping: false, maximumFractionDigits: 15 }).replace(".", pointOf(lid));
 
-const CORE = /[#0][#0.,\s]*[#0]|[#0]/u;
+const CORE = /[#0,][#0.,\s]*[#0]|[#0]/u;
 const QUOTED = /'([^']*)'/gu;
 
 /** Which of `.` and `,` a pattern sets before the part of a number. */

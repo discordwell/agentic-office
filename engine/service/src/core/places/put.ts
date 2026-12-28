@@ -31,6 +31,7 @@ export class Words {
   readonly #n: Named;
   readonly #cuts = new Map<Atom, Cut[]>();
   readonly #bared = new Map<number, Set<string>>();
+  readonly #kept = new Set<number>();
 
   constructor(n: Named) {
     this.#n = n;
@@ -57,6 +58,11 @@ export class Words {
     return `<${w.el("instrText")} xml:space="preserve">${escapeText(words.replaceAll(/["\n\t]/gu, " "))}</${w.el("instrText")}>`;
   }
 
+  /** The run keeps its properties, whatever else asks for one to go. */
+  keep(run: number): void {
+    this.#kept.add(run);
+  }
+
   splices(): XmlSplice[] {
     const n = this.#n;
     const texts = new Map([...this.#cuts].map(([a, cuts]) => [a.el, wordsAfter(a, cuts)] as const));
@@ -66,7 +72,7 @@ export class Words {
       ...[...gone].map((run) => ({ ...elementRange(n.t, run), text: "" })),
       ...[...this.#cuts.keys()].filter((a) => !gone.has(a.run)).map((a) => ({ ...elementRange(n.t, a.el), text: this.#written(a, texts.get(a.el) ?? "") })),
       ...[...this.#bared].flatMap(([run, names]) => {
-        const rPr = gone.has(run) ? -1 : child(n, run, "w:rPr");
+        const rPr = gone.has(run) || this.#kept.has(run) ? -1 : child(n, run, "w:rPr");
         return rPr < 0 ? [] : children(n, rPr).flatMap((c) => (names.has(n.name[c] ?? "") ? [{ ...elementRange(n.t, c), text: "" }] : []));
       }),
     ];

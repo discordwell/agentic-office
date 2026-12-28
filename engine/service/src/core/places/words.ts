@@ -10,7 +10,7 @@ export interface Atom {
   readonly kind: AtomKind;
   readonly el: number;
   readonly run: number;
-  /** The words of a text, or the code of a field; what no name holds for any other. */
+  /** The words of a text or a hyphen, or the code of a field; what no name holds for any other. */
   readonly text: string;
 }
 
@@ -19,6 +19,10 @@ export const GAP = "\uFFFC";
 
 /** What holds none of a paragraph's own words. */
 const APART = new Set(["w:pPr", "w:rPr", "w:sdtPr", "w:sdtEndPr", "w:del", "w:moveFrom", "w:txbxContent", "w:instrText"]);
+/** What a run holds that shows nothing: where a line broke to a new page when the file was last saved. */
+const UNSEEN = new Set(["w:rPr", "w:lastRenderedPageBreak"]);
+/** Signs that a run holds as elements of their own. */
+const LETTERS: Readonly<Record<string, string>> = { "w:noBreakHyphen": "\u2011", "w:softHyphen": "\u00AD" };
 const MARKERS: Readonly<Record<string, AtomKind>> = { begin: "begin", separate: "separate", end: "end" };
 
 const isElement = (n: Named, i: number): boolean => n.t.kind[i] === TOKEN.start || n.t.kind[i] === TOKEN.empty;
@@ -37,9 +41,11 @@ export function atomsIn(n: Named, el: number): Atom[] {
     }
     const name = n.name[i] ?? "";
     const parent = n.t.parent[i] ?? -1;
-    if (n.name[parent] === "w:r" && name !== "w:rPr") {
-      const kind = name === "w:t" ? "text" : name === "w:instrText" ? "code" : name === "w:fldChar" ? (MARKERS[attr(n, i, "w", "fldCharType") ?? ""] ?? "gap") : "gap";
-      out.push({ kind, el: i, run: parent, text: kind === "text" || kind === "code" ? textContent(n.t, i) : GAP });
+    const letter = LETTERS[name];
+    if (n.name[parent] === "w:r" && UNSEEN.has(name)) i = past(n, i);
+    else if (n.name[parent] === "w:r") {
+      const kind = name === "w:t" || letter !== undefined ? "text" : name === "w:instrText" ? "code" : name === "w:fldChar" ? (MARKERS[attr(n, i, "w", "fldCharType") ?? ""] ?? "gap") : "gap";
+      out.push({ kind, el: i, run: parent, text: letter ?? (kind === "text" || kind === "code" ? textContent(n.t, i) : GAP) });
       i = past(n, i);
     } else i = APART.has(name) || (own && name === "w:p") ? past(n, i) : i + 1;
   }

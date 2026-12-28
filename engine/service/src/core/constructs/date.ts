@@ -42,7 +42,7 @@ const ENGLISH: DateNames = {
 /** One name of each month or weekday in the language, as a date writes it ("января", not "январь"). */
 function intlNames(lid: string): DateNames {
   const names = (type: "month" | "weekday", opts: Intl.DateTimeFormatOptions, days: readonly number[]): string[] => {
-    const form = new Intl.DateTimeFormat(lid, { ...opts, timeZone: "UTC" });
+    const form = new Intl.DateTimeFormat(lid, { ...opts, calendar: "gregory", timeZone: "UTC" });
     return days.map((at) => form.formatToParts(at).find((p) => p.type === type)?.value ?? "");
   };
   const months = [...Array(12).keys()].map((k) => Date.UTC(2001, k, 15));
@@ -70,9 +70,10 @@ export function dateNames(lid: string | null): DateNames {
   }
 }
 
-/** The format's pieces: 'quoted' text, am/pm, a run of one field letter, or other text. Case tells M from m. */
+/** The format's pieces: 'quoted' text, am/pm, a run of one field letter, or other text. Case tells M from m; a day and a year take either. */
 function piecesOf(format: string): string[] {
-  return format.match(/'[^']*'|[aA][mM]\/[pP][mM]|([dMyhHms])\1*|[^'dMyhHmsaA]+|./gsu) ?? [];
+  const pieces = format.match(/'[^']*'|[aA][mM]\/[pP][mM]|([dDMyYhHms])\1*|[^'dDMyYhHmsaA]+|./gsu) ?? [];
+  return pieces.map((p) => (/^[DY]+$/u.test(p) ? p.toLowerCase() : p));
 }
 
 const pad = (n: number): string => String(n).padStart(2, "0");

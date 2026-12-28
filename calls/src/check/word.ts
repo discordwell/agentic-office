@@ -82,7 +82,7 @@ function commentsHeld(file: WordFile, stories: readonly Story[], lineOf: LineOf)
 
 /** A row of dots or of low lines, as on paper for a pen; not the dots that lead to a page's number. */
 const DOTS = /(?<![.…_])(?:[.…]{4,}|…{2,}|_{4,})(?![.…_]|\s*\d+\s*$)/gu;
-const KIND = { control: "field", older: "field", merge: "merge", if: "merge", typed: "typed" } as const;
+const KIND = { control: "field", older: "field", merge: "merge", worked: "merge", typed: "typed" } as const;
 const PLACE: Readonly<Record<PlaceKind, string>> = { field: "a field to fill in", merge: "a merge field", typed: "a place to fill in" };
 
 /** The words before a row of dots, which name it: "Date" of "Date: ……". */
@@ -100,7 +100,7 @@ function placesHeld(stories: readonly Story[], lineOf: LineOf): Held[] {
   for (const { scope, n } of stories) {
     for (const p of placesOf(n)) {
       if (p.twin || !isBare(n, p)) continue;
-      for (const name of p.k === "if" ? p.names : p.names.slice(0, 1)) found.push({ name, place: KIND[p.k], mark: p.k === "if" ? `«${name}»` : p.mark, line: lineOf(scope, p.at) });
+      for (const name of p.k === "worked" ? p.names : p.names.slice(0, 1)) found.push({ name, place: KIND[p.k], mark: p.k === "worked" ? `«${name}»` : p.mark, line: lineOf(scope, p.at) });
     }
     for (const p of paragraphsOf(n)) {
       const text = atomsIn(n, p).flatMap((a) => (a.kind === "text" || a.kind === "gap" ? [a.text] : [])).join("");

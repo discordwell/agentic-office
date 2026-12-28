@@ -1,7 +1,7 @@
 // Marks that people type where something is to be filled in, "[Client]", "«Client»", "<<Client>>", "{{Client}}" and
-// "{Client}", and what tells their names alike.
+// "{Client}", and what tells their names alike. French sets its quotes with a space inside, « Client »: those are words.
 
-const MARK = /\{\{([^{}\uFFFC]+)\}\}|\{([^{}\uFFFC]+)\}|«([^«»\uFFFC]+)»|<<([^<>\uFFFC]+)>>|\[([^[\]\uFFFC]+)\]/gu;
+const MARK = /\{\{([^{}\uFFFC]+)\}\}|\{([^{}\uFFFC]+)\}|«([^\s«»\uFFFC](?:[^«»\uFFFC]*[^\s«»\uFFFC])?)»|<<([^<>\uFFFC]+)>>|\[([^[\]\uFFFC]+)\]/gu;
 
 export interface Mark {
   readonly name: string;
@@ -23,7 +23,7 @@ export function marksIn(text: string): Mark[] {
 }
 
 /** Two names are one where they differ in case, spaces, `_` and `-` alone: Word itself writes "Client name" as Client_name. */
-export const folded = (name: string): string => name.normalize("NFKC").toLowerCase().replace(/[\s_-]+/gu, "");
+export const folded = (name: string): string => name.normalize("NFKC").toLowerCase().replace(/[\s_\u00AD\u2010-]+/gu, "");
 
 /** The longest words in square brackets that are taken for a place and not for a clause that somebody may choose. */
 const LONGEST = 60;

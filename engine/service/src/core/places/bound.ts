@@ -4,7 +4,7 @@ import type { OpenDocument } from "@agentic-office/contracts";
 import type { PartName } from "@agentic-office/types";
 import { partXml, propertiesPart } from "../opc/index.ts";
 import { attr, child, customXmlParts, itemIdOf, type ControlProps, type Named } from "../wml/index.ts";
-import { attributesOf, childElements, elementRange, escapeAttribute, escapeText, localName, namespaceOf, tagName, tokenText, type XmlSplice, type XmlTokens } from "../xml/index.ts";
+import { attributesOf, childElements, elementRange, escapeAttribute, escapeText, isElement, localName, namespaceOf, tagName, tokenText, type XmlSplice, type XmlTokens } from "../xml/index.ts";
 
 export interface Binding {
   readonly store: string;
@@ -28,12 +28,14 @@ const STEP = /^(@)?(?:([\w.-]+):)?([\w.-]+)(?:\[(\d+)\])?$/u;
 /** The element a path leads to, and the attribute of it where it names one; null for a path of another kind. */
 function nodeAt(t: XmlTokens, { path, prefixes }: Binding): { readonly el: number; readonly attribute: string | null } | null {
   let el = -1;
-  for (const [k, step] of path.split("/").slice(1).entries()) {
+  // "//n:client": the first of that name, wherever it stands.
+  const anywhere = path.startsWith("//");
+  for (const [k, step] of path.replace(/^\/\/?/u, "").split("/").entries()) {
     const [, at, prefix, name = "", nth = "1"] = STEP.exec(step) ?? [];
     if (name === "") return null;
     if (at !== undefined) return el < 0 ? null : { el, attribute: name };
     const uri = prefix === undefined ? "" : (prefixes.get(prefix) ?? "");
-    const among = k === 0 ? [t.root] : childElements(t, el);
+    const among = k > 0 ? childElements(t, el) : anywhere ? Array.from({ length: t.count }, (_, i) => i).filter((i) => isElement(t, i)) : [t.root];
     const next = among.filter((c) => localName(tagName(t, c)) === name && namespaceOf(t, c) === uri)[Number(nth) - 1];
     if (next === undefined) return null;
     el = next;

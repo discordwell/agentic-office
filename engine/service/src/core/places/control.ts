@@ -3,14 +3,16 @@
 import { tickedControl } from "../constructs/write-check.ts";
 import { fullDate, lastValue, placeholderGone, valueProps } from "../constructs/write-fill.ts";
 import { wAt } from "../revisions/write/xml.ts";
-import { child, children, type Named } from "../wml/index.ts";
+import { attr, child, children, type Named } from "../wml/index.ts";
 import { elementRange, TOKEN, tagName, tokenText, type XmlSplice } from "../xml/index.ts";
 import type { Place } from "./places.ts";
 import { contentOf } from "./put.ts";
 import type { Shown } from "./shown.ts";
 import { atomsIn } from "./words.ts";
 
-const KEPT = new Set(["w:bookmarkStart", "w:bookmarkEnd", "w:commentRangeStart", "w:commentRangeEnd"]);
+const MARKS = new Set(["w:bookmarkStart", "w:bookmarkEnd", "w:commentRangeStart", "w:commentRangeEnd"]);
+/** The marks of bookmarks and comments among a control's words, and the run that holds a comment's own. */
+const stays = (n: Named, c: number): boolean => MARKS.has(n.name[c] ?? "") || (n.name[c] === "w:r" && children(n, c).some((x) => n.name[x] === "w:commentReference"));
 
 const sourceOf = (n: Named, el: number): string => {
   const { from, to } = elementRange(n.t, el);
@@ -44,12 +46,26 @@ function propsOf(n: Named, p: number): string {
   return sect < 0 ? own : own.replace(sourceOf(n, sect), "");
 }
 
+/** The sign of a box's state where the control draws it as a symbol of a font. */
+function symbolOf(n: Named, pr: number, el: number, ticked: boolean): XmlSplice {
+  const state = child(n, child(n, pr, "w14:checkbox"), ticked ? "w14:checkedState" : "w14:uncheckedState");
+  const w = wAt(n.t, el);
+  const font = (state < 0 ? undefined : attr(n, state, "w14", "font")) ?? "MS Gothic";
+  const code = ((state < 0 ? undefined : attr(n, state, "w14", "val")) ?? (ticked ? "2612" : "2610")).padStart(4, "0");
+  // A symbol font's own signs stand from F000 on (17.3.3.30).
+  const sign = code.startsWith("00") ? `F0${code.slice(2)}` : code;
+  return { ...elementRange(n.t, el), text: `<${w.el("sym")}${w.attrs({ font, char: sign })}/>` };
+}
+
 /** Splices, or null for a control that holds more than words: a row, a table. */
 export function controlSplices(n: Named, p: Extract<Place, { k: "control" }>, shown: Shown): XmlSplice[] | null {
   const { props } = p;
   if (props.kind === "checkbox") {
-    const texts = atomsIn(n, props.content).filter((a) => a.kind === "text");
-    return tickedControl(n, props, texts.map((a) => a.el), shown.text === "1");
+    const atoms = atomsIn(n, props.content);
+    const texts = atoms.filter((a) => a.kind === "text").map((a) => a.el);
+    const symbol = texts.length > 0 ? undefined : atoms.find((a) => n.name[a.el] === "w:sym");
+    const ticked = shown.text === "1";
+    return [...tickedControl(n, props, texts, ticked), ...(symbol === undefined ? [] : [symbolOf(n, props.pr, symbol.el, ticked)])];
   }
   if (props.content < 0) return null;
   const w = wAt(n.t, props.content);
@@ -63,17 +79,19 @@ export function controlSplices(n: Named, p: Extract<Place, { k: "control" }>, sh
   if (blocks.some((c) => n.name[c] === "w:tr" || n.name[c] === "w:tbl")) return null;
   const [first, ...rest] = blocks.filter((c) => n.name[c] === "w:p");
   if (first === undefined) {
-    const kept = kids.filter((c) => KEPT.has(n.name[c] ?? "")).map((c) => sourceOf(n, c));
-    const [before, after] = [kept.filter((x) => !/End\b/u.test(x.slice(0, 40))), kept.filter((x) => /End\b/u.test(x.slice(0, 40)))];
+    const kept = kids.filter((c) => stays(n, c)).map((c) => sourceOf(n, c));
+    const opens = (x: string): boolean => /^<(?:[\w.-]+:)?\w+Start\b/u.test(x);
+    const [before, after] = [kept.filter(opens), kept.filter((x) => !opens(x))];
     const words = run(shown.text);
     // Round a whole paragraph a control holds paragraphs, and none is there yet.
     const xml = p.para < 0 ? `<${w.el("p")}>${words}</${w.el("p")}>` : words;
     return [...beside, holding(n, holder, `${before.join("")}${xml}${after.join("")}`)];
   }
   const lines = props.kind === "plain_text" ? [shown.text] : shown.text.replace(/\r\n?/gu, "\n").split("\n");
-  const kept = children(n, first).filter((c) => KEPT.has(n.name[c] ?? ""));
+  const kept = children(n, first).filter((c) => stays(n, c));
   const pPr = child(n, first, "w:pPr");
-  const own = `${pPr < 0 ? "" : sourceOf(n, pPr)}${kept.map((c) => sourceOf(n, c)).join("")}${run(lines[0] ?? "")}`;
+  const [before, after] = [kept.filter((c) => (n.name[c] ?? "").endsWith("Start")), kept.filter((c) => !(n.name[c] ?? "").endsWith("Start"))].map((all) => all.map((c) => sourceOf(n, c)).join(""));
+  const own = `${pPr < 0 ? "" : sourceOf(n, pPr)}${before ?? ""}${run(lines[0] ?? "")}${after ?? ""}`;
   const more = lines.slice(1).map((line) => `<${w.el("p")}>${propsOf(n, first)}${run(line)}</${w.el("p")}>`);
   const { to } = elementRange(n.t, first);
   const one = holding(n, first, own);

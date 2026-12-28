@@ -2,6 +2,7 @@
 // or why the value is none that the place takes.
 import { shownDate } from "../constructs/date.ts";
 import type { DateUse } from "../constructs/usual-date.ts";
+import { inFigures } from "./figures.ts";
 import { pictured, plainNumber } from "./pictures.ts";
 import type { Place } from "./places.ts";
 
@@ -12,6 +13,8 @@ export interface Shown {
   readonly text: string;
   /** The day as a date control stores it. */
   readonly full: string | null;
+  /** A form that its field asks for and ao does not know, as words for a number in a language: "CardText". */
+  readonly unmet?: string;
 }
 
 export type ValueRead = { readonly ok: true; readonly shown: Shown } | { readonly ok: false; readonly code: string; readonly said: string };
@@ -22,12 +25,15 @@ export type Usage = DateUse;
 const no = (code: string, said: string): ValueRead => ({ ok: false, code, said });
 const as = (text: string, full: string | null = null): ValueRead => ({ ok: true, shown: { text, full } });
 const quoted = (xs: readonly string[]): string => xs.map((x) => `"${x}"`).join(", ");
+/** A program may be in no typed language. */
+const isValue = (v: unknown): v is PlaceValue =>
+  v === null || typeof v === "string" || typeof v === "boolean" || (typeof v === "number" && Number.isFinite(v)) || (typeof v === "object" && "date" in v && typeof v.date === "string");
 const isDate = (v: PlaceValue): v is { readonly date: string } => typeof v === "object" && v !== null;
 
-/** The argument of a field's switch, `\@ "d MMMM yyyy"`; null for none. */
+/** The argument of a field's switch, `\@ "d MMMM yyyy"`, in straight quotes or in those a program curled; null for none. */
 export function switchOf(code: string, letter: string): string | null {
-  const m = new RegExp(String.raw`\\${letter}\s*(?:"([^"]*)"|([^\s"\\]\S*))`, "iu").exec(code);
-  return m === null ? null : (m[1] ?? m[2] ?? "");
+  const m = new RegExp(String.raw`\\${letter}\s*(?:"([^"]*)"|[“„]([^”“]*)[”“]|([^\s"“„\\]\S*))`, "iu").exec(code);
+  return m === null ? null : (m[1] ?? m[2] ?? m[3] ?? "");
 }
 
 interface Patterns {
@@ -68,6 +74,7 @@ export const isTick = (p: Place): boolean => (p.k === "control" && p.props.kind 
 
 export function shownIn(p: Place, v: PlaceValue, use: Usage): ValueRead {
   const name = p.names[0] ?? p.mark;
+  if (!isValue(v)) return no("wrong_kind", `"${name}" was given something that is no value: words, a number, true or false, null, or a day as { date: "2027-04-03" }.`);
   if (isTick(p)) return typeof v === "boolean" ? as(v ? "1" : "0") : no("wrong_kind", `"${name}" is a box to tick: give true or false.`);
   if (typeof v === "boolean") return no("wrong_kind", `"${name}" takes words, and true or false is for a box to tick: give the words it is to show.`);
   if (p.k === "control" && p.section) return no("wrong_kind", `"${name}" is a section that repeats: give a list, an object for each of its items.`);
@@ -78,7 +85,7 @@ export function shownIn(p: Place, v: PlaceValue, use: Usage): ValueRead {
   if (choice === null) return no("not_a_choice", `"${shown.text}" is no choice of "${name}". It has: ${quoted(entriesOf(p))}.`);
   if (p.k === "older" && p.form?.k === "text" && p.form.max !== null && [...shown.text].length > p.form.max)
     return no("too_long", `"${name}" takes at most ${p.form.max} characters, and "${shown.text}" has ${[...shown.text].length}.`);
-  if (p.k === "merge") return as(merged(p.code, shown.text));
+  if (p.k === "merge") return { ok: true, shown: merged(p.code, shown.text, typeof v === "number" ? v : null, use) };
   return as(choice ?? shown.text, shown.full);
 }
 
@@ -89,8 +96,13 @@ const CASES: Readonly<Record<string, (t: string) => string>> = {
   caps: (t) => t.replace(/(?<![\p{L}\p{N}'’])\p{L}/gu, (c) => c.toUpperCase()),
 };
 
-/** A merge field's words as its switches have them: in capitals, and with the words that stand by it only where it has some. */
-function merged(code: string, text: string): string {
-  const cased = [...code.matchAll(/\\\*\s*(\w+)/gu)].reduce((t, m) => CASES[(m[1] ?? "").toLowerCase()]?.(t) ?? t, text);
-  return `${switchOf(code, "b") ?? ""}${cased}${switchOf(code, "f") ?? ""}`;
+/** A merge field's words as its switches have them: in capitals, a number in words, and with the words that stand by it only where it has some. */
+function merged(code: string, text: string, number: number | null, { lid }: Usage): Shown {
+  let [shown, unmet]: [string, string | undefined] = [text, undefined];
+  for (const [, name = ""] of code.matchAll(/\\\*\s*(\w+)/gu)) {
+    const said = number === null ? null : inFigures(number, name, lid);
+    if (said === "unknown") unmet = name;
+    else shown = said ?? CASES[name.toLowerCase()]?.(shown) ?? shown;
+  }
+  return { text: `${switchOf(code, "b") ?? ""}${shown}${switchOf(code, "f") ?? ""}`, full: null, ...(unmet === undefined ? {} : { unmet }) };
 }
