@@ -1,4 +1,5 @@
 // Words and what stands under a box blacked out: gone from the pages, the pictures and every copy in the file, or refused.
+import { createHash } from "node:crypto";
 import { deflateSync, inflateSync } from "node:zlib";
 import { expect, test } from "vitest";
 import type { PdfEdit } from "../index.ts";
@@ -162,10 +163,106 @@ test.each([
   ["\u738b\u5c0f\u660e", "\u88ab\u544a\u738b\u5c0f\u660e\u4e8e\u4e94\u6708", ["\u88ab\u544a", "\u4e8e\u4e94\u6708"]],
   ["\uae40\ucca0\uc218", "\ud53c\uace0 \uae40\ucca0\uc218\ub294", ["\ud53c\uace0", "\ub294"]],
   ["\u0e2a\u0e21\u0e0a\u0e32\u0e22", "\u0e19\u0e32\u0e22\u0e2a\u0e21\u0e0a\u0e32\u0e22\u0e08\u0e48\u0e32\u0e22", ["\u0e19\u0e32\u0e22", "\u0e08\u0e48\u0e32\u0e22"]],
+  ["\u30e4\u30de\u30c0", "\u30e4\u30de\u30c0CEO", ["CEO"]],
+  ["\u30df\u30e9\u30fc", "\u30df\u30e9\u30fcCEO", ["CEO"]],
   ["\u0393\u03b9\u03ce\u03c1\u03b3\u03bf\u03c2", "\u039f \u0393\u0399\u03a9\u03a1\u0393\u039f\u03a3 \u03b5\u03b4\u03ce", ["\u039f", "\u03b5\u03b4\u03ce"]],
 ])("a name is found within a sentence of its script: %s", async (name, sentence, rest) => {
   const r = await changed(inScript([sentence]), [{ blackOut: name }]);
   expect((await texts(r.file)).join(" ").split(/\s+/u)).toEqual(rest);
+});
+
+// A syllable is one letter, and so is a letter with the vowels and marks at it: a name that begins like another is another.
+test.each([
+  ["Korean", "\ubc15\uc9c0\uc218", "\ubc15\uc9c0\uc21c"],
+  ["Korean, its parts drawn one by one", "\ubc15\uc9c0\uc218", "\ubc15\uc9c0\uc21c".normalize("NFD")],
+  ["Thai, a vowel over the letter", "\u0e21\u0e32\u0e19", "\u0e21\u0e32\u0e19\u0e35"],
+  ["Thai, a vowel after the letter", "\u0e21\u0e32\u0e19", "\u0e21\u0e32\u0e19\u0e30"],
+  ["Japanese", "\u30bf\u30ab", "\u30bf\u30ac"],
+  ["Khmer, a letter under another", "\u179a\u17b8", "\u179f\u17d2\u179a\u17b8"],
+  ["Latin, its accent drawn by itself", "Chloe", "Chloe\u0308lla"],
+])("a name that begins like the one asked for stays, on the page and in a mark: %s", async (_, name, other) => {
+  const file = (await changed(inScript([name, other]), [{ mark: "note", page: 1, at: [400, 100], words: other }])).file;
+  const [r, back] = [await changed(file, [{ blackOut: name }]), await changed(file, [{ blackOut: other }])];
+  const left = async (f: Uint8Array): Promise<unknown> => [await texts(f), part(await reading(f), "marks").map((m) => m.words)];
+  expect([await left(r.file), await left(back.file)]).toEqual([[[other], [other]], [[name], []]]);
+  expect([r, back].flatMap((x) => x.notes.map((n) => n.code)).filter((c) => c !== "typeface_numbered" && c !== "longer_words")).toEqual([]);
+});
+
+test.each([
+  // Two consonants by themselves are no end of the syllable before them, nor beside a blank.
+  ["\ubc15\uc9c0\uc218", "\ubc15\uc9c0\uc218\u3133", "\u3133"],
+  ["\ubc15\uc9c0\uc218", "\ubc15\uc9c0\uc218 \u3160\u3160", "\u3160\u3160"],
+  ["\ubc15\uc9c0\uc218", "\ubc15\uc9c0\uc218 \u3133", "\u3133"],
+  // A line drawn out between the letters of an Arabic name.
+  ["\u0633\u0627\u0645\u064a", "\u0633\u0627\u0640\u0640\u0645\u064a", undefined],
+])("a name goes with what somebody typed after it or drew it out with: %s", async (name, typed, rest) => {
+  const file = (await changed(inScript([typed]), [{ mark: "note", page: 1, at: [400, 100], words: typed }])).file;
+  const r = await reading((await changed(file, [{ blackOut: name }])).file);
+  expect([part(r, "words").map((l) => l.text), part(r, "marks")]).toEqual([rest === undefined ? [] : [rest], []]);
+});
+
+test("a name with other accents than it was asked for with goes too, and a note says on which page and how many, but not the name", async () => {
+  const file = pdf([
+    { text: [{ at: [72, 100], words: "Chlo\u00eb Wr\u00e9n and CHLOE WREN" }, { at: [72, 140], words: "Chloe Wr\u00e9n" }], on: [{ box: [120, 288, 200, 16], keys: textField("owner", "Chlo\u00eb Wren") }] },
+    { text: [{ at: [72, 100], words: "Chloe Wren" }] },
+  ], { catalog: "/Outlines {o0}", objects: ["<< /Type /Outlines /First {o1} /Last {o1} /Count 1 >>", "<< /Title (Chlo\u00eb Wren) /Parent {o0} /Dest [{p0} /Fit] >>"] });
+  const r = await changed(file, [{ blackOut: "Chloe Wren" }]);
+  expect(await texts(r.file)).toEqual(["and"]);
+  const told = (all: typeof r): unknown[] => all.notes.filter((n) => n.code === "other_spelling").map((n) => [n.line, /\d+/u.exec(n.said.replace(/page \d+/u, ""))?.[0]]);
+  expect(told(r)).toEqual([["p1", "3"], [null, "1"]]);
+  expect(JSON.stringify([r.notes, r.changes])).not.toMatch(/chlo|wr[e\u00e9]n/iu);
+  const capitals = pdf([{ text: [{ at: [72, 100], words: "KARL GROSS" }, { at: [72, 140], words: "Karl Gross" }] }]);
+  expect(told(await changed(capitals, [{ blackOut: "Karl Gro\u00df" }]))).toEqual([["p1", "1"]]);
+  // One place that two edits find is one, also over a page's end.
+  const over = pdf([{ text: [{ at: [72, 780], words: "The boat is that of Chlo\u00eb" }] }, { text: [{ at: [72, 80], words: "Wren the elder." }] }]);
+  expect(told(await changed(over, [{ blackOut: "Chloe Wren" }]))).toEqual([["p1", "1"]]);
+  expect(told(await changed(file, [{ blackOut: "Chloe Wren", page: 1 }, { blackOut: "Chloe", page: 1 }]))).toEqual([["p1", "2"], [null, "1"]]);
+  expect(told(await changed(over, [{ blackOut: "Chloe Wren" }, { blackOut: "Wren" }]))).toEqual([["p1", "1"]]);
+  expect(told(await changed(file, [{ blackOut: "Wren", page: 1 }, { blackOut: "Chloe Wren", page: 1 }]))).toEqual([["p1", "2"], [null, "1"]]);
+  // A typesetter draws the accent first and the letter under it after: that is one letter, and an apostrophe is none.
+  const set = pdf([{ drawn: "BT /F1 11 Tf 72 742 Td [(Chlo) -111 (\\250) 444 (e keeps the keys)] TJ 0 -40 Td (Wren\\264s) Tj ET" }]);
+  expect([told(await changed(set, [{ blackOut: "Chlo\u00eb" }])), told(await changed(set, [{ blackOut: "Chloe" }]))]).toEqual([[], [["p1", "1"]]]);
+  expect((await refused(set, [{ blackOut: "Chlo" }]))[0]?.code).toBe("words_not_found");
+  expect((await texts((await changed(set, [{ blackOut: "Wren" }])).file)).join(" ")).not.toContain("Wren");
+  // As it was asked for, in any letters, by one edit or another.
+  expect(told(await changed(file, [{ blackOut: "Chloe Wren" }, { blackOut: "Chlo\u00eb Wren" }, { blackOut: "chlo\u00eb wr\u00e9n" }, { blackOut: "Chloe Wr\u00e9n" }]))).toEqual([]);
+});
+
+/** A page with a line in a typeface that viewers have themselves, whose letters are numbered as an encoding by name has it. */
+const eastAsian = (encoding: string, codes: string): Uint8Array =>
+  pdf([{ drawn: `BT /F9 14 Tf 72 742 Td <${codes}> Tj ET`, keys: "/Resources << /Font << /F9 {o0} >> >>" }], {
+    objects: [
+      `<< /Type /Font /Subtype /Type0 /BaseFont /HeiseiMin-W3 /Encoding /${encoding} /DescendantFonts [{o1}] >>`,
+      "<< /Type /Font /Subtype /CIDFontType0 /BaseFont /HeiseiMin-W3 /CIDSystemInfo << /Registry (Adobe) /Ordering (Japan1) /Supplement 2 >> /DW 1000 /W [1 16 300 17 26 500 27 95 900 231 632 500] /FontDescriptor {o2} >>",
+      "<< /Type /FontDescriptor /FontName /HeiseiMin-W3 /Flags 6 /FontBBox [-123 -257 1001 910] /ItalicAngle 0 /Ascent 709 /Descent -241 /CapHeight 709 /StemV 69 >>",
+    ],
+  });
+
+test("a number in a Japanese line goes with all of its figures, or not at all", async () => {
+  const line = "\u756a\u53f7\u306f20449173\u3067\u3059\u3002";
+  const wide = [...line].map((c) => c.charCodeAt(0).toString(16).padStart(4, "0")).join("");
+  for (const encoding of ["UniJIS-UCS2-H", "UniJIS-UTF16-H"]) {
+    const r = await changed(eastAsian(encoding, wide), [{ blackOut: "20449173" }]);
+    expect((await texts(r.file)).join(" ").replaceAll(" ", "")).toBe("\u756a\u53f7\u306f\u3067\u3059\u3002");
+  }
+  // One byte for a figure and two for the others: that is not read here.
+  const [no] = await refused(eastAsian("90ms-RKSJ-H", "94d48d8682cd3230343439313782c582b78142"), [{ blackOut: "2044917" }]);
+  expect(no).toMatchObject({ code: "not_provable", said: expect.stringContaining("typeface that is not read") });
+});
+
+test("a letter whose vowel is drawn by itself, beside where the page says the letter is, goes with it", async () => {
+  // As word processors print Thai: the mark says the letter, each piece of it is drawn at its own place, and the vowel takes no room.
+  const table = "begincmap 1 begincodespacerange <00> <ff> endcodespacerange\n3 beginbfchar\n<21> <0e14>\n<22> <0e35>\n<23> <0e01>\nendbfchar endcmap";
+  const font = `<< /Type /Font /Subtype /Type1 /BaseFont /Courier /FirstChar 33 /LastChar 35 /Widths [600 0 600] /ToUnicode {o0} >>`;
+  for (const x of [66, 72, 79]) {
+    const drawn = `/Span << /ActualText <feff0e140e35> >> BDC BT /F9 16 Tf 72 742 Td <21> Tj ET BT /F9 16 Tf ${x} 745 Td <22> Tj ET EMC BT /F9 16 Tf 120 742 Td <23> Tj ET`;
+    const r = await changed(pdf([{ drawn, keys: "/Resources << /Font << /F9 {o1} >> >>" }], { objects: [stream("", table), font] }), [{ blackOut: "\u0e14\u0e35" }]);
+    expect([await texts(r.file), /<2[12]> Tj/u.test(all(r.file))]).toEqual([["\u0e01"], false]);
+  }
+  // The vowel of the letter before a name is drawn back over it from where the name begins, and is none of the name.
+  const next = `/Span << /ActualText <feff0e140e35> >> BDC BT /F9 16 Tf 72 742 Td <21> Tj -100 Tz <22> Tj ET EMC 100 Tz BT /F9 16 Tf 81.6 742 Td <23> Tj ET`;
+  const r = await changed(pdf([{ drawn: next, keys: "/Resources << /Font << /F9 {o1} >> >>" }], { objects: [stream("", table), font] }), [{ blackOut: "\u0e01" }]);
+  expect([await texts(r.file), /<21> Tj -100 Tz <22> Tj/u.test(all(r.file))]).toEqual([["\u0e14\u0e35"], true]);
 });
 
 test("a name with an ending stays and is told, and a typeface's table of letters does not spell what went", async () => {
@@ -194,6 +291,10 @@ test("words are blacked out in the file as the other edits of the call leave it"
   const edits: PdfEdit[] = [{ blackOut: "Karl Wren" }, { page: 1, at: [72, 300], text: "Seen by Karl Wren" }, { pages: [2, 1] }];
   const r = await changed(FILE, edits);
   expect(all(r.file)).not.toMatch(/Karl Wren\b/u);
+  // Nor does a change that another edit made say the words.
+  const line = part(await reading(FILE), "words").find((l) => l.text.startsWith("The boat"))?.line ?? "";
+  const other = await changed(FILE, [{ blackOut: "Karl Wren" }, { line, text: "The boat of Karl Wren is moored at the south berth." }, { pages: [2, 1] }]);
+  expect([other.changes.some((c) => c.edit === 1), JSON.stringify(other.changes)]).toEqual([true, expect.not.stringMatching(/karl wren\b/iu)]);
   expect((await texts(r.file))[0]).toMatch(/^keeps the keys/u);
 });
 
@@ -229,6 +330,41 @@ test("words that stand in the properties alone, or in a field, are gone from the
   expect(author.changes).toMatchObject([{ kind: "removed", part: "file", line: null, page: null, was: "author: \u2026", now: null, edit: 0 }]);
   const owner = await changed(file, [{ blackOut: "Ann Teal" }, { blackOut: "Karl Wren" }]);
   expect([/Teal|Wren/u.test(all(owner.file)), /Teal|Wren/u.test(JSON.stringify([owner.changes, owner.notes])), owner.changes.map((c) => [c.field, c.edit])]).toEqual([false, false, [["owner", 1], [null, 0]]]);
+});
+
+test("a property that is named by the words goes as a whole, in the file's list and in its metadata, and others stay", async () => {
+  const xml = (keys: string): string => stream("/Type /Metadata /Subtype /XML", `<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF><rdf:Description><dc:title>Berths</dc:title><pdfx:Company>Slipway</pdfx:Company>${keys}</rdf:Description></rdf:RDF></x:xmpmeta>`);
+  const objects = [xml("<pdfx:Karl\xe2\x86\x820020Wren>open</pdfx:Karl\xe2\x86\x820020Wren>")];
+  const file = pdf([{ text: [{ at: [72, 100], words: "The boat of Karl Wren" }] }], { catalog: "/Metadata {o0}", objects, info: "/Karl#20Wren (open) /Company (Slipway)" });
+  const r = await changed(file, [{ blackOut: "Karl Wren" }]);
+  expect([/Karl|Wren/u.test(all(r.file)), all(r.file).includes("(Slipway)"), r.notes.map((n) => n.code)]).toEqual([false, true, ["properties_out"]]);
+  // A name of the format's own is none that somebody gave.
+  const title = await changed(pdf([{ text: [{ at: [72, 100], words: "Title and Company" }] }], { catalog: "/Metadata {o0}", objects: [xml("")] }), [{ blackOut: "title" }]);
+  expect([(await texts(title.file)).join(), title.notes, all(title.file).includes("<dc:title>Berths")]).toEqual(["and Company", [], true]);
+});
+
+test("the file lists nothing about what went from which somebody could try out the words", async () => {
+  const drawn = "3f2504e0-4f89-41d3-9a0c-0305e82c3301";
+  const digest = (name: string): string => createHash("sha256").update(name).digest("hex").slice(-12);
+  const note = (name: string, k: number) => ({ box: [400, 90 + 40 * k, 20, 20] as const, keys: `/Subtype /Text /Contents (Ask Karl Wren) /NM (${name}) /F 4` });
+  const names = [drawn, "Karl Wren", "20449173", `${drawn}-Karl Wren`];
+  const file = pdf([{ text: [{ at: [72, 100], words: "Karl Wren, 20449173" }], on: names.map(note) }], { info: "/Subject (Karl Wren) /Client (Karl Wren)" });
+  const list = /\/AOBlacked \[([^\]]*)\]/u.exec(all((await changed(file, [{ blackOut: "Karl Wren" }])).file))?.[1] ?? "";
+  expect([...list.matchAll(/\(([^)]*)\)/gu)].map((m) => m[1])).toEqual([digest(drawn), "Subject"]);
+});
+
+test("several texts in one edit are blacked out as by an edit for each, with boxes beside them, and one that is nowhere refuses it by its place", async () => {
+  const list = await changed(FILE, [{ blackOut: ["Karl Wren", "north berth"] }]);
+  const each = await changed(FILE, [{ blackOut: "Karl Wren" }, { blackOut: "north berth" }]);
+  expect([await texts(list.file), list.notes, list.changes.map(({ edit, ...c }) => [edit, c])]).toEqual([await texts(each.file), each.notes, each.changes.map(({ edit: _, ...c }) => [0, c])]);
+  const both = await changed(FILE, [{ blackOut: ["north berth", [70, 78, 200, 16]], page: 1 }]);
+  expect((await texts(both.file)).join(" ")).toMatch(/^The boat of Karl Wren is moored at the Annual/u);
+  const code = async (edit: unknown): Promise<unknown> => (await refused(FILE, [edit as PdfEdit])).map((x) => [x.edit, x.code, /number \d/u.exec(x.said)?.[0]]);
+  expect(await code({ blackOut: ["Karl Wren", "Ann Teal of the club", "Ida Quill"] })).toEqual([[0, "words_not_found", "number 2"], [0, "words_not_found", "number 3"]]);
+  expect(await code({ blackOut: ["Karl Wren", " "] })).toEqual([[0, "text_empty", "number 2"]]);
+  expect(await code({ blackOut: ["Karl Wren", [70, 78, 200, 16]] })).toEqual([[0, "edit_unread", undefined]]);
+  expect(await code({ blackOut: [] })).toEqual([[0, "text_empty", undefined]]);
+  expect(await code({ blackOut: ["Karl Wren", 7] })).toEqual([[0, "box_unread", undefined]]);
 });
 
 test("a file that has the words where nothing takes them out, as in the name of a button's state or a photograph's remarks, is not given back", async () => {

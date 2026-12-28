@@ -17,6 +17,8 @@ const MAY: Readonly<Record<OpFamily, string>> = {
 };
 const BREAKS = "With `breakSignature: true` it is made all the same, and the signatures are taken out of the file";
 
+export const placesOf = (n: number): string => (n === 1 ? "1 place" : `${n} places`);
+
 /** Why a field is not written, by what the engine says of it. */
 export const FIXED = {
   flag: "it is read-only",
