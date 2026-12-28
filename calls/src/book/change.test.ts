@@ -379,10 +379,10 @@ test("a formula follows every cell it reads: between the ends of a range that na
   expect([values["Loft!C2"], values["Loft!C3"], values["Loft!C4"]]).toEqual([10, 12, 15]);
 });
 
-test("a formula that counts from TODAY in another cell has that cell's day worked out with it, and no other's", async () => {
+test("every formula that says the day says the one of the call after a change, as Excel has it", async () => {
   const file = book([{ name: "Loft", rows: [[1, { f: "TODAY()", v: 46000 }, { f: "B1-A1", v: 45999 }, { f: "TODAY()+1", v: 46001 }]] }]);
   const r = await changed(file, [{ cell: "Loft!A1", value: 2 }], { timeZone: "UTC" });
-  expect(r.changes.map((c) => [c.cells, c.holds[0]?.value, c.followed ?? false])).toEqual([["A1", 2, false], ["B1", 46448, true], ["C1", 46446, true]]);
+  expect(r.changes.map((c) => [c.cells, c.holds[0]?.value, c.followed ?? false])).toEqual([["A1", 2, false], ["B1", 46448, true], ["C1", 46446, true], ["D1", 46449, true]]);
 });
 
 test("a formula with a comma outside every bracket is refused, as Excel refuses it", async () => {
@@ -521,4 +521,11 @@ test("a formula ao can neither read nor work out keeps its value where the chang
   expect(far.notes[0]?.said).toContain("Fees!B1");
   // One that reads what changed and that value is worked out from the value the file has.
   expect(await valuesOf((await changed(file, [{ cell: "Fees!A1", value: 5 }])).file)).toMatchObject({ "Fees!B1": 8, "Fees!C1": 13 });
+});
+
+test("a row among rows that have no formula yet takes none from the rows after them", async () => {
+  const file = book([{ name: "Fees", rows: [["Boat", "Year", "Fee", "More than before"], ["Gig", 2026, 100], ["Punt", 2026, 300], ["Gig", 2027, 130, { f: "C4-C2", v: 30 }], ["Punt", 2027, 370, { f: "C5-C3", v: 70 }]] }]);
+  const r = await changed(file, [{ after: "Fees!2:2", rows: [["Skiff", 2026, 200]] }]);
+  expect(await valuesOf(r.file)).toMatchObject({ "Fees!A3": "Skiff", "Fees!C3": 200, "Fees!D5": 30, "Fees!D6": 70 });
+  expect((await valuesOf(r.file))["Fees!D3"]).toBeUndefined();
 });

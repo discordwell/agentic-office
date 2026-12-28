@@ -132,3 +132,10 @@ test("what read cannot work out for the day keeps its value and says why", async
   const { cells } = await reading(book([{ name: "Loft", rows: [[{ f: "TODAY()", v: 46000 }, { f: 'WEBSERVICE("https://example.com/")&A1', v: "x" }]] }]), { now: NOW, timeZone: "UTC" });
   expect(cells.map((c) => [c.value, c.older?.code])).toEqual([[46486, undefined], ["x", "engine_lacks"]]);
 });
+
+test("in a line for the United States a day is typed month first, and with no country it is words", async () => {
+  const file = book([{ name: "Loft", rows: [["x", 1]] }]);
+  const line = [{ line: "Loft!A1", text: "A1: 03/04/2027" }];
+  expect((await changed(file, line, { country: "US" })).changes[0]?.holds[0]).toMatchObject({ value: { date: "2027-03-04" } });
+  expect((await changed(file, line, {})).changes[0]?.holds[0]).toMatchObject({ value: "03/04/2027" });
+});

@@ -40,7 +40,7 @@ export function asTyped(given: string, region: Region | null, year: number): AsT
  * The words of a cell in a line, as somebody in that country typed them among those a program was given. Where ao's own
  * reading of them and the country's are two different values, null.
  */
-export function lineWords(words: string, region: Region, year: number): string | null {
+export function lineWords(words: string, region: Region | null, year: number): string | null {
   if (words.trim() === "" || /^\s*(?:=|'|→)/u.test(words)) return words;
   const own = typedPlain(words.trim());
   const there = asTyped(words, region, year);

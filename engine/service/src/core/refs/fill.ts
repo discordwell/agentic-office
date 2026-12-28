@@ -18,6 +18,7 @@ import {
   type XfIndex,
 } from "@agentic-office/types";
 import { shownFormula, translateFormula } from "../formula/index.ts";
+import { isFilled } from "../regions/index.ts";
 import type { Region, SheetModel } from "../sml/index.ts";
 import type { CellChange } from "../sheet-write/index.ts";
 import { StyleWriter } from "../sheet-write/index.ts";
@@ -170,8 +171,9 @@ function fillText(book: HolderBook, b: Block, p: Profile, row: number): Filled |
   const col = b.place(p.col);
   if (col === null || p.group === null) return undefined;
   const from = oneFormAround(sheet, b, col) ?? runBeside(sheet, b, col) ?? groupFirst(sheet, b, p.group);
-  const stored = from === null ? undefined : translateFormula(from.stored, from.at, { row, col })?.text;
-  return stored === undefined ? undefined : { stored, array: from?.array === true };
+  const moved = from === null ? null : translateFormula(from.stored, from.at, { row, col });
+  // One that would read past the sheet's edge there is none for this row.
+  return moved === null || moved.offGrid > 0 ? undefined : { stored: moved.text, array: from?.array === true };
 }
 
 /**
@@ -181,6 +183,12 @@ function fillText(book: HolderBook, b: Block, p: Profile, row: number): Filled |
 function heldXf(sheet: SheetModel, b: Block, col: number): XfIndex | undefined {
   const c = b.looks === null ? undefined : sheet.cells.get(b.looks, col);
   return c === undefined || c.input.kind === "empty" ? undefined : c.xf;
+}
+
+/** Whether the new rows stand between two data rows that both leave the column empty, as rows older than its formula do. */
+function amongEmpty(sheet: SheetModel, b: Block, col: number): boolean {
+  const empty = (row: number): boolean => b.dataRows.includes(row) && !isFilled(sheet.cells.get(row, col));
+  return b.around?.get(col) === undefined && empty(b.first - 1) && empty(b.last + 1);
 }
 
 /** A new row's formula columns, each its group's first formula translated to the row. */
@@ -193,7 +201,7 @@ function filled(book: HolderBook, b: Block, out: Map<string, NewCell>): void {
     return;
   for (const p of b.region.columns) {
     const col = b.place(p.col);
-    if (p.role !== "formula" || p.group === null || col === null) continue;
+    if (p.role !== "formula" || p.group === null || col === null || amongEmpty(sheet, b, col)) continue;
     for (let row = b.first; row <= b.last; row++) {
       const from = fillText(book, b, p, row);
       if (from === undefined) continue;
@@ -266,12 +274,12 @@ export function newLineCells(
 }
 
 /** The region's formula column at a base column, which the region fills. */
-const formulaProfile = (b: Block, key: number): Profile | undefined =>
-  b.region?.columns.find((p) => p.col === key && p.role === "formula" && p.group !== null);
+const formulaProfile = (sheet: SheetModel, b: Block, key: number): Profile | undefined =>
+  b.region?.columns.find((p) => p.col === key && p.role === "formula" && p.group !== null && !amongEmpty(sheet, b, b.place(key) ?? key));
 
 /** The base column a value names, in the coordinates the batch leaves, and whether the region fills it. */
-function valueColumn(b: Block, key: number): { col: number | null; formula: boolean } {
-  return { col: b.place(key), formula: formulaProfile(b, key) !== undefined };
+function valueColumn(sheet: SheetModel, b: Block, key: number): { col: number | null; formula: boolean } {
+  return { col: b.place(key), formula: formulaProfile(sheet, b, key) !== undefined };
 }
 
 /** The drafts formula_column's two calls name: the call's base, and the draft the insert would make. */
@@ -293,7 +301,7 @@ function formulaColumn(book: HolderBook, b: Block, at: CellAt, d: Drafts): Refus
   for (const [i, record] of (b.insert.values ?? []).entries()) {
     const left: Record<string, ValueInput> = {};
     for (const [key, value] of Object.entries(record)) {
-      const profile = value === null ? undefined : formulaProfile(b, Number(key));
+      const profile = value === null ? undefined : formulaProfile(sheet, b, Number(key));
       const col = b.place(Number(key));
       if (profile === undefined || col === null) {
         left[columnLetters(Number(key))] = value;
@@ -343,7 +351,7 @@ function payloadItems(book: HolderBook, b: Block, d: Drafts): SetCells["items"] 
     );
   for (const [i, record] of values.entries())
     for (const [key, value] of Object.entries(record)) {
-      const v = valueColumn(b, Number(key));
+      const v = valueColumn(sheet, b, Number(key));
       if (v.col === null)
         return invalid(`ops[${b.index}].values[${i}]`, `column ${key}`, "a column of the sheet");
       const at = { sheet: sheet.key, row: b.first + i, col: v.col };

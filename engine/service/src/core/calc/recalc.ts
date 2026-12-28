@@ -269,12 +269,15 @@ const ONE_BY_ONE = 200;
  * The affected cells with those that hold TODAY or NOW and are read by one of them, and what else reads these: a cell
  * worked out today from the day before's would be of neither day.
  */
-function withItsDay(model: WorkbookModel, graph: DependencyGraph, seeds: readonly CellAt[], opaque: readonly CellAt[]): readonly CellAt[] {
+function withItsDay(model: WorkbookModel, graph: DependencyGraph, seeds: readonly CellAt[], opaque: readonly CellAt[], isDayGiven: boolean): readonly CellAt[] {
   const affected = affectedSet(model, graph, seeds, opaque);
   const reached = new Set(affected.map(keyOf));
   const days = formulaCells(model).filter((c) => !reached.has(keyOf(c.at)) && c.formula?.functions.some((f) => BY_THE_DAY.has(f))).map((c) => c.at);
   const isRead = (of: readonly CellAt[]): boolean => graph.closure(of).some((at) => reached.has(keyOf(at)));
-  if (days.length === 0 || !isRead(days)) return affected;
+  if (days.length === 0) return affected;
+  // Where the day is given, every cell that says it says that one, as Excel has it after any change.
+  if (isDayGiven) return affectedSet(model, graph, [...seeds, ...days], opaque);
+  if (!isRead(days)) return affected;
   const read = days.length > ONE_BY_ONE ? days : days.filter((at) => isRead([at]));
   return affectedSet(model, graph, [...seeds, ...read], opaque);
 }
@@ -315,7 +318,7 @@ export async function recalculate(input: BatchInput): Promise<BatchRecalc> {
     const c = sheetOf(input.model, at.sheet)?.cells.get(at.row, at.col);
     if (c !== undefined && c.cached !== null && !reached.has(keyOf(at)) && !isWorkedOut(c, book)) stood.set(keyOf(at), at);
   }
-  const affected = withItsDay(input.model, graph, seeds, graph.opaque.filter((at) => !stood.has(keyOf(at))));
+  const affected = withItsDay(input.model, graph, seeds, graph.opaque.filter((at) => !stood.has(keyOf(at))), input.whose?.now != null);
   const own = new Set(input.set.map(keyOf));
   const anew = new Set(graph.closure(input.named ?? []).map(keyOf));
   const formula = (at: CellAt): boolean => sheetOf(input.model, at.sheet)?.cells.get(at.row, at.col)?.formula != null;

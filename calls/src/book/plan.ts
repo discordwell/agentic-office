@@ -179,8 +179,8 @@ class Plan {
 
   /** A line's text with the words of another country in it as ao writes them; `was`: the line as `read` gave it. */
   #there(text: string, was?: string): string {
-    const { region, year } = this.#reader;
-    if (region === null) return text;
+    const { country, region, year } = this.#reader;
+    if (country === null) return text;
     const there = (words: string, had: string | undefined): string => {
       if (words.trim() === (had ?? "").trim()) return words;
       const own = lineWords(words, region, year);
