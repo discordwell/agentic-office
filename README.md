@@ -878,9 +878,10 @@ Lines are found in a `now` that has moved on by the ids of their paragraphs, by 
 them; a note, `line_gone`, names one that is not there, and words typed into it stand where it stood. Where nothing is
 left in the small file, its lines go from the whole one; they, or what is typed in their place, come back where they
 stood. A comment that reaches beyond the cut is one comment: answered or taken off in the cut, it is so in the whole
-file, and it stays on its other lines where one of them goes. The changes, clashes and notes of the answer speak of the lines of `cut.file`, and `cut.places` says where these
-stand in the file. An editor that writes files its own way gives `join` the small file as it writes it before
-anybody types, `{ ...base, shown }`: what is otherwise in that one is no change.
+file, and it stays on its other lines where one of them goes. The changes, clashes and notes of the answer speak of the
+lines of `cut.file`, and `cut.places` says where these stand in the file. An editor that writes files its own way gives
+`join` the small file as it writes it before anybody types, `{ ...base, shown }`: what is otherwise in that one is no
+change.
 
 A file that comes back from another program does not say which version it was made from. `origin(theirs, earlier)`, with
 the earlier versions in a list, answers with the place of that one, `index`, and whether it is `sure`.
