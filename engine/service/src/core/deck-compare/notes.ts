@@ -30,6 +30,6 @@ export function notesOf(d: DeckDiff, turned: boolean): DeckNote[] {
   const spelled = [...new Set(own.filter((p) => !(nowOf(p) === null && d.ctx.isLosable(p.key))).map((p) => saidOf(p, turned).replace(/ .* → .*$/u, "")))];
   return [
     ...(lost.length === 0 ? [] : [{ code: "lost_by_program", said: `The newer file was written anew by another program, which keeps none of these of any slide: ${lost.join(", ")}.` }]),
-    ...(spelled.length === 0 ? [] : [{ code: "written_otherwise", said: `The newer file was written anew by another program, which spells these its own way everywhere, so no change of them is told: ${spelled.join(", ")}.` }]),
+    ...(spelled.length === 0 ? [] : [{ code: "written_anew", said: `The newer file was written anew by another program, which spells these its own way everywhere, so no change of them is told: ${spelled.join(", ")}.` }]),
   ];
 }

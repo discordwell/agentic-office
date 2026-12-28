@@ -1,10 +1,11 @@
 // The differences of two decks as single acts, each what one hand could have done and could take back alone: other
 // words in a line, its look, a box's place, a row put in, a slide moved. Everything that differs is in one of them.
 import type { Box } from "@agentic-office/types";
+import type { ChartFigures } from "./chart.ts";
 import type { CommentAt } from "./comments.ts";
 import type { Ctx, PropDiff } from "./ctx.ts";
 import type { DeckDiff } from "./deck.ts";
-import type { GroundDiff } from "./ground.ts";
+import { deckSaid, type GroundDiff } from "./ground.ts";
 import type { SlideModel } from "../pml/index.ts";
 import { plainText } from "../pieces/text.ts";
 import { piecesIn, wordsIn, type PieceAt } from "./pair-pieces.ts";
@@ -15,7 +16,7 @@ import type { CellDiff, TableDiff } from "./table.ts";
 import type { BodyDiff, ParaPair } from "./text.ts";
 
 export type ActKind = "text" | "added" | "removed" | "moved" | "place" | "format" | "comment";
-export type Unit = "slide" | "box" | "alt" | "paragraph" | "row" | "column" | "cell" | "chart" | "notes" | "ground" | "deck";
+export type Unit = "slide" | "box" | "alt" | "paragraph" | "row" | "column" | "cell" | "chart title" | "chart axis" | "chart series" | "chart data" | "notes" | "ground" | "deck";
 
 /** Where something stands in one deck. */
 export interface Place {
@@ -25,7 +26,7 @@ export interface Place {
   /** The piece, from the top of its slide; [-1] for the notes. */
   readonly path: readonly number[];
   readonly cell?: readonly [row: number, col: number];
-  /** A paragraph's, row's or column's number, from 0. */
+  /** A paragraph's, row's, column's or chart series' number, from 0. */
   readonly at?: number;
 }
 
@@ -37,6 +38,8 @@ export interface Act {
   readonly what: readonly [there: string, back: string] | null;
   /** The words of what no line holds, as a comment's. */
   readonly words?: readonly [a: string | null, b: string | null];
+  /** The property of the deck that it is of. */
+  readonly key?: string;
 }
 
 export class Acts {
@@ -151,13 +154,15 @@ function tableActs(w: At, d: TableDiff, p: PieceAt, q: PieceAt): PropDiff[] {
   return [...d.props, ...sized("table columnWidths", d.widths), ...sized("table rowHeights", d.heights)];
 }
 
-function pieceActs(w: At, d: PieceDiff): void {
+/** `grouped`: the act that put it in a new group, or left it when its group was dissolved. */
+function pieceActs(w: At, d: PieceDiff, grouped: Act | null): void {
   const place = (unit: Unit): readonly [Place, Place] => [
     { slide: w.a, unit, path: d.a.path },
     { slide: w.b, unit, path: d.b.path },
   ];
   const [a, b] = place("box");
-  if (d.moved !== null) {
+  if (grouped !== null) w.acts.add(d, "moved", grouped);
+  else if (d.moved !== null) {
     const what = d.moved === "group" ? "in another group" : "before or behind others";
     w.acts.add(d, "moved", { kind: "moved", a, b, what: [what, what] });
   }
@@ -173,18 +178,26 @@ function pieceActs(w: At, d: PieceDiff): void {
   if (d.diagram !== null) w.acts.add(d, "diagram", { kind: "text", a, b, what: null, words: d.diagram });
   const own = [d.a, d.b].map((p) => (p.piece.text?.paragraphs ?? []).map(plainText));
   if (d.body !== null) bodyActs(w, d.body, d.a, d.b, w.a === null ? [own[0] ?? [], own[1] ?? []] : undefined);
-  if (d.chart?.figures === true) {
-    const [p, q] = place("chart");
-    w.acts.add(d, "chart", { kind: "text", a: p, b: q, what: null });
+  for (const f of d.chart?.figures ?? []) {
+    const [p, q] = place(`chart ${f.of}`);
+    // The lines of a chart name the axes that have a title.
+    const nth = (chart: ChartFigures | undefined, n: number): number => (chart?.axes[n] == null ? -1 : chart.axes.slice(0, n).filter((t) => t !== null).length);
+    const at = (x: Place, n: number | null, chart: ChartFigures | undefined): Place | null => (f.of === "title" || f.of === "data" ? x : n === null ? null : { ...x, at: f.of === "axis" ? nth(chart, n) : n });
+    w.acts.add(f, "figures", { kind: f.of !== "series" ? "text" : f.a === null ? "added" : f.b === null ? "removed" : "text", a: at(p, f.a, d.chart?.a), b: at(q, f.b, d.chart?.b), what: null });
   }
 }
 
 /** A piece put in or taken out, with all in it: a member of a group that came with it is no act of its own. */
 function sheetActs(w: At, d: SheetDiff): void {
-  for (const p of d.pieces) pieceActs(w, p);
   const own = (ps: readonly PieceAt[]): PieceAt[] => ps.filter((p) => p.parent === null || !ps.includes(p.parent));
   for (const p of own(d.gone)) w.acts.add(p, "gone", w.across.get(p) ?? { kind: "removed", a: { slide: w.a, unit: "box", path: p.path }, b: null, what: null });
   for (const q of own(d.added)) w.acts.add(q, "added", w.across.get(q) ?? { kind: "added", a: null, b: { slide: w.b, unit: "box", path: q.path }, what: null });
+  // Boxes put in a group with it, or left by one that is dissolved, went there by the one act that made or took it.
+  const inside = (p: PieceAt, groups: readonly PieceAt[]): PieceAt | undefined => groups.find((g) => g.piece.kind === "group" && p.path.length > g.path.length && g.path.every((n, k) => p.path[k] === n));
+  for (const p of d.pieces) {
+    const group = p.moved !== "group" ? undefined : (inside(p.b, own(d.added)) ?? inside(p.a, own(d.gone)));
+    pieceActs(w, p, group === undefined ? null : (w.acts.of(group, own(d.added).includes(group) ? "added" : "gone") ?? null));
+  }
 }
 
 const commentWords = (c: CommentAt | null): string | null => (c === null ? null : `${c.author}: ${c.text}${c.settled ? " (settled)" : ""}`);
@@ -286,7 +299,7 @@ export function actsOf(d: DeckDiff): Acts {
   const deck: Place = { slide: null, unit: "deck", path: [] };
   for (const p of d.props) {
     const what = whatOf(d.ctx, [p]);
-    if (what !== null) acts.add(p, "deck", { kind: "format", a: deck, b: deck, what });
+    if (what !== null) acts.add(p, "deck", { kind: "format", a: deck, b: deck, what, words: [deckSaid(d.ctx.a.s, p.key), deckSaid(d.ctx.b.s, p.key)], key: p.key });
   }
   return acts;
 }

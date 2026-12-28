@@ -39,10 +39,10 @@ export async function changeDeck(file: Uint8Array, edits: readonly Edit[], optio
     if (outcome.ok) {
       const { notes, asked, made } = outcome;
       if (made === null) return { ok: true, format: "deck", file, changes: [], notes: [...notes, ...idle(left)], refused };
-      const { changes, made: by } = changesOf({ ...given, bytes: given.file.open.bytes }, { ...(await made.laid()), bytes: made.open.bytes }, asked);
+      const { changes, notes: followed, made: by } = changesOf(given, { ...(await made.laid()), file: made }, asked);
       const broken = signatureNotes(given.layout.filed.doc);
       const still = left.filter(([k]) => !by.has(k) && (changes.length === 0 || !asked.did.has(k)));
-      return { ok: true, format: "deck", file: made.open.bytes, changes, notes: [...notes, ...idle(still), ...broken], refused };
+      return { ok: true, format: "deck", file: made.open.bytes, changes, notes: [...notes, ...idle(still), ...followed, ...broken], refused };
     }
     refused.push(...outcome.refused);
     if (options.allOrNothing !== false) return { ok: false, refused };
@@ -90,7 +90,7 @@ async function tried({ file, layout, lines, masters, options }: Given, edits: Nu
   if (!remarked.ok) return remarked;
   const { bytes, remarks } = remarked;
   if (bytes === file.open.bytes) return { ok: true, made: null, asked: { ...asked, remarks }, notes };
-  const made = openedDeck(bytes);
+  const made = openedDeck(bytes, { like: file });
   if (!made.ok) return { ok: false, refused: [{ edit: null, code: "check_failed", said: faultSaid(made.refused.said) }] };
   return { ok: true, made: made.file, asked: { ...asked, remarks }, notes };
 }

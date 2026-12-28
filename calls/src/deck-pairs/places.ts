@@ -1,134 +1,133 @@
-// The line that a place of a deck has in the folder's notation, with its name and the shape it stands in.
-import { CONTROL_DECK_VIEW, type PieceView, type SlideView } from "@agentic-office/contracts";
-import { boxText } from "@agentic-office/contracts/deck-view";
-import { cellText, chartLines, labelOf, oneLine, ownWords } from "@agentic-office/service/ao/deck";
+// The lines of a deck held open, by where the comparison finds a thing: a slide's are made when they are asked for, the
+// same that `read` gives.
+import { CONTROL_DECK_VIEW } from "@agentic-office/contracts";
+import { filedSlide, type FiledDeck } from "@agentic-office/deck/as-filed";
+import { bindDeckAnchors, deckAnchors } from "@agentic-office/service/core/anchors";
 import type { Place } from "@agentic-office/service/core/deck-compare";
-import { deckAnchors, bindDeckAnchors } from "@agentic-office/service/core/anchors";
-import { slideView, viewEnv, type ViewEnv } from "@agentic-office/service/core/pieces";
-import type { DeckFile } from "./open.ts";
+import { slideView, viewEnv } from "@agentic-office/service/core/pieces";
+import { coreProps } from "@agentic-office/service/core/pml";
+import { linesFrom, linesOfSlide, type Laid } from "../deck/lines.ts";
+import type { DeckFile } from "../deck/open.ts";
 
+/** As a call's reading shows a deck (place.ts). */
 const SWITCHES = { ...CONTROL_DECK_VIEW, classes: false, geometry: "boxes" as const };
 
-const pad = (depth: number, s: string): string => `${"  ".repeat(depth)}${s}`;
-/** A chart's lines without what ao finds wrong with it, which is an agent's concern. */
-const linesOfChart = (c: NonNullable<PieceView["chart"]>, depth: number): string[] => chartLines(c).filter((l) => !l.startsWith("⚑")).map((l) => pad(depth, l));
+/** The lines of a slide, by its number from 0. */
+export type SlideLines = (slide: number) => readonly Laid[];
 
-export interface DeckLines {
-  readonly env: ViewEnv;
-  slide(n: number): SlideView;
-}
-
-function linesOf({ open, side }: DeckFile): DeckLines {
-  return open.held("deck lines", () => {
-    const { doc, deck } = side;
+export function linesIn({ open, side }: DeckFile): SlideLines {
+  return open.held("deck lines", (): SlideLines => {
+    const { doc, asRead: deck } = side;
     const anchors = deckAnchors(deck);
     bindDeckAnchors(deck, anchors);
     const env = viewEnv({ doc, deck, anchors }, { switches: SWITCHES });
-    const slides = new Map<number, SlideView>();
-    return {
-      env,
-      slide(n) {
-        const had = slides.get(n);
-        if (had !== undefined) return had;
-        const slide = deck.slides[n];
-        if (slide === undefined) throw new Error(`the deck has no slide ${n + 1}`);
-        const made = slideView(env, slide, n + 1, new Map());
-        slides.set(n, made);
-        return made;
-      },
+    const filed: FiledDeck = { doc, deck, lang: coreProps(doc)?.language ?? "" };
+    const from = linesFrom(doc, deck);
+    const made = new Map<number, readonly Laid[]>();
+    return (n) => {
+      const slide = deck.slides[n];
+      if (slide === undefined) return [];
+      const lines = made.get(n) ?? linesOfSlide(from, filedSlide(filed, slideView(env, slide, n + 1, new Map()), slide), slide.key, "");
+      made.set(n, lines);
+      return lines;
     };
   });
 }
 
-/** A place's line: its name, its text, and of a cell its own name beside its row's. */
+/** A deck beside another: the file, and its lines. */
+export interface Side {
+  readonly file: DeckFile;
+  readonly lines: SlideLines;
+}
+export const sideIn = (file: DeckFile): Side => ({ file, lines: linesIn(file) });
+
+/** A place's line: its name and its text, and of a cell the cell's own beside its row's. */
 export interface Line {
   readonly line: string | null;
   readonly text: string | null;
   readonly cell?: string;
   readonly slideId: number | null;
   readonly shape: number | null;
+  /** The lines that say it; none where no line does. */
+  readonly laid: readonly Laid[];
 }
 
-function pieceAt(pieces: readonly PieceView[], path: readonly number[]): PieceView {
-  const [first = 0, ...rest] = path;
-  const p = pieces[first];
-  if (p === undefined) throw new Error("the slide has no such piece");
-  return rest.length === 0 ? p : pieceAt(p.children, rest);
+/** A line that shows a reader nothing: an alt text, a chart's title or notes without words. */
+const isBlank = (l: Laid): boolean => (l.kind === "alt" || l.kind === "chart" || l.kind === "notes") && /:\s*$/u.test(l.text);
+
+const boxesIn = (lines: readonly Laid[], under: string | null): Laid[] => lines.filter((l) => l.kind === "box" && l.under === under);
+/** The box at a path from the top of its slide. */
+function boxAt(lines: readonly Laid[], [first = 0, ...rest]: readonly number[], under: string | null = null): Laid {
+  const box = boxesIn(lines, under)[first];
+  if (box === undefined) throw new Error("the slide has no such box");
+  return rest.length === 0 ? box : boxAt(lines, rest, box.line);
 }
 
-const headOf = (p: PieceView): string => {
-  const parts = [labelOf(p), ...(p.box === null ? [] : [boxText(p.box)]), ...p.facts.map((f) => f.replace(/: /gu, ", "))];
-  const words = ownWords(p);
-  return words === null ? parts.join(" · ") : `${parts.join(" · ")}: ${oneLine(words)}`;
+/** A box's own line and every one under it, however far in. */
+function within(lines: readonly Laid[], box: Laid): Laid[] {
+  const from = lines.indexOf(box);
+  const end = lines.findIndex((l, k) => k > from && (l.kind === "notes" || (l.kind === "box" && l.pad.length <= box.pad.length)));
+  return lines.slice(from, end < 0 ? undefined : end);
+}
+
+/** Lines one under the other, as far in as they stand in the first one's. */
+const together = (lines: readonly Laid[]): string =>
+  lines
+    .filter((l, k) => k === 0 || !isBlank(l))
+    .map((l) => `${l.pad.slice(lines[0]?.pad.length ?? 0)}${l.text}`)
+    .join("\n");
+
+export const NOWHERE: Line = { line: null, text: null, slideId: null, shape: null, laid: [] };
+const lineOf = (l: Laid, text = l.text, laid: readonly Laid[] = [l]): Line => ({ line: l.line, text, slideId: l.slideId, shape: l.shape, laid });
+
+/** The lines of a chart that say this of its figures. */
+const OF_CHART: Partial<Record<Place["unit"], RegExp>> = {
+  "chart title": /^title:/u,
+  "chart axis": /^[a-z ]*axis title:/u,
+  "chart series": /^series "/u,
+  "chart data": /^(?:categories:|series ")/u,
 };
-type Paragraph = PieceView["units"][number]["paragraphs"][number];
-const paragraphText = (x: Paragraph): string => pad(x.level - 1, `${x.bullet === null ? "" : `${x.bullet} `}${oneLine(x.text)}`);
-const paragraphsOf = (p: PieceView): readonly Paragraph[] => p.units.flatMap((u) => u.paragraphs);
-const rowText = (cells: readonly { readonly text: string }[]): string => `| ${cells.map((c) => `${cellText(c.text)} |`).join(" ")}`;
-
-/** A box with all that stands in it, a line each. */
-function wholeBox(p: PieceView, depth = 0): string[] {
-  return [
-    pad(depth, headOf(p)),
-    ...(p.chart === null ? [] : linesOfChart(p.chart, depth + 1)),
-    ...(ownWords(p) === null ? paragraphsOf(p).map((x) => pad(depth + 1, paragraphText(x))) : []),
-    ...(p.table ?? []).map((r) => pad(depth + 1, rowText(r))),
-    ...(p.alt === null || p.alt === "" ? [] : [pad(depth + 1, `alt: ${oneLine(p.alt)}`)]),
-    ...p.children.flatMap((c) => wholeBox(c, depth + 1)),
-  ];
-}
-
-const slideHead = (s: SlideView): string =>
-  ["# slide", `layout "${s.layout}"`, ...(s.section === null ? [] : [`section "${oneLine(s.section)}"`]), ...(s.hidden ? ["hidden"] : []), ...(s.transition === null ? [] : [`transition ${s.transition}`])].join(" · ");
-
-/** A row's name, as `read` gives it. */
-const rowName = (row: readonly { readonly anchor: string }[] | undefined): string | null => (row?.[0] === undefined ? null : `${row[0].anchor}:row`);
 
 /** `whole`: with all that stands in it, as something put in or taken out is said. */
-export function lineAt(file: DeckFile, at: Place, whole = false): Line {
-  if (at.slide === null) return { line: null, text: null, slideId: null, shape: null };
-  const s = linesOf(file).slide(at.slide);
-  const slideId = file.side.deck.slides[at.slide]?.key ?? null;
-  const notes = (x: { readonly line: string; readonly text: string }): Line => ({ ...x, slideId, shape: null });
-  const notesText = s.notes.paragraphs.map(paragraphText);
-  if (at.unit === "slide")
-    return notes({ line: s.anchor, text: whole ? [slideHead(s), ...s.pieces.flatMap((p) => wholeBox(p)), ...(notesText.length === 0 ? [] : ["notes:", ...notesText.map((l) => pad(1, l))])].join("\n") : slideHead(s) });
-  if (at.unit === "notes") return notes({ line: s.notes.anchor, text: notesText.join("\n") });
-  if (at.path[0] === -1) {
-    const x = s.notes.paragraphs[at.at ?? 0];
-    return notes({ line: x?.anchor ?? s.notes.anchor, text: x === undefined ? "" : paragraphText(x) });
+export function lineAt(of: SlideLines, at: Place, whole = false): Line {
+  if (at.slide === null) return NOWHERE;
+  const lines = of(at.slide);
+  const [head, notes] = [lines.find((l) => l.kind === "slide"), lines.find((l) => l.kind === "notes")];
+  if (head === undefined || notes === undefined) throw new Error("the deck has no such slide");
+  if (at.unit === "slide") return lineOf(head, whole ? together(lines) : head.text);
+  const said = lines.filter((l) => l.part === "notes" && l.kind === "paragraph");
+  if (at.unit === "notes") return lineOf(notes, said.map((l) => l.text).join("\n"));
+  if (at.path[0] === -1) return lineOf(said[at.at ?? 0] ?? notes, said[at.at ?? 0]?.text ?? "");
+  const box = boxAt(lines, at.path);
+  const under = (kind: Laid["kind"]): Laid[] => lines.filter((l) => l.kind === kind && l.under === box.line);
+  if (at.unit === "alt") {
+    const alt = under("alt").find((l) => l.text.startsWith("alt:"));
+    return alt === undefined ? lineOf(box, "alt: ") : lineOf(alt);
   }
-  const p = pieceAt(s.pieces, at.path);
-  const here = { slideId, shape: p.file.id };
-  if (at.unit === "alt") return { line: `${p.anchor}:alt`, text: `alt: ${oneLine(p.alt ?? "")}`, ...here };
-  if (at.unit === "chart") return { line: p.anchor, text: p.chart === null ? "" : linesOfChart(p.chart, 0).join("\n"), ...here };
-  if (at.unit === "row") {
-    const row = p.table?.[at.at ?? 0] ?? [];
-    return { line: rowName(row) ?? p.anchor, text: rowText(row), ...here };
+  const ofChart = OF_CHART[at.unit];
+  if (ofChart !== undefined) {
+    const said = under("chart").filter((l) => ofChart.test(l.text));
+    if (at.at === undefined) return { ...lineOf(box, "", said), text: null };
+    const one = said[at.at];
+    return one === undefined ? { ...lineOf(box, "", []), text: null } : lineOf(one);
   }
-  if (at.unit === "column") return { line: p.anchor, text: rowText((p.table ?? []).flatMap((r) => r[at.at ?? 0] ?? [])), ...here };
+  const rows = under("row");
+  if (at.unit === "row") return lineOf(rows[at.at ?? 0] ?? box);
+  if (at.unit === "column") return lineOf(box, `| ${rows.map((r) => r.cells?.[at.at ?? 0]?.text ?? "").join(" | ")} |`, rows);
   if (at.unit === "cell") {
-    const [r, c] = at.cell ?? [0, 0];
-    const cell = p.table?.[r]?.[c];
-    return { line: rowName(p.table?.[r]) ?? p.anchor, text: cell?.text ?? "", ...(cell === undefined ? {} : { cell: cell.anchor }), ...here };
+    const [row, cell] = [rows[at.cell?.[0] ?? 0], rows[at.cell?.[0] ?? 0]?.cells?.[at.cell?.[1] ?? 0]];
+    return row === undefined || cell === undefined ? lineOf(box, "") : { ...lineOf(row, cell.text), cell: cell.cell };
   }
-  if (at.unit === "paragraph") {
-    const x = paragraphsOf(p)[at.at ?? 0];
-    // A box of one paragraph is that paragraph's line.
-    return x === undefined || x.anchor === null || ownWords(p) !== null ? { line: p.anchor, text: headOf(p), ...here } : { line: x.anchor, text: paragraphText(x), ...here };
-  }
-  return { line: p.anchor, text: whole ? wholeBox(p).join("\n") : headOf(p), ...here };
+  // A box of one paragraph is that paragraph's line.
+  if (at.unit === "paragraph") return lineOf(under("paragraph")[at.at ?? 0] ?? box);
+  return lineOf(box, whole ? together(within(lines, box)) : box.text);
 }
 
-/** The line of the same kind that stands before a place, or null for the first. */
-export function lineBefore(file: DeckFile, at: Place): string | null {
-  const back = (n: number | undefined): number | null => (n === undefined || n === 0 ? null : n - 1);
-  if (at.slide === null) return null;
-  if (at.unit === "slide") return at.slide === 0 ? null : lineAt(file, { ...at, slide: at.slide - 1 }).line;
-  if (at.unit === "box") {
-    const n = back(at.path.at(-1));
-    return n === null ? null : lineAt(file, { ...at, path: [...at.path.slice(0, -1), n] }).line;
-  }
-  const n = back(at.at);
-  return n === null || at.unit === "column" ? null : lineAt(file, { ...at, at: n }).line;
+/** The line of the same kind that stands before a place, or null for the first and for a column, which is no line. */
+export function lineBefore(of: SlideLines, at: Place): string | null {
+  if (at.slide === null || at.unit === "column") return null;
+  if (at.unit === "slide") return at.slide === 0 ? null : lineAt(of, { ...at, slide: at.slide - 1 }).line;
+  const lines = of(at.slide);
+  const [own] = lineAt(of, at).laid;
+  return own === undefined ? null : (lines.slice(0, lines.indexOf(own)).findLast((l) => l.kind === own.kind && l.under === own.under)?.line ?? null);
 }
