@@ -237,6 +237,32 @@ An edit that cannot be made refuses the whole call, and the answer says which ed
 beside its edits, such as keeping a caption on the page of its table. A file that is no Word document answers with the
 code `format_not_served`.
 
+#### What changed between two files, and two versions made into one
+
+The types of `compare` and `join` are there to write against; the two calls themselves come next.
+
+```js
+import { compare, join } from "agentic-office/calls";
+
+// `base` was opened in an editor and saved there as `theirs`; meanwhile a script made `now` of it.
+const seen = await compare(base, theirs);
+for (const c of seen.changes) console.log(c.kind, c.was, "→", c.now);
+// text The loft is swept weekly. → The loft is swept daily.
+// moved The gate is shut at dusk. → The gate is shut at dusk.
+
+const one = await join({ base, theirs, now }, { author: "Ann Teal" });
+await writeFile("rules.docx", one.file);
+for (const c of one.clashes) console.log(c.base, c.theirs, c.now, c.stands);
+
+// One change taken back later, with everything written since staying:
+const back = await join({ base: theirs, theirs: base, now: one.file }, { author: "Ann Teal", only: [seen.changes[0].id] });
+```
+
+`compare` gives the changes between two files in the shape of `change`'s: for a file that `change` gave back, the same
+list. `join` puts what `theirs` did to `base` onto `now`. Where both changed one line at different words, both stand; at
+the same words `now` stands, or `theirs` with `prefer: "theirs"`, and `clashes` has the texts of all three. `differs`
+says what a program that shows `theirs` has to change to show the file given back.
+
 ### What else it uses
 
 `ao look`, and the drawing of a deck's changed slides, need LibreOffice for Word files, workbooks and decks. Set
