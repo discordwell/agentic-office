@@ -58,6 +58,7 @@ function unitsOf(row: readonly Word[]): Unit[] {
 const reads = (some: readonly Keyed[]): string => some.map((w) => w.key).join("\u0000");
 const weigh = ({ kind }: Unit): number => (kind === "word" ? 1 : kind === "sign" ? 0.5 : 0);
 const lettersOf = (key: string): number => (/[\p{L}\p{N}]/u.test(key) ? 2 + Math.min(key.length, 8) : 1);
+const lettersIn = (some: readonly Unit[]): string => some.flatMap((u) => (writes([u]) ? [u.key] : [])).join("").replaceAll("\u0000", "");
 const writes = (some: readonly Unit[]): boolean => some.some((u) => u.kind === "word" || u.kind === "sign");
 
 /** One side's units against those of `base`. */
@@ -67,7 +68,7 @@ interface Side {
   readonly at: Int32Array;
   /** The units of `base` before which it has another space. */
   readonly spaced: ReadonlySet<number>;
-  /** An edit that takes out and puts in no word: a picture, a note's mark. */
+  /** An edit that leaves the words as they read: a picture, a note's mark, a tab or a space within what stood there. */
   readonly wordless: (e: Edit) => boolean;
 }
 function sideOf(base: readonly Unit[], row: readonly Word[]): Side {
@@ -88,7 +89,7 @@ function sideOf(base: readonly Unit[], row: readonly Word[]): Side {
     [i, j] = [e.to, e.b];
   }
   const spaced = new Set(base.flatMap((u, k) => ((at[k] ?? -1) >= 0 && units[at[k] as number]?.before !== u.before ? [k] : [])));
-  return { units, edits, at, spaced, wordless: (e) => !writes(base.slice(e.from, e.to)) && !writes(units.slice(e.a, e.b)) };
+  return { units, edits, at, spaced, wordless: (e) => lettersIn(base.slice(e.from, e.to)) === lettersIn(units.slice(e.a, e.b)) };
 }
 
 /** The changed stretches of a line, in their order. */

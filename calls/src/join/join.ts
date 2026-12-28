@@ -53,7 +53,6 @@ export async function joinWord({ base, theirs, now }: Versions, options: JoinOpt
     ...did.notes,
     ...unknown.map((id): Note => ({ code: "change_unknown", line: null, said: `The two files \`base\` and \`theirs\` have no change ${id} between them.` })),
     ...(chosen?.apart ?? []).map(([id, with_]): Note => ({ code: "not_alone", line: null, said: `The change ${id} comes and goes with ${listed(with_, "and")}: name ${with_.length > 1 ? "those" : "that"} too.` })),
-    ...made.beside.map((m): Note => ({ code: "both_put_in", line: lineIn(F, N, lineAt(N, m, "now")), said: "Both sides put words in at one place of this line, and both stand: those of `now` first." })),
     ...(made.untracked.length === 0 ? [] : [{ code: "not_tracked", line: null, said: `Word tracks no change of ${listed(made.untracked, "or")}, so \`reject\` leaves what came over of that as it is now.` }]),
     ...(made.doc !== null ? signatureNotes(N.doc, "`now`") : []),
   ];
