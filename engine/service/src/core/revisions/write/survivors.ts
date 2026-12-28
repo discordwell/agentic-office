@@ -19,6 +19,8 @@ export function ordinals(n: Named, name: string): Map<number, number> {
 export class Survivors {
   /** By name: the old ordinal of each element that is still there, in order. */
   private readonly byName = new Map<string, number[]>();
+  /** False once words have gone up into another cell (moveUp). */
+  private inOrder = true;
 
   constructor(n: Named) {
     for (const name of IDENTITY_NAMES) this.byName.set(name, [...ordinals(n, name).values()]);
@@ -44,14 +46,41 @@ export class Survivors {
     }
   }
 
+  /**
+   * The elements of `n` that start in [from, to) stand at offset `at`, before them, and those that start in `gone`, just
+   * before `at`, are no more; one new paragraph is where they stood.
+   */
+  moveUp(
+    n: Named,
+    { from, to }: { readonly from: number; readonly to: number },
+    at: number,
+    gone: number,
+  ): void {
+    this.inOrder = false;
+    for (const name of IDENTITY_NAMES) {
+      const list = this.byName.get(name) ?? [];
+      const parts: number[][] = [[], [], [], []];
+      for (const [token, ordinal] of ordinals(n, name)) {
+        const start = n.t.start[token] ?? 0;
+        if (start >= gone && start < at) continue;
+        const part = start < at ? 0 : start < from ? 2 : start < to ? 1 : 3;
+        parts[part]?.push(list[ordinal] ?? -1);
+      }
+      const [before = [], moved = [], between = [], after = []] = parts;
+      const fresh = name === "w:p" ? [-1] : [];
+      this.byName.set(name, [...before, ...moved, ...between, ...fresh, ...after]);
+    }
+  }
+
   /** The old ordinal of the element that is now the `current`-th of its name. */
   old(name: string, current: number): number | undefined {
     return this.byName.get(name)?.[current];
   }
 
-  /** The current ordinal of an old element, or -1 when it is gone. Found by halves, as the list is in order. */
+  /** The current ordinal of an old element, or -1 when it is gone. Found by halves, where the list is in order. */
   now(name: string, old: number): number {
     const list = this.byName.get(name) ?? [];
+    if (!this.inOrder) return list.indexOf(old);
     let [lo, hi] = [0, list.length];
     while (lo < hi) {
       const mid = (lo + hi) >> 1;

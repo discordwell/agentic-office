@@ -6,7 +6,7 @@ import type { Named } from "../../wml/index.ts";
 import { attr, child, children } from "../../wml/index.ts";
 import { elementRange, TOKEN, type XmlSplice } from "../../xml/index.ts";
 
-const MARKERS = new Set([
+export const MARKERS: ReadonlySet<string> = new Set([
   "w:bookmarkStart",
   "w:bookmarkEnd",
   "w:commentRangeStart",
@@ -19,7 +19,7 @@ const MARKERS = new Set([
   "w:moveToRangeEnd",
 ]);
 
-function source(n: Named, el: number): string {
+export function source(n: Named, el: number): string {
   const r = elementRange(n.t, el);
   return n.t.source.slice(r.from, r.to);
 }
@@ -29,8 +29,8 @@ function hasRun(n: Named, p: number): boolean {
   return false;
 }
 
-/** Markers in p whose partner, by kind and w:id, is not also in p. */
-function openMarkers(n: Named, kids: readonly number[]): number[] {
+/** Markers among `kids` whose partner, by kind and w:id, is not also there. */
+export function openMarkers(n: Named, kids: readonly number[]): number[] {
   const markers = kids.filter((c) => MARKERS.has(n.name[c] ?? ""));
   const key = (c: number): string =>
     `${(n.name[c] ?? "").replace(/(Start|End)$/, "")}|${attr(n, c, "w", "id") ?? ""}`;

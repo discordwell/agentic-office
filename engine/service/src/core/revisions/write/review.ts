@@ -1,16 +1,18 @@
 // Deciding revisions by key: direct mode accepts its own batch's revisions, the honesty check rejects a turn's own,
 // and doc.review decides other authors'. Every kind is decided, in every story: a first pass of splices per part
-// (decide.ts), then the paragraphs whose mark went, then each property rewrite in its own pass, then the links and
-// controls the decision emptied, the notes whose reference went and the comments whose reference or markers went
-// (notes.ts), and last the halves of a split revision that it left side by side (rejoin.ts) and, where changes were
-// accepted, the runs of one look they parted (joined-runs.ts).
+// (decide.ts), then the paragraphs whose mark went, then each property rewrite in its own pass, then the words of cells
+// an accepted merge joined to the one above (cell-words.ts), then the links and controls the decision emptied, the
+// notes whose reference went and the comments whose reference or markers went (notes.ts), and last the halves of a
+// split revision that it left side by side (rejoin.ts) and, where changes were accepted, the runs of one look they
+// parted (joined-runs.ts).
 import type { DocState, OpenDocument, RevisionShape } from "@agentic-office/contracts";
 import type { PartName, RevisionKey } from "@agentic-office/types";
 import { packagePart, replaceParts } from "../../opc/index.ts";
 import { revisionsOf, type RawEntry } from "../registry/index.ts";
-import { nameElements, type Named } from "../../wml/index.ts";
+import { attr, nameElements, type Named } from "../../wml/index.ts";
 import { spliceXml } from "../../xml/index.ts";
 import { joinedRuns, seamsOf, type Seams } from "./joined-runs.ts";
+import { wordsJoined } from "./cell-words.ts";
 import { decidePart, type ReviewChoice, type Target } from "./decide.ts";
 import { mergeParagraph, type Merge } from "./merges.ts";
 import { rejoinSplices } from "./rejoin.ts";
@@ -47,6 +49,8 @@ export type Decided =
       readonly decided: readonly RawEntry[];
       /** By a decided entry's key: the revisions that went with it, such as a deletion inside a rejected insertion. */
       readonly taken: ReadonlyMap<RevisionKey, readonly RevisionKey[]>;
+      /** By an accepted cell merge's key: the words of a cell that went into the one it is joined to. */
+      readonly raised: ReadonlyMap<RevisionKey, string>;
     }
   | { readonly ok: false; readonly key: RevisionKey; readonly shape: RevisionShape };
 
@@ -152,6 +156,48 @@ function rewritesPass(pass: Pass, part: PartName, rewrites: readonly string[]): 
   for (const r of rewrites) rewritePass(pass, part, r);
 }
 
+/** A cell whose accepted merge joins it anew, by its order among the part's cells before the decision. */
+interface JoinedCell {
+  readonly key: RevisionKey;
+  readonly part: PartName;
+  readonly old: number;
+}
+
+/**
+ * The cells an accepted merge joins that stood alone before it, those that go on with one above first: a merge that
+ * only starts at another cell than it did showed no words of the cells under it before either.
+ */
+function joinedAnew(raw: ReturnType<typeof revisionsOf>, decided: readonly RawEntry[]): JoinedCell[] {
+  const out: (JoinedCell & { readonly starts: boolean })[] = [];
+  for (const e of decided) {
+    const [n, el] = [raw.named.get(e.part), e.elements[0]?.el ?? -1];
+    if (n === undefined || n.name[el] !== "w:cellMerge") continue;
+    const [now, was] = [attr(n, el, "w", "vMerge"), attr(n, el, "w", "vMergeOrig")];
+    if (now === undefined || was !== undefined) continue;
+    const old = ordinals(n, "w:tc").get(n.t.parent[n.t.parent[el] ?? -1] ?? -1);
+    if (old !== undefined) out.push({ key: e.key, part: e.part, old, starts: now === "rest" });
+  }
+  return out.sort((a, b) => Number(a.starts) - Number(b.starts));
+}
+
+/** Takes the words of the cells an accepted merge joins up into the cell they are joined to (cell-words.ts). */
+function raisePass(pass: Pass, cells: readonly JoinedCell[]): Map<RevisionKey, string> {
+  const out = new Map<RevisionKey, string>();
+  for (const c of cells)
+    for (;;) {
+      const s = pass.survivors.get(c.part);
+      const n = named(pass.doc, c.part);
+      const at = s?.now("w:tc", c.old) ?? -1;
+      const tc = [...ordinals(n, "w:tc").entries()].find(([, o]) => o === at)?.[0];
+      const up = tc === undefined ? null : wordsJoined(n, tc);
+      if (s === undefined || up === null) break;
+      s.moveUp(n, up.from, up.at, up.gone?.from ?? up.at);
+      pass.doc = write(pass.doc, c.part, spliceXml(n.t.source, up.splices));
+      out.set(c.key, [out.get(c.key), up.words].filter((x) => x !== undefined && x !== "").join(" | "));
+    }
+  return out;
+}
+
 /** Revisions gone after the decision that it did not name, each under the decided entry it sat in. */
 function takenBy(
   before: OpenDocument,
@@ -228,7 +274,7 @@ export function decideRevisions(
   const shaped = decided.find((e) => e.shape !== null);
   if (shaped !== undefined && shaped.shape !== null)
     return { ok: false, key: shaped.key, shape: shaped.shape };
-  if (decided.length === 0) return { ok: true, state, decided, taken: new Map() };
+  if (decided.length === 0) return { ok: true, state, decided, taken: new Map(), raised: new Map() };
   const pass: Pass = { doc: state.doc, survivors: new Map() };
   const byPart = Map.groupBy(
     decided.flatMap((e) => e.elements.map((found): Target => ({ found, choice }))),
@@ -247,6 +293,7 @@ export function decideRevisions(
   for (const [part, targets] of byPart)
     rewrites.set(part, firstPass(pass, part, targets, emptiedBy));
   for (const [part, list] of rewrites) rewritesPass(pass, part, list);
+  const raised = raisePass(pass, choice === "accept" ? joinedAnew(raw, decided) : []);
   for (const [part, flags] of emptiedBy) wrapperPass(pass, part, flags, write);
   notePass(pass, refs, write);
   commentPass(pass, comments, write);
@@ -257,7 +304,7 @@ export function decideRevisions(
   joinPass(pass, seams);
   const label = `review:${choice}:${decided.map((e) => e.key).join(",")}`;
   const next = { doc: pass.doc, anchors: remap(state, pass.doc, pass.survivors, label) };
-  return { ok: true, state: next, decided, taken: takenBy(state.doc, pass.doc, decided) };
+  return { ok: true, state: next, decided, taken: takenBy(state.doc, pass.doc, decided), raised };
 }
 
 /**

@@ -209,7 +209,8 @@ export function decisionLine(d: ReviewDecision): string {
   const verb = d.choice === "accept" ? "accepted" : "rejected";
   const who = d.author === "" ? "no author" : d.author;
   const along = d.with.length === 0 ? "" : ` (and ${d.with.join(", ")} with it)`;
-  return `${verb} ${d.key}, ${KIND_WORDS[d.kind]} by ${who}${along}`;
+  const raised = d.raised === undefined ? "" : `: "${d.raised}" went into the upper of the joined cells`;
+  return `${verb} ${d.key}, ${KIND_WORDS[d.kind]} by ${who}${along}${raised}`;
 }
 
 /**

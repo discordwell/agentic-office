@@ -287,6 +287,7 @@ function decided(
         author: e.author,
         choice,
         with: d.taken.get(e.key) ?? [],
+        ...(d.raised.has(e.key) ? { raised: d.raised.get(e.key) ?? "" } : {}),
       });
   }
   const byBlock = new Map<AnchorId, OpId>();

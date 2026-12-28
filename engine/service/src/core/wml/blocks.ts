@@ -138,7 +138,7 @@ export function readParagraph(r: BlockReader, p: number): WPara {
 }
 
 /** The elements named `name` among `parent`'s children, through custom XML and content controls around them. */
-function collect(n: Named, parent: number, name: string, out: number[] = []): number[] {
+export function collect(n: Named, parent: number, name: string, out: number[] = []): number[] {
   for (const c of children(n, parent)) {
     const at = n.name[c];
     if (at === name) out.push(c);

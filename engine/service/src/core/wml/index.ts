@@ -23,7 +23,7 @@ export type {
 } from "./model.ts";
 export { allPieces, noteKeyed } from "./notes.ts";
 export { ASIDE_NS, asidesWithout, wordsDigest } from "./comments.ts";
-export { blockReader, readBlocks } from "./blocks.ts";
+export { blockReader, collect, readBlocks } from "./blocks.ts";
 export { fieldName, FieldReader, unendedFields } from "./fields.ts";
 export type { FormField } from "./form-field.ts";
 export { holderOf } from "./held.ts";

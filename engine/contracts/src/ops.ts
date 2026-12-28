@@ -72,6 +72,8 @@ export interface ReviewDecision {
   readonly choice: "accept" | "reject";
   /** Revisions that went with it: another author's deletion inside a rejected insertion. */
   readonly with: readonly RevisionKey[];
+  /** The words of the cells an accepted cell merge joined, which went into the cell they are joined to. */
+  readonly raised?: string;
 }
 export interface OpBatch {
   /** The draft the model read. */
@@ -234,6 +236,7 @@ export const ReviewDecisionSchema: Schema<ReviewDecision> = z.strictObject({
   author: z.string(),
   choice: ReviewChoiceSchema,
   with: z.array(RevisionKeySchema),
+  raised: opt(z.string()),
 });
 export const AddCommentSchema: Schema<AddComment> = z.strictObject({
   op: z.literal("add_comment"),
