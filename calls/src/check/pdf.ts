@@ -8,7 +8,7 @@ import { counted, LOCAL, nameHeld, propertyHeld, short } from "./office.ts";
 import type { Held } from "./types.ts";
 
 /** The marks a person puts on a page: a link and a form's box are none, nor is the window that a note opens in. */
-const NOTES = new Set(["Text", "FreeText", "Highlight", "Underline", "StrikeOut", "Squiggly", "Ink", "Stamp", "Square", "Circle", "Line", "Polygon", "PolyLine", "Caret", "FileAttachment", "Redact"]);
+export const NOTES: ReadonlySet<string> = new Set(["Text", "FreeText", "Highlight", "Underline", "StrikeOut", "Squiggly", "Ink", "Stamp", "Square", "Circle", "Line", "Polygon", "PolyLine", "Caret", "FileAttachment", "Redact"]);
 
 interface Annot {
   readonly ref: string;

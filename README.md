@@ -661,7 +661,9 @@ copy.left; // what a person would still find in it, as `check` gives it: a link 
 ```
 
 `changes: "reject"` takes them back and `"keep"` leaves them. `keep: ["comments", "names", "hidden"]` names what stays
-all the same.
+all the same. Of a workbook the hidden sheets, rows and columns go, but for those that a formula which shows reads: these
+are in `left`. Of a deck the hidden slides, boxes beside a slide and the speaker's notes go; of a PDF the notes on its
+pages and the earlier states of the file.
 
 PDFs are bound into one, with a list of them in front, each line of it a link, and a number on each page:
 
@@ -712,8 +714,8 @@ for (const h of seen.holds) console.log(h.kind, h.said);
 // name The file names Karl Wren as its author.
 ```
 
-It reads Word files so far. With `against`, the file as it was, `found` will also say what a change since lost or broke,
-as `ao check` does.
+It reads Word files, workbooks, decks and PDFs. With `against`, the file as it was, `found` will also say what a change
+since lost or broke, as `ao check` does.
 
 ### What else it uses
 

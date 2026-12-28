@@ -7,3 +7,4 @@ export { pagesIn, spansOf, type PageSpan } from "./asked.ts";
 export { pageCountOf, pdfFrom, type PageGiver, type PdfFront, type PdfMade } from "./made.ts";
 export { pastLimit } from "../objects/index.ts";
 export { reordered } from "./reorder.ts";
+export { infoOf } from "./about.ts";

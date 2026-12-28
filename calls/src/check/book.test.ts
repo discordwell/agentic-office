@@ -50,7 +50,8 @@ test("a link to a file, the workbook that a formula reads with the cells kept of
 test("words that no cell holds any more are told from the list of strings", async () => {
   const file = book([{ name: "Crew", rows: [["Name"], ["Ann Lark"]] }]);
   const shared = over(file, {
-    "/xl/worksheets/sheet1.xml": (xml) => xml.replace(/<c r="A2"[^>]*>.*?<\/c>/u, '<c r="A2" t="s"><v>1</v></c>'),
+    // A formula's words may be in the list too.
+    "/xl/worksheets/sheet1.xml": (xml) => xml.replace(/<c r="A2"[^>]*>.*?<\/c>/u, '<c r="A2" t="s"><f>A1</f><v>1</v></c>'),
     "/xl/sharedStrings.xml": `<sst ${MAIN} count="1" uniqueCount="2"><si><t>Karl Wren</t></si><si><t>Ann Lark</t></si></sst>`,
   });
   expect(partsOf(shared).get("/xl/sharedStrings.xml")).toContain("Karl Wren");
@@ -59,7 +60,7 @@ test("words that no cell holds any more are told from the list of strings", asyn
 
 test("a pivot table's copy of its rows is told where a word in it is in no cell any more", async () => {
   const pivot = (words: string): Uint8Array =>
-    over(book([{ name: "Crew", rows: [["Name", "Days"], ["Ann Lark", 3], ["Tove Berg", 4]] }, { name: "Sum", rows: [["Row Labels"], ["Ann Lark"], ["Karl Wren"]] }]), {
+    over(book([{ name: "Crew", rows: [["Name", "Days"], ["Ann Lark", 3], ["Tove Berg", 4]] }, { name: "Sum", rows: [["Row Labels"], ["Ann Lark"], ["Tove Berg"]] }]), {
       "/xl/worksheets/_rels/sheet2.xml.rels": related(`<Relationship Id="rId1" Type="${OFFICE}/pivotTable" Target="../pivotTables/pivotTable1.xml"/>`),
       "/xl/pivotTables/pivotTable1.xml": `<pivotTableDefinition ${MAIN} name="Days" cacheId="1"><location ref="A1:A3" firstHeaderRow="1" firstDataRow="1" firstDataCol="1"/></pivotTableDefinition>`,
       "/xl/pivotTables/_rels/pivotTable1.xml.rels": related(`<Relationship Id="rId1" Type="${OFFICE}/pivotCacheDefinition" Target="../pivotCache/pivotCacheDefinition1.xml"/>`),

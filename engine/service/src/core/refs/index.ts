@@ -25,3 +25,4 @@ export { ownRefs } from "./column-formula.ts";
 export { columnBlocks } from "./new-column.ts";
 export { mapForward, mapRangeForward } from "./map.ts";
 export { shiftSpan, type Change, type Grow } from "./span.ts";
+export { noteShapes, type NoteShape } from "./parts/note-shapes.ts";

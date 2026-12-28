@@ -9,6 +9,7 @@ import { addressOf, cellSaid } from "../book/address.ts";
 import { commentsOn } from "../book/cells.ts";
 import { factsOf } from "../book/facts.ts";
 import type { Book } from "../book/open.ts";
+import type { BookFacts } from "../book/types.ts";
 import { openIn, openingsHeld } from "./marks.ts";
 import { counted, insideHeld, leftHeld, LOCAL, nameHeld, pathsHeld, propertiesHeld, short, type LineAt } from "./office.ts";
 import type { Held } from "./types.ts";
@@ -74,48 +75,70 @@ function peopleOf(doc: OpenDocument): string[] {
   return [...new Set(all.map((x) => x.trim()).filter((x) => x !== "" && !x.startsWith("tc=")))];
 }
 
-/** Strings that no cell holds any more, in the list where a workbook keeps the words of its cells: `at`, their places in it. */
-export function stringsLeft(doc: OpenDocument): { readonly part: PartName; readonly at: number; readonly text: string }[] {
+const SI = /<((?:\w+:)?)si\b[^>]*?(?:\/>|>(.*?)<\/\1si>)/gsu;
+/** The strings that no cell holds any more, in the list where a workbook keeps the words of its cells: each with its place in the list's text. */
+export function stringsLeft(doc: OpenDocument): { readonly part: PartName; readonly from: number; readonly to: number; readonly text: string }[] {
   const part = packageParts(doc).find((p) => /\/sharedStrings\.xml$/iu.test(p.name))?.name;
   if (part === undefined) return [];
-  const used = new Set(packageParts(doc).flatMap(({ name }) => (/\/(?:work|macro|dialog)sheets\//iu.test(name) ? [...xmlOf(doc, name).matchAll(/<(?:\w+:)?c\b[^>]*\bt="s"[^>]*>\s*<(?:\w+:)?v>\s*(\d+)/gu)].map((m) => Number(m[1])) : [])));
-  return [...xmlOf(doc, part).matchAll(/<((?:\w+:)?)si\b[^>]*?(?:\/>|>(.*?)<\/\1si>)/gsu)].flatMap((m, at) => {
+  const used = new Set(packageParts(doc).flatMap(({ name }) => (/\/(?:work|macro|dialog)sheets\//iu.test(name) ? [...xmlOf(doc, name).matchAll(/<(?:\w+:)?c\b[^>]*\bt="s"[^>]*>\s*(?:<(?:\w+:)?f\b[^>]*(?:\/>|>[^<]*<\/(?:\w+:)?f>)\s*)?<(?:\w+:)?v>\s*(\d+)/gu)].map((m) => Number(m[1])) : [])));
+  return [...xmlOf(doc, part).matchAll(SI)].flatMap((m, at) => {
     const text = decodeText((m[2] ?? "").replace(/<(?:\w+:)?rPh\b.*?<\/(?:\w+:)?rPh>/gsu, "").replace(/<[^>]*>/gu, ""));
-    return used.has(at) || text.trim() === "" ? [] : [{ part, at, text }];
+    return used.has(at) || text.trim() === "" ? [] : [{ part, from: m.index, to: m.index + m[0].length, text }];
   });
 }
 
-/** The words of a pivot table's own copy of the rows it counted: all where the rows are another file's, else those that no cell holds any more. */
-function pivotsHeld(book: Book): Held[] {
+interface PivotCopy {
+  /** The part with the fields and their values, and the one with the rows. */
+  readonly parts: readonly PartName[];
+  readonly tables: readonly BookFacts["pivots"][number][];
+  /** The rows are another file's. */
+  readonly outside: boolean;
+  /** The words in it that no cell shows, or all where the rows are another file's. */
+  readonly words: readonly string[];
+}
+/** What stands in the place of a word that was taken out of such a copy. */
+const TAKEN_OUT = /^\(\d+\)$/u;
+
+/** The copies that pivot tables keep of the rows they counted. */
+export function pivotCopies(book: Book): PivotCopy[] {
   const { doc, model } = book;
   const facts = factsOf(book).pivots;
   const tables = model.kept.filter((k) => k.kind === "pivot_table").flatMap((k, i) => {
-    const cache = k.part === null ? undefined : relationshipsOf(doc, k.part).find((r) => r.type.endsWith("/pivotCacheDefinition"))?.part;
+    const cache = k.part === null ? null : (relationshipsOf(doc, k.part).find((r) => r.type.endsWith("/pivotCacheDefinition"))?.part ?? null);
     const fact = facts[i];
-    return cache === undefined || cache === null || fact === undefined ? [] : [{ cache, fact }];
+    return cache === null || fact === undefined ? [] : [{ cache, fact }];
   });
   if (tables.length === 0) return [];
-  const drawn = Map.groupBy(model.kept.filter((k) => k.kind === "pivot_table").flatMap((k) => k.occupies), (o) => o.sheet);
-  const cells = new Set(
-    model.sheets.flatMap((s) => {
-      const areas = drawn.get(s.key) ?? [];
-      const isDrawn = (row: number, col: number): boolean => areas.some(({ range: r }) => row >= r.top && row <= r.bottom && col >= r.left && col <= r.right);
-      return s.cells.rowNumbers().flatMap((r) => s.cells.row(r).filter((c) => !isDrawn(r, c.at.col)).map((c) => shownText(c, model).shown.trim().toLowerCase()));
-    }),
-  );
-  return [...Map.groupBy(tables, (t) => t.cache)].flatMap(([cache, all]): Held[] => {
+  const cells = new Set(model.sheets.flatMap((s) => s.cells.rowNumbers().flatMap((r) => s.cells.row(r).map((c) => shownText(c, model).shown.trim().toLowerCase()))));
+  return [...Map.groupBy(tables, (t) => t.cache)].map(([cache, all]) => {
+    const parts = [cache, ...relationshipsOf(doc, cache).flatMap((r) => (r.part === null ? [] : [r.part]))];
     const xml = xmlOf(doc, cache);
-    const records = relationshipsOf(doc, cache).flatMap((r) => (r.part === null ? [] : [xmlOf(doc, r.part)])).join("");
     const outside = /<(?:\w+:)?cacheSource\b[^>]*\btype="(?:external|scenario)"|<(?:\w+:)?worksheetSource\b[^>]*\br:id=/u.test(xml);
     // The names of its own groups, "Jan" or "<5/1/2027", are nobody's words.
-    const kept = `${xml.replace(/<(?:\w+:)?fieldGroup\b.*?<\/(?:\w+:)?fieldGroup>/gsu, "")}${records}`;
-    const words = [...new Set([...kept.matchAll(/<(?:\w+:)?s\b[^>]*?\bv="([^"]*)"/gu)].map((m) => decodeAttribute(m[1] ?? "").trim()))].filter((w) => w !== "" && (outside || !cells.has(w.toLowerCase())));
-    if (words.length === 0 && !(outside && records !== "")) return [];
-    const text = short(words.join(" | "));
-    const names = all.map((t) => `"${t.fact.name}"`).join(", ");
-    const it = all.length === 1 ? `The pivot table ${names} keeps` : `The pivot tables ${names} keep`;
-    return [{ kind: "left_in_file", text, in: "a pivot table", count: outside ? 1 : words.length, lines: all.map((t) => addressOf(t.fact.sheet, t.fact.cells)), said: `${it} ${outside ? "the rows of another file that it counted" : "words that no cell holds any more"}${text === "" ? "" : `: "${text}"`}.` }];
+    const kept = parts.map((p) => xmlOf(doc, p).replace(/<(?:\w+:)?fieldGroup\b.*?<\/(?:\w+:)?fieldGroup>/gsu, "")).join("");
+    const words = [...new Set([...kept.matchAll(/<(?:\w+:)?s\b[^>]*?\bv="([^"]*)"/gu)].map((m) => decodeAttribute(m[1] ?? "").trim()))].filter((w) => w !== "" && !TAKEN_OUT.test(w) && (outside || !cells.has(w.toLowerCase())));
+    return { parts, tables: all.map((t) => t.fact), outside, words };
   });
+}
+
+function pivotsHeld(book: Book): Held[] {
+  return pivotCopies(book).flatMap(({ parts, tables, outside, words }): Held[] => {
+    if (words.length === 0 && !(outside && parts.length > 1)) return [];
+    const text = short(words.join(" | "));
+    const names = tables.map((t) => `"${t.name}"`).join(", ");
+    const it = tables.length === 1 ? `The pivot table ${names} keeps` : `The pivot tables ${names} keep`;
+    return [{ kind: "left_in_file", text, in: "a pivot table", count: outside ? 1 : words.length, lines: tables.map((t) => addressOf(t.sheet, t.cells)), said: `${it} ${outside ? "the rows of another file that it counted" : "words that no cell holds any more"}${text === "" ? "" : `: "${text}"`}.` }];
+  });
+}
+
+/** The list of changes of a workbook that people shared, with what its cells held before each. */
+function historyHeld(doc: OpenDocument): Held[] {
+  const logs = packageParts(doc).filter((p) => /\/revisions\/revisionLog\d*\.xml$/iu.test(p.name)).map((p) => xmlOf(doc, p.name));
+  const changes = logs.reduce((n, xml) => n + [...xml.matchAll(/<(?:\w+:)?(?:rcc|rrc|rm|ris|rsnm|rcmt)\b/gu)].length, 0);
+  if (changes === 0) return [];
+  const heads = packageParts(doc).filter((p) => /\/revisions\/revisionHeaders\.xml$/iu.test(p.name)).map((p) => xmlOf(doc, p.name)).join("");
+  const people = [...new Set([...heads.matchAll(/\buserName="([^"]*)"/gu)].map((m) => decodeAttribute(m[1] ?? "")).filter((x) => x !== ""))].join(", ");
+  return [{ kind: "left_in_file", text: people, in: "its list of changes", count: changes, lines: [], said: `It keeps a list of ${counted(changes, "change")}${people === "" ? "" : ` by ${people}`}, with what the cells held before.` }];
 }
 
 /** Where a connection fetches from, "Data Source=C:\\fees.accdb;…"; null for the workbook's own queries and tables. */
@@ -168,6 +191,7 @@ export function bookHolds(book: Book): Held[] {
     ...given,
     ...(strings.length === 0 ? [] : [{ kind: "left_in_file" as const, text, in: "its list of strings", count: strings.length, lines: [], said: `Its list of strings keeps ${counted(strings.length, "text")} that no cell holds any more: "${text}".` }]),
     ...pivotsHeld(book),
+    ...historyHeld(doc),
     ...insideHeld(doc, lineAt),
     ...leftHeld(doc, lineAt),
   ];
