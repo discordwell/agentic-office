@@ -5,7 +5,7 @@ import type { TurnStamp } from "@agentic-office/types";
 import { child, children, type Named } from "../../wml/index.ts";
 import { withCopies, type FieldCopy } from "../../ops/field-copy.ts";
 import { firstRun, tabRunLooks } from "../../ops/usual.ts";
-import { NOT_COPIED_LOOK, nextRunProps, withFormat, type RunFormat } from "./format.ts";
+import { KEPT_OF_RUN, NOT_COPIED_LOOK, runText, withFormat, type RunFormat } from "./format.ts";
 import {
   elementRange,
   escapeAttribute,
@@ -52,24 +52,47 @@ export type ParagraphLike =
 interface Copied {
   readonly pPr: string;
   readonly mark: string;
-  /** The text's run properties: a copied paragraph's first text run's look, else its mark's. */
-  readonly run: string;
+  /** The text's run properties: a copied paragraph's text's look, else its mark's. */
+  readonly run: Look;
 }
+type Look = readonly { readonly name: string; readonly xml: string }[];
 
 /**
  * Paragraph p's first text run's own look, less its revision records and the marks a line writes (and a copied line
  * came out in the style's font); null with none.
  */
-function textLook(n: Named, p: number): string | null {
+function textLook(n: Named, p: number): Look | null {
   const run = firstRun(n, p);
   if (run < 0) return null;
   const rPr = child(n, run, "w:rPr");
   return (rPr < 0 ? [] : children(n, rPr))
     .filter((c) => !MARK_REVISIONS.has(n.name[c] ?? "") && !NOT_COPIED_LOOK.has(n.name[c] ?? ""))
     .filter((c) => n.name[c] !== "w:rPrChange")
-    .map((c) => source(n, c))
-    .join("");
+    .map((c) => item(n, c));
 }
+
+const BY_HAND = ["w:rFonts", "w:color", "w:sz", "w:szCs"];
+const IN_LINE = new Set(["w:ins", "w:moveTo", "w:smartTag"]);
+
+/** The font, colour and size that most words of paragraph p have by hand, those of its links aside; null with none. */
+function wordsLook(n: Named, p: number): Look | null {
+  const held = new Map<string, { letters: number; readonly look: Look }>();
+  const walk = (el: number): void => {
+    for (const c of children(n, el)) {
+      if (IN_LINE.has(n.name[c] ?? "")) walk(c);
+      const letters = runText(n, c)?.trim().length ?? 0;
+      if (letters === 0) continue;
+      const rPr = child(n, c, "w:rPr");
+      const look = rPr < 0 ? [] : BY_HAND.map((name) => child(n, rPr, name)).filter((x) => x >= 0).map((x) => item(n, x));
+      const key = look.map((x) => x.xml).join("");
+      held.set(key, { letters: (held.get(key)?.letters ?? 0) + letters, look });
+    }
+  };
+  walk(p);
+  return [...held.values()].sort((a, b) => b.letters - a.letters)[0]?.look ?? null;
+}
+
+const item = (n: Named, el: number): Look[number] => ({ name: n.name[el] ?? "", xml: source(n, el) });
 
 function source(n: Named, el: number): string {
   const r = elementRange(n.t, el);
@@ -83,21 +106,23 @@ function copiedProps(n: Named, like: ParagraphLike, w: W): Copied {
     const pStyle =
       style === null ? "" : `<${w.el("pStyle")} ${w.el("val")}="${escapeAttribute(style)}"/>`;
     const look = like.look;
-    const mark = look?.run.map((x) => x.xml).join("") ?? "";
-    return { pPr: `${pStyle}${look?.pPr ?? ""}`, mark, run: mark };
+    const run = look?.run ?? [];
+    return { pPr: `${pStyle}${look?.pPr ?? ""}`, mark: run.map((x) => x.xml).join(""), run };
   }
-  if (like === null) return { pPr: "", mark: "", run: "" };
+  if (like === null) return { pPr: "", mark: "", run: [] };
   const pPr = child(n, like, "w:pPr");
   const kept = pPr < 0 ? [] : children(n, pPr).filter((c) => !NOT_COPIED.has(n.name[c] ?? ""));
   const rPr = pPr < 0 ? -1 : child(n, pPr, "w:rPr");
   const mark = rPr < 0 ? [] : children(n, rPr).filter((c) => !MARK_REVISIONS.has(n.name[c] ?? ""));
-  const marked = mark.map((c) => source(n, c)).join("");
-  // A list item's sibling, which may be of another kind, keeps its mark's look as before; a copied line takes its text's.
+  const marked = mark.map((c) => item(n, c));
+  // A list item's sibling, which may be of another kind, takes the face of its words alone; a copied line all of theirs.
   const listed = pPr >= 0 && child(n, pPr, "w:numPr") >= 0;
+  const words = listed ? wordsLook(n, like) : textLook(n, like);
+  const rest = listed ? marked.filter((x) => !BY_HAND.includes(x.name)) : [];
   return {
     pPr: kept.map((c) => source(n, c)).join(""),
-    mark: marked,
-    run: listed ? marked : (textLook(n, like) ?? marked),
+    mark: marked.map((x) => x.xml).join(""),
+    run: words === null ? marked : [...rest, ...words],
   };
 }
 
@@ -137,8 +162,6 @@ function endProps(w: W, old: Copied, now: Copied, ids: RevisionIds, stamp: TurnS
   const pPrChange = now.pPr === old.pPr ? "" : recorded("pPrChange", "pPr", old.pPr);
   return `${now.pPr}${mark === "" ? "" : `<${w.el("rPr")}>${mark}</${w.el("rPr")}>`}${pPrChange}`;
 }
-
-type Look = readonly { readonly name: string; readonly xml: string }[];
 
 /**
  * The looks a new paragraph's tabs take from `like`: a copied paragraph's own tabs', as a style's usual look gives its
@@ -215,14 +238,9 @@ export function newParagraphs(
         ? endProps(w, beforeOwn(n, endOf, w, stamp), props, ids, stamp)
         : markProps();
       const pPr = pPrInner === "" ? "" : `<${w.el("pPr")}>${pPrInner}</${w.el("pPr")}>`;
-      const rPr = props.run === "" ? "" : `<${w.el("rPr")}>${props.run}</${w.el("rPr")}>`;
-      const base =
-        typeof like !== "number"
-          ? at
-          : child(n, like, "w:pPr") >= 0
-            ? child(n, like, "w:pPr")
-            : like;
-      const styled = like !== null && typeof like === "object" ? (like.look?.run ?? []) : null;
+      const plain = withFormat(w, props.run, {});
+      const rPr = plain === "" ? "" : `<${w.el("rPr")}>${plain}</${w.el("rPr")}>`;
+      const cleared = typeof like === "number" ? props.run.filter((x) => KEPT_OF_RUN.has(x.name)) : [];
       const mine = marked[k] ?? [{ text, format: null }];
       const changed = (words: string): string =>
         `${openRevision(w, tag, ids, stamp)}${words}${closeRevision(w, tag)}`;
@@ -238,10 +256,7 @@ export function newParagraphs(
             insertedControl(w, ids, stamp),
           );
         if (piece.format === null) return write(rPr);
-        const inner =
-          styled === null
-            ? nextRunProps(n, base, piece.format)
-            : withFormat(w, piece.format.clear === true ? [] : styled, piece.format);
+        const inner = withFormat(w, piece.format.clear === true ? cleared : props.run, piece.format);
         return write(inner === "" ? "" : `<${w.el("rPr")}>${inner}</${w.el("rPr")}>`);
       });
       const run = text === "" ? "" : (moved ?? changed(runs.join("")));
