@@ -107,6 +107,9 @@ export const paragraphsBefore: (n: Named) => Int32Array = oncePerPart((n) => {
   return before;
 });
 
+/** How many paragraphs an element has in it, itself counted. */
+export const paragraphsIn = (n: Named, el: number): number => (paragraphsBefore(n)[END(n, el) + 1] ?? 0) - (paragraphsBefore(n)[el] ?? 0);
+
 /** The note that holds an element of the notes' part; -1 for none. */
 export function noteRound(n: Named, el: number): number {
   let at = el;

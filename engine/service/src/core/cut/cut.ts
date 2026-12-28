@@ -15,6 +15,7 @@ import { PPR_ORDER } from "../revisions/write/para.ts";
 import { styleParaProps, type StyleSheet } from "../styles/index.ts";
 import { attr, child, children, namedPart, relTypeIs, wVal, type Named, type Story } from "../wml/index.ts";
 import { attributesOf, elementRange, localName, spliceXml, type XmlSplice } from "../xml/index.ts";
+import { besideOf, type Beside } from "./found.ts";
 import { CutLists, type CutItem, type MoreList } from "./lists.ts";
 import { numberingText } from "./numbering.ts";
 import { fontsNamed, goneSplices, Reached, without } from "./reached.ts";
@@ -41,6 +42,8 @@ export type CutOutcome =
       readonly lists: readonly MoreList[];
       /** The section of the file, from 0, that each of the cut's is; null for one of the cut's own. */
       readonly sections: readonly (number | null)[];
+      /** The lines of the file beside those of the cut, by which these are found again. */
+      readonly beside: readonly Beside[];
       /** Notes stand between two that the cut has in one section, so the second has another number there. */
       readonly notesApart: boolean;
     }
@@ -96,13 +99,13 @@ export function cutDocument(doc: OpenDocument, asked: readonly Asked[]): CutOutc
   const last = sections.write(own);
   written(body, bodyOf(body.named), `${own.text()}${last}`, own.placed);
   // What a later section shows in the place of a header asked for comes whole.
-  const beside = wdoc.stories.flatMap((story) => {
+  const stand = wdoc.stories.flatMap((story) => {
     if (!sections.shown.has(partKey(story.part)) || heads.some((h) => h.story === story)) return [];
     const [units, blocks] = [new Units(story.named, blocksOf(story.scope) as StoryView), story.blocks];
     for (const b of blocks) units.take(b.at);
     return [{ story, units: units.all() }];
   });
-  for (const { story, units } of [...heads, ...beside]) {
+  for (const { story, units } of [...heads, ...stand]) {
     const head = new CutStory(story.named, story.named.t.root, sourceOf(story, elementsOf(units)), units);
     head.blocks(story.named.t.root);
     written(story, story.named.t.root, head.text(), head.placed);
@@ -190,7 +193,11 @@ export function cutDocument(doc: OpenDocument, asked: readonly Asked[]): CutOutc
   const reduced = plan.build(true);
   const built = reduced.ok ? asDocument(reduced.doc) : reduced;
   if (!built.ok) return built;
-  return { ok: true, bytes: savePackage(built.doc), places, lists: lists.more, sections: sections.written, notesApart: sections.gap };
+  const beside = [...Map.groupBy(places, (p) => p.part)].flatMap(([name, own]) => {
+    const n = namedPart(doc, name);
+    return n === null ? [] : besideOf(n, name, own);
+  });
+  return { ok: true, bytes: savePackage(built.doc), places, lists: lists.more, sections: sections.written, beside, notesApart: sections.gap };
 }
 
 /** The units of the lines asked for: those of the body, those of each header and footer, and the ids of the notes asked for. */

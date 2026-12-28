@@ -1,8 +1,18 @@
 // cut: some lines of a Word file as a small one, whole, with where each of them stands in the long one.
-import { cutDocument } from "@agentic-office/service/core";
+import { cutDocument, type Standing } from "@agentic-office/service/core";
 import { openedFile } from "../file.ts";
 import { linesOf } from "../session.ts";
-import type { Cut, Note, Place, Refusal, Refused } from "../types.ts";
+import type { Cut, Note, Places, Refusal, Refused } from "../types.ts";
+
+/** Where a small file stands in the one with this hash, as plain data. */
+export const placesOf = (of: string, { blocks, lists, sections, renamed, beside }: Standing): Places => ({
+  of,
+  blocks: blocks.map(({ part, at, cutAt, count }) => ({ partName: part, at, cutAt, count })),
+  lists: lists.map((l) => ({ list: l.numId, of: l.from })),
+  sections,
+  ...(renamed.length === 0 ? {} : { renamed }),
+  beside: beside.map(({ part, at, para, words }) => ({ partName: part, at, para, words })),
+});
 
 /**
  * A small, whole .docx of these lines, by the names `read` gives them: they look and read as in the long file, and keep
@@ -21,18 +31,13 @@ export async function cut(file: Uint8Array, lines: readonly string[]): Promise<C
   if (unknown.length > 0) return { ok: false, refused: unknown };
   const made = cutDocument(doc, lines.flatMap((name) => byName.get(name) ?? []));
   if (!made.ok) return refuse({ edit: null, code: "check_failed", said: `The lines do not make a file that opens: ${made.refusal.detail}. That is a fault of ao and not of the lines.` });
-  const { bytes, places, lists, sections, notesApart } = made;
+  const { bytes, places, lists, sections, beside, notesApart } = made;
   const notes: Note[] = notesApart ? [{ code: "note_numbers", line: null, said: "Notes stand between two that the cut has, so those after the first of them have other numbers in it." }] : [];
   return {
     ok: true,
     format: "word",
     file: bytes,
-    places: {
-      of: open.hash,
-      blocks: places.map(({ part, at, cutAt, count }): Place => ({ partName: part, at, cutAt, count })),
-      lists: lists.map((l) => ({ list: l.numId, of: l.from })),
-      sections,
-    },
+    places: placesOf(open.hash, { blocks: places, lists, sections, renamed: [], beside }),
     notes,
   };
 }

@@ -509,6 +509,17 @@ export interface Places {
   readonly lists: readonly { readonly list: number; readonly of: number }[];
   /** The section of the long file, from 0, that each section of the cut is; null for one of the cut's own. */
   readonly sections: readonly (number | null)[];
+  /**
+   * What an earlier `join` brought into the long file under another name than it has in the small one, where the name was
+   * taken: `what` is a kind of id, as "footnote" or "para", "part" for a part of the file, or the part of the small file
+   * whose relationship it is. Left out where nothing is.
+   */
+  readonly renamed?: readonly { readonly what: string; readonly cut: string; readonly of: string }[];
+  /**
+   * Lines of the long file right before and after those of the cut, by which these are found again once the file has
+   * moved on: the paragraph's number in its part, Word's id of it, and a sum of its words.
+   */
+  readonly beside?: readonly { readonly partName: string; readonly at: number; readonly para: string | null; readonly words: string }[];
 }
 
 /** A small Word file of some lines of a long one, and where they stand there. */

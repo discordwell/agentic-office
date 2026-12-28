@@ -2,22 +2,11 @@
 // stays the same bytes, and the answer has the cut for the next join.
 import { DEFAULT_LIMITS, openPackage, packageParts, partBytes } from "@agentic-office/service/core";
 import { expect, test } from "vitest";
-import { cut, forget, join, type Cut, type CutFile, type CutVersions, type JoinOptions, type WordJoined } from "../index.ts";
-import { changed, linesOf, named, NOW, texts } from "../testing/calls.ts";
+import { forget, join, type CutFile } from "../index.ts";
+import { changed, linesOf, named, texts } from "../testing/calls.ts";
+import { BY, cutOf, joined } from "../testing/cuts.ts";
 import { HEADING, ITEM, link, noteMark, para, partOf, replaced, run, table, word } from "../testing/word.ts";
 
-const BY: JoinOptions = { author: "Ann Teal", date: NOW };
-async function joined(files: CutVersions, more: Partial<JoinOptions> = {}): Promise<WordJoined & { readonly cut: CutFile }> {
-  const r = await join(files, { ...BY, ...more });
-  if (!r.ok) throw new Error(JSON.stringify(r.refused));
-  if (r.cut === undefined) throw new Error("no cut in the answer");
-  return { ...r, cut: r.cut };
-}
-async function cutOf(file: Uint8Array, ...words: string[]): Promise<Cut> {
-  const r = await cut(file, await Promise.all(words.map((w) => named(file, w))));
-  if (!r.ok) throw new Error(JSON.stringify(r.refused));
-  return r;
-}
 /** The parts of two files that are not the same bytes. */
 function partsApart(a: Uint8Array, b: Uint8Array): string[] {
   const [x, y] = [a, b].map((bytes) => {
