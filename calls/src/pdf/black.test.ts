@@ -238,7 +238,7 @@ test("a file that has the words where nothing takes them out, as in the name of 
     objects: [stream("/Type /XObject /Subtype /Image /Width 8 /Height 8 /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /DCTDecode", "\xff\xd8\xff\xe1 Taken by Wren in May \xff\xd9")],
   });
   const packed = pdf([{ text, drawn: `q 80 0 0 80 100 ${842 - 280} cm /Im0 Do Q`, keys: "/Resources << /XObject << /Im0 {o0} >> /Font << /F1 3 0 R >> >>" }], {
-    objects: [stream("/Type /XObject /Subtype /Image /Width 8 /Height 8 /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter [/FlateDecode /DCTDecode]", latin1(deflateSync(Buffer.from("\xff\xd8\xff\xe1 Exif\0\0W\0r\0e\0n\0\xff\xd9", "latin1"))))],
+    objects: [stream("/Type /XObject /Subtype /Image /Width 8 /Height 8 /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter [/FlateDecode /DCTDecode]", deflateSync(Buffer.from("\xff\xd8\xff\xe1 Exif\0\0W\0r\0e\0n\0\xff\xd9", "latin1")).toString("latin1"))],
   });
   for (const file of [state, photo, packed]) expect((await refused(file, [{ blackOut: "Wren" }]))[0]).toMatchObject({ edit: 0, code: "not_provable" });
   // A word that the format has for itself is none of these.
