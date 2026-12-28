@@ -4,7 +4,8 @@ import { book, hires, type Rows } from "../testing/books.ts";
 
 async function compared(old: Uint8Array, now: Uint8Array): Promise<BookCompared> {
   const r = await compare(old, now);
-  if (!r.ok || r.format !== "workbook") throw new Error(JSON.stringify(r));
+  if (!r.ok) throw new Error(JSON.stringify(r.refused));
+  if (r.format !== "workbook") throw new Error(r.format);
   return r;
 }
 const sheets = (old: Rows, now: Rows): Promise<BookCompared> => compared(book({ Hires: old }), book({ Hires: now }));
@@ -166,7 +167,7 @@ describe("compare of two workbooks", () => {
     const at = (cell: string, v: number): Uint8Array =>
       book({ Rates: [[5], [8], [{ f: "Rate*10", v }]] }, { names: `<definedName name="Rate">Rates!${cell}</definedName>` });
     const r = await compared(at("$A$1", 50), at("$A$2", 80));
-    expect([said(r.changes), r.notes]).toEqual([[["text", "A3", "A3", "A3: =Rate*10 → 50", "A3: =Rate*10 → 80", "follows"]], []]);
+    expect([said(r.changes), r.notes]).toEqual([[["text", null, null, "Rate: Rates!$A$1", "Rate: Rates!$A$2"], ["text", "A3", "A3", "A3: =Rate*10 → 50", "A3: =Rate*10 → 80", "follows"]], []]);
   });
 
   it("answers for a file that is no workbook with a refusal", async () => {

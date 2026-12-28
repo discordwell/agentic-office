@@ -88,6 +88,11 @@ function protectedSection(e: RevisionEntry, parts: readonly ProtectedPart[]): bo
   return e.kind === "section_format" && parts.includes("section_properties");
 }
 
+/** A change of a section's page, or of the break itself, put in or taken out, which its own line alone shows. */
+const ofBreak = (e: RevisionEntry, b: ViewBlock): boolean =>
+  e.kind === "section_format" ||
+  (b.kind === "section_mark" && (e.kind === "para_mark_insertion" || e.kind === "para_mark_deletion"));
+
 function refusalFor(
   bound: BoundDoc,
   reg: Registry,
@@ -99,9 +104,9 @@ function refusalFor(
     const b = blockOf(bound, e.anchor);
     if (e.shape !== null)
       return { code: "unsafe_revision_shape", anchor: e.anchor, shape: e.shape, rev: e.key };
-    // A section break's own line is structural, which is no reason to keep its page setup from a decision; and a
+    // A section break's own line is structural, which is no reason to keep it or its page setup from a decision; and a
     // letterhead's lock leaves the words of its text boxes open, as to an edit (constructs/box.ts).
-    if (b === null || (e.kind === "section_format" && !protectedSection(e, parts))) continue;
+    if (b === null || (ofBreak(e, b.block) && !parts.includes("section_properties"))) continue;
     if (isTextBox(b.block.body) && !shutBox(b.story, parts)) continue;
     const editable = editabilityOf(b.block.editable, b.block.scope, parts);
     const why = editable.edit ? null : editable.why;

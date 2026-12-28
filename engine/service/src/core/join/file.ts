@@ -22,6 +22,7 @@ export type Listed = (typeof LISTED)[number];
 export interface FileRead {
   readonly doc: OpenDocument;
   readonly on: GoesOn;
+  readonly gone: ReadonlySet<string>;
   readonly label: string;
   readonly main: PartName;
   readonly n: Named;
@@ -50,8 +51,8 @@ export function labelOf(name: string): string {
 
 const ALONE: GoesOn = { page: false, heads: false, numbers: false };
 
-/** The file read, or why it cannot be. */
-export function readFile({ name, doc, on = ALONE }: JoinFile): FileRead | string {
+/** The file read, or why it cannot be. `gone`: the bookmarks, upper case, that went with its title line. */
+export function readFile({ name, doc, on = ALONE }: JoinFile, gone: ReadonlySet<string> = new Set()): FileRead | string {
   const main = mainDocumentPart(doc);
   const n = namedPart(doc, main);
   const body = n === null ? -1 : child(n, n.t.root, "w:body");
@@ -73,6 +74,7 @@ export function readFile({ name, doc, on = ALONE }: JoinFile): FileRead | string
   return {
     doc,
     on,
+    gone,
     label: labelOf(name),
     main,
     n,

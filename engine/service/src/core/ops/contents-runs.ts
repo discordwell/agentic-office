@@ -31,10 +31,11 @@ function runsIn(w: W, texts: readonly { readonly text: string; readonly look: st
 export const mark = (w: W, type: "begin" | "separate" | "end"): string =>
   `<${w.el("r")}><${w.el("fldChar")} ${w.el("fldCharType")}="${type}"/></${w.el("r")}>`;
 
-/** A field up to its result: its begin mark, its code and its separate mark. */
-export function opened(w: W, code: string): string {
+/** A field up to its result: its begin mark, `stale` where its result is out of date, its code and its separate mark. */
+export function opened(w: W, code: string, stale = false): string {
+  const begin = stale ? `<${w.el("r")}><${w.el("fldChar")}${w.attrs({ fldCharType: "begin", dirty: "true" })}/></${w.el("r")}>` : mark(w, "begin");
   const text = `<${w.el("instrText")} xml:space="preserve">${escapeText(code)}</${w.el("instrText")}>`;
-  return `${mark(w, "begin")}<${w.el("r")}>${text}</${w.el("r")}>${mark(w, "separate")}`;
+  return `${begin}<${w.el("r")}>${text}</${w.el("r")}>${mark(w, "separate")}`;
 }
 
 /** An entry's runs, a link to its heading with its page a field where the old entries were (links.ts). */
@@ -45,19 +46,20 @@ export function entryRuns(
   links: ContentsLinks,
 ): string {
   const [first = "", ...rest] = e.words.split("⇥");
+  const paged = e.page !== "" || (links.paged && links.blank);
   const words = [
     { text: first, look: look.words },
     ...rest.flatMap((text) => [
       { text: "⇥", look: look.tab },
       { text, look: look.words },
     ]),
-    { text: e.page === "" ? "" : "⇥", look: look.page },
+    { text: paged ? "⇥" : "", look: look.page },
   ];
   const page = { text: e.page, look: look.page };
   const to = links.to(e.heading);
   if (to === null) return runsIn(w, [...words, page]);
   const shown =
-    links.paged && e.page !== ""
+    links.paged && paged
       ? `${runsIn(w, words)}${opened(w, ` PAGEREF ${to} \\h `)}${runsIn(w, [page])}${mark(w, "end")}`
       : runsIn(w, [...words, page]);
   // No tracked change holds a w:hyperlink: Word links a tracked entry by a field, as here.

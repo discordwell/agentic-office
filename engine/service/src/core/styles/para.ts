@@ -16,6 +16,8 @@ export interface ParaProps {
   readonly after?: number;
   readonly line?: number;
   readonly lineRule?: LineRule;
+  /** w:contextualSpacing: no space between it and a paragraph of its style beside it. */
+  readonly close?: boolean;
   readonly keepNext?: boolean;
   /** w:keepLines: the paragraph's lines stay on one page. */
   readonly keepLines?: boolean;
@@ -32,6 +34,32 @@ export interface ParaProps {
   readonly borders?: Borders;
   /** The fill, upper-case hex, or "none". */
   readonly fill?: string;
+  /** Measures that Word goes by in place of the length beside them while they are not 0, each by its attribute. */
+  readonly counted?: Counted;
+}
+
+/** Automatic spacing (1 or 0), and spacing and indents counted in hundredths of a line or a character. */
+export type Counted = Readonly<Partial<Record<(typeof COUNTED)[keyof typeof COUNTED][number], number>>>;
+/** The attributes that go before each length. */
+export const COUNTED = {
+  before: ["beforeAutospacing", "beforeLines"],
+  after: ["afterAutospacing", "afterLines"],
+  left: ["leftChars", "startChars"],
+  right: ["rightChars", "endChars"],
+  first: ["firstLineChars", "hangingChars"],
+} as const;
+
+/** What of `counted` goes before the length `k`. */
+export const countedFor = (counted: Counted | undefined, k: keyof typeof COUNTED): readonly (keyof Counted)[] =>
+  COUNTED[k].filter((name) => (counted?.[name] ?? 0) !== 0);
+
+function countedIn(n: Named, el: number, of: readonly (keyof typeof COUNTED)[]): Counted {
+  const out: { -readonly [K in keyof Counted]: number } = {};
+  for (const name of of.flatMap((k) => COUNTED[k])) {
+    const v = el < 0 ? undefined : attr(n, el, "w", name);
+    if (v !== undefined) out[name] = /^(?:on|true)$/iu.test(v) ? 1 : Number.parseInt(v, 10) || 0;
+  }
+  return out;
 }
 
 /** A paragraph's sides, in w:pBdr's order. */
@@ -64,6 +92,8 @@ export function readParaProps(n: Named, pPr: number): ParaProps {
     const rule = attr(n, spacing, "w", "lineRule");
     if (rule !== undefined && RULES.has(rule)) out.lineRule = rule as LineRule;
   }
+  const close = child(n, pPr, "w:contextualSpacing");
+  if (close >= 0) out.close = toggleOn(n, close);
   const keep = child(n, pPr, "w:keepNext");
   if (keep >= 0) out.keepNext = toggleOn(n, keep);
   const lines = child(n, pPr, "w:keepLines");
@@ -88,6 +118,8 @@ export function readParaProps(n: Named, pPr: number): ParaProps {
     if (right !== undefined) out.right = right;
     if (first !== undefined) out.first = first;
   }
+  const counted = { ...countedIn(n, spacing, ["before", "after"]), ...countedIn(n, ind, ["left", "right", "first"]) };
+  if (Object.keys(counted).length > 0) out.counted = counted;
   return out;
 }
 
@@ -116,7 +148,8 @@ export function cellFill(n: Named, tc: number): string {
 
 /** `over` stated over `base`, property by property; a border side by side. */
 export const mergePara = (base: ParaProps, over: ParaProps): ParaProps => {
-  const merged = { ...base, ...over };
+  const both = { ...base, ...over };
+  const merged = base.counted === undefined || over.counted === undefined ? both : { ...both, counted: { ...base.counted, ...over.counted } };
   return base.borders === undefined || over.borders === undefined
     ? merged
     : { ...merged, borders: { ...base.borders, ...over.borders } };
@@ -148,13 +181,14 @@ const KINDS: Readonly<Record<string, ParagraphBorder>> = {
 /** The looks a paragraph format names that `holds` checks; null: the paragraph's own taken off (ownLeft). */
 type LookSet = Pick<
   ParaSetEffect,
-  "before" | "after" | "line" | "keepNext" | "keepLines" | "pageBreak" | "align" | "border" | "shade"
+  "before" | "after" | "line" | "close" | "keepNext" | "keepLines" | "pageBreak" | "align" | "border" | "shade"
 >;
 /** Each look a paragraph format names, by the property its own value is. */
 const OWN: { readonly [K in keyof LookSet]-?: keyof ParaProps } = {
   before: "before",
   after: "after",
   line: "line",
+  close: "close",
   keepNext: "keepNext",
   keepLines: "keepLines",
   pageBreak: "pageBreak",
@@ -194,13 +228,18 @@ export function holds(now: ParaProps, set: LookSet): boolean {
     looksHold(now, set) &&
     has(set.pageBreak, now.pageBreak === true) &&
     has(set.keepLines, now.keepLines === true) &&
-    has(set.before, now.before ?? 0) &&
-    has(set.after, now.after ?? 0) &&
+    has(set.before, countedFor(now.counted, "before").length > 0 ? -1 : (now.before ?? 0)) &&
+    has(set.after, countedFor(now.counted, "after").length > 0 ? -1 : (now.after ?? 0)) &&
     has(set.line, (now.lineRule ?? "auto") === "auto" ? (now.line ?? 240) : -1) &&
+    has(set.close, now.close === true) &&
     has(set.keepNext, now.keepNext === true) &&
     has<string>(set.align, align)
   );
 }
+
+/** True when a style's `now` states every indent `want` names. */
+export const indentHolds = (now: ParaProps, want: ParaSetEffect["indent"]): boolean =>
+  (["left", "right", "first"] as const).every((k) => want?.[k] === undefined || (now[k] === want[k] && countedFor(now.counted, k).length === 0));
 
 /** True when the indent is not zero on some side or on the first line. */
 export const indented = (p: ParaProps): boolean =>

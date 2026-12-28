@@ -116,3 +116,22 @@ export function trimmed(was: string, e: Edit): Edit {
     text: text.slice(head, text.length - tail).join(""),
   };
 }
+
+/** A text with edits made in it, in their order. */
+const edited = (was: string, edits: readonly Edit[]): string => edits.toReversed().reduce((t, e) => t.slice(0, e.from) + e.text + t.slice(e.to), was);
+
+/**
+ * What two sides each did to a text, as one text: words that both changed, each its own way, as the side `first` has
+ * them. Null where what one of them did is not told in words, as other line breaks are not.
+ */
+export function mergedWords(was: string, sides: readonly [string, string], first: 0 | 1): { readonly text: string; readonly clash: boolean } | null {
+  const [a, b] = sides.map((s) => wordEdits(was, s, /[|\u00b7]/u.test(was)));
+  if (a == null || b == null || edited(was, a) !== sides[0] || edited(was, b) !== sides[1]) return null;
+  const [mine, others] = first === 0 ? [a, b] : [b, a];
+  const same = (x: Edit, y: Edit): boolean => x.from === y.from && x.to === y.to && x.text === y.text;
+  // Two that meet at a point are at one place where either puts words in there.
+  const meet = (x: Edit, y: Edit): boolean => (x.from < y.to && y.from < x.to) || ((x.from === x.to || y.from === y.to) && x.from <= y.to && y.from <= x.to);
+  const rest = others.filter((o) => !mine.some((m) => same(m, o)));
+  const apart = rest.filter((o) => !mine.some((m) => meet(m, o)));
+  return { text: edited(was, [...mine, ...apart].sort((x, y) => x.from - y.from)), clash: apart.length < rest.length };
+}

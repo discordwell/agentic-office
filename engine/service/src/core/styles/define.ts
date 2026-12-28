@@ -322,6 +322,10 @@ function stylesEdit(
     );
     if (el === undefined) return { ok: false, id: `no style ${r.id} to change` };
     splices.push(...restyleSplices(n, el, r));
+    // The character style that is its other half draws words as it does, as Word keeps the two.
+    const link = attr(n, child(n, el, "w:link"), "w", "val");
+    const half = link === undefined || r.run === undefined ? undefined : children(n, n.t.root).find((c) => n.name[c] === "w:style" && attr(n, c, "w", "styleId") === link && attr(n, c, "w", "type") === "character");
+    if (half !== undefined && r.run !== undefined) splices.push(...restyleSplices(n, half, { ...r, set: {} }));
   }
   if (xml.length > 0) splices.push(appendToRoot(n.t, under(xml.join(""), prefix)));
   return { ok: true, edit: { part, text: spliceXml(n.t.source, splices) } };

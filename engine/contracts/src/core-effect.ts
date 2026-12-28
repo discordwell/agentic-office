@@ -3,6 +3,7 @@ import type { CorrectedCall } from "@agentic-office/tools";
 import type {
   AnchorId,
   BlockKind,
+  StoryScope,
   CallId,
   ChangeMode,
   DocOp,
@@ -68,6 +69,8 @@ export interface OpEffect {
     readonly firstIn?: AnchorId;
     /** A new note's block: with afterAnchor null, it goes last in this story. */
     readonly into?: "fn" | "en";
+    /** With afterAnchor null: the story it goes first in, where that is not the body. */
+    readonly story?: StoryScope;
     /** The block is the file's own, moved here with every block under it, each keeping its anchor. */
     readonly moved?: true;
   }[];

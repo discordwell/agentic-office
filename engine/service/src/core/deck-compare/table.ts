@@ -1,0 +1,160 @@
+// Two tables compared: their rows and columns paired by the ids PowerPoint gives them where both have them, else by
+// their words, then the cells both have, their words and looks, and the widths and heights.
+import { align, type Item } from "../compare/align.ts";
+import { plainText } from "../pieces/text.ts";
+import type { PieceModel, SlideModel } from "../pml/index.ts";
+import { A, attr, descendants, kid, kids } from "../pml/xml.ts";
+import type { Ctx, PropDiff, Properties, SideCtx } from "./ctx.ts";
+import { cellSeen } from "./seen.ts";
+import { CELL, TABLE } from "./stated.ts";
+import { compareBodies, outOfOrder, type BodyDiff } from "./text.ts";
+
+type Table = NonNullable<PieceModel["table"]>;
+export interface TableAt {
+  readonly side: SideCtx;
+  readonly slide: SlideModel | null;
+  readonly path: readonly number[];
+  readonly piece: PieceModel;
+  readonly table: Table;
+  /** One of the two decks was written anew by another program. */
+  readonly isAnew: boolean;
+}
+
+/** Rows or columns of both: which are one, which of them went elsewhere, and which only one table has. */
+export interface Lines {
+  readonly pairs: ReadonlyMap<number, number>;
+  readonly moved: ReadonlySet<number>;
+  readonly gone: readonly number[];
+  readonly added: readonly number[];
+}
+export interface CellDiff {
+  readonly row: number;
+  readonly col: number;
+  readonly rowB: number;
+  readonly colB: number;
+  readonly body: BodyDiff;
+  readonly props: readonly PropDiff[];
+}
+export interface TableDiff {
+  readonly rows: Lines;
+  readonly cols: Lines;
+  readonly cells: readonly CellDiff[];
+  readonly props: readonly PropDiff[];
+  /** Columns of another width and rows of another height, by their places in `a`. */
+  readonly widths: readonly number[];
+  readonly heights: readonly number[];
+}
+
+const A16 = "http://schemas.microsoft.com/office/drawing/2014/main";
+const cellWords = (t: Table, r: number, c: number): string => (t.rows[r]?.cells[c]?.text.paragraphs ?? []).map(plainText).join("↵");
+
+/** The ids the file gives its columns or rows; null where one has none or two share one. */
+function idsOf(x: TableAt, axis: "col" | "row"): string[] | null {
+  const t = x.side.tokens(x.piece.src.part);
+  const tbl = descendants(t, x.piece.src.token, "tbl", A)[0];
+  if (tbl === undefined) return null;
+  const grid = kid(t, tbl, "tblGrid", A);
+  const els = axis === "row" ? kids(t, tbl, "tr", A) : grid === undefined ? [] : kids(t, grid, "gridCol", A);
+  const ids = els.flatMap((el) => {
+    const list = kid(t, el, "extLst", A);
+    const id = list === undefined ? undefined : descendants(t, list, axis === "row" ? "rowId" : "colId", A16)[0];
+    return id === undefined ? [] : (attr(t, id, "val") ?? []);
+  });
+  return ids.length === els.length && new Set(ids).size === ids.length ? ids : null;
+}
+
+const lineItem = (words: string, index: number): Item => ({ index, anchor: null, cls: "text", nested: false, text: words, key: words, row: -1, column: -1 });
+
+/** Lines whose words stand once in both first, wherever they stand; then equal ones, each at its own place or in order; then those alike in what is between. */
+function byWords(p: readonly string[], q: readonly string[]): Map<number, number> {
+  const pairs = new Map<number, number>();
+  const taken = new Set<number>();
+  const take = (i: number, j: number): void => {
+    pairs.set(i, j);
+    taken.add(j);
+  };
+  const once = (list: readonly string[], w: string): boolean => list.indexOf(w) === list.lastIndexOf(w);
+  p.forEach((w, i) => q.includes(w) && once(p, w) && once(q, w) && take(i, q.indexOf(w)));
+  if (p.length === q.length) p.forEach((w, k) => !pairs.has(k) && !taken.has(k) && q[k] === w && take(k, k));
+  p.forEach((w, i) => {
+    const j = pairs.has(i) ? -1 : q.findIndex((v, k) => v === w && !taken.has(k));
+    if (j >= 0) take(i, j);
+  });
+  const [as, bs] = [p.map((_, k) => k).filter((k) => !pairs.has(k)), q.map((_, k) => k).filter((k) => !taken.has(k))];
+  for (const [i, j] of align(as.map((k, n) => lineItem(p[k] ?? "", n)), bs.map((k, n) => lineItem(q[k] ?? "", n)), false)) take(as[i] ?? 0, bs[j] ?? 0);
+  if (as.length === bs.length && as.every((k, n) => k === bs[n])) for (const k of as) if (!pairs.has(k) && !taken.has(k)) take(k, k);
+  return pairs;
+}
+
+/** By the ids both files give their lines, unless the words say more plainly which is which, as after a sort. */
+function pairLines(p: readonly string[], q: readonly string[], ids: readonly string[] | null, idsB: readonly string[] | null): Map<number, number> {
+  const words = byWords(p, q);
+  if (ids === null || idsB === null) return words;
+  const known = new Map(ids.flatMap((id, k): [number, number][] => (idsB.includes(id) ? [[k, idsB.indexOf(id)]] : [])));
+  const same = (pairs: ReadonlyMap<number, number>): number => [...pairs].filter(([i, j]) => p[i] === q[j]).length;
+  return known.size > 0 && same(known) >= same(words) ? known : words;
+}
+
+function linesOf(x: TableAt, y: TableAt, axis: "col" | "row"): Lines {
+  const words = ({ table }: TableAt): string[] =>
+    axis === "row"
+      ? table.rows.map((r, i) => r.cells.map((_, c) => cellWords(table, i, c)).join(" ⇥ "))
+      : table.cols.map((_, c) => table.rows.map((_r, i) => cellWords(table, i, c)).join(" ⇥ "));
+  const [p, q] = [words(x), words(y)];
+  const pairs = pairLines(p, q, idsOf(x, axis), idsOf(y, axis));
+  const taken = new Set(pairs.values());
+  return {
+    pairs,
+    moved: outOfOrder([...pairs]),
+    gone: p.map((_, k) => k).filter((k) => !pairs.has(k)),
+    added: q.map((_, k) => k).filter((k) => !taken.has(k)),
+  };
+}
+
+function cellProperties(x: TableAt, r: number, c: number): Properties {
+  const cell = x.table.rows[r]?.cells[c];
+  if (cell === undefined) return { stated: new Map(), seen: new Map() };
+  const t = x.side.tokens(cell.src.part);
+  const stated = new Map(x.side.stated(cell.src.part, kid(t, cell.src.token, "tcPr", A), CELL));
+  // A program that writes a deck anew says what lies between a cell's edge and its words by its own measure.
+  if (x.isAnew) for (const side of ["Left", "Right", "Top", "Bottom"]) stated.delete(`inset${side}`);
+  const { gridSpan, rowSpan, hMerge, vMerge } = cell;
+  if (gridSpan > 1 || rowSpan > 1 || hMerge || vMerge) stated.set("joined", `${gridSpan} ${rowSpan} ${hMerge} ${vMerge}`);
+  return { stated, seen: x.slide === null ? new Map() : cellSeen(x.side.s, x.slide, x.piece, r, c), of: r === 0 ? "head" : "cell" };
+}
+
+function tableProperties(x: TableAt): Properties {
+  const t = x.side.tokens(x.piece.src.part);
+  const tbl = descendants(t, x.piece.src.token, "tbl", A)[0];
+  const pr = tbl === undefined ? undefined : kid(t, tbl, "tblPr", A);
+  const stated = new Map(x.side.stated(x.piece.src.part, pr, TABLE));
+  for (const [k, v] of stated) if (v === "0" || v === "false") stated.delete(k);
+  return { stated, seen: new Map() };
+}
+
+export function compareTables(ctx: Ctx, x: TableAt, y: TableAt): TableDiff {
+  const [rows, cols] = [linesOf(x, y, "row"), linesOf(x, y, "col")];
+  const cells = [...rows.pairs].flatMap(([row, rowB]) =>
+    [...cols.pairs].flatMap(([col, colB]): CellDiff[] => {
+      const [p, q] = [x.table.rows[row]?.cells[col], y.table.rows[rowB]?.cells[colB]];
+      if (p === undefined || q === undefined) return [];
+      const body = compareBodies(
+        ctx,
+        { side: x.side, part: p.src.part, slide: x.slide, at: { piece: x.path, cell: [row, col] }, body: p.text },
+        { side: y.side, part: q.src.part, slide: y.slide, at: { piece: y.path, cell: [rowB, colB] }, body: q.text },
+      );
+      const props = ctx.differing("cell", cellProperties(x, row, col), cellProperties(y, rowB, colB));
+      const isSame = props.length + body.gone.length + body.added.length === 0 && body.pairs.every((k) => !k.moved && k.regions.length + k.looks.length + k.props.length === 0);
+      return isSame ? [] : [{ row, col, rowB, colB, body, props }];
+    }),
+  );
+  const near = (a: number | undefined, b: number | undefined): boolean => Math.abs((a ?? 0) - (b ?? 0)) <= 1600;
+  return {
+    rows,
+    cols,
+    cells,
+    props: ctx.differing("table", tableProperties(x), tableProperties(y)),
+    widths: [...cols.pairs].filter(([i, j]) => !near(x.table.cols[i], y.table.cols[j])).map(([i]) => i),
+    heights: [...rows.pairs].filter(([i, j]) => !near(x.table.rows[i]?.h, y.table.rows[j]?.h)).map(([i]) => i),
+  };
+}

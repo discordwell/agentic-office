@@ -53,6 +53,7 @@ export {
   type SortLine,
 } from "./edits.ts";
 export { factsAfter, type Facts } from "./facts-after.ts";
+export { validationWords } from "./facts.ts";
 export { fillWires } from "./fills.ts";
 export { formatCalls } from "./format-calls.ts";
 export { offListLines } from "./lists.ts";
@@ -88,7 +89,7 @@ export { rowsJoining, type Joining } from "./joins.ts";
 export type { Span } from "./line-spans.ts";
 export { linkLook } from "./links.ts";
 export { linesMoved } from "./lines-moved.ts";
-export { looksLayout, lookOf, wordsOfClass, type LooksLayout } from "./looks.ts";
+export { lookOf, looksLayout, PLAIN, wordsOfClass, type LooksLayout } from "./looks.ts";
 export { rulesMade } from "./rules-made.ts";
 export { looksKept } from "./looks-kept.ts";
 export { looksNotHeld } from "./looks-held.ts";

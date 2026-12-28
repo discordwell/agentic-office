@@ -41,7 +41,8 @@ export function paragraphXml(w: W, p: NewPara, hand: Hand): string {
   const runs = hand.tracked
     ? `${openRevision(w, "ins", ids, stamp)}${p.runs}${closeRevision(w, "ins")}`
     : p.runs;
-  return `<${w.el("p")}><${w.el("pPr")}>${p.pPr}${mark}</${w.el("pPr")}>${runs}</${w.el("p")}>`;
+  const props = `${p.pPr}${mark}`;
+  return `<${w.el("p")}>${props === "" ? "" : `<${w.el("pPr")}>${props}</${w.el("pPr")}>`}${runs}</${w.el("p")}>`;
 }
 
 /** The run that holds the field character `at`. */

@@ -9,6 +9,8 @@ export interface ContentsLinks {
   /** The old entries are links; their page numbers are fields. */
   readonly linked: boolean;
   readonly paged: boolean;
+  /** An entry whose page nobody knows has its field all the same, with no result. */
+  readonly blank: boolean;
   /** The bookmarks the entry in paragraph `entry` leads to. */
   readonly of: (entry: number) => readonly string[];
   /** The bookmark an entry of the heading in paragraph `heading` leads to, or null. */
@@ -66,6 +68,7 @@ export function contentsLinks(
     of: (entry) => by.get(entry) ?? [],
     linked: links.some((x) => x !== ""),
     paged: pages.length > 0,
+    blank: f.entries.some((e) => e.blank === true),
     to: (heading) => {
       const names = held.size === 0 ? [] : (bookmarks.get(heading) ?? []);
       return names.find((x) => held.has(x)) ?? names.find((x) => MADE.test(x)) ?? null;

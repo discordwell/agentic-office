@@ -346,9 +346,18 @@ export function readsAsFolder(
     isNew(l.anchor) &&
     !made.has(l.anchor) &&
     (table(drawn[i - 1]) || table(drawn[i + 1]) || last(drawn[i + 1]));
-  const lines = drawn.filter((l, i) => kept(l) && !emptied.has(l.anchor) && !gap(l, i));
+  // A header or footer the file held on no page, which a section draws now that a decision gave it its first page back.
+  const drawnAgain = (l: Shown): boolean =>
+    isNew(l.anchor) && !made.has(l.anchor) && /^(?:hdr|ftr)/u.test(rendered.blocks.get(l.anchor as AnchorId)?.block.scope ?? "");
+  const lines = drawn.filter((l, i) => kept(l) && !emptied.has(l.anchor) && !gap(l, i) && !drawnAgain(l));
   const order = (before ?? rendered).files.filter((f) => f.editable).map((f) => f.path);
-  const left = new Set([...unsaved, ...notesGone(now, new Set(drawn.map((l) => l.anchor)))]);
+  const lined = new Set(drawn.map((l) => l.anchor));
+  const left = new Set([...unsaved, ...notesGone(now, lined)]);
+  // A header or footer of a first or even page that a decision leaves no section to draw keeps its words, on no line.
+  const heads = [...(before?.blocks.values() ?? [])].filter(({ block: b }) => /^(?:hdr|ftr)/u.test(b.scope));
+  const drawnHeads = new Set(heads.flatMap(({ block: b }) => (lined.has(b.anchor) ? [b.scope] : [])));
+  const undrawnHeads = new Set(heads.flatMap(({ block: b }) => (drawnHeads.has(b.scope) ? [] : [b.anchor as string])));
+  const undrawn = (l: Shown): boolean => undrawnHeads.has(l.anchor);
   // An empty line of the agent's between two tables' lines with no look of its own writes no block: it parts them.
   const parting = (l: Shown, prev: Shown | undefined, next: Shown | undefined): boolean =>
     l.kind === "block" &&
@@ -364,6 +373,7 @@ export function readsAsFolder(
       : shown(now.get(p)).filter(
           (l, i, all) =>
             kept(l) &&
+            !undrawn(l) &&
             !left.has(`${l.at.file}:${l.at.line}`) &&
             !parting(l, all[i - 1], all[i + 1]),
         ),

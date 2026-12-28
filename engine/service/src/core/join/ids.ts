@@ -62,8 +62,8 @@ const AT: Readonly<Record<string, readonly Place[]>> = {
   "w15:commentEx": [["para", "w15", "paraId"], ["para", "w15", "paraIdParent"]],
   "w16cid:commentId": [["para", "w16cid", "paraId"], ["durable", "w16cid", "durableId"]],
   "w16cex:commentExtensible": [["durable", "w16cex", "durableId"]],
-  [`${DATA}datastoreItem`]: [["store", DATA, "itemID"]],
-  [`${OFFICE}OLEObject`]: [["shape", "", "ShapeID"]],
+  [`${DATA}:datastoreItem`]: [["store", DATA, "itemID"]],
+  [`${OFFICE}:OLEObject`]: [["shape", "", "ShapeID"]],
   ...Object.fromEntries(VML.map((x) => [`v:${x}`, SHAPE])),
 };
 const MARK: readonly Place[] = [["mark", "w", "id"]];
@@ -174,6 +174,13 @@ export class Taken {
       renamed.set(kind, new Map(clash.map(([key, id]) => [key, this.fresh(kind, id)])));
     }
     return new Renamed(renamed);
+  }
+
+  /** `id` itself where no part taken has it, else a new one; taken from here on. */
+  free(kind: IdKind, id: string): string {
+    if (this.used.get(kind)?.has(keyOf(id)) === true) return this.fresh(kind, id);
+    this.keep(kind, id);
+    return id;
   }
 
   /** A new id of a kind, near `old` where the kind's are names. */
