@@ -17,7 +17,7 @@ import { listPlan, startFields } from "./list-plan.ts";
 import { madeStories } from "./made.ts";
 import { kindOfLabel } from "./lists.ts";
 import { markSpans } from "./marks.ts";
-import { blockText, type BlockLine } from "./line.ts";
+import { blockText, untyped, type BlockLine } from "./line.ts";
 import {
   endsIn,
   isSectionLine,
@@ -35,7 +35,7 @@ import { underIt } from "./moved-as-is.ts";
 import { addedTo, movedLine, movedWhole } from "./moved-line.ts";
 import { problem, spacer, tableShape, type Refusal } from "./problems.ts";
 import { replacements, replaceTable, type Beside } from "./replace.ts";
-import { diffTable } from "./rows.ts";
+import { diffTable, rowsOf } from "./rows.ts";
 import { moveBlock } from "./table-moved.ts";
 import { diffNested, isNested, nestedLines, tableRuns, type RunAt } from "./nested.ts";
 import { keepOf, rowsKeep } from "./table-keep.ts";
@@ -55,6 +55,9 @@ import { withTrail } from "./text.ts";
 /** A moved line's block text, whose trailing spaces its new block keeps (read.ts drops them); null if not moved. */
 const movedText = (e: Entry | undefined, moved: AnchorId | null): string | null =>
   moved !== null && e?.from !== undefined && "text" in e.from.block ? e.from.block.text : null;
+
+/** Whether an entry is its block's own line as ao wrote it, which asks for nothing. */
+const untouched = (e: Entry): boolean => e.base !== null && !e.refused && untyped(e.line, e.base.line);
 
 class SeqWalk {
   private readonly view: BaseView;
@@ -202,6 +205,7 @@ class SeqWalk {
     const b = e.base?.block;
     if (e.refused || e.line.kind !== "block" || e.base?.line.kind !== "block") return;
     if (b === undefined || !("text" in b)) return;
+    if (untouched(e) && (e.notes ?? []).length === 0 && e.relocated === undefined) return;
     const o = diffBlock(b, e.base.line, e.line, this.ctx(k));
     for (const c of o.changes) this.out.change(this.out.key(e.line.at), c);
     this.out.problems.push(...o.problems);
@@ -257,7 +261,8 @@ class SeqWalk {
       }
       if (r.table !== null) {
         const before = this.out.size;
-        diffTable(this.view, this.seq.group, r, this.ctx(r.first), this.out, this.seq);
+        const whole = r.rows.length === rowsOf(this.view, this.seq.group, r.table).length && r.rows.every(untouched);
+        if (!whole) diffTable(this.view, this.seq.group, r, this.ctx(r.first), this.out, this.seq);
         const changed = this.out.since(before);
         const kept = this.sw.onlyAsked === true ? null : rowsKeep(this.view, this.seq.group, r, head, changed, this.seq.attach);
         if (kept !== null) this.out.keeps.push(kept);

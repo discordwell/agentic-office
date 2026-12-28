@@ -1,0 +1,106 @@
+// A deck's folder laid out in memory, as the calls show it: each line of a slide's file with its name, the slide and the
+// shape it is on, and the text a caller reads and writes, which has no anchor in it.
+import { breaksOf, matchText } from "@agentic-office/contracts/marks";
+import type { FiledSlide } from "@agentic-office/deck/as-filed";
+import type { FiledLayout } from "@agentic-office/deck/laid-out";
+import { cellText, chartFigures, oneLine, plainOf, slideLines, type FolderPiece } from "@agentic-office/service/ao/deck";
+import type { OpenDocument } from "@agentic-office/contracts";
+import type { Box } from "../types.ts";
+import type { DeckChart, DeckLine } from "./types.ts";
+
+export interface Laid extends DeckLine {
+  /** The folder's file it stands in, and its place there, from 0. */
+  readonly file: string;
+  readonly at: number;
+  /** How far in its box's lines stand there, and what names it there, `{e47mb8} `, behind the spaces its own text starts with. */
+  readonly pad: string;
+  readonly brace: string;
+  /** The bullet or number a paragraph's text starts with, with the spaces round it; "" for none. */
+  readonly mark: string;
+}
+
+const EMU_IN_POINT = 12_700;
+const points = (b: NonNullable<FolderPiece["box"]>): Box => [b.x / EMU_IN_POINT, b.y / EMU_IN_POINT, b.w / EMU_IN_POINT, b.h / EMU_IN_POINT];
+const indentOf = (s: string): number => s.length - s.trimStart().length;
+
+/** Words as they are read, without the marks a line shows them with; a line break within them is a `\v`. */
+const wordsOf = (text: string): string => plainOf(matchText(breaksOf(oneLine(text)))).replaceAll("\n", "\v");
+
+function chartOf(doc: OpenDocument, model: ReturnType<FiledSlide["pieces"]["get"]>, p: FolderPiece): DeckChart | null {
+  const c = p.chart;
+  if (c === null || model === undefined) return null;
+  const { data } = c;
+  const readOnly = c.readOnly ?? (data.from === "unreadable" ? data.why : data.from === "linked" ? `its figures stand in another file, ${data.target}` : null);
+  return { type: c.type, title: c.title, ...chartFigures(doc, model), readOnly };
+}
+
+/** The word a chart's or an alt text's line begins with, which names it under its box: `title`, `series "Boats"`. */
+const keyOf = (text: string): string => /^((?:series|label) "(?:[^"\\]|\\.|"(?!:))*"(?: \d+)?|[^:"]+?)(?::|$)/su.exec(text)?.[1] ?? text;
+
+/** A line of the folder that stands for `l` with this text. */
+export const asLine = (l: Laid, text: string): string => {
+  const own = text.trimStart();
+  return `${l.pad}${" ".repeat(text.length - own.length)}${l.brace}${own}`;
+};
+
+/** Every line of one slide's file, in their order. `slideId`: the slide's id in the deck's file; `file`: the folder's own. */
+export function linesOfSlide({ slide: s, pieces }: Pick<FiledSlide, "slide" | "pieces">, doc: OpenDocument, slideId: number, file: string): Laid[] {
+  const under = new Map<FolderPiece, FolderPiece>();
+  const holds = (p: FolderPiece): void => p.children.forEach((c) => (under.set(c, p), holds(c)));
+  s.pieces.forEach(holds);
+  const indents = new Map<FolderPiece | null, number>([[null, 0]]);
+  const names = new Map<string, number>();
+  const own = { slide: s.number, slideId, file };
+  const none = { shape: null, under: null, box: null, words: null, bullet: null, mark: "", pad: "", brace: "" };
+  return slideLines(s).flatMap(({ text: raw, of, piece, paragraph, row }, at): Laid[] => {
+    const line = { ...own, ...none, at };
+    if (of === "flag") return [];
+    if (of === "head") return [{ ...line, line: s.anchor, part: "slide", kind: "slide", text: raw.replace(/^# \{[a-z0-9]+\} slide \d+/u, "# slide") }];
+    if (of === "notes") return [{ ...line, line: s.notes.anchor, part: "notes", kind: "notes", text: "notes:", words: s.notes.paragraphs.map((p) => wordsOf(p.text)).join("\n") }];
+    if (paragraph !== undefined) {
+      const pad = " ".repeat(piece === null ? 2 : (indents.get(piece) ?? 0) + 2);
+      const brace = paragraph.anchor === null ? "" : `{${paragraph.anchor}} `;
+      const level = " ".repeat(2 * (paragraph.level - 1));
+      const mark = paragraph.bullet === null ? level : `${level}${paragraph.bullet} `;
+      return [{ ...line, line: paragraph.anchor ?? "", part: piece === null ? "notes" : "slide", kind: "paragraph", shape: piece?.file.id ?? null, under: piece?.anchor ?? s.notes.anchor, text: `${mark}${oneLine(paragraph.text)}`, words: wordsOf(paragraph.text), bullet: paragraph.bullet, mark, pad, brace }];
+    }
+    if (piece === null) return [];
+    const on = { ...line, part: "slide" as const, shape: piece.file.id };
+    if (of === "piece") {
+      const [pad, brace] = [" ".repeat(indentOf(raw)), `{${piece.anchor}} `];
+      indents.set(piece, pad.length);
+      const chart = chartOf(doc, pieces.get(piece.anchor), piece);
+      const paras = piece.units.flatMap((u) => u.paragraphs);
+      const isWorded = paras.length > 0 || (piece.placeholder !== null && piece.file.element === "sp");
+      return [
+        {
+          ...on,
+          line: piece.anchor,
+          kind: "box",
+          under: under.get(piece)?.anchor ?? null,
+          box: piece.box === null ? null : points(piece.box),
+          text: raw.slice(pad.length + brace.length),
+          words: isWorded ? paras.map((p) => wordsOf(p.text)).join("\n") : null,
+          pad,
+          brace,
+          ...(chart === null ? {} : { chart }),
+        },
+      ];
+    }
+    const pad = " ".repeat((indents.get(piece) ?? 0) + 2);
+    if (row !== undefined) {
+      const cells = row.map((c) => ({ cell: c.anchor, text: cellText(c.text) }));
+      return [{ ...on, line: `${cells[0]?.cell ?? ""}:row`, kind: "row", under: piece.anchor, text: `| ${cells.map((c) => c.text).join(" | ")} |`, cells, pad }];
+    }
+    const text = raw.slice(pad.length);
+    // Two series of one name are told apart by their place.
+    const key = `${piece.anchor}:${keyOf(text)}`;
+    const nth = (names.get(key) ?? 0) + 1;
+    names.set(key, nth);
+    return [{ ...on, line: nth === 1 ? key : `${key} ${nth}`, kind: of === "alt" ? "alt" : "chart", under: piece.anchor, text, pad }];
+  });
+}
+
+/** Every line of the slides' files, in their order. */
+export const linesOf = ({ base, shown, filed }: FiledLayout): Laid[] =>
+  shown.slides.flatMap((slide, i) => linesOfSlide({ slide, pieces: filed.pieces }, filed.doc, filed.deck.slides[i]?.key ?? 0, base.slides[i]?.file ?? ""));

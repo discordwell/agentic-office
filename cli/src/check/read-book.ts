@@ -2,7 +2,7 @@
 import { sheetsNow, type BookRead } from "@agentic-office/service/ao/check";
 import { readWorkbook } from "@agentic-office/service/core/sml";
 import type { SheetKey } from "@agentic-office/types";
-import { modelOf } from "../xlsx/layout.ts";
+import { modelOf } from "@agentic-office/service/folder/xlsx";
 
 type Book = ReturnType<typeof modelOf>;
 const read = new WeakMap<Uint8Array, Book>();

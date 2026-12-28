@@ -2,18 +2,18 @@
 // change can be taken back, and nothing is written that nobody changed.
 import { expect, test } from "vitest";
 import { compare, join, type JoinOptions } from "../index.ts";
-import { anew, bullets, deck, image, partNames, partOf, picture, rewritten, shape, table, title, type Slide } from "../testing/deck.ts";
+import { anew, bullets, deck, image, partNames, partOf, picture, rewritten, shape, table, title, type Slide } from "../testing/decks.ts";
 import type { DeckChange, DeckJoined } from "./types.ts";
 
 const BY: JoinOptions = { author: "Ann Teal" };
 async function joined(base: Uint8Array, theirs: Uint8Array, now: Uint8Array, more: Partial<JoinOptions> = {}): Promise<DeckJoined> {
   const r = await join({ base, theirs, now }, { ...BY, ...more });
-  if (!r.ok) throw new Error(JSON.stringify(r.refused));
+  if (!r.ok || r.format !== "deck") throw new Error(JSON.stringify(r));
   return r;
 }
 async function changes(old: Uint8Array, now: Uint8Array): Promise<readonly DeckChange[]> {
   const r = await compare(old, now);
-  if (!r.ok) throw new Error(JSON.stringify(r.refused));
+  if (!r.ok || r.format !== "deck") throw new Error(JSON.stringify(r));
   return r.changes;
 }
 const told = (cs: readonly DeckChange[]): string[] => cs.map((c) => `${c.kind} ${c.what ?? `${c.was ?? "-"} → ${c.now ?? "-"}`}`);
@@ -39,7 +39,7 @@ test("words of one line that each hand changed elsewhere, a cell, a place and a 
   expect(told(both.changes)).toEqual(["text • Fees rise by 3% in June → • Fees rise by 4% in June", "text 120 → 125"]);
   expect(both.clashes).toEqual([]);
   // What a program that shows theirs has still to take in is what the other hand did.
-  expect(told(both.forTheirs).sort()).toEqual(told(await changes(club, now)).map((x) => x.replaceAll("3%", "4%")).sort());
+  expect(told(both.differs).sort()).toEqual(told(await changes(club, now)).map((x) => x.replaceAll("3%", "4%")).sort());
 });
 
 test("the same words changed by both are the caller's to decide, and are told with all three texts", async () => {
@@ -58,7 +58,7 @@ test("one change is taken back later, with everything written since staying", as
   expect(told(back.changes)).toEqual(["text • Fees rise by 4% in May → • Fees rise by 3% in May"]);
   expect(partOf(back.file, SLIDE(1))).toContain("costs two pounds");
   const no = await join({ base: after, theirs: club, now: later }, { ...BY, only: ["none"] });
-  expect(no.ok ? null : no.refused[0]?.code).toBe("change_not_found");
+  expect(no.ok ? null : no.refused[0]?.code).toBe("change_unknown");
 });
 
 test("only the part that a change is in is written anew", async () => {
@@ -155,8 +155,9 @@ test("a column put into cells that the other hand joined is under them", async (
   expect([...head.matchAll(/<a:tc\b([^>]*)>/gu)].map((m) => m[1]?.trim())).toEqual(['gridSpan="3"', 'hMerge="1"', 'hMerge="1"']);
 });
 
-test("words that both hands write on at the end of one line stand there both, theirs where they were typed, and once when joined again", async () => {
+test("words that both hands write on at the end of one line stand there both, now's first, and once when joined again", async () => {
   const both = await joined(club, said(club, 3, "North pier", "North pier in June"), said(club, 3, "North pier", "North pier (see map)"));
-  expect([both.clashes, partOf(both.file, SLIDE(3)).includes("North pier in June (see map)")]).toEqual([[], true]);
+  expect([both.clashes, partOf(both.file, SLIDE(3)).replace(/<[^>]*>/gu, "").includes("North pier (see map) in June")]).toEqual([[], true]);
+  expect(both.notes).toMatchObject([{ code: "both_put_in" }]);
   expect((await joined(club, said(club, 3, "North pier", "North pier in June"), both.file)).changes).toEqual([]);
 });

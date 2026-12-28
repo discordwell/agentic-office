@@ -35,6 +35,8 @@ const sectionsAsked = (s: Saved): boolean =>
 function follows(u: ChangedUnit, r: Applied, s: Saved, sections: boolean): boolean {
   // A decision takes both halves of a move, and a comment is on its own line under the block's.
   if (u.change === "comment" || r.asked.some((a) => a.kind === "review_revisions")) return true;
+  // A field tied to the data of one that was filled (core/fields).
+  if (r.notes.some((n) => n.note === "tied_followed" && n.anchors.includes(u.anchor))) return true;
   if (u.change === "text") return worded(u.before) === worded(u.after);
   if (u.change !== "format") return sections || isNotes(s.before.blocks.get(u.anchor)?.block.scope);
   return (

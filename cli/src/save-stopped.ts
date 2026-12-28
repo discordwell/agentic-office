@@ -1,29 +1,14 @@
 // What a command says of a save that stopped on a fault, ao's own or the machine's: one line with the lines it was
 // writing, how the file stands and the error, and never the error's stack, which says nothing to who edits a document.
-const MOST = 300;
+import { stoppedAt, type Lines } from "@agentic-office/service/folder/xlsx";
 
-/** The lines a save was writing, as words, and how many they are. */
-export interface Lines {
-  readonly named: string;
-  readonly count: number;
-}
-const WRITING = new WeakMap<Error, Lines>();
+const MOST = 300;
 
 /** The error in one line: its kind where it says one, and its words. */
 export function inOneLine(error: unknown): string {
   const words = error instanceof Error ? `${error.name === "Error" ? "" : `${error.name}: `}${error.message}` : String(error);
   const line = words.replace(/\s+/gu, " ").trim();
   return line.length > MOST ? `${line.slice(0, MOST - 1)}…` : line;
-}
-
-/** `work`, which writes `lines`: a fault that stops it is told with them, but the machine's, a full disk, is not theirs. */
-export async function writing<T>(lines: () => Lines, work: () => Promise<T>): Promise<T> {
-  try {
-    return await work();
-  } catch (error) {
-    if (error instanceof Error && !("code" in error) && !WRITING.has(error)) WRITING.set(error, lines());
-    throw error;
-  }
 }
 
 /** How the file stands after the save: as it was, or with what the save wrote where that could not be taken back. */
@@ -47,7 +32,7 @@ const next = (lines: Lines | undefined): string => {
 /** A save that stopped on a fault: its message is the command's whole answer. */
 export class SaveStopped extends Error {
   constructor(name: string, cause: unknown, how: Stands) {
-    const lines = cause instanceof Error ? WRITING.get(cause) : undefined;
+    const lines = stoppedAt(cause);
     const when = [
       ...(how === "not written" ? [] : ["after it wrote the file"]),
       ...(lines === undefined ? [] : [`while it wrote ${lines.named}`]),

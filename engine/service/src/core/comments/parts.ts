@@ -30,6 +30,7 @@ import {
   elementRange,
   escapeAttribute,
   spliceXml,
+  tagName,
   tokenText,
   type XmlSplice,
 } from "../xml/index.ts";
@@ -68,11 +69,17 @@ export interface MarkedComment {
   readonly parent: string | null;
   readonly done: boolean | null;
 }
+/** A comment of the base given other words: its paragraphs' tokens in the comments part, the last of which holds them. */
+export interface RewordedComment {
+  readonly paras: readonly number[];
+  readonly text: string;
+}
 export interface PartsWork {
   readonly added: readonly NewComment[];
   readonly marked: readonly MarkedComment[];
   /** Comments of the base a deleted thread takes, which every part loses, the entry of a change one set aside too. */
   readonly gone?: readonly CommentInfo[];
+  readonly reworded?: readonly RewordedComment[];
   /** The styles a new comment's paragraph and reference take (look.ts); none named when absent. */
   readonly look?: CommentLook;
 }
@@ -98,10 +105,20 @@ function commentXml(c: NewComment, ns: ReturnType<typeof prefixes>, look: Commen
   const w = ns("w");
   const w14 = ns("w14");
   const el = (local: string): string => `${w.p}:${local}`;
+  return (
+    `<${el("comment")}${w.decl}${w14.decl} ${el("id")}=${q(c.id)} ${el("author")}=${q(c.author)} ${el("date")}=${q(c.date)}` +
+    `${c.initials === "" ? "" : ` ${el("initials")}=${q(c.initials)}`}>` +
+    `<${el("p")} ${w14.p}:paraId=${q(c.paraId)}>${paragraphInner(c.text, el, look)}</${el("p")}>` +
+    `</${el("comment")}>`
+  );
+}
+
+/** What a comment's paragraph of these words holds. */
+function paragraphInner(text: string, el: (local: string) => string, look: CommentLook): string {
   // Words in a right-to-left script read right to left, as Word sets a comment typed in one (a Hebrew form).
-  const rtl = RTL.test(c.text);
+  const rtl = RTL.test(text);
   const runPr = rtl ? `<${el("rPr")}><${el("rtl")}/></${el("rPr")}>` : "";
-  const runs = `<${el("r")}>${runPr}${runContent({ el, attrs: () => "", revision: () => "" }, c.text)}</${el("r")}>`;
+  const runs = `<${el("r")}>${runPr}${runContent({ el, attrs: () => "", revision: () => "" }, text)}</${el("r")}>`;
   const style = look.text === null ? "" : `<${el("pStyle")} ${el("val")}=${q(look.text)}/>`;
   const inner = `${style}${rtl ? `<${el("bidi")}/>` : ""}`;
   const pPr = inner === "" ? "" : `<${el("pPr")}>${inner}</${el("pPr")}>`;
@@ -109,12 +126,22 @@ function commentXml(c: NewComment, ns: ReturnType<typeof prefixes>, look: Commen
     look.ref === null
       ? ""
       : `<${el("rPr")}><${el("rStyle")} ${el("val")}=${q(look.ref)}/></${el("rPr")}>`;
-  return (
-    `<${el("comment")}${w.decl}${w14.decl} ${el("id")}=${q(c.id)} ${el("author")}=${q(c.author)} ${el("date")}=${q(c.date)}` +
-    `${c.initials === "" ? "" : ` ${el("initials")}=${q(c.initials)}`}>` +
-    `<${el("p")} ${w14.p}:paraId=${q(c.paraId)}>${pPr}<${el("r")}>${rPr}<${el("annotationRef")}/></${el("r")}>${runs}</${el("p")}>` +
-    `</${el("comment")}>`
-  );
+  return `${pPr}<${el("r")}>${rPr}<${el("annotationRef")}/></${el("r")}>${runs}`;
+}
+
+/** The splices that give a comment other words: its last paragraph keeps its tag, and so the id its thread knows it by. */
+function rewordSplices(n: Named, { paras, text }: RewordedComment, look: CommentLook): XmlSplice[] {
+  const last = paras.at(-1) ?? n.t.root;
+  const range = elementRange(n.t, last);
+  const tag = tokenText(n.t, last);
+  const open = tag.replace(/\s*\/>$/u, ">");
+  const name = tagName(n.t, last);
+  const { p } = prefixes(n, last)("w");
+  const inner = paragraphInner(text, (local) => `${p}:${local}`, look);
+  return [
+    ...paras.slice(0, -1).map((at) => ({ ...elementRange(n.t, at), text: "" })),
+    { ...range, text: `${open}${inner}</${name}>` },
+  ];
 }
 
 function exXml(
@@ -210,11 +237,14 @@ function contentOf(
     case "comments":
       return {
         xml: work.added.map((c) => commentXml(c, ns, work.look ?? NO_LOOK)).join(""),
-        splices: work.marked.flatMap((m) =>
-          m.addParaIdAt === null || n === null
-            ? []
-            : [setAttribute(n, m.addParaIdAt, "w14", "paraId", m.paraId)],
-        ),
+        splices: [
+          ...work.marked.flatMap((m) =>
+            m.addParaIdAt === null || n === null
+              ? []
+              : [setAttribute(n, m.addParaIdAt, "w14", "paraId", m.paraId)],
+          ),
+          ...(work.reworded ?? []).flatMap((r) => (n === null ? [] : rewordSplices(n, r, work.look ?? NO_LOOK))),
+        ],
       };
     case "commentsExtended": {
       const had = n === null ? new Map<string, number>() : existingEx(n);

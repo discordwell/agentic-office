@@ -18,6 +18,7 @@ import {
   type Script,
 } from "@agentic-office/contracts/marks";
 import type { AnchorId } from "@agentic-office/types";
+import { keptWith } from "../../../core/kept.ts";
 import { isGuidanceInk, textInk, type Inked } from "../../../core/styles/guidance.ts";
 import {
   alikeIn,
@@ -83,8 +84,6 @@ function mostOf(texts: readonly (readonly InlineToken[])[]): Most {
   const look = best?.look ?? {};
   return { look: several ? { ...mostFonts(best?.words ?? []), ...look } : look, scripts };
 }
-
-const inline = (b: ProjectedBlock): readonly InlineToken[] => ("text" in b ? b.inline : []);
 
 /** Both fields alike: fonts and colours in any case, a field neither sets alike. */
 const alike = (a: string | number | undefined, b: string | number | undefined): boolean =>
@@ -205,7 +204,9 @@ function wordsByLine(
 ): Map<string, Setting[]> {
   const out = new Map<string, Setting[]>();
   const add = (key: string, words: readonly Setting[]): void => {
-    out.set(key, [...(out.get(key) ?? []), ...words]);
+    const had = out.get(key);
+    if (had === undefined) out.set(key, [...words]);
+    else had.push(...words);
   };
   const cells = blocks.flatMap((b) => ("text" in b && b.inCell !== null ? [{ b, at: b.inCell }] : []));
   const shared = new Set(cells.filter((c) => c.at.column > 1).map((c) => lineKeys(c.at).row));
@@ -254,28 +255,28 @@ export function facesOf(
     const mark = "text" in b && b.text === "" ? faces.get(b.anchor) : undefined;
     if (mark !== undefined) empty.set(b.anchor, mark.look);
   }
-  const cells = new Map<AnchorId, (readonly InlineToken[])[]>();
+  const cells = new Map<AnchorId, TextBlock[]>();
   const marks = new Map<AnchorId, RunLook[]>();
   const first = new Map<AnchorId, RunLook>();
   for (const b of blocks)
     if ("text" in b && b.inCell !== null) {
       const t = b.inCell.table;
       const of = cells.get(t);
-      if (of === undefined) cells.set(t, [b.inline]);
-      else of.push(b.inline);
+      if (of === undefined) cells.set(t, [b]);
+      else of.push(b);
       const mark = empty.get(b.anchor);
       if (mark !== undefined) marks.set(t, [...(marks.get(t) ?? []), mark]);
       if (!first.has(t)) first.set(t, styles.get(b.anchor) ?? {});
     }
   const beside = marks.size === 0 ? null : wordsBeside(blocks, empty);
   const ink = cells.size === 0 ? "auto" : inkOf(blocks, styles);
-  const shared = (t: AnchorId, texts: readonly (readonly InlineToken[])[]): Most => {
-    const most = mostOf(texts);
+  const shared = (t: AnchorId, texts: readonly TextBlock[]): Most => tableMost(texts[0] ?? texts, [ink, ...(marks.get(t) ?? []), ...texts], () => {
+    const most = mostOf(texts.map((b) => b.inline));
     const own = sharedBy(most, marks.get(t) ?? [], beside?.get(t) ?? []);
     if (own.color === undefined || marks.has(t) || !isGuidanceInk(own.color, ink)) return { ...most, look: own };
     const { color: _guidance, ...rest } = own;
     return { ...most, look: rest };
-  };
+  });
   const tables = new Map([...cells].map(([t, texts]) => [t, shared(t, texts)]));
   const lines = empty.size === 0 ? new Map<string, Setting[]>() : wordsByLine(blocks, styles);
   const cellOwn = (b: TextBlock, c: NonNullable<TextBlock["inCell"]>): RunLook => {
@@ -289,20 +290,29 @@ export function facesOf(
   // An empty line's own is its mark's font and size, which set its height: no other look of it shows.
   const lineOwn = (b: TextBlock, style: RunLook): RunLook => {
     const mark = empty.get(b.anchor);
-    return mark === undefined ? mostOf([inline(b)]).look : (plainFace(setBy(mark), style) ?? {});
+    return mark === undefined ? mostOf([b.inline]).look : (plainFace(setBy(mark), style) ?? {});
   };
   const out = new Map<AnchorId, LineFaces>();
   for (const [t, own] of tables) out.set(t, { style: first.get(t) ?? {}, own: own.look, ...inScripts(own.scripts) });
   for (const b of blocks) {
     if (!("text" in b)) continue;
     const style = styles.get(b.anchor) ?? {};
-    const own = b.inCell === null ? lineOwn(b, style) : cellOwn(b, b.inCell);
-    const cells = b.inCell === null ? undefined : tables.get(b.inCell.table)?.scripts;
-    const scripts = inScripts(cells ?? scriptsUsed(wordsIn([b.inline])));
-    out.set(b.anchor, { style, own, ...scripts, ...(b.inCell === null ? marked(faces.get(b.anchor), style, own) : {}) });
+    const cells = b.inCell === null ? undefined : tables.get(b.inCell.table);
+    const cell = b.inCell === null ? null : cellOwn(b, b.inCell);
+    out.set(
+      b.anchor,
+      lineFaces(b.inline, [style, cell, cells?.scripts, cell === null ? faces.get(b.anchor) : null, b.text === ""], () => {
+        const own = cell ?? lineOwn(b, style);
+        const scripts = inScripts(cells?.scripts ?? scriptsUsed(wordsIn([b.inline])));
+        return { style, own, ...scripts, ...(cell === null ? marked(faces.get(b.anchor), style, own) : {}) };
+      }),
+    );
   }
   return out;
 }
+
+const tableMost = keptWith<Most>();
+const lineFaces = keptWith<LineFaces>();
 
 const latinAlone = (scripts: readonly Script[]): boolean => scripts.length === 1 && scripts[0] === "latin";
 /** A line's scripts, said where they are not Latin alone. */

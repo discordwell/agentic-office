@@ -19,6 +19,7 @@ export {
   type SheetRename,
   type TabChange,
 } from "./holders.ts";
+export { orderOf } from "./formulas.ts";
 export { lineLabel } from "./guards.ts";
 export { ownRefs } from "./column-formula.ts";
 export { columnBlocks } from "./new-column.ts";

@@ -14,7 +14,8 @@ import type { FillValue } from "@agentic-office/types";
 import { drawnValue } from "../projection/index.ts";
 import type { Drawing } from "./appearance.ts";
 import { digitsOnly, formatValue } from "./formats.ts";
-import type { Stored } from "./types.ts";
+import { marksOf, printedDigits, unambiguous } from "./numbers.ts";
+import { sameStored, type Stored } from "./types.ts";
 
 /** A corrected call, as value_format carries its readings. */
 export type Reading = Extract<RefusalReason, { readonly code: "value_format" }>["readings"][number];
@@ -30,6 +31,7 @@ export type ValueRead = Valued | { readonly ok: false; readonly reason: RefusalR
 export interface ValueContext {
   readonly label: string | null;
   readonly reading: (value: string) => Reading;
+  readonly asGiven?: true;
 }
 
 export const fold = (s: string): string => foldLookalikes(s.trim()).folded.toLowerCase();
@@ -73,8 +75,9 @@ const notAChoice = (f: FieldModel, cx: ValueContext, sent: string): ValueRead =>
   },
 });
 
-const sentText = (v: FillValue): string => {
+export const sentText = (v: FillValue): string => {
   if (v.t === "text") return v.text;
+  if (v.t === "number") return String(v.value);
   if (v.t === "check") return v.on ? "checked" : "unchecked";
   return v.t === "choose" ? v.exports.join(", ") : "null";
 };
@@ -187,16 +190,38 @@ function wordsInNumber(f: FieldModel, cx: ValueContext, sent: string): ValueRead
   };
 }
 
+/**
+ * Letters as they are drawn: each with its accent as one letter, as typefaces hold them, and every kind of blank as the
+ * plain one, which every typeface has.
+ */
+const drawnLetters = (text: string): string => text.normalize("NFC").replace(/[\t\u00a0\u1680\u2000-\u200a\u202f\u205f\u3000]/gu, " ");
+
+/** A number as a person writes it in the field, so that it reads one way there. */
+function numberText(f: FieldModel, value: number): string {
+  const text = value.toLocaleString("en-US", { useGrouping: false, maximumFractionDigits: 20 });
+  const n = printedDigits(text);
+  return n === null || f.format?.f !== "number" ? text : unambiguous(n, marksOf(f.format.separators).point);
+}
+
+/** Whether a new value is the one the field has: a number is, however many noughts end it. */
+export function sameValue(f: FieldModel, a: Stored, b: Stored): boolean {
+  if (sameStored(a, b)) return true;
+  if (f.format?.f !== "number" || a.k !== "text" || b.k !== "text") return false;
+  const { point } = marksOf(f.format.separators);
+  const plain = (t: string): string => (t.includes(point) ? t.replace(/0+$/u, "").replace(/[.,]$/u, "") : t);
+  return a.text !== "" && plain(a.text) === plain(b.text);
+}
+
 /** A stored text as its widgets draw it: as its format shows it, in red where the format shows a negative so. */
 export function textDrawing(stored: string, format: FieldFormat | null): Drawing {
   const { text, red } = drawnValue(stored, format);
-  return { kind: "text", text, ...(red ? { red } : {}) };
+  return { kind: "text", text: drawnLetters(text), ...(red ? { red } : {}) };
 }
 
 export function textValue(f: FieldModel, cx: ValueContext, sent: string): ValueRead {
   const line = lineRule(f, cx, sent);
   if (line !== null) return line;
-  const words = wordsInNumber(f, cx, sent);
+  const words = cx.asGiven === true && f.format === null ? null : wordsInNumber(f, cx, sent);
   if (words !== null) return words;
   let text = sent;
   let rule: PdfRepairRule | null = null;
@@ -238,24 +263,25 @@ function radioValue(f: FieldModel, cx: ValueContext, v: FillValue): ValueRead {
       ? notAChoice(f, cx, "null")
       : done({ k: "state", state: "/Off" }, null);
   const one = v.t === "choose" && v.exports.length === 1 ? (v.exports[0] ?? null) : null;
-  const sent = v.t === "text" ? v.text : one;
+  const sent = v.t === "text" || v.t === "number" ? sentText(v) : one;
   const choice = sent === null ? null : exact(f.choices, sent);
   if (choice === null || sent === null) return notAChoice(f, cx, sentText(v));
   const repaired = sent === choice.export ? null : { rule: "choice_folded" as const, sent };
   return { ok: true, stored: { k: "state", state: choice.export }, drawing: null, repaired };
 }
 
-function drawingOf(f: FieldModel, exports: readonly string[]): Drawing {
+/** What a choice draws: a list its rows, with the chosen ones marked, and a drop-down the words of its choice. */
+export function drawingOf(f: FieldModel, exports: readonly string[]): Drawing {
   if (f.kind !== "list")
     return {
       kind: "text",
-      text: f.choices.find((c) => c.export === exports[0])?.shown ?? exports[0] ?? "",
+      text: drawnLetters(f.choices.find((c) => c.export === exports[0])?.shown ?? exports[0] ?? ""),
     };
   const chosen = exports.flatMap((e) => {
     const i = f.choices.findIndex((c) => c.export === e);
     return i < 0 ? [] : [i];
   });
-  return { kind: "rows", rows: f.choices.map((c) => c.shown), chosen, top: 0 };
+  return { kind: "rows", rows: f.choices.map((c) => drawnLetters(c.shown)), chosen };
 }
 
 /** Each sent item named one choice. */
@@ -279,7 +305,7 @@ function typed(f: FieldModel, cx: ValueContext, text: string): ValueRead {
 
 function choiceValue(f: FieldModel, cx: ValueContext, v: FillValue): ValueRead {
   if (v.t === "clear") return done({ k: "chosen", exports: [] }, drawingOf(f, []));
-  const sent = v.t === "choose" ? v.exports : v.t === "text" ? [v.text] : [];
+  const sent = v.t === "choose" ? v.exports : v.t === "text" || v.t === "number" ? [sentText(v)] : [];
   if (sent.length === 0) return notAChoice(f, cx, sentText(v));
   const several = f.kind === "list" && f.flags.multiSelect;
   if (sent.length > 1 && !several) return notAChoice(f, cx, sent.join(", "));
@@ -324,8 +350,8 @@ export function valueFor(f: FieldModel, cx: ValueContext, v: FillValue): ValueRe
   switch (f.kind) {
     case "text":
       if (v.t === "clear") return done({ k: "text", text: "" }, { kind: "text", text: "" });
-      return v.t === "text"
-        ? textValue(f, cx, v.text)
+      return v.t === "text" || v.t === "number"
+        ? textValue(f, cx, v.t === "number" ? numberText(f, v.value) : v.text)
         : formatRefusal(f, cx, sentText(v), { format: "text", readings: [], example: "text" });
     case "checkbox":
       return checkboxValue(f, cx, v);

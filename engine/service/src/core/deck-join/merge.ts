@@ -17,6 +17,25 @@ export interface Clashed {
   readonly stands: "now" | "theirs";
 }
 
+/** What a caller should know of the deck made; `at`: where in now, for what is of one line. */
+export interface JoinNote {
+  readonly code: string;
+  readonly said: string;
+  readonly at: Place | null;
+}
+
+/**
+ * Where something of theirs goes that stands behind the line `a` of the base, now's line `to`, both -1 for the first
+ * place: behind what now put in there too, whose own stands first. Where now took out the line after it, what now put
+ * in stands for that one, and theirs before it.
+ */
+export function behindOwn(a: number, to: number, n: { readonly gone: readonly number[]; readonly added: readonly number[] } | null): number {
+  if (n === null || n.gone.includes(a + 1)) return to;
+  let at = to;
+  while (n.added.includes(at + 1)) at++;
+  return at;
+}
+
 export class Merge {
   /** What `theirs` made of the base, and what `now` did. */
   readonly t: Walked;
@@ -27,7 +46,7 @@ export class Merge {
   readonly clashes: Clashed[] = [];
   /** The tables whose rows, columns or joined cells theirs changed, to be looked through once all is written. */
   readonly tables: TableAt[] = [];
-  readonly notes: { readonly code: string; readonly said: string }[] = [];
+  readonly notes: JoinNote[] = [];
   readonly #wanted: (act: Act) => boolean;
   readonly #edits = new Map<PartName, PartEdit>();
 
@@ -89,6 +108,11 @@ export class Merge {
   clash(act: Act, now: Place | null): boolean {
     if (!this.clashes.some((c) => c.act === act)) this.clashes.push({ act, now, stands: this.prefer });
     return this.prefer === "theirs";
+  }
+
+  /** Both put words in at one place of a line, and both stand. */
+  beside(at: Place): void {
+    this.notes.push({ code: "both_put_in", said: "Both sides put words in at one place of this line, and both stand: those of `now` first.", at });
   }
 
   /** The edits handed to the plan. */

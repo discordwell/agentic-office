@@ -217,7 +217,8 @@ export function drawingProblem(
   const off = runs.findIndex(
     (r, i) =>
       Array.from(r.text).length > 1 ||
-      r.x < i * cells.width - 0.01 ||
+      // A letter wider than a narrow cell stands over both its sides.
+      r.x < (i - 1) * cells.width ||
       r.x > (i + 1) * cells.width + 0.01,
   );
   return off < 0 ? null : `cell ${off + 1} of the comb does not hold its one character`;

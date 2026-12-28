@@ -5,8 +5,8 @@
 // another piece or past an edge come of it.
 import type { StillFault } from "../still-faults.ts";
 import type { Standing } from "./faults.ts";
-import { brokenIn } from "./broken-words.ts";
-import { slideSizeIn, type DeckBase } from "./folder.ts";
+import { brokenIn } from "@agentic-office/deck/broken-words";
+import { slideSizeIn, type DeckBase } from "@agentic-office/deck/folder";
 import type { FaultLine } from "./last-lines.ts";
 import { plainLine } from "./plain-line.ts";
 

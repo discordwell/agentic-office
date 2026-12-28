@@ -169,7 +169,7 @@ export function inheritAnchors(
   placeInserted(trees, find, effect.inserted);
   for (const b of effect.breaks ?? []) takeBreak(trees, find, b);
   // A new comment's paragraph goes last in the comments story, as its w:comment goes last in comments.xml.
-  for (const c of effect.comments) if (c.block !== null) lastIn(trees, "cmt", c.block);
+  for (const c of effect.comments) if (c.block !== null && c.action !== "reword") lastIn(trees, "cmt", c.block);
   const retired: RetiredAnchor[] = [...parent.retired];
   const retire = (anchor: AnchorId, byOp: OpId): void => {
     const hit = find(anchor);
@@ -187,7 +187,8 @@ export function inheritAnchors(
       if (n.entry !== null) retired.push({ anchor: n.entry.anchor, byOp, inDraft });
   };
   for (const d of effect.deleted) retire(d.anchor, d.op);
-  // A deleted thread's paragraphs leave the comments story, as its w:comment elements leave comments.xml.
+  // A deleted thread's paragraphs leave the comments story, as its w:comment elements leave comments.xml, and a
+  // reworded comment's all but one.
   for (const c of effect.comments) for (const a of c.gone ?? []) retire(a, c.op);
   const entries: AnchorEntry[] = [];
   for (const [scope, tree] of trees) {

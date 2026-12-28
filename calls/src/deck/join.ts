@@ -3,9 +3,9 @@
 import { joinDecks, walkedFrom } from "@agentic-office/service/core/deck-join";
 import { deckSaid } from "@agentic-office/service/core/deck-compare";
 import type { JoinOptions, Refusal, Refused, Versions } from "../types.ts";
-import { changesOf, differenceOf, notesFor, type Difference } from "./compare.ts";
+import { changesOf, differenceOf, notesFor, type Difference } from "./pairs.ts";
 import { openedDeck, type DeckFile } from "./open.ts";
-import { lineAt } from "./places.ts";
+import { lineAt, linesIn } from "./places.ts";
 import type { DeckClash, DeckJoined } from "./types.ts";
 
 type Clashed = Extract<ReturnType<typeof joinDecks>, { ok: true }>["clashes"][number];
@@ -13,8 +13,8 @@ type Clashed = Extract<ReturnType<typeof joinDecks>, { ok: true }>["clashes"][nu
 /** A clash with the line's text in the three files, and where it stands in the file given back. */
 function clashOf(c: Clashed, d: Difference, base: DeckFile, theirs: DeckFile, now: DeckFile): DeckClash {
   const [inBase, inTheirs] = d.turned ? [c.act.b, c.act.a] : [c.act.a, c.act.b];
-  const [b, t] = [inBase === null ? null : lineAt(base, inBase), inTheirs === null ? null : lineAt(theirs, inTheirs)];
-  const n = c.now === null ? null : lineAt(now, c.now);
+  const [b, t] = [inBase === null ? null : lineAt(linesIn(base), inBase), inTheirs === null ? null : lineAt(linesIn(theirs), inTheirs)];
+  const n = c.now === null ? null : lineAt(linesIn(now), c.now);
   // What no line holds has its words beside it.
   const { words, key } = c.act;
   const what = c.act.what?.[d.turned ? 1 : 0];
@@ -46,7 +46,7 @@ export async function joinDeck(versions: Versions, options: JoinOptions): Promis
   const { only, prefer = "now" } = options;
   const known = new Set(d.ids.values());
   const unknown = only?.filter((id) => !known.has(id)) ?? [];
-  if (unknown.length > 0) return refuse("change_not_found", `\`only\` names ${unknown.join(", ")}, which is no change between \`base\` and \`theirs\`: take the ids from compare(base, theirs).`);
+  if (unknown.length > 0) return refuse("change_unknown", `The two files \`base\` and \`theirs\` have no change ${unknown.join(", ")} between them.`);
   const wanted = only === undefined ? null : new Set(only);
   const made = joinDecks(walkedFrom(d.diff, d.acts, d.turned), base.side, now.side, { prefer, wanted: (act) => wanted === null || wanted.has(d.ids.get(act) ?? "") });
   if (!made.ok) return refuse("core_fault", `The two versions could not be written as one deck: ${made.why}. Nothing was changed.`);
@@ -59,7 +59,7 @@ export async function joinDeck(versions: Versions, options: JoinOptions): Promis
     file: made.bytes ?? versions.now,
     changes: made.bytes === null ? [] : changesOf(differenceOf(now, file), now, file),
     clashes: made.clashes.map((c) => clashOf(c, d, base, theirs, now)),
-    forTheirs: changesOf(differenceOf(theirs, file), theirs, file),
-    notes: [...notesFor(d), ...made.notes.map((n) => ({ ...n, line: null }))],
+    differs: changesOf(differenceOf(theirs, file), theirs, file),
+    notes: [...notesFor(d), ...made.notes.map(({ code, said, at }) => ({ code, line: at === null ? null : lineAt(linesIn(now), at).line, said }))],
   };
 }

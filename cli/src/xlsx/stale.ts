@@ -11,7 +11,7 @@ import { aoHost } from "@agentic-office/host/host";
 import type { Limit } from "../limit.ts";
 import { aoPorts } from "../ports.ts";
 import type { HostRecord, Paths } from "@agentic-office/host/state";
-import { modelOf } from "./layout.ts";
+import { modelOf } from "@agentic-office/service/folder/xlsx";
 
 /** The share of the call's time left that each of the two evaluations may take, so the layout after has the rest. */
 const SHARE = 3;

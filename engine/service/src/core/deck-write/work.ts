@@ -46,6 +46,8 @@ export interface DeckWriteContext {
   readonly images?: ReadonlyMap<FileId, { readonly name: string; readonly bytes: Uint8Array }>;
   /** The deck a deck made in another's look is like (forms/source.ts), read when first asked; absent or null for none. */
   readonly like?: () => LikeDeck | null;
+  /** Nothing changes to suit what the ops ask (DocPolicy.onlyAsked). */
+  readonly onlyAsked?: true;
 }
 
 /** A member of a new group, with its paragraphs' anchors when it holds several, and a group's own members. */

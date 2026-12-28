@@ -47,8 +47,8 @@ export function pointText(
   return "shown" in r ? r.shown.trim() : generalText(v);
 }
 
-const shownPoints = (p: ChartPoints, date1904: boolean): string[] =>
-  p.points.slice(0, CHART_POINTS).map((v) => pointText(v, p.formatCode, date1904));
+const shownPoints = (p: ChartPoints, date1904: boolean, most: number): string[] =>
+  p.points.slice(0, most).map((v) => pointText(v, p.formatCode, date1904));
 
 /** A difference in words: "series 2 point 3: the chart shows 10.1, the workbook holds 10.4". */
 function differenceWords(d: CacheDifference, read: ChartRead): string {
@@ -90,8 +90,12 @@ function readOnlyOf(read: ChartRead): string | null {
 const labelledOf = (read: ChartRead): { labelled?: true } =>
   read.series.length > 0 && read.series.every((s) => s.showsValues) ? { labelled: true } : {};
 
-/** The chart a chart piece draws, or null for a piece that is not one or whose part does not read. */
-export function chartView(doc: OpenDocument, p: PieceModel): ChartView | null {
+/**
+ * The chart a chart piece draws, or null for a piece that is not one or whose part does not read. `isWhole`: with every
+ * point and series, however many.
+ */
+export function chartView(doc: OpenDocument, p: PieceModel, isWhole = false): ChartView | null {
+  const [mostPoints, mostSeries] = isWhole ? [Number.POSITIVE_INFINITY, Number.POSITIVE_INFINITY] : [CHART_POINTS, CHART_SERIES];
   const part = p.kind === "chart" ? p.kept?.parts[0] : undefined;
   const x = part === undefined ? undefined : partXml(doc, part);
   if (part === undefined || x?.ok !== true) return null;
@@ -106,15 +110,15 @@ export function chartView(doc: OpenDocument, p: PieceModel): ChartView | null {
       .filter((a) => !a.deleted)
       .map((a) => ({ axis: a.kind, title: a.title?.text ?? null })),
     legend: read.legend === null ? null : legendWords(read.legend),
-    categories: categories === null ? [] : shownPoints(categories, read.date1904),
+    categories: categories === null ? [] : shownPoints(categories, read.date1904, mostPoints),
     categoryCount: categories?.count ?? 0,
-    series: read.series.slice(0, CHART_SERIES).map((s) => ({
+    series: read.series.slice(0, mostSeries).map((s) => ({
       name: s.name?.text ?? null,
-      values: shownPoints(s.values, read.date1904),
+      values: shownPoints(s.values, read.date1904, mostPoints),
       count: s.values.count,
       labels: s.labels.map((l) => ({ point: l.point + 1, text: l.text.text })),
     })),
-    moreSeries: Math.max(0, read.series.length - CHART_SERIES),
+    moreSeries: Math.max(0, read.series.length - mostSeries),
     ...labelledOf(read),
     data: readOnly === null ? dataOf(doc, part, read) : { from: "none" },
     readOnly,
@@ -139,6 +143,38 @@ export function chartTable(
   return {
     categories: texts(read.series[0]?.categories),
     series: read.series.map((s) => ({ name: s.name?.text ?? "", values: texts(s.values) })),
+  };
+}
+
+/** What a chart draws as figures: a scatter's or a bubble chart's points are places, so its series have x and it no categories. */
+export interface ChartFigures {
+  readonly categories: readonly string[];
+  readonly series: readonly {
+    readonly name: string;
+    readonly values: readonly (number | null)[];
+    readonly x?: readonly (number | null)[];
+    readonly sizes?: readonly (number | null)[];
+  }[];
+}
+
+/** Every point a chart draws, the values as the numbers its part holds; none for one that does not read. */
+export function chartFigures(doc: OpenDocument, p: PieceModel): ChartFigures {
+  const part = p.kind === "chart" ? p.kept?.parts[0] : undefined;
+  const x = part === undefined ? undefined : partXml(doc, part);
+  if (x?.ok !== true) return { categories: [], series: [] };
+  const read = readChart(x.xml.tokens);
+  const numbers = (c: ChartPoints): (number | null)[] => c.points.map((v) => (typeof v === "number" ? v : null));
+  const isPlaced = (s: ChartRead["series"][number]): boolean => /^(?:scatter|bubble)Chart$/u.test(read.plots[s.plot]?.local ?? "");
+  // The longest list names each category that any series has a value for.
+  const across = read.series.filter((s) => !isPlaced(s)).reduce<ChartPoints | null>((a, s) => (a === null || s.categories.points.length > a.points.length ? s.categories : a), null);
+  return {
+    categories: (across?.points ?? []).map((v) => pointText(v, across?.formatCode ?? null, read.date1904)),
+    series: read.series.map((s) => ({
+      name: s.name?.text ?? "",
+      values: numbers(s.values),
+      ...(isPlaced(s) ? { x: numbers(s.categories) } : {}),
+      ...(s.sizes === undefined ? {} : { sizes: numbers(s.sizes) }),
+    })),
   };
 }
 
@@ -175,8 +211,8 @@ export function chartTexts(
   return p.alt === null || p.alt === "" ? items : [...items, { place: "alt text", text: p.alt }];
 }
 
-/** Each series' colour by its theme name ("accent2") as the chart draws it, the first CHART_SERIES; null: no chart. */
-export function chartColours(doc: OpenDocument, p: PieceModel): string[] | null {
+/** Each series' colour by its theme name ("accent2") as the chart draws it, the first `most`; null: no chart. */
+export function chartColours(doc: OpenDocument, p: PieceModel, most: number = CHART_SERIES): string[] | null {
   const part = p.kind === "chart" ? p.kept?.parts[0] : undefined;
   const x = part === undefined ? undefined : partXml(doc, part);
   if (part === undefined || x?.ok !== true) return null;
@@ -185,7 +221,7 @@ export function chartColours(doc: OpenDocument, p: PieceModel): string[] | null 
   const plot = r.plots[0];
   if (plot === undefined || (r.plots.length > 1 && placesOf(t, r) === null)) return null;
   const sers = r.series
-    .slice(0, CHART_SERIES)
+    .slice(0, most)
     .map((s, i) => ({ el: s.el, idx: idxOf(t, s.el, i) }));
   if (perPoint(t, plot.el, r.series.length)) return sers.map(() => "a colour per point");
   return seriesColours(t, sers, paletteOf(doc, part, t)).map((c) => c.name);

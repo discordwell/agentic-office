@@ -4,7 +4,7 @@
 // and is left out.
 import { union } from "@agentic-office/service/core/fit";
 import type { DeckModel, PieceModel } from "@agentic-office/service/core/pml";
-import { slideFit } from "./drawn.ts";
+import { slideFit } from "@agentic-office/deck/drawn";
 
 const FEET: Readonly<Record<string, string>> = {
   dt: "date",

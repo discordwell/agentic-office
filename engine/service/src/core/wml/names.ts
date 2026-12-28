@@ -111,7 +111,35 @@ function nameNew(n: { readonly t: XmlTokens; readonly name: string[]; readonly s
   }
 }
 
+const PLACES = new WeakMap<Named, ReadonlyMap<string, readonly number[]>>();
+const NOWHERE: readonly number[] = [];
+
+/** Where the elements with a name stand in a part, in its order. */
+export function placesOf(n: Named, name: string): readonly number[] {
+  let places = PLACES.get(n);
+  if (places === undefined) {
+    const all = new Map<string, number[]>();
+    for (let i = 0; i < n.name.length; i++) {
+      const own = n.name[i] ?? "";
+      if (own === "") continue;
+      const at = all.get(own);
+      if (at === undefined) all.set(own, [i]);
+      else at.push(i);
+    }
+    places = all;
+    PLACES.set(n, places);
+  }
+  return places.get(name) ?? NOWHERE;
+}
+
+/** Where the elements with any of these names stand, in the part's order. */
+export const placesAmong = (n: Named, names: readonly string[]): number[] =>
+  names.flatMap((name) => placesOf(n, name)).sort((a, b) => a - b);
+
 const BREAKS = /[\n\r]+/u;
+
+/** A text on its own, not as a part of the source it was cut from, which it would hold in memory after its draft is gone. */
+const apart = (text: string): string => (text.length < 13 ? text : ` ${text}`.slice(1));
 
 /**
  * The value of attribute `local` in the namespace whose canonical prefix is `ns` ("" for no namespace). One of a
@@ -128,7 +156,7 @@ export function attr(n: Named, i: number, ns: string, local: string): string | u
     const canon = prefix === null ? "" : (scope?.get(prefix) ?? "?");
     if (canon !== ns) continue;
     const value = decodeAttribute(a.raw);
-    return ns !== "" && BREAKS.test(value) ? value.split(BREAKS).join(" ").trim() : value;
+    return ns !== "" && BREAKS.test(value) ? value.split(BREAKS).join(" ").trim() : apart(value);
   }
   return undefined;
 }
@@ -161,7 +189,7 @@ export function otherForm(n: Named, i: number): boolean {
 
 /** An element's words as Word shows them: a line end in its markup, as an indented file has, is a space. */
 export function text(n: Named, i: number): string {
-  return textContent(n.t, i).replace(/\r\n?|\n/gu, " ");
+  return apart(textContent(n.t, i).replace(/\r\n?|\n/gu, " "));
 }
 
 /** A toggle property such as <w:b/>: on unless w:val says false, 0 or off (ECMA-376 17.17.4). */
@@ -190,9 +218,11 @@ export const REL_TYPES = {
   header: "/header",
   footer: "/footer",
   hyperlink: "/hyperlink",
+  image: "/image",
   theme: "/theme",
   settings: "/settings",
   fontTable: "/fontTable",
+  glossaryDocument: "/glossaryDocument",
 } as const;
 
 /** Transitional, Strict and Microsoft relationship types all end with the same path segment. */

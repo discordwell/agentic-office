@@ -184,14 +184,17 @@ export interface NoteModel {
    */
   readonly ink: NoteInk | null;
 }
+/** Where a link or a bookmark leads: a page and how far down it, an address, or what else it does. */
+export type LinkTarget =
+  | { readonly page: PageKey; readonly top: number | null }
+  | { readonly url: string }
+  | { readonly does: string };
 export interface OutlineItem {
   readonly title: string;
   readonly open: boolean;
   readonly children: readonly OutlineItem[];
-  readonly target:
-    | { readonly page: PageKey; readonly top: number | null }
-    | { readonly named: string }
-    | { readonly action: "uri" | "script" | "other" };
+  /** null: it leads nowhere. */
+  readonly target: LinkTarget | null;
 }
 export interface Attachment {
   readonly name: string;

@@ -18,7 +18,7 @@ import { tokenizeXml, type XmlTokens } from "../xml/tokenize.ts";
 import { mergeBody, ownActs, sourceOf } from "./body.ts";
 import type { ChartAsk } from "./chart.ts";
 import { Comments } from "./comments.ts";
-import type { Merge } from "./merge.ts";
+import { behindOwn, type Merge } from "./merge.ts";
 import { mergeSheet, type SheetMerged } from "./pieces.ts";
 import { wantedKeys } from "./words.ts";
 
@@ -138,7 +138,7 @@ export class Slides {
     const named = other.has("timing") ? descendants(tt, other.get("timing") ?? 0, "spTgt", P).map((x) => Number(attr(tt, x, "spid"))) : [];
     const brings = named.some((id) => ids.came.has(id));
     const isFree = !d.props.some((p) => p.key === "slide movements") && !(n?.props ?? []).some((p) => p.key === "slide movements") && !(n?.sheet.added.length ?? 0);
-    if (brings && !isFree && !keys.has("movements")) this.m.notes.push({ code: "movements_left", said: `A box that came over to slide ${to + 1} moves in \`theirs\`; the slide's movements are others in \`now\`, so it came without its own.` });
+    if (brings && !isFree && !keys.has("movements")) this.m.notes.push({ code: "movements_left", said: `A box that came over to slide ${to + 1} moves in \`theirs\`; the slide's movements are others in \`now\`, so it came without its own.`, at: { slide: to, unit: "slide", path: [] } });
     if (keys.has("movements") || (brings && isFree)) swap("timing", (el) => this.movements(carried(el), ids));
     else if (ids.gone.size > 0 && own.has("timing")) for (const el of topmost(t, goneWith(t, own.get("timing") ?? 0, ids.gone))) e.cut(el);
   }
@@ -231,10 +231,11 @@ export class Slides {
       for (let k = b - 1; k >= 0; k--) {
         const a = back.get(k);
         const to = a === undefined ? null : this.nowOf(a);
-        if (to === null || cut.has(to)) continue;
-        e.after(entries[to]?.el ?? -1, xml);
+        if (a === undefined || to === null || cut.has(to)) continue;
+        const behind = behindOwn(a, to, m.n.diff);
+        e.after(entries[behind]?.el ?? -1, xml);
         // Behind all that were set in behind the same slide before.
-        let at = this.#order.findIndex((o) => o.now === to) + 1;
+        let at = this.#order.findIndex((o) => o.now === behind) + 1;
         while (this.#order[at]?.now === null) at++;
         this.#order.splice(at, 0, own);
         return;

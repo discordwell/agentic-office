@@ -68,5 +68,5 @@ export { samePart } from "./same-part.ts";
 export { replaceParts, withoutParts } from "./replace.ts";
 export { unreadPart, type UnreadPart } from "./written-parts.ts";
 export { usedParts } from "./used-parts.ts";
-export type { XmlRead } from "./xml-part.ts";
+export { LazyXml, type XmlRead } from "./xml-part.ts";
 export { xmlSize } from "./xml-size.ts";

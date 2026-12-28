@@ -132,7 +132,7 @@ export function captionsFollow(
   now: Box,
   op: { readonly id: OpId; readonly index: number; readonly targets: ReadonlySet<AnchorId> },
 ): void {
-  if (u.piece.kind !== "picture" || u.path.length !== 1 || sameBox(was, now)) return;
+  if (w.ctx.onlyAsked === true || u.piece.kind !== "picture" || u.path.length !== 1 || sameBox(was, now)) return;
   u.slide.pieces.forEach((p, k) => {
     const anchor = anchorAt(w, u.slide, [k]);
     const own = ownOf(p, []);

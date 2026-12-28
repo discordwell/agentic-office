@@ -10,7 +10,7 @@ import type { PieceModel, TableCell } from "../pml/index.ts";
 import { A, descendants, kid, kids } from "../pml/xml.ts";
 import { mergeBody, sourceOf, type BodyActs } from "./body.ts";
 import { childNamed, elAt, withKeys, writeEl } from "./edit.ts";
-import type { Merge } from "./merge.ts";
+import { behindOwn, type Merge } from "./merge.ts";
 import type { Sheet } from "../deck-compare/pieces.ts";
 import { wantedKeys } from "./words.ts";
 
@@ -127,14 +127,15 @@ export function mergeTable(m: Merge, d: TableDiff, n: TableDiff | null, format: 
   });
   const rowSaid = (g: Grid, r: number, k: 0 | 1): string => sharedCols.map((c) => wordsOf(g, r, c[k])).join("\t");
   const ownRows = new Set((n?.rows.added ?? []).map((r) => rowSaid(gn, r, 1)));
-  const behind = (lines: Lines, at: number, inNow_: (a: number) => number | null, gone: ReadonlySet<number>): number | null => {
+  const behind = (lines: Lines, own: Lines | null, at: number, inNow_: (a: number) => number | null, gone: ReadonlySet<number>): number | null => {
     const back = new Map([...lines.pairs].map(([a, b]) => [b, a] as const));
     for (let k = at - 1; k >= 0; k--) {
       const a = back.get(k);
       const to = a === undefined ? null : inNow_(a);
-      if (to !== null && !gone.has(to)) return to;
+      if (a !== undefined && to !== null && !gone.has(to)) return behindOwn(a, to, own);
     }
-    return null;
+    const first = behindOwn(-1, -1, own);
+    return first < 0 ? null : first;
   };
   /** Theirs' cells of a row in now's columns, with those of the columns that come over. */
   const rowOf = (r: number): string => {
@@ -146,7 +147,7 @@ export function mergeTable(m: Merge, d: TableDiff, n: TableDiff | null, format: 
       return cell === undefined ? emptyLike(gn, gn.table.rows.at(-1)?.cells[c]) : carried(sourceOf(gt.sheet, cell.src.token));
     });
     for (const c of newCols) {
-      const [to, cell] = [behind(d.cols, c, colNow, goneCols), gt.table.rows[r]?.cells[c]];
+      const [to, cell] = [behind(d.cols, n?.cols ?? null, c, colNow, goneCols), gt.table.rows[r]?.cells[c]];
       const xml = cell === undefined ? emptyLike(gn, undefined) : carried(sourceOf(gt.sheet, cell.src.token));
       if (to === null) cells[0] = `${xml}${cells[0] ?? ""}`;
       else cells[to] = `${cells[to] ?? ""}${xml}`;
@@ -171,7 +172,7 @@ export function mergeTable(m: Merge, d: TableDiff, n: TableDiff | null, format: 
       gn.table.rows.forEach((row, r) => (goneRows.has(r) || row.cells[c] === undefined ? null : e.cut(row.cells[c].src.token)));
     }
     for (const c of newCols) {
-      const to = behind(d.cols, c, colNow, goneCols);
+      const to = behind(d.cols, n?.cols ?? null, c, colNow, goneCols);
       const col = carried(sourceOf(gt.sheet, gt.cols[c] ?? gt.tbl));
       const first = to === null ? undefined : gn.cols[to];
       if (first === undefined) e.before(gn.cols[0] ?? gn.tbl, col);
@@ -194,7 +195,7 @@ export function mergeTable(m: Merge, d: TableDiff, n: TableDiff | null, format: 
     const [act, to] = [m.act(d.cols, `moved ${a}`), colNow(a)];
     if (act === null || to === null || goneCols.has(to) || (n?.cols.moved.has(a) === true && !m.clash(act, { slide, unit: "column", path: now[1].path, at: to }))) continue;
     goneCols.add(to);
-    const behindIt = behind(d.cols, d.cols.pairs.get(a) ?? 0, colNow, goneCols);
+    const behindIt = behind(d.cols, n?.cols ?? null, d.cols.pairs.get(a) ?? 0, colNow, goneCols);
     const set = (els: readonly (number | undefined)[], holder: number): void => {
       const [el, beside] = [els[to], els[behindIt ?? els.findIndex((_, k) => !goneCols.has(k))]];
       if (el === undefined) return;
@@ -207,7 +208,7 @@ export function mergeTable(m: Merge, d: TableDiff, n: TableDiff | null, format: 
     gn.table.rows.forEach((row, r) => goneRows.has(r) || set(row.cells.map((c) => c.src.token), gn.rows[r] ?? -1));
   }
   const putRow = (b: number, xml: string, gone: ReadonlySet<number>): void => {
-    const to = behind(d.rows, b, rowNow, gone);
+    const to = behind(d.rows, n?.rows ?? null, b, rowNow, gone);
     if (to === null) e.before(gn.rows[0] ?? gn.tbl, xml);
     else e.after(gn.rows[to] ?? gn.tbl, xml);
   };

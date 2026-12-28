@@ -1,6 +1,7 @@
 // A new row copies the row the diff chose (diff/row-model.ts); a column goes in beside the first row's cell,
 // as doc.insert adds one; a deletion names each block by its first three words.
 import type { GridCell, PendingChange, RowBlock } from "@agentic-office/contracts";
+import { keptWith } from "../../../core/kept.ts";
 import type { FolderBase, FolderChange } from "@agentic-office/contracts/folder";
 import type { AnchorId, DocOp, OpId } from "@agentic-office/types";
 import { isCounted, tokenize } from "../../../core/ops/diff.ts";
@@ -46,10 +47,14 @@ const cellTexts = (base: FolderBase, row: RowBlock, gone: Gone = NONE): string[]
       return b !== undefined && "text" in b && b.text.trim() !== "" ? [b.text] : [];
     });
 
-export function rowsOfTable(base: FolderBase, table: AnchorId): RowBlock[] {
-  return [...base.blocks.values()].flatMap(({ block }) =>
-    block.kind === "row" && block.table === table ? [block] : [],
+const rowsBy = keptWith<ReadonlyMap<AnchorId, readonly RowBlock[]>>();
+const NO_ROWS: readonly RowBlock[] = [];
+
+export function rowsOfTable(base: FolderBase, table: AnchorId): readonly RowBlock[] {
+  const by = rowsBy(base.blocks, [], () =>
+    Map.groupBy([...base.blocks.values()].flatMap(({ block }) => (block.kind === "row" ? [block] : [])), (row) => row.table),
   );
+  return by.get(table) ?? NO_ROWS;
 }
 
 /** A block's words as the folder's base has them. */

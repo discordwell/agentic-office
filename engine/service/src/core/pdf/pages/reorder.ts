@@ -15,7 +15,7 @@ import {
   type PdfValue,
 } from "../objects/index.ts";
 import { catalogOf, resolve } from "../read/index.ts";
-import { destOf, destPage } from "./outline.ts";
+import { destOf, destPage } from "../read/destinations.ts";
 
 type PlaceOf = (page: ObjRef | null) => number | null;
 

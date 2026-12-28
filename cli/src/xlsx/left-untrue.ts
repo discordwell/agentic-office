@@ -7,7 +7,7 @@ import { bookPlaces, soughtUntrue, untrueIn, type Book } from "@agentic-office/s
 import { marksOf, marksText } from "@agentic-office/service/core/sheet-write";
 import type { VersionId } from "@agentic-office/types";
 import { leftUntrue, today, type LeftUntrue } from "../left-untrue.ts";
-import { modelOf, type WorkbookLayout } from "./layout.ts";
+import { modelOf, type WorkbookLayout } from "@agentic-office/service/folder/xlsx";
 
 type Opened = Pick<WorkbookLayout, "doc" | "model">;
 type Sought = ReturnType<typeof soughtUntrue>;

@@ -19,8 +19,19 @@ function rootOf(n: Named): number {
   return -1;
 }
 
-/** The definitions of a part's root, by key: each element of `kinds`, keyed by its id attribute. */
+const DEFINED = new WeakMap<Named, ReadonlyMap<string, string>>();
+
+/** The definitions of a part's root, by key: each element of `kinds`, keyed by its id attribute; a part has one kind of kinds. */
 function definitions(
+  n: Named | null,
+  kinds: Readonly<Record<string, string>>,
+): ReadonlyMap<string, string> {
+  const defined = (n === null ? undefined : DEFINED.get(n)) ?? definedIn(n, kinds);
+  if (n !== null) DEFINED.set(n, defined);
+  return defined;
+}
+
+function definedIn(
   n: Named | null,
   kinds: Readonly<Record<string, string>>,
 ): Map<string, string> {
@@ -41,6 +52,7 @@ function differing(
   after: ReadonlyMap<string, string>,
 ): { key: string; how: "added" | "removed" | "changed" }[] {
   const out: { key: string; how: "added" | "removed" | "changed" }[] = [];
+  if (before === after) return out;
   for (const [key, def] of before) {
     const now = after.get(key);
     if (now === undefined) out.push({ key, how: "removed" });

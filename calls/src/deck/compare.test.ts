@@ -2,12 +2,12 @@
 // whichever file is the older, and nothing of what another program only spells its own way.
 import { expect, test } from "vitest";
 import { compare } from "../index.ts";
-import { anew, bullets, deck, image, para, picture, rewritten, run, shape, table, title, type Slide } from "../testing/deck.ts";
+import { anew, bullets, deck, image, para, picture, rewritten, run, shape, table, title, type Slide } from "../testing/decks.ts";
 import type { DeckCompared } from "./types.ts";
 
 async function compared(old: Uint8Array, now: Uint8Array): Promise<DeckCompared> {
   const r = await compare(old, now);
-  if (!r.ok) throw new Error(JSON.stringify(r.refused));
+  if (!r.ok || r.format !== "deck") throw new Error(JSON.stringify(r));
   return r;
 }
 /** Each change in a few words: its kind, its slide in both files, and what it says. */
@@ -28,7 +28,7 @@ test("words, a place and a look on one line are three changes, each with the lin
   const r = await compared(club, now);
   expect(told(r)).toEqual([
     "place 1>1 x 1.00 → x 2.00",
-    "text 1>1 rectangle · x 1.00 y 5.00 w 3.00 h 1.00: Ask at the gate → rectangle · x 2.00 y 5.00 w 3.00 h 1.00: **Ask at the pier**",
+    "text 1>1 rectangle · x 1.00 y 5.00 w 3.00 h 1.00 · anchored top: Ask at the gate → rectangle · x 2.00 y 5.00 w 3.00 h 1.00 · anchored top: **Ask at the pier**",
     "format 1>1 bold",
   ]);
   expect(r.changes.every((c) => c.slideId === 256 && c.shape === 5 && c.oldShape === 5 && c.part === "slide" && c.line !== null)).toBe(true);
@@ -82,5 +82,5 @@ test("a movement that a program lost is named in a note, and one that a hand too
 
 test("a file that is no deck, and one that no program opens, are named by what the caller calls them", async () => {
   const r = await compare(club, new Uint8Array([1, 2, 3]));
-  expect(r.ok ? null : r.refused[0]?.code).toBe("format_not_served");
+  expect(r.ok ? null : r.refused[0]?.code).toBe("file_unreadable");
 });

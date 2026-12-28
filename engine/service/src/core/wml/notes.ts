@@ -1,6 +1,7 @@
 // Note numbers as a reader sees them: footnotes and endnotes each count from 1 in the order the body first
 // refers to them, whatever their w:id (one writer starts real notes at 1, another at 2).
 import type { Piece, Story, WBlock } from "./model.ts";
+import { placesOf } from "./names.ts";
 
 function* piecesOf(pieces: readonly Piece[]): Generator<Piece> {
   for (const p of pieces) {
@@ -19,8 +20,11 @@ export function* allPieces(blocks: readonly WBlock[]): Generator<Piece> {
   }
 }
 
+const MARKS = ["w:footnoteReference", "w:endnoteReference", "w:footnoteRef", "w:endnoteRef"];
+
 export function noteNumbers(stories: readonly Story[]): ReadonlyMap<string, number> {
   const out = new Map<string, number>();
+  if (stories.every((s) => MARKS.every((name) => placesOf(s.named, name).length === 0))) return out;
   const next = { fn: 1, en: 1 };
   const assign = (kind: "fn" | "en", id: string): void => {
     const key = `${kind}:${id}`;

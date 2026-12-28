@@ -186,8 +186,11 @@ const textUnder = (b: TextBlock, listed: ReadonlySet<RevisionKey>): Under[] => [
   ...b.comments,
 ];
 
-/** A table's own, a section break's or an object's: the changes the folder's source put on it (changes.ts). */
-const fixedUnder = (b: TableBlock | SectionMark | OpaqueBlock): readonly PendingChange[] => b.pending ?? [];
+/** A table's own, a section break's or an object's: the changes the folder's source put on it (changes.ts), its comments. */
+const fixedUnder = (b: TableBlock | SectionMark | OpaqueBlock): readonly Under[] => [
+  ...(b.pending ?? []),
+  ...("comments" in b ? (b.comments ?? []) : []),
+];
 
 /** A row's: rows left out before it, its own and its cells' changes, its paragraphs', rows left out after it. */
 function rowUnder(

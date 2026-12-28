@@ -9,7 +9,10 @@ import type { XmlTokens } from "../xml/tokenize.ts";
 
 export interface DeckSide {
   readonly doc: OpenDocument;
+  /** With the table styles that PowerPoint has of its own and a file may only name. */
   readonly deck: DeckModel;
+  /** The model as the file has it. */
+  readonly asRead: DeckModel;
 }
 
 export type SideRead = { readonly ok: true; readonly side: DeckSide } | { readonly ok: false; readonly refusal: PackageRefusal };
@@ -19,7 +22,7 @@ export function sideOf(bytes: Uint8Array, limits: OpenLimits, beside: readonly D
   const opened = beside.length === 0 ? openPackage(bytes, limits, ["presentation"]) : openBeside(bytes, limits, beside.map((s) => s.doc));
   if (!opened.ok) return opened;
   const read = readDeck(opened.doc);
-  return read.ok ? { ok: true, side: { doc: opened.doc, deck: withBuiltInStyles(read.model) } } : read;
+  return read.ok ? { ok: true, side: { doc: opened.doc, deck: withBuiltInStyles(read.model), asRead: read.model } } : read;
 }
 
 /** The tokens of a part that the deck was read from. */

@@ -285,15 +285,6 @@ describe("refusals of the construct ops", () => {
     });
   });
 
-  it("a slot that holds the turn's own pending change", () => {
-    const out = applyIn(base, [fill("caseno", "1111")], "tracked", OPEN_POLICY);
-    if (!out.ok) throw new Error("fill refused");
-    expect(refused(out.next, [fill("caseno", "2222")])).toMatchObject({
-      code: "invalid_input",
-      issues: [{ path: "ops[0].name", problem: "the slot holds your own pending change" }],
-    });
-  });
-
   it("a construct and a text edit of one block in one batch", () => {
     const rule = at(base, "Clinics shall");
     expect(

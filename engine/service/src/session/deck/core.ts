@@ -92,6 +92,7 @@ export function deckCore(deps: DocSessionDeps): DeckCore {
   const applyDeps = {
     fonts: deps.fonts,
     attachments: deps.attachments,
+    ...(deps.policy.onlyAsked === undefined ? {} : { onlyAsked: deps.policy.onlyAsked }),
     like: () => {
       if (like === undefined) {
         const bytes = deps.policy.deckLike?.() ?? null;

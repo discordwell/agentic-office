@@ -115,7 +115,8 @@ function swapsOf(m: Merge, act: Act | null, base: string, theirs: readonly Regio
     }
     for (const x of mine) done.add(x.r);
     const [from, to] = [Math.min(...mine.map((x) => x.r.from), ...others.map((n) => n.from)), Math.max(...mine.map((x) => x.r.to), ...others.map((n) => n.to))];
-    const there = now.find((n) => n.from === n.to && p.r.from === p.r.to && n.from === p.r.from);
+    // Both put words in at one place: now's stand first.
+    const isBeside = p.r.from === p.r.to && now.some((n) => n.from === n.to && n.from === p.r.from);
     if (p.r.from === p.r.to && now.some((n) => n.from <= p.r.from && p.r.from <= n.to && n.text !== "" && holds(n.text, p.r.text) && !base.slice(n.from, n.to).includes(p.r.text))) continue;
     const besideOf = (a: number, b: number): number => (a < b ? a : Math.max(0, a - 1));
     if (others.length === 0) {
@@ -125,8 +126,8 @@ function swapsOf(m: Merge, act: Act | null, base: string, theirs: readonly Regio
       const isPlain = looks.isOne(placeIn(now, p.r.from, true), placeIn(now, p.r.to, false)) || !looks.isKept(p.r.from, p.fromB) || !looks.isKept(p.r.to - 1, p.toB - 1);
       const { from: a, to: b, fromB, toB } = isPlain ? { from: p.r.from, to: p.r.to, fromB: p.fromB, toB: p.toB } : cut;
       const isNew = a === b;
-      // Theirs stand first where now put in words too: who writes on finds their words where they left them.
-      const start = placeIn(now, a, there === undefined);
+      if (isBeside) m.beside(at);
+      const start = placeIn(now, a, true);
       out.push({ from: start, to: isNew ? start : placeIn(now, b, false), fromB, toB, beside: besideOf(a, b) });
       continue;
     }

@@ -19,7 +19,7 @@ import { mergeBody, ownActs, type BodyActs } from "./body.ts";
 import { mergeChart, type ChartAsk } from "./chart.ts";
 import { childNamed, elAt, withKeys, writeEl, type PartEdit } from "./edit.ts";
 import { innerPlane, ownPlace, planeOf, type Plane } from "../deck-compare/plane.ts";
-import type { Merge } from "./merge.ts";
+import { behindOwn, type Merge } from "./merge.ts";
 import { mergeTable } from "./table.ts";
 import { wantedKeys } from "./words.ts";
 import type { El } from "../deck-write/el.ts";
@@ -248,8 +248,13 @@ class SheetMerge {
     const before = known.slice(0, last).reverse();
     for (const x of [...before.filter((y) => y !== null && this.own(y.a)?.moved == null), ...before]) {
       const to = x?.to ?? null;
-      if (to === null || this.#cut.has(to.piece.src.token) || (to.parent === null) !== (parent === null)) continue;
-      this.e.after(outer(t, to.piece.src.token), xml);
+      if (x === null || to === null || this.#cut.has(to.piece.src.token) || (to.parent === null) !== (parent === null)) continue;
+      // Behind those that now put in there too.
+      const beside = (p: PieceAt, k: number): string => [...p.path.slice(0, -1), k].join(".");
+      const own = (ps: readonly PieceAt[] | undefined, p: PieceAt): number[] => (ps ?? []).flatMap((y) => (pathOf(y) === beside(p, y.path.at(-1) ?? 0) ? [y.path.at(-1) ?? 0] : []));
+      const at = behindOwn(x.a.path.at(-1) ?? 0, to.path.at(-1) ?? 0, { gone: own(this.n?.gone, x.a), added: own(this.n?.added, to) });
+      const behind = (this.n?.added ?? []).find((y) => pathOf(y) === beside(to, at)) ?? to;
+      this.e.after(outer(t, behind.piece.src.token), xml);
       return;
     }
     const head = childNamed(t, tree_, "grpSpPr");

@@ -88,6 +88,8 @@ export interface HolderChange extends Change {
   readonly header?: string;
   /** Formula cells that stay as they are, by "sheet!row,col": the batch before wrote them as they are to read. */
   readonly keep?: ReadonlySet<string>;
+  /** A delete that leaves #REF! where a formula read what goes, as Excel does: somebody took the lines out knowingly. */
+  readonly breaks?: true;
 }
 
 export interface PartSplices {

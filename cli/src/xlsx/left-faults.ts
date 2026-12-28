@@ -46,9 +46,8 @@ import { formatA1, parseA1 } from "@agentic-office/types";
 import type { CellModel, SheetModel, WorkbookModel } from "@agentic-office/service/core/sml";
 import type { StillFault, Watch } from "../still-faults.ts";
 import { chartCovers, chartLine, chartsPlaced, chartTextsFault, chartTextsLine, type PlacedChart } from "./charts-over.ts";
-import { sheetPath } from "./layout.ts";
+import { type Sent, sheetPath } from "@agentic-office/service/folder/xlsx";
 import { keptLost, lostIn, lostSaid, type Lost } from "./lost-rows-said.ts";
-import type { Sent } from "./send.ts";
 import { FOLDER, type Where } from "./where.ts";
 
 /** Under this contrast to 1 text can hardly be read; the receipt names every one under 4.5. */

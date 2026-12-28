@@ -4,7 +4,7 @@
 import type { ObjRef } from "@agentic-office/types";
 import { arrayOf, dictOf, nameOf, numOf, pdfArray, pdfDict, pdfNum, type ObjectDoc, type PdfValue } from "../objects/index.ts";
 import type { Copier } from "../pages/copy.ts";
-import { destOf, destPage } from "../pages/outline.ts";
+import { destOf, destPage } from "../read/destinations.ts";
 import { annotsOf } from "../pages/page.ts";
 import { resolve, type PageNode } from "../read/index.ts";
 

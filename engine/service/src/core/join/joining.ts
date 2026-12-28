@@ -1,8 +1,8 @@
 // The joined file while files go into it: the first file's package, and the parts that hold every file's own, as the
 // body, the notes, the styles and the lists do, each written once when the last file is in.
 import type { PartName } from "@agentic-office/types";
-import { evenAndOddPages, NOTE_PARTS, settingsWithNotes, type Named } from "../wml/index.ts";
-import { attr, children, nameElements } from "../wml/names.ts";
+import { evenAndOddPages, NOTE_PARTS, sectionProps, settingsWithNotes, type Named } from "../wml/index.ts";
+import { attr, child, children, nameElements, toggleOn } from "../wml/names.ts";
 import { withSetting } from "../wml/settings.ts";
 import { spliceXml, tokenizeXml, TOKEN, type XmlSplice } from "../xml/index.ts";
 import type { FileRead, Listed } from "./file.ts";
@@ -40,6 +40,21 @@ function lastIn(n: Named, xml: string): XmlSplice {
   return { from: end, to: end, text: xml };
 }
 
+/** The heads and feet of the file whose look all take, for the first section: the references, and whether its first page has its own. */
+export interface GivenHeads {
+  readonly xml: string;
+  readonly firstApart: boolean;
+}
+const NO_HEADS: GivenHeads = { xml: "", firstApart: false };
+
+function headsOf({ n }: FileRead): GivenHeads {
+  const sect = sectionProps(n).at(-1) ?? -1;
+  const title = child(n, sect, "w:titlePg");
+  const shown = sect < 0 ? [] : children(n, sect).filter((c) => /^w:(?:header|footer)Reference$/u.test(n.name[c] ?? ""));
+  const src = new Source(n);
+  return { xml: shown.map((c) => src.element(c)).join(""), firstApart: title >= 0 && toggleOn(n, title) };
+}
+
 export class Joining {
   readonly first: FileRead;
   readonly fill: Filling;
@@ -62,6 +77,10 @@ export class Joining {
   readonly root: Root;
   readonly stylesRoot: Root | null;
   readonly numberingRoot: Root | null;
+  /** The files' page numbers go through, so a count of pages counts them all. */
+  readonly through: boolean;
+  /** Until the first section has them. */
+  #heads: GivenHeads = NO_HEADS;
   /** The headers and footers a section that names none would take from those before it. */
   leaves: ReadonlySet<string> = new Set();
   /** The captions counted so far, by their identifier. */
@@ -72,6 +91,8 @@ export class Joining {
   private readonly once = { people: new Set<string>(), fontTable: new Set<string>() };
 
   constructor(files: readonly FileRead[], first: FileRead, oneLook: boolean) {
+    this.through = files.slice(oneLook ? 2 : 1).some((f) => f.on.numbers && !f.on.page);
+    if (oneLook) this.#heads = headsOf(first);
     this.first = first;
     this.oneLook = oneLook;
     this.fill = new Filling(first.doc);
@@ -90,6 +111,13 @@ export class Joining {
       const n = first.listed.get(kind)?.n;
       if (n !== undefined) for (const c of children(n, n.t.root)) this.isNew(kind, n, c);
     }
+  }
+
+  /** The heads of the file whose look all take, once: the sections after the first go on with them. */
+  headsGiven(): GivenHeads {
+    const heads = this.#heads;
+    this.#heads = NO_HEADS;
+    return heads;
   }
 
   /** Whether an element of a people part or a font table names one the joined file does not hold yet; it does from here on. */

@@ -250,9 +250,9 @@ function onePicture(w: LookWork, t: Target, index: number, id: OpId): RefusalRea
   // A picture drawn again at its own aspect or given a link keeps its image, so its description holds unless one is
   // sent.
   const keeps = !isNew(t) && (t.crop !== undefined || t.aspect !== undefined || t.link !== undefined);
-  if (t.alt === "" && old !== "" && !keeps)
+  if (t.alt === "" && old !== "" && !keeps && w.ctx.onlyAsked !== true)
     return { code: "alt_text_needed", anchor: u.anchor, oldAlt: old };
-  const alt = t.alt === "keep" || (keeps && t.alt === "") ? old : t.alt;
+  const alt = t.alt === "keep" || ((keeps || w.ctx.onlyAsked === true) && t.alt === "") ? old : t.alt;
   const clash = w.d.claim(`picture:${u.slide.key}:${u.path.join(".")}`, index, u.anchor);
   if (clash !== null) return clash;
   const e = w.piece(u.slide, u.piece);

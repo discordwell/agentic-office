@@ -2,7 +2,7 @@
 // alone. The sure ones come first; like ones of many pieces, as a translated deck has whose face is not here, are one
 // line: the first in full, and how many more there are on which slides.
 import type { Standing } from "./faults.ts";
-import { isSure } from "./overlaps.ts";
+import { isSure } from "@agentic-office/deck/overlaps";
 
 /** The words and places a save took out of the file that the folder still holds (lost.ts), each a line of its own. */
 const LOST =

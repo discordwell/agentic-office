@@ -18,7 +18,7 @@ import { plainText } from "../pieces/text.ts";
 import { pieceLabel } from "../pieces/views.ts";
 import type { ChartAsk } from "./chart.ts";
 import { listGrounds, mergeDeck, mergeGround } from "./ground.ts";
-import { Merge, type Clashed } from "./merge.ts";
+import { Merge, type Clashed, type JoinNote } from "./merge.ts";
 import { Slides } from "./slides.ts";
 import { withWholeSpans } from "./spans.ts";
 import { walked, type Walked } from "./turn.ts";
@@ -29,7 +29,7 @@ export interface JoinAsk {
   readonly wanted: (act: Act) => boolean;
 }
 export type DeckJoinOutcome =
-  | { readonly ok: true; readonly bytes: Uint8Array | null; readonly clashes: readonly Clashed[]; readonly notes: readonly { readonly code: string; readonly said: string }[] }
+  | { readonly ok: true; readonly bytes: Uint8Array | null; readonly clashes: readonly Clashed[]; readonly notes: readonly JoinNote[] }
   | { readonly ok: false; readonly why: string };
 
 /** A paragraph's words in the comparison's first deck, by the difference of the body it is in. */
@@ -116,7 +116,7 @@ export function joinDecks(t: Walked, base: DeckSide, now: DeckSide, ask: JoinAsk
   if (!built.ok) return { ok: false, why: built.refusal.detail };
   const apart = new Set<PartName>();
   const spans = withWholeSpans(built.doc, m.tables, (part) => void apart.add(part));
-  for (const part of apart) m.notes.push({ code: "cells_parted", said: `Cells that one of the two joined stand apart on slide ${now.deck.slides.findIndex((s) => s.part === part) + 1}: what the other did there came between them.` });
+  for (const part of apart) m.notes.push({ code: "cells_parted", said: `Cells that one of the two joined stand apart on slide ${now.deck.slides.findIndex((s) => s.part === part) + 1}: what the other did there came between them.`, at: null });
   if (!spans.ok) return { ok: false, why: spans.refusal.detail };
   const done = withFigures(spans.doc, slides.charts);
   if ("why" in done) return { ok: false, why: done.why };

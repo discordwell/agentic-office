@@ -4,6 +4,7 @@ import type { ChangedUnit, CommentEffect, DocState } from "@agentic-office/contr
 import type { AnchorId, CommentKey, StoryScope, ToolActor } from "@agentic-office/types";
 import { byAnchor, shownStories } from "../../core/checks/index.ts";
 import { boundOf, commentFacts } from "../../core/comments/index.ts";
+import { commentsListed } from "../../core/projection/index.ts";
 
 type Written = Pick<CommentEffect, "action" | "on" | "id" | "text">;
 
@@ -24,7 +25,7 @@ export function commentUnits(
   const quoteOf = (on: AnchorId, id: string): string => {
     const at = bound?.at.get(on);
     const b = at === undefined ? undefined : bound?.stories[at.story]?.story.blocks[at.block];
-    return b?.body.k === "text" ? (b.body.comments.find((c) => c.id === id)?.quote ?? "") : "";
+    return b === undefined ? "" : (commentsListed(b.body).find((c) => c.id === id)?.quote ?? "");
   };
   return comments.map((c) => ({
     change: "comment",
@@ -51,7 +52,7 @@ export function commentScopes(comments: readonly Written[], after: DocState): St
   ];
 }
 
-/** The turn's net comment writes against its base: each new comment, each thread newly resolved, each one deleted. */
+/** The turn's net comment writes against its base: each new comment, and each one resolved, opened, reworded or deleted. */
 export function netCommentUnits(base: DocState, draft: DocState, actor: ToolActor): ChangedUnit[] {
   const b = commentFacts(base) ?? new Map();
   const d = commentFacts(draft) ?? new Map();
@@ -66,11 +67,14 @@ export function netCommentUnits(base: DocState, draft: DocState, actor: ToolActo
         id,
         text: now.text,
       });
-    else if (now.replyTo === null && now.resolved && !was.resolved)
-      written.push({ action: "resolve", on: now.on, id, text: now.text });
+    else {
+      if (now.replyTo === null && now.resolved !== was.resolved)
+        written.push({ action: now.resolved ? "resolve" : "reopen", on: now.on, id, text: now.text });
+      if (now.text !== was.text) written.push({ action: "reword", on: now.on, id, text: now.text });
+    }
   }
   for (const [id, was] of b)
-    if (was.replyTo === null && was.on !== null && !d.has(id))
+    if (was.on !== null && !d.has(id) && (was.replyTo === null || d.has(was.replyTo)))
       written.push({ action: "delete", on: was.on, id, text: was.text });
   return commentUnits(written, draft, actor, base);
 }
