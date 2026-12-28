@@ -19,6 +19,7 @@ export const itemOf = {
   /** What stands beside a sheet's cells, by its kind and its place among those of the kind in ThingsDiff. */
   thing: (s: SheetDiff, kind: string, k: number): string => `${kind} ${s.old.key} ${k}`,
   name: (k: number): string => `name ${k}`,
+  pivot: (k: number): string => `pivot ${k}`,
   /** A sheet's own line: its name, whether it is hidden, its panes, the way its pages lie. */
   sheet: (s: SheetDiff): string => `sheet ${s.old.key}`,
   /** The sheet the file opens on. */

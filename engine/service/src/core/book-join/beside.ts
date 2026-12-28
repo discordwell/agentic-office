@@ -109,7 +109,7 @@ export function bringBeside(plan: PartPlan, book: HolderBook, theirs: HolderBook
       const el = a.put === null ? undefined : itsEls[its.indexOf(a.put)];
       if (a.grew !== null) {
         // Its own change in `now` stands, with the lines that it has there.
-        if (at[0] !== undefined && el !== undefined && areas.length > 0 && a.its === null) grown.push(...g.grown(els[at[0]] ?? 0, el, a.grew === "theirs" ? areas : spread(k.areas(all[at[0]] as Thing), areas)));
+        if (at[0] !== undefined && el !== undefined && areas.length > 0 && a.its === null) grown.push(...g.grown(els[at[0]] ?? 0, el, a.grew === "theirs" ? areas : spread(k.areas(all[at[0]] as Thing), areas), a.grew === "both"));
         continue;
       }
       if (a.put !== null && (el === undefined || areas.length === 0)) continue;
@@ -296,8 +296,8 @@ class Grafts {
     return to > from ? sayingOf(text) : "";
   }
 
-  /** An element that stands over the cells it has now, its formulas over what those of both sides read. */
-  grown(el: number, its: number, areas: readonly Area[]): XmlSplice[] {
+  /** An element that stands over the cells it has now, its formulas over what those of `theirs` read, or of `both` sides. */
+  grown(el: number, its: number, areas: readonly Area[], both: boolean): XmlSplice[] {
     const [t, out] = [this.#t, [] as XmlSplice[]];
     const cells = areas.map(areaText).join(" ");
     const name = attrAt(t, el, "sqref") !== null ? "sqref" : attrAt(t, el, "ref") !== null ? "ref" : null;
@@ -311,10 +311,17 @@ class Grafts {
       for (const [k, f] of mine.entries()) {
         const had = textOf(t, f);
         const [led, still] = [ledFormula(textContent(this.#from, others[k] ?? 0), this.#o.sheet.key, this.#o.routes.theirs), had === null ? null : ledFormula(had.text, this.#made.key, this.#o.routes.made)];
-        const both = led === null || still === null ? null : united(still, led);
-        if (had !== null && both !== null && both !== had.text) out.push(textSplice(had, both));
+        const anchor = areas[0]?.top ?? 1;
+        const text = led === null || still === null ? null : both ? united(still, led) : filledFormula(textContent(this.#from, others[k] ?? 0), this.#o.sheet.key, this.#anchorOf(its) ?? anchor, anchor, this.#o.routes.theirs);
+        if (had !== null && text !== null && text !== had.text) out.push(textSplice(had, text));
       }
     return out;
+  }
+
+  /** The first row of a rule of `theirs`, for which its formulas are written. */
+  #anchorOf(el: number): number | undefined {
+    const t = this.#from;
+    return (sqrefAreas(attrAt(t, el, "sqref")?.value ?? attrAt(t, el, "ref")?.value ?? sqrefText(t, el)) ?? [])[0]?.top;
   }
 
   #rel(sheet: SheetModel, id: string): string | undefined {

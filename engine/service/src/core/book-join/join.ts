@@ -55,7 +55,7 @@ export interface LeftOut {
   readonly item: string;
   readonly sheet: SheetKey | null;
   readonly at: Spot | null;
-  readonly why: RefusalReason | "formula_unread" | "kept_cell" | FrameWhy;
+  readonly why: RefusalReason | "formula_unread" | "kept_cell" | "pivot_made" | FrameWhy;
 }
 
 export interface JoinAsk {
@@ -118,7 +118,8 @@ const STILL: Lines = { at: (n) => n, span: (a, b) => [a, b] };
 /** What a side did to a cell, or to a formula that follows lines which that side put in or took out. */
 const isDone = (c: CellDiff): boolean => !c.followed || c.grew === "longer";
 const cellsOf = (s: SheetModel, r: number): readonly CellModel[] => s.cells.row(r);
-const holds = (c: CellModel | undefined): c is CellModel => c !== undefined && (signOf(c) !== "" || c.cached !== null);
+/** A text of blanks alone holds nothing, as the pairing of the lines has it. */
+const holds = (c: CellModel | undefined): c is CellModel => c !== undefined && (signOf(c) !== "" || (c.cached !== null && !(c.cached.kind === "text" && c.cached.s.trim() === "")));
 
 class Joiner {
   readonly clashes: (JoinClash | ThingClash)[] = [];

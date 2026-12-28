@@ -27,6 +27,8 @@ export interface Onto {
 /** One thing that comes over. `T` is the model's: of `theirs` in `put`, of `now` in `cut`. */
 export interface Ask<T> {
   readonly item: string;
+  /** What it was in base; null for one that `theirs` put in. */
+  readonly old: T | null;
   readonly put: T | null;
   readonly cut: readonly T[];
   /** The change that `now` made to the same thing, by its name there. */
@@ -79,16 +81,16 @@ export function asksOf<T>(kind: KindOf<T>, o: Onto): Ask<T>[] {
     if (c.old === null) {
       // Both put one in at the same cells.
       const over = c.now === null || !kind.alone ? [] : own.flatMap((x, n) => (x.old === null && x.now !== null && c.now !== null && isOver(kind, o, c.now, x.now) ? [n] : []));
-      out.push({ item, put: c.now, cut: over.flatMap((n) => own[n]?.now ?? []), its: over[0] === undefined ? null : its(over[0]), grew: null });
+      out.push({ item, old: null, put: c.now, cut: over.flatMap((n) => own[n]?.now ?? []), its: over[0] === undefined ? null : its(over[0]), grew: null });
       continue;
     }
     const n = own.findIndex((x) => x.old === c.old);
     const is = n < 0 ? ((o.meanwhile?.did.stands.get(c.old) as T | undefined) ?? null) : (own[n]?.now ?? null);
-    out.push({ item, put: c.now, cut: is === null ? [] : [is], its: n < 0 ? null : its(n), grew: c.grew !== true ? null : n < 0 ? "theirs" : "both" });
+    out.push({ item, old: c.old, put: c.now, cut: is === null ? [] : [is], its: n < 0 ? null : its(n), grew: c.grew !== true ? null : n < 0 ? "theirs" : "both" });
   }
   // What stands on lines that are new comes with them, without a word of its own.
   const stood = new Set(o.did.stands.values());
   const isNew = (x: T): boolean => { const [a] = kind.areas(x); return a === undefined ? o.meanwhile === null : o.isNew(a.top, a.left); };
-  for (const x of kind.all(o.sheet)) if (!met.has(x) && !stood.has(x) && isNew(x)) out.push({ item: "", put: x, cut: [], its: null, grew: null });
+  for (const x of kind.all(o.sheet)) if (!met.has(x) && !stood.has(x) && isNew(x)) out.push({ item: "", old: null, put: x, cut: [], its: null, grew: null });
   return out;
 }

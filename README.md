@@ -682,14 +682,16 @@ for (const c of seen.changes) console.log(c.kind, c.oldLine, c.line, c.now, c.fo
 seen.moved[0]; // { sheet: "Hires", axis: "rows", from: 2, count: 1, to: 5 }
 ```
 
-`line` and `oldLine` are the lines that `read` shows the place on, and `cells` and `oldCells` the cells. Looks, widths,
-merged cells, rules, comments, links, tables, names, charts and the sheets themselves are told the same way, each in the
-words that `read` has for it and `change` takes.
+`line` and `oldLine` are the lines that `read` shows the place on, or its address where `read` has no line for it, and
+`cells` and `oldCells` the cells. Looks, sizes, hidden rows and columns, merged cells, filters, rules, comments, links,
+tables, names, charts, what a pivot table counts, and how each sheet shows and prints are told the same way, each in the
+words that `change` takes.
 
 A sorted list is one change. A cell that only stands elsewhere since rows went in above it is none. `followed` is on a
 cell whose formula is the one it was, with another value, and on a sum that got longer with its list. `moved` is for a
 program that keeps places in a workbook, as notes beside it: it says where each row, column and sheet of the older file
-is in the newer one, with `to: null` for one that is gone.
+is in the newer one, with `to: null` for one that is gone. Of two rows that are alike in everything, `compare` cannot
+tell which one went, and says the last; `change` knows, and says so.
 
 What only another program's spelling changed is no change: its order of styles, a formula in other letters, a figure's
 last digit. `notes` tells what such a program did all over the file: `values_gone` or `values_new`, where one of the two

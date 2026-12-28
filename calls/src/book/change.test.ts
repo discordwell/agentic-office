@@ -101,6 +101,18 @@ test("rows go into the empty cells under a list that has another beside it, whic
   ]);
 });
 
+test("moved says where the call itself put each line, also of blank ones and of rows that are alike", async () => {
+  const file = book([{ name: "Stock", rows: [["Part", "Count"], ["Bolt", 5], ["Bolt", 5], ["Bolt", 5], ["Nut", 2]] }]);
+  expect((await changed(file, [{ remove: "Stock!2:2" }])).moved.slice(0, 2)).toEqual([
+    { sheet: "Stock", axis: "rows", from: 2, count: 1, to: null },
+    { sheet: "Stock", axis: "rows", from: 3, count: 1_048_574, to: 2 },
+  ]);
+  const wider = await changed(file, [{ into: "Stock", text: "insert 1 column after A" }]);
+  expect(wider.moved).toEqual([{ sheet: "Stock", axis: "columns", from: 2, count: 16_382, to: 3 }]);
+  expect(told(wider)).toEqual([["added", "Stock!B:B", null, "B:B:", 0]]);
+  expect(wider.notes).toEqual([]);
+});
+
 test("rows, columns and cells go, and sheets are renamed, added and copied, with every formula that reads them", async () => {
   const r = await changed(hires, [
     { remove: "Hires!3:3" },

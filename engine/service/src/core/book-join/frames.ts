@@ -86,7 +86,7 @@ export class Frames {
     for (const a of asksOf(CHARTS, o)) {
       const at = a.cut.flatMap((c) => standing(c) ?? [])[0];
       if (a.grew !== null) {
-        if (at !== undefined && a.put !== null && a.its === null) this.#spread(at, a.put, o);
+        if (at !== undefined && a.put !== null && a.its === null) this.#spread(at, a.put, o, a.grew === "both");
         continue;
       }
       const over = ledAreas(o.routes.theirs, o.sheet.key, a.put?.at == null ? [] : [a.put.at]);
@@ -95,7 +95,7 @@ export class Frames {
       const isThere = a.put !== null && made.charts.some((c) => (at === undefined || c === at) && this.#says(c, null, made) === said);
       if (isThere) continue;
       if (a.its !== null && outcome.clashed(a.item, a.its, over.length > 0 ? over : at?.at == null ? [] : [at.at]) === "now") continue;
-      if (at !== undefined) this.#takeOut(at, a.put, o);
+      if (at !== undefined) this.#takeOut(at, a.put, o, a.old !== null && a.put !== null && a.put.series.length === a.old.series.length && a.put.series.every((s, k) => s.values === a.old?.series[k]?.values));
       else if (a.put !== null) {
         const d = drawingOf(this.#plan, part, { used: this.#used, drawings: this.#drawings });
         d.frames.push(this.#frame(a.put, o, d.name, d.top + d.frames.length + 1));
@@ -109,30 +109,31 @@ export class Frames {
     return JSON.stringify([c.kind, c.plots, led(c.title), c.series.map((s) => [led(s.name), led(s.categories), led(s.values)])]);
   }
 
-  /** A chart that stands over what its series read on both sides. */
-  #spread(at: ChartModel, its: ChartModel, o: Onto): void {
+  /** A chart that stands over what its series read in `theirs`, and where `both` gave it lines, on both sides. */
+  #spread(at: ChartModel, its: ChartModel, o: Onto, both: boolean): void {
     const [t, from] = [this.#plan.tokens(at.part), tokensOf(this.#theirs.doc, its.part)];
     const [mine, others] = [descendantsNamed(t, "f"), descendantsNamed(from, "f")];
     if (mine.length !== others.length) return;
     for (const [k, f] of mine.entries()) {
       const had = textOf(t, f);
       const [led, still] = [ledFormula(textContent(from, others[k] ?? 0), o.sheet.key, o.routes.theirs), had === null ? null : ledFormula(had.text, o.key, o.routes.made)];
-      const both = led === null || still === null ? null : united(still, led);
-      if (had !== null && both !== null && both !== had.text) this.#plan.splice(at.part, textSplice(had, both));
+      const text = led === null || still === null ? null : both ? united(still, led) : led.text;
+      if (had !== null && text !== null && text !== had.text) this.#plan.splice(at.part, textSplice(had, text));
     }
   }
 
-  /** The frame of a chart that stands goes, or has the other's in its place. */
-  #takeOut(at: ChartModel, put: ChartModel | null, o: Onto): void {
+  /** The frame of a chart that stands goes, or has the other's in its place; `isStill`: that one reads what base's did. */
+  #takeOut(at: ChartModel, put: ChartModel | null, o: Onto, isStill: boolean): void {
     const t = this.#plan.tokens(at.drawing);
     const anchor = anchorOf(t, at.rid);
     if (anchor === undefined) return;
     const id = Number(attrAt(t, descendantsNamed(t, "cNvPr", anchor)[0] ?? anchor, "id")?.value ?? 2);
-    this.#plan.splice(at.drawing, put === null ? removal(t, anchor) : { ...elementRange(t, anchor), text: this.#frame(put, o, at.drawing, id) });
+    this.#plan.splice(at.drawing, put === null ? removal(t, anchor) : { ...elementRange(t, anchor), text: this.#frame(put, o, at.drawing, id, isStill ? at : null) });
     this.#plan.unrelate(at.drawing, at.rid);
   }
 
-  #frame(c: ChartModel, o: Onto, drawing: PartName, id: number): string {
+  /** `over`: the chart that stands in its place, whose lines its series read too. */
+  #frame(c: ChartModel, o: Onto, drawing: PartName, id: number, over: ChartModel | null = null): string {
     const t = tokensOf(this.#theirs.doc, c.drawing);
     const anchor = anchorOf(t, c.rid);
     if (anchor === undefined) return "";
@@ -144,7 +145,10 @@ export class Frames {
     const lines = new Map<number, string>();
     if (from !== undefined && to !== undefined) {
       const area = { top: line(from, "row") + 1, left: line(from, "col") + 1, bottom: line(to, "row") + 1, right: line(to, "col") + 1 };
-      const [led] = ledAreas(theirs, o.sheet.key, [area]);
+      const [ends] = ledAreas(theirs, o.sheet.key, [area]);
+      // One that keeps its size goes with its first corner.
+      const isSized = /^(?:oneCell|absolute)$/u.test(attrAt(t, anchor, "editAs")?.value ?? "");
+      const led = ends === undefined || !isSized ? ends : { ...ends, bottom: ends.top + area.bottom - area.top, right: ends.left + area.right - area.left };
       if (led !== undefined)
         for (const [corner, row, col] of [[from, led.top, led.left], [to, led.bottom, led.right]] as const) {
           if (corner === from && corner === to && row !== led.top) continue;
@@ -167,7 +171,7 @@ export class Frames {
         if (colon < 0 || resolvePrefix(t, el, name.slice(0, colon)) !== RELS) return value;
         const r = rels.find((x) => x.id === value);
         if (r === undefined) return value;
-        const own = kept.get(value) ?? this.#plan.relate(drawing, r.type, r.part === null || r.external ? { url: r.target } : { part: this.#carrier.part(r.part, (p) => this.#reading(p, o)) });
+        const own = kept.get(value) ?? this.#plan.relate(drawing, r.type, r.part === null || r.external ? { url: r.target } : { part: this.#carrier.part(r.part, (p) => this.#reading(p, o, over)) });
         kept.set(value, own);
         return own;
       },
@@ -176,14 +180,19 @@ export class Frames {
   }
 
   /** A chart's part with what its series read where that stands in the file made. */
-  #reading(part: PartName, o: Onto): string | null {
+  #reading(part: PartName, o: Onto, over: ChartModel | null): string | null {
     const source = this.#carrier.source(part);
     if (source === null) return null;
     const t = tokensOf(this.#theirs.doc, part);
-    const splices = descendantsNamed(t, "f").flatMap((f): XmlSplice[] => {
+    const own = over === null ? null : this.#plan.tokens(over.part);
+    const [reads, theirs] = [own === null ? [] : descendantsNamed(own, "f"), descendantsNamed(t, "f")];
+    const splices = theirs.flatMap((f, k): XmlSplice[] => {
       const body = textOf(t, f);
       const led = body === null || body.text.trim() === "" ? null : ledFormula(body.text, o.sheet.key, o.routes.theirs);
-      return body === null || led === null || led.text === body.text ? [] : [textSplice(body, led.text)];
+      if (body === null || led === null) return [];
+      const still = own === null || reads.length !== theirs.length ? null : ledFormula(textContent(own, reads[k] ?? 0), o.key, o.routes.made);
+      const text = (still === null ? null : united(led, still)) ?? led.text;
+      return text === body.text ? [] : [textSplice(body, text)];
     });
     return spliceXml(source, splices);
   }

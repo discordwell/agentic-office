@@ -7,7 +7,7 @@ import { filledAlike, FormulaReader, isDataTable, readsOwnRow, type BookMaps, ty
 import type { Reordered } from "./line-map.ts";
 import { sortsOf } from "./order.ts";
 import { reasoned } from "./reasons.ts";
-import { mapSheets, type AxisMap, type SheetMap } from "./sheet-map.ts";
+import { mapSheets, type AxisMap, type SheetMap, mapKnown, type KnownMoves } from "./sheet-map.ts";
 import { pairSheets } from "./sheets.ts";
 import { FORMULA, signOf, textSign } from "./signs.ts";
 
@@ -237,6 +237,17 @@ class SheetReader {
       for (let r = 1; r < last(this.#b); r++) if (rows.from(r) === null && !news.has(r) && b.row(r).every((c) => !holds(c))) rowsAdded.push(r);
       for (let r = 1; r < last(this.#a); r++) if (rows.to(r) === null && !gone.has(r) && a.row(r).every((c) => !holds(c))) rowsRemoved.push(r);
     }
+    if (!cols.same) {
+      // Blank columns between others are told as rows are.
+      const blank = (s: SheetModel, told: readonly number[], other: (c: number) => number | null): number[] => {
+        const filled = new Set(s.cells.rowNumbers().flatMap((r) => s.cells.row(r).filter(holds).map((c) => c.at.col)));
+        const [news, out] = [new Set(told), [] as number[]];
+        for (let c = 1; c < (s.used?.right ?? 0); c++) if (other(c) === null && !news.has(c) && !filled.has(c)) out.push(c);
+        return out;
+      };
+      colsAdded.push(...blank(this.#b, colsAdded, (c) => cols.from(c)));
+      colsRemoved.push(...blank(this.#a, colsRemoved, (c) => cols.to(c)));
+    }
     return { old: this.#a, now: this.#b, map: this.#map, rowsAdded, colsAdded, rowsRemoved, colsRemoved, sorts: { rows: sortsOf(this.#a, this.#b, rows), cols: cols.reordered }, cells };
   }
 
@@ -258,9 +269,10 @@ class SheetReader {
   }
 }
 
-export function diffBooks(old: WorkbookModel, now: WorkbookModel): BookDiff {
+/** `known`: where the lines of a sheet went, by whoever moved them; null for one to be told by what stands in it. */
+export function diffBooks(old: WorkbookModel, now: WorkbookModel, known: (old: SheetModel, now: SheetModel) => KnownMoves | null = () => null): BookDiff {
   const paired = pairSheets(old, now);
-  const kept = new Map([...paired].map(([a, b]) => [b, { a, map: mapSheets(a, b) }]));
+  const kept = new Map([...paired].map(([a, b]): [SheetModel, { a: SheetModel; map: SheetMap }] => { const by = known(a, b); return [b, { a, map: by === null ? mapSheets(a, b) : mapKnown(a, b, by) }]; }));
   const sheets = new Map<SheetKey, { now: SheetModel; map: SheetMap }>([...kept].map(([b, { a, map }]) => [a.key, { now: b, map }]));
   const maps: BookMaps = { old, now, sheets };
   const reader = new FormulaReader(maps);

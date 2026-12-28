@@ -100,7 +100,7 @@ async function tried(given: Given, edits: Numbered): Promise<Outcome> {
   if (refused.length > 0) return { ok: false, refused };
   if (saved.end.file === now.file) return { ok: true, made: { file: null, changes: [], moved: [], notes: idle(edits, new Set()) } };
   const written = saved.sent.applied.flatMap((a) => a.edits);
-  const { changes, moved } = changesOf({
+  const { changes, moved, did } = changesOf({
     before: now,
     after: saved.end,
     written,
@@ -110,7 +110,7 @@ async function tried(given: Given, edits: Numbered): Promise<Outcome> {
   const notes = [...[...saved.notes, ...saved.sent.said].map((words): Note => ({ code: "said", line: null, said: sentence(words) })), ...looksLost(now, changes)];
   // What was written on a sheet the call adds is told with the sheet.
   const fresh = new Set(changes.flatMap((c) => (c.part === "sheets" && c.kind === "added" ? [c.sheet] : [])));
-  const told = [...changes.map((c) => c.edit), ...written.flatMap((e) => (e.kind !== "tab" && fresh.has(e.sheet) ? [plan.editOf(e.from)] : []))];
+  const told = [...did, ...written.flatMap((e) => (e.kind !== "tab" && fresh.has(e.sheet) ? [plan.editOf(e.from)] : []))];
   return { ok: true, made: { file: new Uint8Array(saved.end.file.bytes), changes, moved, notes: [...notes, ...idle(edits, new Set(told))] } };
 }
 

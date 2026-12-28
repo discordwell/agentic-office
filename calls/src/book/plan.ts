@@ -24,8 +24,11 @@ export interface Planned {
   readonly beside: readonly SheetEdit[];
   readonly refused: readonly Refusal[];
   /** The edit that something the save says a line of a file asked comes from. */
-  editOf(from: Pick<From, "file" | "lines" | "gone">): number | undefined;
+  editOf(from: Origin): number | undefined;
 }
+
+/** Where in the folder's files something the save wrote comes from. */
+type Origin = Pick<From, "file" | "lines" | "gone"> & Partial<Pick<From, "before">>;
 
 /** Why an edit cannot be read. */
 class Unread extends Error {
@@ -92,7 +95,7 @@ class Plan {
   readonly #lines: ReadonlyMap<string, Laid>;
   readonly #laid: readonly Laid[];
   readonly #files = new Map<string, FileEdits>();
-  readonly #from = new Map<Pick<From, "file" | "lines" | "gone">, number>();
+  readonly #from = new Map<Origin, number>();
   /** The sheets the call renames and adds: by the new name, the one the file has, or null. */
   readonly #names = new Map<string, string | null>();
   /** The cells an edit by address writes, by the edit. */
@@ -136,8 +139,10 @@ class Plan {
     return new Map([...this.#files].map(([path, f]) => [path, f.text()]));
   }
 
-  editOf(from: Pick<From, "file" | "lines" | "gone">): number | undefined {
+  editOf(from: Origin): number | undefined {
     const file = this.#files.get(from.file);
+    // A line that is gone may be named by what it held.
+    if (from.lines.length === 0 && from.before !== undefined && from.before !== "") return this.#from.get(from) ?? file?.was.get(file.lines.indexOf(from.before) + 1);
     const by = (at: number): number | undefined => (from.gone === true ? file?.was.get(at) : (file?.now.get(at) ?? file?.was.get(at)));
     return this.#from.get(from) ?? from.lines.map(by).find((edit) => edit !== undefined);
   }

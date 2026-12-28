@@ -197,6 +197,13 @@ function bring(a: LineAsk, head: Node, byBase: ReadonlyMap<number, Node>, fresh:
       clashes.push({ kind: "gone", base, by: "now" });
       if (a.prefer === "now") continue;
     } else if (!isNew) continue;
+    // A blank line that both put in at one place is one.
+    const beside = node === undefined ? at.after : null;
+    if (base === null && !a.fillsTheirs(t) && beside !== null && beside.now !== null && beside.theirs === null && a.now.from(beside.now) === null && !a.fillsNow(beside.now)) {
+      beside.theirs = t;
+      at = beside;
+      continue;
+    }
     const isOwn = (n: Node | null): n is Node => n !== null && n.now !== null && n.theirs === null && a.fillsNow(n.now) && isNewIn(a.now, n.now);
     let same: Node | null = null;
     let under = at;

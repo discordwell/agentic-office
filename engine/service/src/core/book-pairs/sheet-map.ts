@@ -294,8 +294,34 @@ function pairCols(old: readonly Line[], now: readonly Line[], rows: LineMap | nu
 /** The share of an older sheet's cells found where they stood, from which on its columns are taken to be where they were. */
 const FOUND = 0.95;
 
+/** So few cells that it takes no time to read them twice more. */
+const SMALL = 20_000;
+
 export function mapSheets(old: SheetModel, now: SheetModel): SheetMap {
   return mapLines(rowLines(old), old.cells === now.cells ? null : rowLines(now));
+}
+
+/** Where a program that put lines in and took lines out itself says each went; null for one it took out. */
+export interface KnownMoves {
+  readonly row: (n: number) => number | null;
+  readonly col: (n: number) => number | null;
+  /** From this row, and this column, on they all go as far. */
+  readonly past: { readonly row: number; readonly col: number };
+}
+/** The map of two sheets by what a program did to the one, not by what stands in them. */
+export function mapKnown(old: SheetModel, now: SheetModel, by: KnownMoves): SheetMap {
+  const [had, has] = [byNumber(rowLines(old)), byNumber(rowLines(now))];
+  const columns = (lines: Filled): Set<number> => { const out = new Set<number>(); for (const l of lines.values()) for (const at of l.at) out.add(at); return out; };
+  const axis = (at: (n: number) => number | null, past: number, filled: ReadonlySet<number>, isFilled: ReadonlySet<number>, max: number): AxisMap => {
+    const far = (at(past) ?? past) - past;
+    const [last, is] = [Math.max(0, ...filled), Math.max(0, ...isFilled)];
+    const end = Math.min(max, Math.max(last, is - far, past));
+    const pairs = new Map<number, number>();
+    for (let n = 1; n <= end; n++) { const to = at(n); if (to !== null) pairs.set(n, to); }
+    return axisMap(pairs, { end, isBlank: (n) => !filled.has(n) }, { end: end + far, isBlank: (n) => !isFilled.has(n) });
+  };
+  const map = { rows: axis(by.row, by.past.row, new Set(had.keys()), new Set(has.keys()), MAX_ROWS), cols: axis(by.col, by.past.col, columns(had), columns(has), MAX_COLS) };
+  return apart(map, had, has);
 }
 
 /** `now` null: the sheets hold the same cells. The map is the same read from either of the two. */
@@ -337,7 +363,8 @@ function mapOneWay(old: readonly Line[], now: readonly Line[]): SheetMap {
     return rows;
   };
   const rows = byRows(still.cols);
-  if (best.cost > Math.max(4, cells * (1 - FOUND)))
+  // Of a small sheet every reading is tried; in a large one a column that went elsewhere leaves half of its rows apart.
+  if (best.cost > (cells < SMALL ? 1 : Math.min(cells * (1 - FOUND), Math.min(had.size, has.size) / 2)))
     for (const by of [rows, null]) {
       const cols = pairCols(old, now, by);
       if (!cols.same) byRows(cols);

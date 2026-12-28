@@ -1,21 +1,23 @@
 // What `theirs` did beside the cells brought into the file made, once every line and cell stands: looks, sizes, what is
 // hidden, filters, merged cells, rules, links, comments, charts and tables, then the names and the sheets' own settings.
-import type { SheetKey, XfIndex } from "@agentic-office/types";
-import { itemOf, lookPairs, namesOf, partsOf, thingsOf, type BookDiff, type BookThings, type SheetDiff, type ThingsDiff } from "../book-pairs/index.ts";
+import { formatA1, MAX_COLS, MAX_ROWS, type Area, type SheetKey, type XfIndex } from "@agentic-office/types";
+import { itemOf, lookPairs, namesOf, partsOf, printedAreas, settingsOf, thingsOf, type BookDiff, type BookThings, type SettingDiff, type SheetDiff, type ThingsDiff } from "../book-pairs/index.ts";
 import { PartPlan } from "../deck-write/parts.ts";
-import type { PartEdit } from "../opc/index.ts";
+import { relationshipsOf, type PartEdit } from "../opc/index.ts";
 import type { HolderBook } from "../refs/index.ts";
-import { attrAt, childNamed, childrenNamed, listSplices, removal, tokensOf } from "../refs/sheet-xml.ts";
+import { descendantsNamed } from "../refs/parts/xml.ts";
+import { areaText, attrAt, attrSplice, childNamed, childrenNamed, listSplices, removal, rowsOf, sheetDataOf, tokensOf } from "../refs/sheet-xml.ts";
 import { written } from "../refs/step.ts";
 import { moveStep } from "../sheet-ops/tabs/index.ts";
-import { AFTER_NAMES } from "../sheet-write/print.ts";
-import { pageSplices } from "../sheet-write/page-settings.ts";
+import { AFTER_NAMES, printEdits } from "../sheet-write/print.ts";
+import { rowTagSplices } from "../sheet-write/row-tags.ts";
 import { cellPrefix } from "../sheet-write/rows.ts";
 import { openedEdits, StringTable, visibilityEdits, writeCells, type CellChange } from "../sheet-write/index.ts";
-import { layoutEdit, type LineHidden, type RowHeight } from "../sheet-write/layout.ts";
-import { readWorkbook, type DefinedName, type SheetModel } from "../sml/index.ts";
+import { colsSplice, layoutEdit, type LineHidden, type RowHeight } from "../sheet-write/layout.ts";
+import { readWorkbook, type CellModel, type DefinedName, type PrintFacts, type SheetModel } from "../sml/index.ts";
+import { relOfType } from "../sml/book-parts.ts";
 import { elementRange, spliceXml, type XmlSplice } from "../xml/index.ts";
-import { ledAreas, type Onto } from "./asks.ts";
+import { ledAreas, union, type Onto } from "./asks.ts";
 import { bringBeside } from "./beside.ts";
 import { Carrier } from "./carry.ts";
 import { commentsOf, hasWork, putOn, takeOff, type CommentWork } from "./comments.ts";
@@ -49,7 +51,7 @@ export interface ThingsMade {
 
 /** Widths in characters, and heights in points, that no reader tells apart. */
 const NEAR = 0.35;
-const NOTHING: ThingsDiff = { looks: [], widths: [], heights: [], hidden: { rows: [], cols: [] }, merges: [], filter: null, colours: [], lists: [], notes: [], links: [], tables: [], charts: [], shown: null, stands: new Map() };
+const NOTHING: ThingsDiff = { looks: [], widths: [], heights: [], hidden: { rows: [], cols: [] }, merges: [], filter: null, colours: [], lists: [], notes: [], links: [], tables: [], charts: [], shown: [], bare: { rows: [], cols: [] }, stands: new Map() };
 
 export function joinThings(ask: ThingsAsk): ThingsMade {
   const j = new ThingsJoin(ask);
@@ -72,11 +74,13 @@ class ThingsJoin {
   }
 
   made(): HolderBook {
+    this.#bare();
     const ontos = this.#ontos();
     this.#looks();
     this.#sizes();
     if (ontos.length > 0) this.#standing(ontos);
     this.#names();
+    this.#pivots();
     this.#shown();
     this.#places();
     return this.#book;
@@ -128,13 +132,39 @@ class ThingsJoin {
     return [...kept, ...news];
   }
 
+  /** The last lines that `theirs` took out: emptied by now, they leave no size and no look behind. */
+  #bare(): void {
+    const { trios, wants, routes } = this.#ask;
+    for (const { t, n } of trios) {
+      const { rows, cols } = this.#did.sheets.get(t)?.bare ?? NOTHING.bare;
+      if (rows.length + cols.length === 0) continue;
+      const [made, route] = [this.#sheet(n.now.key), routes.now.sheets.get(n.now.key)];
+      if (made?.part == null || route === undefined) continue;
+      const isFilled = (c: CellModel | undefined): boolean => c !== undefined && (c.input.kind !== "empty" || c.cached !== null);
+      const lines = (axis: "rows" | "cols", from: readonly number[]): Set<number> =>
+        new Set(from.flatMap((base) => {
+          const own = n.map[axis].to(base);
+          const line = own === null || !wants(itemOf.removed(t, axis, base)) ? null : (axis === "rows" ? route.rows : route.cols).at(own);
+          const holds = line !== null && (axis === "rows" ? made.cells.row(line).some(isFilled) : made.cells.rowNumbers().some((r) => isFilled(made.cells.get(r, line))));
+          return line === null || holds ? [] : [line];
+        }));
+      const [goneRows, goneCols] = [lines("rows", rows), lines("cols", cols)];
+      const tokens = tokensOf(this.#book.doc, made.part);
+      const splices: XmlSplice[] = rowsOf(tokens, sheetDataOf(tokens)).flatMap((r) => (goneRows.has(r.row) ? [removal(tokens, r.el)] : r.cells.filter((c) => goneCols.has(c.col)).map((c) => removal(tokens, c.el))));
+      const sized = [...goneCols].filter((c) => made.cols.has(c));
+      if (sized.length > 0) splices.push(colsSplice(tokens, new Map(sized.map((c) => [c, (a) => { a.clear(); a.set("width", String(made.defaultWidth)); }])), cellPrefix(tokens)));
+      if (splices.length > 0) this.#write([{ part: made.part, text: spliceXml(tokens.source, splices) }], "lines that are gone");
+    }
+  }
+
   // Looks of cells.
 
   #looks(): void {
-    const { trios, theirs, wants, routes, did, meanwhile, prefer } = this.#ask;
+    const { trios, theirs, wants, routes, did, meanwhile, prefer, added } = this.#ask;
     const looks = new Looks(theirs, this.#book);
     const [dressed, others] = [lookPairs(did), lookPairs(meanwhile)];
     const writes: CellChange[] = [];
+    const lines: LineLook[] = [];
     for (const { t, n } of trios) {
       const [route, made] = [routes.theirs.sheets.get(t.now.key), this.#sheet(n.now.key)];
       const own = this.#meanwhile.sheets.get(n)?.looks ?? [];
@@ -145,6 +175,11 @@ class ThingsJoin {
         if (!wants(item)) continue;
         const parts = dressed.changed(l.was, l.is);
         const its = partsOf(theirs.model.styles, l.is);
+        const [isCols, isRows] = [l.now.top === 1 && l.now.bottom === MAX_ROWS, l.now.left === 1 && l.now.right === MAX_COLS];
+        if (isCols || isRows) {
+          this.#wholeLines(made, isCols ? "cols" : "rows", isCols ? [l.now.left, l.now.right] : [l.now.top, l.now.bottom], isCols ? route.cols.at : route.rows.at, (xf) => looks.onto(xf, l.is, parts), writes, lines);
+          continue;
+        }
         for (let row = l.now.top; row <= l.now.bottom; row++)
           for (let col = l.now.left; col <= l.now.right; col++) {
             const [r, c] = [route.rows.at(row), route.cols.at(col)];
@@ -168,10 +203,52 @@ class ThingsJoin {
           }
       }
     }
-    if (writes.length === 0) return;
+    // A line that is new, and those of a sheet that is, have the looks that cells nobody has filled yet take.
+    const own = (s: SheetModel, key: SheetKey, axis: "rows" | "cols", from: readonly number[], at: (n: number) => number | null): void => {
+      for (const n of from) {
+        const [xf, line] = [s[axis].get(n)?.xf ?? null, at(n)];
+        if (xf !== null && line !== null) lines.push({ sheet: key, axis, line, xf: looks.of(xf) });
+      }
+    };
+    for (const { t, n, rows, cols } of trios) {
+      const route = routes.theirs.sheets.get(t.now.key);
+      if (route === undefined || this.#sheet(n.now.key) === undefined) continue;
+      own(t.now, n.now.key, "rows", [...rows.fresh], route.rows.at);
+      own(t.now, n.now.key, "cols", [...cols.fresh], route.cols.at);
+    }
+    for (const [its, key] of added) {
+      const s = theirs.model.sheets.find((x) => x.key === its);
+      if (s === undefined) continue;
+      own(s, key, "rows", [...s.rows.keys()], (x) => x);
+      own(s, key, "cols", [...s.cols.keys()], (x) => x);
+    }
+    if (writes.length + lines.length === 0) return;
     const { doc, model } = this.#book;
     const styles = looks.writer.edit();
-    this.#write([...writeCells(doc, model, writes, new StringTable(doc, model)), ...(styles === null ? [] : [styles])], "looks");
+    // One cell may have the look of its column and one of its own: the last holds.
+    const cells = [...new Map(writes.map((w) => [`${w.at.sheet} ${w.at.row},${w.at.col}`, w])).values()];
+    this.#write([...writeCells(doc, model, cells, new StringTable(doc, model)), ...(styles === null ? [] : [styles])], "looks");
+    for (const [key, own] of Map.groupBy(lines, (l) => l.sheet)) {
+      const part = this.#sheet(key)?.part;
+      if (part == null) continue;
+      const t = tokensOf(this.#book.doc, part);
+      const cols = new Map(own.filter((l) => l.axis === "cols").map((l) => [l.line, (a: Map<string, string>) => { a.set("style", String(l.xf)); if (!a.has("width")) a.set("width", String(this.#sheet(key)?.defaultWidth ?? 9)); }] as const));
+      const rows = new Map(own.filter((l) => l.axis === "rows").map((l) => [l.line, { s: String(l.xf), customFormat: "1" }] as const));
+      this.#write([{ part, text: spliceXml(t.source, [...(cols.size === 0 ? [] : [colsSplice(t, cols, cellPrefix(t))]), ...(rows.size === 0 ? [] : rowTagSplices(t, rows, cellPrefix(t)))]) }], "looks of lines");
+    }
+  }
+
+  /** Whole columns or rows given a look, and with them the cells that stand in them. */
+  #wholeLines(made: SheetModel, axis: "rows" | "cols", [first, last]: readonly [number, number], at: (n: number) => number | null, onto: (xf: XfIndex) => XfIndex, writes: CellChange[], lines: LineLook[]): void {
+    for (let n = first; n <= last; n++) {
+      const line = at(n);
+      if (line === null) continue;
+      const had = made[axis].get(line)?.xf ?? (0 as XfIndex);
+      const xf = onto(had);
+      if (xf !== had) lines.push({ sheet: made.key, axis, line, xf });
+      const cells = axis === "rows" ? made.cells.row(line) : made.cells.rowNumbers().flatMap((r) => made.cells.get(r, line) ?? []);
+      for (const c of cells) { const to = onto(c.xf); if (to !== c.xf) writes.push({ at: c.at, xf: to }); }
+    }
   }
 
   // Widths, heights, what is hidden.
@@ -196,13 +273,15 @@ class ThingsJoin {
       };
       const near = (a: number | null, b: number | null): boolean => a === b || (a !== null && b !== null && Math.abs(a - b) <= NEAR);
       byItem("widths", d.widths, own?.widths, near, (c, w) => void set.widths.set(c, w));
-      byItem("widths", d.hidden.cols, own?.hidden.cols, (a, b) => a === b, (line, hidden) => {
-        set.hidden.push({ axis: "cols", line, hidden });
-      });
+      for (const [axis, kind, at] of [["cols", "hidden-cols", route.cols.at], ["rows", "hidden-rows", route.rows.at]] as const)
+        for (const [k, l] of d.hidden[axis].entries()) {
+          if (!wants(itemOf.thing(t, kind, k))) continue;
+          for (let n = 0; n < l.count; n++) {
+            const line = at(l.now + n);
+            if (line !== null && (made[axis].get(line)?.hidden ?? false) !== l.hidden) set.hidden.push({ axis, line, hidden: l.hidden });
+          }
+        }
       byItem("heights", d.heights, own?.heights, near, (r, h, from) => void set.heights.set(r, h === null ? { to: s.rows.get(from)?.size ?? s.defaultHeight ?? USUAL, custom: false, by: "fit" } : { to: h, custom: true }));
-      byItem("heights", d.hidden.rows, own?.hidden.rows, (a, b) => a === b, (line, hidden) => {
-        set.hidden.push({ axis: "rows", line, hidden });
-      });
       // A line that is new comes with its size.
       set.take(s, made, [...rows.fresh], [...cols.fresh], route.rows.at, route.cols.at);
       this.#layout(made, set, undefined);
@@ -228,7 +307,7 @@ class ThingsJoin {
     if (made?.part == null || s.part === null) return;
     const [t, from] = [tokensOf(this.#book.doc, made.part), tokensOf(this.#ask.theirs.doc, s.part)];
     const p = cellPrefix(t);
-    const splices: XmlSplice[] = pageSplices(t, p, made.print, s.print);
+    const splices: XmlSplice[] = [];
     const [usual, its] = [childNamed(t, t.root, "sheetFormatPr"), childNamed(from, from.root, "sheetFormatPr")];
     if (usual !== undefined && its !== undefined) splices.push({ ...elementRange(t, usual), text: grafted(from, its, { prefix: p }) });
     const tab = childNamed(from, from.root, "sheetPr");
@@ -242,6 +321,8 @@ class ThingsJoin {
       splices.push({ from: at, to: at, text: ' showGridLines="0"' });
     }
     if (splices.length > 0) this.#write([{ part: made.part, text: spliceXml(t.source, splices) }], "settings");
+    const now = this.#sheet(key);
+    if (now !== undefined) this.#printed(now, s.print);
   }
 
   // What stands on the cells.
@@ -285,7 +366,7 @@ class ThingsJoin {
   #names(): void {
     const { theirs, wants, routes, added, did } = this.#ask;
     const asks: { readonly item: string; readonly put: DefinedName | null; readonly old: DefinedName | null; readonly grew: boolean }[] = this.#did.names.flatMap((c, k) => (wants(itemOf.name(k)) ? [{ item: itemOf.name(k), put: c.now, old: c.old, grew: c.grew === true }] : []));
-    for (const n of theirs.model.names) if (n.scope !== null && added.has(n.scope) && n.builtin !== "filter_database") asks.push({ item: "", put: n, old: null, grew: false });
+    for (const n of theirs.model.names) if (n.scope !== null && added.has(n.scope) && n.builtin === null) asks.push({ item: "", put: n, old: null, grew: false });
     if (asks.length === 0) return;
     const { doc, model } = this.#book;
     const [t, from] = [tokensOf(doc, model.part), tokensOf(theirs.doc, theirs.model.part)];
@@ -335,20 +416,25 @@ class ThingsJoin {
     const { trios, added, theirs, wants } = this.#ask;
     for (const { t, n } of trios) {
       const item = itemOf.sheet(t);
-      const d = this.#did.sheets.get(t)?.shown;
-      if (d == null || !wants(item)) continue;
-      const [was, is, its] = [t.old, t.now, n.now];
-      const facts = [
-        [(s: SheetModel): unknown => s.state === "visible", () => this.#visible(its.key, is.state === "visible")],
-        [(s: SheetModel): unknown => [s.frozen?.rows ?? 0, s.frozen?.cols ?? 0], () => this.#frozen(its.key, is.frozen)],
-        [(s: SheetModel): unknown => s.print.landscape, () => this.#landscape(its.key, is.print.landscape)],
-      ] as const;
-      for (const [of, bring] of facts) {
-        const [a, b, c] = [was, is, its].map((s) => JSON.stringify(of(s)));
-        if (a === b || b === c) continue;
-        if (c !== a && this.#clash(item, itemOf.sheet(n), its.key, []) === "now") continue;
-        bring();
+      const d = this.#did.sheets.get(t)?.shown ?? [];
+      if (d.length === 0 || !wants(item)) continue;
+      const own = this.#meanwhile.sheets.get(n)?.shown ?? [];
+      const [key, route] = [n.now.key, this.#ask.routes.theirs.sheets.get(t.now.key)];
+      const printed = new Map<string, unknown>();
+      for (const x of d) {
+        const mine = own.find((y) => y.key === x.key);
+        const is = route === undefined ? x.is : ledSetting(x, (areas) => ledAreas(this.#ask.routes.theirs, t.now.key, areas));
+        const made = this.#sheet(key);
+        const has = made === undefined ? undefined : settingsOf(made).get(x.key);
+        if (JSON.stringify(is ?? null) === JSON.stringify(has ?? null)) continue;
+        if (mine !== undefined && mine.grew !== true && x.grew !== true && this.#clash(item, itemOf.sheet(n), key, []) === "now") continue;
+        if (mine !== undefined && x.grew === true && mine.grew !== true) continue;
+        if (x.key === "visible") this.#visible(key, is === true);
+        else if (x.key === "frozen") this.#frozen(key, is as SheetModel["frozen"]);
+        else printed.set(x.key, x.grew === true && mine?.grew === true ? bothOver(x.key, is, has) : is);
       }
+      const s = this.#sheet(key);
+      if (printed.size > 0 && s !== undefined) this.#printed(s, withSettings(s.print, printed));
     }
     for (const [its, key] of added) if (theirs.model.sheets.find((s) => s.key === its)?.state !== "visible") this.#visible(key, false);
   }
@@ -363,11 +449,40 @@ class ThingsJoin {
     const s = this.#sheet(key);
     if (s !== undefined) this.#write([layoutEdit(this.#book.doc, s, new Map(), frozen ?? { rows: 0, cols: 0 })], "panes");
   }
-  #landscape(key: SheetKey, landscape: boolean): void {
-    const s = this.#sheet(key);
-    if (s?.part == null) return;
-    const t = tokensOf(this.#book.doc, s.part);
-    this.#write([{ part: s.part, text: spliceXml(t.source, pageSplices(t, cellPrefix(t), s.print, { ...s.print, landscape })) }], "pages");
+  #printed(s: SheetModel, to: PrintFacts): void {
+    const { doc, model } = this.#book;
+    if (s.part !== null) this.#write(printEdits(doc, model, [{ sheet: s, index: model.sheets.indexOf(s), to }]), "pages");
+  }
+
+  // What pivot tables count.
+
+  #pivots(): void {
+    const { wants, routes } = this.#ask;
+    for (const [k, p] of this.#did.pivots.entries()) {
+      const item = itemOf.pivot(k);
+      if (!wants(item)) continue;
+      const on = p.now === null ? undefined : routes.theirs.sheets.get(p.now.at.sheet)?.to?.key;
+      const own = this.#meanwhile.pivots.findIndex((x) => p.old !== null && x.old?.part === p.old.part);
+      const mine = own < 0 ? undefined : this.#meanwhile.pivots[own];
+      const standing = this.#book.model.kept.find((x) => x.kind === "pivot_table" && x.part === (mine === undefined ? p.old?.part : mine.now?.part));
+      const counts = p.now?.counts ?? null;
+      const [area] = counts === null ? [] : ledAreas(routes.theirs, counts.sheet, [counts.range]);
+      const sheet = counts === null ? undefined : this.#sheet(routes.theirs.sheets.get(counts.sheet)?.to?.key ?? (-1 as SheetKey));
+      if (p.old === null || p.now === null || standing === undefined || area === undefined || sheet === undefined) {
+        this.left.push({ item, sheet: on ?? null, at: null, why: "pivot_made" });
+        continue;
+      }
+      if (mine !== undefined && this.#clash(item, itemOf.pivot(own), on ?? null, [area]) === "now") continue;
+      const cache = relOfType(relationshipsOf(this.#book.doc, standing.part), "pivotCacheDefinition")?.part;
+      const t = cache == null ? null : tokensOf(this.#book.doc, cache);
+      const source = t === null ? undefined : descendantsNamed(t, "worksheetSource")[0];
+      if (cache == null || t === null || source === undefined || attrAt(t, source, "ref") === null) {
+        this.left.push({ item, sheet: on ?? null, at: null, why: "pivot_made" });
+        continue;
+      }
+      const splices = [attrSplice(t, source, "ref", areaText(area)), ...(attrAt(t, source, "sheet") === null ? [] : [attrSplice(t, source, "sheet", sheet.name)])];
+      this.#write([{ part: cache, text: spliceXml(t.source, splices) }], "what a pivot table counts");
+    }
   }
 
   #places(): void {
@@ -390,6 +505,13 @@ class ThingsJoin {
   }
 }
 
+/** The look of a whole column or row. */
+interface LineLook {
+  readonly sheet: SheetKey;
+  readonly axis: "rows" | "cols";
+  readonly line: number;
+  readonly xf: XfIndex;
+}
 /** The usual height of a row, in points. */
 const USUAL = 15;
 
@@ -417,6 +539,26 @@ class Sizes {
       if (own.hidden && made.cols.get(to)?.hidden !== true) this.hidden.push({ axis: "cols", line: to, hidden: true });
     }
   }
+}
+
+/** A setting as it is to be there: rows, columns and cells it names led to where they stand. */
+function ledSetting({ key, is }: SettingDiff, led: (areas: readonly Area[]) => Area[]): unknown {
+  if (key === "area") { const areas = printedAreas(is); return areas === null ? is : led(areas).map((a) => formatA1(a, null)).join(", ") || null; }
+  if (is === null || (key !== "titleRows" && key !== "titleCols")) return is;
+  const { first, last } = is as { readonly first: number; readonly last: number };
+  const isRows = key === "titleRows";
+  const [a] = led([isRows ? { top: first, bottom: last, left: 1, right: MAX_COLS } : { top: 1, bottom: MAX_ROWS, left: first, right: last }]);
+  return a === undefined ? null : isRows ? { first: a.top, last: a.bottom } : { first: a.left, last: a.right };
+}
+/** A print area over the lines that both sides gave it. */
+function bothOver(key: string, a: unknown, b: unknown): unknown {
+  const [x, y] = [printedAreas(a), printedAreas(b)];
+  return key !== "area" || x === null || y === null || x.length !== y.length ? a : x.map((p, k) => formatA1(union(p, y[k] ?? p), null)).join(", ");
+}
+function withSettings(p: PrintFacts, set: ReadonlyMap<string, unknown>): PrintFacts {
+  const out = { ...p, page: { ...p.page } } as Record<string, unknown> & { page: Record<string, unknown> };
+  for (const [key, is] of set) if (["titleRows", "titleCols", "fitWidth", "landscape"].includes(key)) out[key] = is; else out.page[key] = is;
+  return out as unknown as PrintFacts;
 }
 
 const spotOf = (o: Onto, over: ThingClash["over"]): Spot | null => (over[0] === undefined ? null : { sheet: o.sheet.key, row: over[0].top, col: over[0].left });

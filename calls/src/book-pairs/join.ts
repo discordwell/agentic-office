@@ -40,6 +40,7 @@ const WHY: Readonly<Record<string, string>> = {
   formula_unread: "its formula is one that ao does not write",
   over_another: "another one of its kind stands on these cells",
   name_taken: "the file has another thing of its name",
+  pivot_made: "a PivotTable is made in Excel, over the list it counts",
   read_by_formulas: "formulas of the file name the table",
   filled_by_query: "a query fills the table",
   kept_part_refers: "something in the file that ao does not rewrite, as a PivotTable, stands on these cells",

@@ -43,6 +43,8 @@ const KINDS: Readonly<Record<string, () => Promise<Uint8Array> | Uint8Array>> = 
   "a hidden column": () => other({ before: '<cols><col min="2" max="2" width="9" hidden="1" customWidth="1"/></cols>' }),
   "a frozen row": () => other({ before: '<sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>' }),
   "a page that lies": () => other({ after: '<pageSetup orientation="landscape"/>' }),
+  "the look of whole columns": () => saved([hires("looks", "H:H: italic"), hires("looks", "C:C: fill DDEEFF")]),
+  "pages, titles and a print area": () => saved([{ line: "Hires", text: '1. Hires · opens here · prints row 1 atop each page · A4 · one page wide · margins 0.5 in · prints only A1:E6 · footer "&CPage &P"' }]),
   "merged cells": () => saved([hires("looks", "A8:C8: merged")]),
   "a filter": () => saved([hires("looks", "A1:E5: filter")]),
   "a colour rule": () => saved([hires("rules", "conditional D2:D5: red when value > 25")]),
@@ -120,6 +122,23 @@ test("one of several rules is taken back by its id, and the others stand as they
   const id = seen.changes.find((c) => c.line === "rules:Hires!A2:A5")?.id ?? "";
   const r = await joined(both, PLAIN, both, { only: [id] });
   expect(await between(one, r.file)).toEqual([]);
+});
+
+test("a blank column that both sides put in is one", async () => {
+  const wider = await saved([{ into: "Hires", text: "insert 1 column after B" }]);
+  const r = await joined(PLAIN, wider, wider);
+  expect([r.changes, r.clashes]).toEqual([[], []]);
+  expect(r.file).toBe(wider);
+});
+
+test("a row taken back from the end of a table leaves the table, its rule and its chart as they were", async () => {
+  const before = await saved([
+    { into: "Berths", part: "rules", text: "conditional B2:B3: red when value > 8" },
+    { into: "Berths", part: "charts", text: 'chart: column "Metres" · at E2:K16 · categories A2:A3 · series B2:B3 named B1' },
+  ], book([{ ...BERTHS, table: { name: "Quay", ref: "A1:B3", columns: ["Berth", "Metres"] } }]));
+  const after = await saved([{ rows: [{ Berth: "B3", Metres: 7 }], into: "Quay" }], before);
+  const r = await joined(after, before, after);
+  expect(await between(before, r.file)).toEqual([]);
 });
 
 test("a table, a rule and a sum get the row that each side wrote under the list", async () => {

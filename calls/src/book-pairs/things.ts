@@ -1,10 +1,10 @@
 // The changes of what stands beside a workbook's cells, in the words ao's folder has for them: looks, widths, hidden
 // lines, merged cells, filters, rules, comments, links, tables, names, charts and the sheets' own lines.
-import { itemOf, type BookDiff, type BookThings, type LineDiff, type SheetDiff, type ThingsDiff } from "@agentic-office/service/core/book-pairs";
+import { itemOf, type BookDiff, type BookThings, type HiddenDiff, type LineDiff, type PivotFacts, type SheetDiff, type ThingsDiff } from "@agentic-office/service/core/book-pairs";
 import type { ChartModel, ConditionalFormat, DefinedName, Hyperlink, Note, SheetModel, TableModel, Validation, WorkbookModel } from "@agentic-office/service/core/sml";
 import { cellKey, chartsLayout, lookOf, nameLine, PLAIN, tableLine, validationWords } from "@agentic-office/service/ao/xlsx";
 import { columnLetters, formatA1, quoteSheet, type Area } from "@agentic-office/types";
-import { sheetLine } from "./lines.ts";
+import { addressOf, colsText, lineShowing, rowsText, sheetLine } from "./lines.ts";
 import type { BookChange, BookPart } from "../book/types.ts";
 
 export interface Told {
@@ -61,22 +61,6 @@ const numbered = (first: number, last: number): string => (first === last ? Stri
 const lettered = (first: number, last: number): string => (first === last ? columnLetters(first) : `${columnLetters(first)}:${columnLetters(last)}`);
 const size = (n: number): string => String(Math.round(n * 100) / 100);
 
-interface SizeDiff {
-  readonly old: number;
-  readonly now: number;
-  readonly was: string;
-  readonly is: string;
-}
-/** The lines whose size changed and those hidden or shown again, in their order; `shown`: the size of one that shows. */
-function sizesWith<T>(sizes: readonly LineDiff<T>[], hidden: readonly LineDiff<boolean>[], says: (size: T) => string, shown: (n: number) => string): SizeDiff[] {
-  const by = new Map(sizes.map((l): [number, SizeDiff] => [l.now, { old: l.old, now: l.now, was: says(l.was), is: says(l.is) }]));
-  for (const h of hidden) {
-    const own = by.get(h.now);
-    by.set(h.now, { old: h.old, now: h.now, was: h.was ? "hidden" : (own?.was ?? shown(h.now)), is: h.is ? "hidden" : (own?.is ?? shown(h.now)) });
-  }
-  return [...by.values()].sort((a, b) => a.now - b.now);
-}
-
 class SheetThings {
   readonly #old: Side;
   readonly #now: Side;
@@ -112,20 +96,27 @@ class SheetThings {
     );
   }
 
-  /** The widths and what is hidden of the columns, or the heights and what is hidden of the rows, on one line each. */
+  /** The widths of the columns and the heights of the rows on one line each, and a line for every run of them hidden or shown. */
   #sizes(): Told[] {
     const { widths, heights, hidden } = this.#t;
-    const line = (kind: "widths" | "heights", name: (first: number, last: number) => string, lines: readonly SizeDiff[]): Told[] => {
+    const line = <T>(kind: "widths" | "heights", name: (first: number, last: number) => string, lines: readonly LineDiff<T>[], says: (size: T) => string): Told[] => {
       if (lines.length === 0) return [];
       const text = (of: "old" | "now"): string =>
-        `${kind}: ${runs(lines.map((l) => ({ n: l[of], is: of === "old" ? l.was : l.is })), name, (is) => is)}`;
+        `${kind}: ${runs(lines.map((l) => ({ n: l[of], is: of === "old" ? l.was : l.is })), name, says)}`;
       const at = (s: SheetModel): string => `looks:${quoteSheet(s.name)}!${kind}`;
       return this.#told(itemOf.thing(this.#s, kind, 0), "looks", "looks:", { cells: null, text: text("old") }, { cells: null, text: text("now") }, { kind: "format", line: at(this.#now.s), oldLine: at(this.#old.s) });
     };
     const height = (h: number | null): string => (h === null ? "fit" : size(h));
+    const shown = (kind: string, name: (first: number, last: number) => string, lines: readonly HiddenDiff[]): Told[] =>
+      lines.flatMap((l, k) => {
+        const [was, now] = [name(l.old, l.old + l.count - 1), name(l.now, l.now + l.count - 1)];
+        return this.#told(itemOf.thing(this.#s, kind, k), "looks", "looks:", { cells: was, text: `${was}: ${l.hidden ? "shown" : "hidden"}` }, { cells: now, text: `${now}: ${l.hidden ? "hidden" : "shown"}` }, { kind: "format" });
+      });
     return [
-      ...line("widths", lettered, sizesWith(widths, hidden.cols, size, (n) => size(this.#now.s.cols.get(n)?.size ?? this.#now.s.defaultWidth))),
-      ...line("heights", numbered, sizesWith(heights, hidden.rows, height, (n) => height(this.#now.s.heightsByHand.has(n) ? (this.#now.s.rows.get(n)?.size ?? null) : null))),
+      ...line("widths", lettered, widths, size),
+      ...line("heights", numbered, heights, height),
+      ...shown("hidden-cols", colsText, hidden.cols),
+      ...shown("hidden-rows", rowsText, hidden.rows),
     ];
   }
 
@@ -164,8 +155,11 @@ function sheetsTold(d: BookDiff, t: BookThings, news: ReadonlyMap<SheetModel, To
   const own = d.now.sheets.flatMap((sheet): Told[] => {
     const [s, isNew] = [kept.get(sheet), news.get(sheet)];
     if (s === undefined) return isNew === undefined ? [] : [isNew];
-    if (s.old.name === s.now.name && t.sheets.get(s)?.shown == null) return [];
-    return [{ item: itemOf.sheet(s), change: { ...base, kind: "text", line: s.now.name, oldLine: s.old.name, sheet: s.now.name, was: sheetLine(d.old, s.old), now: sheetLine(d.now, s.now) } }];
+    const shown = t.sheets.get(s)?.shown ?? [];
+    if (s.old.name === s.now.name && shown.length === 0) return [];
+    // Titles and a print area that only went along with the lines they name.
+    const follows = s.old.name === s.now.name && shown.every((x) => x.grew === true) ? { followed: true as const } : {};
+    return [{ item: itemOf.sheet(s), change: { ...base, kind: "text", line: s.now.name, oldLine: s.old.name, sheet: s.now.name, was: sheetLine(d.old, s.old), now: sheetLine(d.now, s.now), ...follows } }];
   });
   const places = t.places.map(({ sheet: s, old, now }): Told => ({
     item: itemOf.thing(s, "place", 0),
@@ -178,6 +172,17 @@ function sheetsTold(d: BookDiff, t: BookThings, news: ReadonlyMap<SheetModel, To
 
 /** Every change beside the cells: of the sheets, `news` those that are new among them, of the names, and by sheet. */
 export function thingsTold(d: BookDiff, t: BookThings, news: ReadonlyMap<SheetModel, Told>): { readonly sheets: readonly Told[]; readonly names: readonly Told[]; readonly bySheet: ReadonlyMap<SheetDiff, readonly Told[]> } {
+  const pivots = t.pivots.flatMap((p, k): Told[] => {
+    const said = (m: WorkbookModel, x: PivotFacts | null): { readonly line: string; readonly sheet: string; readonly cells: string; readonly text: string } | null => {
+      const on = (a: PivotFacts["at"] | null): string | null => { const s = m.sheets.find((q) => q.key === a?.sheet); return a === null || s === undefined ? null : addressOf(s, a1(a.range)); };
+      const s = m.sheets.find((q) => q.key === x?.at.sheet);
+      const at = on(x?.at ?? null);
+      return x === null || s === undefined || at === null ? null : { line: lineShowing(m, s, x.at.range.top, x.at.range.left), sheet: s.name, cells: a1(x.at.range), text: `pivot table on ${at} counts ${on(x.counts) ?? "cells outside the workbook"}` };
+    };
+    const [was, now] = [said(d.old, p.old), said(d.now, p.now)];
+    const is = now ?? was;
+    return is === null ? [] : [{ item: itemOf.pivot(k), change: { kind: was === null ? "added" : now === null ? "removed" : "text", part: "cells", line: is.line, oldLine: was?.line ?? null, sheet: is.sheet, cells: is.cells, oldCells: was?.cells ?? null, was: was?.text ?? null, now: now?.text ?? null, held: [], holds: [] } }];
+  });
   const names = t.names.map((n, k): Told => {
     const [was, now] = [n.old, n.now].map((x, side) => (x === null ? null : { text: nameLine(side === 0 ? d.old : d.now, x) }));
     const line = (x: DefinedName | null): string | null => {
@@ -189,5 +194,5 @@ export function thingsTold(d: BookDiff, t: BookThings, news: ReadonlyMap<SheetMo
       change: { kind: was == null ? "added" : now == null ? "removed" : "text", part: "names", line: line(n.now) ?? line(n.old) ?? "", oldLine: line(n.old), sheet: null, cells: null, oldCells: null, was: was?.text ?? null, now: now?.text ?? null, held: [], holds: [], ...(n.grew === true ? { followed: true as const } : {}) },
     };
   });
-  return { sheets: sheetsTold(d, t, news), names, bySheet: new Map([...t.sheets].map(([s, x]) => [s, new SheetThings(d, s, x).all()])) };
+  return { sheets: sheetsTold(d, t, news), names: [...pivots, ...names], bySheet: new Map([...t.sheets].map(([s, x]) => [s, new SheetThings(d, s, x).all()])) };
 }

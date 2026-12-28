@@ -41,7 +41,8 @@ export function linesBy(at: (n: number) => number | null, end: number): Lines {
     const [x, y] = [at(p), at(q)];
     if (p > q || x === null || y === null) return null;
     const { own, places, isRising } = told();
-    if (isRising || p === q) return [x, y];
+    // Lines past the last one that is told by itself stand in their order.
+    if (isRising || p === q || p > end) return [x, y];
     // Among lines in another order: where they hold only one another's places still, all those places; else, as Excel
     // leaves an area that reads some rows of a list that was sorted, the places themselves.
     let [min, max, count] = [Infinity, 0, 0];
