@@ -35,14 +35,19 @@ describe("a part tokenized again where its text changed", () => {
     ["an element round one", all(400, (k) => (k === 9 ? `<w:x xmlns:v="urn:v" v:a="1">${p(k)}</w:x>` : p(k)))],
     ["none left", part("")],
   ];
-  it.each(cases)("gives the tokens and the names a whole reading gives: %s", (_, now) => {
-    const old = whole(was);
+  const readsAsWhole = (before: string, now: string): void => {
+    const old = whole(before);
     nameElements(old);
     const again = tokenizeAgain(old, now);
     if (again === null) throw new Error("the change is inside the root");
     madeFrom(again.tokens, old, again.copied);
     expect(read(again.tokens)).toEqual(read(whole(now)));
     expect(again.tokens.start.at(-1)).toBe(now.length);
+  };
+  it.each(cases)("gives the tokens and the names a whole reading gives: %s", (_, now) => readsAsWhole(was, now));
+
+  it("gives them where one of two paragraphs alike is gone after a change", () => {
+    readsAsWhole(all(401, (k) => p(k > 300 ? k - 1 : k)), all(400, (k) => (k === 3 ? p(k, "New.") : p(k))));
   });
 
   it("takes one of three like elements side by side out of a long stretch that changed at its start too", () => {
@@ -69,6 +74,14 @@ describe("a part tokenized again where its text changed", () => {
     expect(there?.copied.at(-1)).toMatchObject({ from: there?.copied.at(-1)?.at, to: old.count });
     expect(back?.copied.at(-1)).toMatchObject({ from: back?.copied.at(-1)?.at, to: old.count });
     expect(back === null ? null : read(back.tokens)).toEqual(read(old));
+  });
+
+  it("leaves the blocks between two edits at the tokens they were at", () => {
+    const old = whole(was);
+    const now = was.replace("Clause 7 stands", "Clause 7 <w:b/>stands").replace("Clause 390 stands", "Clause 390 <w:b/>stands");
+    const again = tokenizeAgain(old, now);
+    expect(again?.fresh.length).toBe(2);
+    expect(again?.copied.filter((c) => c.at !== c.from)).toEqual([]);
   });
 
   it("says over two changes what is still where it was", () => {

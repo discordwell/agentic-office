@@ -257,7 +257,7 @@ const values = (xs: readonly string[]): string =>
   xs.map((v) => (v === "" ? EMPTY_POINT : oneLine(v))).join(" · ");
 
 /** A chart's words and values, each on a line the save can read back, and its look's lines where ao read it; `file`: a long chart's points. */
-export function chartLines(c: ChartView, look: ChartLook | null = null, file: string | null = null): string[] {
+function chartLines(c: ChartView, look: ChartLook | null, file: string | null): string[] {
   const more = (n: number, shown: number, what: string, where = ""): string =>
     n > shown ? ` · and ${n - shown} more ${what}${where}` : "";
   const asks = (i: number): string => {

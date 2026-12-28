@@ -1,7 +1,7 @@
 // Comments of theirs brought onto now's slides, each under its own author and date, of the kind it was written in, an
 // answer under the one it answers. An author now does not know is listed there.
 import type { PartName } from "@agentic-office/types";
-import type { CommentAt, CommentDiff } from "../deck-compare/comments.ts";
+import { isSame, type CommentAt, type CommentDiff } from "../deck-compare/comments.ts";
 import { relKind, type DeckSide } from "../deck-compare/side.ts";
 import { XML_DECLARATION } from "../opc/edits.ts";
 import { relationshipsOf } from "../opc/index.ts";
@@ -31,20 +31,26 @@ export class Comments {
   }
 
   /** `slide`: now's; `shape`: a shape of theirs by its id there. */
-  merge(c: CommentDiff, all: { readonly now: readonly CommentAt[]; readonly theirs: readonly CommentAt[] }, slide: PartName, shape: (id: number) => number): void {
+  merge(c: CommentDiff, all: { readonly base: readonly CommentAt[]; readonly now: readonly CommentAt[]; readonly theirs: readonly CommentAt[] }, slide: PartName, shape: (id: number) => number): void {
     const act = this.#m.act(c, "comment");
     if (act === null) return;
     const find = (x: CommentAt | null): CommentAt | undefined =>
-      x === null ? undefined : (all.now.find((n) => n.key === x.key && n.author === x.author) ?? all.now.find((n) => n.author === x.author && n.text === x.text));
+      x === null ? undefined : (all.now.find((n) => isSame(n, x)) ?? all.now.find((n) => n.author === x.author && n.text === x.text));
     const [had, there] = [find(c.a), find(c.b)];
     const e = (x: CommentAt) => this.#m.edit(x.part);
     if (c.b === null) {
-      if (had !== undefined) e(had).cut(had.el);
+      if (had === undefined) return;
+      // Somebody answered in now what theirs took out.
+      const known = new Set(all.base.map((x) => x.key));
+      const answered = all.now.some((x) => x.answers === had.key && !known.has(x.key));
+      if (answered && !this.#m.clash(act, null)) return;
+      e(had).cut(had.el);
+      if (had.kind === "old") for (const x of all.now) if (x.answers === had.key && !known.has(x.key)) e(x).cut(x.el);
       return;
     }
     if (c.a !== null) {
       if (had === undefined || (had.text !== c.a.text && had.text !== c.b.text && !this.#m.clash(act, null))) return;
-      e(had).replace(had.el, this.#written(c.b, shape, had));
+      this.#rewrite(had, c.b);
       return;
     }
     if (there !== undefined) return;
@@ -52,8 +58,11 @@ export class Comments {
     const above = find(parent ?? null);
     const xml = this.#written(c.b, shape, undefined);
     if (c.b.kind === "new" && c.b.answers !== null) {
-      // The one it answers came over with its answers in it, or is gone.
-      if (above === undefined) return;
+      // The one it answers came over with its answers in it, or now took it out.
+      if (above === undefined) {
+        if (parent !== undefined && all.base.some((x) => x.key === parent.key)) this.#m.lost(act);
+        return;
+      }
       const t = this.#m.now.tokens(above.part);
       const list = childNamed(t, above.el, "replyLst");
       if (list !== undefined) e(above).append(list, xml);
@@ -64,8 +73,19 @@ export class Comments {
   }
 
   /** A comment on a slide that came over whole, whose shapes keep their ids. */
-  bring(c: CommentAt, slide: PartName): void {
-    this.#put(c, slide, this.#written(c, (id) => id, undefined));
+  bring(c: CommentAt, slide: PartName, id: number): void {
+    this.#put(c, slide, this.#written(c, (x) => x, undefined).replace(/(<pc:sldMk\b[^>]*?\bsldId=")\d+"/gu, (_, a: string) => `${a}${id}"`));
+  }
+
+  /** Theirs' words and state of a comment now has, its answers left as now has them. */
+  #rewrite(had: CommentAt, c: CommentAt): void {
+    const e = this.#m.edit(had.part);
+    if (had.kind !== c.kind) return;
+    const [t, tt] = [e.t, this.#m.theirs.tokens(c.part)];
+    const name = c.kind === "new" ? "txBody" : "text";
+    const [own, theirs] = [childNamed(t, had.el, name), childNamed(tt, c.el, name)];
+    if (own !== undefined && theirs !== undefined && had.text !== c.text) e.replace(own, this.#source(tt, theirs));
+    if (had.settled !== c.settled) e.attribute(had.el, c.kind === "new" ? "status" : "done", attr(tt, c.el, c.kind === "new" ? "status" : "done") ?? null);
   }
 
   #put(c: CommentAt, slide: PartName, xml: string): void {

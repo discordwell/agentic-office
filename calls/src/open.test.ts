@@ -36,6 +36,19 @@ test("what a caller does with its bytes, or with an answer, changes no later ans
   expect(await reading(FILE())).toEqual(again);
 });
 
+test("a version of a file held open, saved by another program, answers as one read alone", async () => {
+  const clause = (k: number, words = `Clause ${k} stands as it was agreed between the two of them.`): string => para(run(words));
+  const all = Array.from({ length: 900 }, (_, k) => clause(k));
+  const theirs = word([...all.slice(0, 300), clause(300, "Clause 300 is theirs."), ...all.slice(301, 600), ...all.slice(601), clause(900)].join(""));
+  await reading(word(all.join("")));
+  const beside = await reading(theirs);
+  const edit = [{ line: beside.lines[450]?.line ?? "", text: "Clause 450 is ours." }];
+  const changedBeside = await changed(theirs, edit, { tracked: true });
+  forget();
+  expect(await reading(theirs)).toEqual(beside);
+  expect(await changed(theirs, edit, { tracked: true })).toEqual(changedBeside);
+});
+
 const KINDS: [string, Uint8Array, (r: Reading) => Edit][] = [
   ["a Word file", FILE(), (r) => ({ line: r.lines[0]?.line ?? "", text: "The licence runs for two years." })],
   ["a workbook", book({ Hires: [["Boat", "Fee"], ["Gig", 27], ["Skiff", 30]] }), () => ({ cell: "Hires!B2", value: 31 })],

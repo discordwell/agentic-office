@@ -35,7 +35,12 @@ export function wordCounts(
 }
 
 /** The lengths of the longest common subsequence's complement on each side: [deleted, inserted]. */
-function wordDiff(before: readonly string[], after: readonly string[]): [number, number] {
+function wordDiff(was: readonly string[], now: readonly string[]): [number, number] {
+  let from = 0;
+  while (from < was.length && from < now.length && was[from] === now[from]) from++;
+  let back = 0;
+  while (back < was.length - from && back < now.length - from && was.at(-1 - back) === now.at(-1 - back)) back++;
+  const [before, after] = [was, now].map((x) => x.slice(from, x.length - back)) as [string[], string[]];
   const n = before.length;
   const m = after.length;
   let prev = Array.from({ length: m + 1 }, () => 0);

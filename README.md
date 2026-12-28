@@ -922,6 +922,16 @@ one.clashes; // [], where the script changed other words
 one.differs.map((c) => c.slide); // [3, 7], the slides the person's program has to show anew
 ```
 
+`change` gives the same list for the file it gives back. A cell's change names the `cell` and has its words; a chart's
+title, its axes' titles and each series are a change each; a box or a slide put in or taken out is one change with all its
+lines. Numbers of a list that follow from a line put in or taken out are no change: a note, `renumbered`, names them.
+Comments, movements, sections, the words and looks of masters and layouts, and the theme are compared and joined too.
+
+`{ base: after, theirs: before, now }` takes back what was done between `before` and `after`, all of it or `only` some,
+days later too. A slide copied from another deck brings its pictures, layout, master, theme and packed fonts, and takes
+them along when it is taken back. Where both sides put in a slide or a box under one number, that of `now` keeps it, and
+`moved` says which one that of `theirs` has in the file: `[{ slideId: 259, shape: null, to: { slideId: 260, shape: null } }]`.
+
 What a program that wrote the whole file anew spells otherwise, as a place its layout gives or a theme's colour as a
 figure, is no change where the slide looks the same. What that program lost stays in the file and is named in `notes`.
 
