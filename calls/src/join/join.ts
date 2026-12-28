@@ -10,6 +10,7 @@ import { signatureNotes } from "../kept.ts";
 import type { Laid, Layout } from "../layout.ts";
 import type { JoinOptions, Note, Refusal, Refused, Versions, WordChange, WordClash, WordJoined } from "../types.ts";
 import { askedIn, type Chosen } from "./asked.ts";
+import { lostWords } from "./counted.ts";
 import { remarksOf } from "./remarks.ts";
 
 const refusal = (code: string, said: string): Refused => ({ ok: false, refused: [{ edit: null, code, said }] });
@@ -61,6 +62,14 @@ export async function joinWord({ base, theirs, now }: Versions, options: JoinOpt
   // What the program that wrote `theirs` did all through it is not there for a person to take back.
   const differs = changesBetween(T, F, pairsOf(T, F), ({ name, was, now }) => did.habit({ name, was: now, now: was }));
   const clashes = clashesOf(made.clashes, did.changes, { B, T, N, F }, prefer);
+  const met = new Set(made.clashes.flatMap((m) => [m, ...(m.more ?? []).map((x) => ({ ...m, ...x }))].flatMap((x) => [lineAt(B, x, "base"), lineAt(T, x, "theirs"), lineAt(N, x, "now")].flatMap((l) => l ?? []))));
+  const named = new Set(did.changes.flatMap((c) => [`b ${c.oldLine ?? ""}`, `t ${c.line ?? ""}`]));
+  const own = new Set(B.lines);
+  const lost = lostWords({ base: B, theirs: T, now: N, file: F, told: (l) => !did.anew || named.has(`${own.has(l) ? "b" : "t"} ${l.line}`), whole: chosen === null, met });
+  if (lost.length > 0) {
+    const some = lost.slice(0, 5).map((w) => `"${w}"`).join(", ");
+    return { ok: false, refused: [{ edit: null, code: "words_lost", said: `The files could not be made one: ${some} would stand in the file another number of times than the two sides have it, and no clash says so. That is a fault of ao.`, words: lost }] };
+  }
   const notes: Note[] = [
     ...did.notes,
     ...unknownIds(unknown),
@@ -101,11 +110,14 @@ function partsOf([B, T, N]: readonly [Layout, Layout, Layout], theirs: Pairs, no
     };
     const [t, n] = scope === "body" ? (["body", "body"] as const) : [there(theirs, T), there(now, N)];
     const elements = (p: Pairs, to: Laid["scope"] | null): Map<number, number> => {
-      const out = new Map<number, number>();
+      const [out, taken] = [new Map<number, number>(), new Set<number>()];
       // A paragraph's own line goes before one of an object or a section's end that stands in it.
       for (const l of [...lines].sort((x, y) => Number(apart(x)) - Number(apart(y)))) {
         const x = p.nowOf.get(l);
-        if (x !== undefined && x.scope === to && l.el >= 0 && x.el >= 0 && !out.has(l.el)) out.set(l.el, x.el);
+        // A section's end can have gone from one paragraph to another that is there still: that one is itself.
+        if (x === undefined || x.scope !== to || l.el < 0 || x.el < 0 || out.has(l.el) || taken.has(x.el)) continue;
+        out.set(l.el, x.el);
+        taken.add(x.el);
       }
       return out;
     };
@@ -139,12 +151,6 @@ const lineAt = (l: Layout, m: PlacedMet, side: "base" | "theirs" | "now"): Laid 
   // The line of a cell's paragraph is its row's: the last one that begins at or before it.
   return own.find((x) => x.el === el && !apart(x)) ?? own.find((x) => x.el === el) ?? own.at(-1);
 };
-/** The name in the file given back of a line of `now`. */
-const lineIn = (F: Layout, N: Layout, l: Laid | undefined): string | null => {
-  if (l === undefined) return null;
-  return pairsOf(N, F).nowOf.get(l)?.line ?? null;
-};
-
 function clashesOf(
   met: readonly PlacedMet[],
   changes: readonly WordChange[],

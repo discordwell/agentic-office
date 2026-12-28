@@ -8,7 +8,7 @@
 // holds in two forms, DrawingML and VML (mc:AlternateContent), stands in both. And the marks of a field, a list of
 // contents over several paragraphs too: the insertions, or the deletions, of one author and date that hold its begin,
 // its code and its end, since some of them alone would leave half a field; those that hold only what it shows stay apart.
-import { attr, child, children, otherForm, type Named } from "../../wml/names.ts";
+import { attr, child, children, otherForm, placesAmong, placesWithin, type Named } from "../../wml/names.ts";
 import { TOKEN } from "../../xml/index.ts";
 
 const HALVES = new Set(["w:ins", "w:del"]);
@@ -83,10 +83,12 @@ export function repeats(n: Named, at: number): number {
 }
 
 const heads = new WeakMap<Named, ReadonlyMap<number, number>>();
+const FIELD_MARKS = ["w:fldChar", "w:instrText", "w:delInstrText"];
+const NONE: ReadonlyMap<number, number> = new Map();
 
 /** By insertion or deletion that holds a mark or the code of a field, the first of those that hold the same field's. */
 function fieldHeads(n: Named): ReadonlyMap<number, number> {
-  const hit = heads.get(n);
+  const hit = heads.get(n) ?? (placesAmong(n, [...HALVES]).some((el) => FIELD_MARKS.some((name) => placesWithin(n, name, el, n.t.pair[el] ?? el).length > 0)) ? undefined : NONE);
   if (hit !== undefined) return hit;
   const up = new Map<number, number>();
   const root = (el: number): number => {
@@ -94,10 +96,8 @@ function fieldHeads(n: Named): ReadonlyMap<number, number> {
     return to === el ? el : root(to);
   };
   const open: Set<number>[] = [];
-  for (let i = 0; i < n.t.count; i++) {
-    const name = n.name[i];
-    if (n.t.kind[i] === TOKEN.end || (name !== "w:fldChar" && name !== "w:instrText" && name !== "w:delInstrText")) continue;
-    const type = name === "w:fldChar" ? attr(n, i, "w", "fldCharType") : null;
+  for (const i of placesAmong(n, FIELD_MARKS)) {
+    const type = n.name[i] === "w:fldChar" ? attr(n, i, "w", "fldCharType") : null;
     if (type === "begin") open.push(new Set());
     const held = open.at(-1);
     for (let a = n.t.parent[i] ?? -1; a >= 0 && n.name[a] !== "w:p"; a = n.t.parent[a] ?? -1) if (HALVES.has(n.name[a] ?? "")) held?.add(firstHalf(n, a));

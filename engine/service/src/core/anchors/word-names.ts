@@ -5,12 +5,12 @@
 import type { OpenDocument } from "@agentic-office/contracts";
 import { atOnce, type Steps } from "@agentic-office/contracts/turns";
 import type { AnchorEntry, AnchorMap, BlockPath } from "@agentic-office/types";
-import { keptSteps, keptWith } from "../kept.ts";
+import { keptInTurn, keptSteps, keptWith } from "../kept.ts";
 import type { DocView, StoryView, ViewBlock, ViewSource } from "../projection/model.ts";
 import { viewSteps } from "../projection/view.ts";
 import { attr, child, wVal, type Named, type WBlock, type WCell, type WRow } from "../wml/index.ts";
 import { entriesAt } from "./bind.ts";
-import { namedByWords, NamedMap, placedBy, storedSteps, type UnitName } from "./named.ts";
+import { anchorsNamed, namedByWords, NamedMap, placedBy, StoredNames, type UnitName } from "./named.ts";
 
 /** Ids below this are counted up from 1, as Google Docs writes them: places that move, and no paragraph's own. */
 const COUNTED = 0x10000;
@@ -56,10 +56,10 @@ function ownWords(b: ViewBlock): string {
 
 const keyOf = (path: BlockPath): string => path.join(".");
 
-/** The words under each table, row and cell of a story, by its path. */
-function wordsWithin(story: StoryView): Map<string, string> {
+/** The words under each table, row and cell among these blocks, by its path. */
+function wordsWithin(blocks: readonly ViewBlock[]): Map<string, string> {
   const out = new Map<string, string>();
-  for (const b of story.blocks) {
+  for (const b of blocks) {
     if (b.path.length < 2) continue;
     const words = ownWords(b);
     if (words === "") continue;
@@ -75,6 +75,13 @@ function wordsWithin(story: StoryView): Map<string, string> {
 /** What stands before a block: the words last read in the nearest container round it that has any. */
 class Before {
   readonly #by = new Map<string, string>();
+  /** `words`: those last read in the story itself, "" for none. */
+  constructor(words: string) {
+    if (words !== "") this.#by.set("", words);
+  }
+  get last(): string {
+    return this.#by.get("") ?? "";
+  }
   of(path: BlockPath): string {
     for (let k = path.length - 1; k >= 0; k--) {
       const words = this.#by.get(keyOf(path.slice(0, k)));
@@ -100,13 +107,21 @@ const KIND: Readonly<Record<ViewSource["k"], string>> = {
 };
 
 const unitOf = keptWith<UnitName>();
+const unitsBy = keptInTurn<readonly UnitName[], string>();
 
-function* storyNames(story: StoryView, n: Named): Steps<UnitName[]> {
+/** The names of a story's blocks, by runs that each hold their tables whole: of what is before one, its last words tell. */
+function storyNames(story: StoryView, n: Named): Iterable<readonly UnitName[]> {
   const part = story.scope.replace(/\d+$/u, "");
-  const within = wordsWithin(story);
-  const before = new Before();
+  return unitsBy(story.blocks, [part], "", (from, to, words) => {
+    const before = new Before(words);
+    return { made: unitsIn(part, story.blocks.slice(from, to), n, before), left: before.last };
+  });
+}
+
+function unitsIn(part: string, blocks: readonly ViewBlock[], n: Named, before: Before): UnitName[] {
+  const within = wordsWithin(blocks);
   const labels = new Map<string, string>();
-  const name = (b: ViewBlock): UnitName => {
+  return blocks.map((b): UnitName => {
     const cell = b.body.k === "cell";
     const kind = `${part} ${cell ? "cell" : KIND[b.source.k]}`;
     const words = ownWords(b) || (within.get(keyOf(b.path)) ?? "");
@@ -126,27 +141,25 @@ function* storyNames(story: StoryView, n: Named): Steps<UnitName[]> {
     const place = `${label}\u0001${b.body.column}`;
     before.read(b.path, place);
     return { ...namedByWords(kind, words, place, id), place };
-  };
-  const out: UnitName[] = [];
-  for (const b of story.blocks) {
-    yield;
-    out.push(name(b));
-  }
-  return out;
+  });
 }
 
-/** Each block's name, story by story in the view's order. */
-const wordNames = (view: DocView): Steps<readonly string[]> => namesBy(view, [], () => namesIn(view));
-const namesBy = keptSteps<readonly string[]>();
+/** Each block's name, story by story in the view's order, by runs of them. */
+const wordNames = (view: DocView): Steps<readonly (readonly string[])[]> => namesBy(view, [], () => namesIn(view));
+const namesBy = keptSteps<readonly (readonly string[])[]>();
 
-function* namesIn(view: DocView): Steps<readonly string[]> {
+function* namesIn(view: DocView): Steps<(readonly string[])[]> {
   const parts = new Map(view.wdoc.stories.map((s) => [s.scope, s.named] as const));
-  const names: UnitName[] = [];
+  const stored = new StoredNames();
+  const out: (readonly string[])[] = [];
   for (const s of view.stories) {
     const n = parts.get(s.scope);
-    for (const name of n === undefined ? s.blocks.map(() => namedByWords(s.scope, "", "")) : yield* storyNames(s, n)) names.push(name);
+    for (const run of n === undefined ? [s.blocks.map(() => namedByWords(s.scope, "", ""))] : storyNames(s, n)) {
+      out.push(stored.ofRun(run));
+      yield;
+    }
   }
-  return yield* storedSteps(names);
+  return out;
 }
 
 /** The anchors of a document no map is kept of, the units of `last`, its file's last known version, keeping theirs. */
@@ -157,9 +170,10 @@ export function* anchorSteps(doc: OpenDocument, last?: AnchorMap): Steps<AnchorM
   const view = yield* viewSteps(doc);
   const blocks = view.stories.flatMap((s) => s.blocks);
   const map = new NamedMap(last);
-  const names = yield* wordNames(view);
+  const runs = yield* wordNames(view);
+  const names = runs.flat();
   yield;
-  const anchors = map.anchors(names);
+  const anchors = last === undefined ? anchorsNamed(runs) : map.anchors(names);
   yield;
   return map.of(
     names.flatMap((name, i): AnchorEntry[] => {
@@ -173,11 +187,13 @@ export function* anchorSteps(doc: OpenDocument, last?: AnchorMap): Steps<AnchorM
 /** The map with each entry's name in the document as it is, to be stored with its version. */
 export function* withWordNames(doc: OpenDocument, map: AnchorMap): Steps<AnchorMap> {
   const view = yield* viewSteps(doc);
-  const names = yield* wordNames(view);
+  const names = (yield* wordNames(view)).flat();
   yield;
-  const named = new Map(entriesAt(map.entries, view.stories.flatMap((s) => s.blocks)).flatMap((e, i) => (e === undefined ? [] : [[e, names[i]] as const])));
-  const entries = map.entries.map((e): AnchorEntry => {
-    const name = named.get(e);
+  const found = entriesAt(map.entries, view.stories.flatMap((s) => s.blocks));
+  const inTurn = found.length === map.entries.length && found.every((e, i) => e === map.entries[i]);
+  const named = inTurn ? null : new Map(found.flatMap((e, i) => (e === undefined ? [] : [[e, names[i]] as const])));
+  const entries = map.entries.map((e, i): AnchorEntry => {
+    const name = named === null ? names[i] : named.get(e);
     return name === undefined || name === e.name ? e : { ...e, name };
   });
   return { entries, retired: map.retired };

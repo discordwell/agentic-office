@@ -24,7 +24,7 @@ export {
   formattedBlocks,
   keyedStories,
   kindOnly,
-  labelsOf,
+  relabelled,
   shownStories,
   tableBlocks,
   tablesIn,

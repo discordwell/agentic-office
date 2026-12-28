@@ -153,7 +153,7 @@ export function landWrite(
     ...formats.map((u) => u.anchor),
     ...(effect.reshaped ?? []).map((r) => r.anchor),
   ].flatMap((a) => {
-    const scope = facts.scopes.get(a);
+    const scope = facts.after.get(a)?.scope;
     return scope === undefined ? [] : [scope];
   });
   const surfaces = surfacesOf(was, now, facts.diffs, [

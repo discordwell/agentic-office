@@ -12,9 +12,11 @@ import type {
 } from "@agentic-office/types";
 import { bindAnchors } from "../../anchors/bind.ts";
 import { issuedBy, mintForOp } from "../../anchors/mint.ts";
+import { partAt } from "../../kept.ts";
 import type { DocView, ViewBlock } from "../../projection/model.ts";
 import { viewOf } from "../../projection/view.ts";
 import { placesOf, type Named } from "../../wml/index.ts";
+import { sourceToken } from "../registry/blocks.ts";
 import { IDENTITY_NAMES, nthOf, type Survivors } from "./survivors.ts";
 
 /** The source of a view block as (element name, token index, what of it the block shows). */
@@ -58,8 +60,9 @@ function keys(
 const strays = (was: Named, now: Named, left: Survivors | undefined): ReadonlySet<number> =>
   new Set(
     IDENTITY_NAMES.flatMap((name) => {
-      const before = placesOf(was, name);
-      return placesOf(now, name).filter((el, nth) => before[left?.old(name, nth) ?? nth] !== el);
+      const [before, after] = [placesOf(was, name), placesOf(now, name)];
+      if (left?.all(name) !== false && (before === after || partAt(after, before) === after.length)) return [];
+      return after.filter((el, nth) => before[left?.old(name, nth) ?? nth] !== el);
     }),
   );
 
@@ -73,9 +76,10 @@ function unmoved(before: DocView, after: DocView, survivors: ReadonlyMap<PartNam
     blocks += was.blocks.length;
     const left = survivors.get(was.part);
     const strayed = strays(m, n, left);
+    if (strayed.size === 0 && partAt(was.blocks, now.blocks) === was.blocks.length) return true;
     return was.blocks.every((b, i) => {
       const c = now.blocks[i];
-      if (b === c && (strayed.size === 0 || !strayed.has(identity(b)[1]))) return true;
+      if (b === c && (strayed.size === 0 || !strayed.has(sourceToken(b.source)))) return true;
       if (c === undefined || b.path.length !== c.path.length || !b.path.every((x, p) => x === c.path[p])) return false;
       const [[name, el, what], [name2, el2, what2]] = [identity(b), identity(c)];
       const nth = nthOf(n, name2, el2);

@@ -24,10 +24,10 @@ import {
 function loosed(bound: BoundDoc, left: ReadonlySet<AnchorId>): Set<string> {
   const out = movable(bound, left);
   const taken = new Set<number>();
-  for (const s of bound.stories)
+  for (const s of bound.stories.filter((x) => x.story.scope === "cmt"))
     s.story.blocks.forEach((b, i) => {
       const anchor = s.anchors[i];
-      if (b.source.k === "p" && b.scope === "cmt" && anchor !== undefined && left.has(anchor))
+      if (b.source.k === "p" && anchor !== undefined && left.has(anchor))
         taken.add(b.source.para.at);
     });
   const struck = struckMarks(bound.view.wdoc, PENDING);

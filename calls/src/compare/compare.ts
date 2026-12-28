@@ -12,6 +12,7 @@ import { drawingLines, drawnOtherwise } from "../objects/drawn.ts";
 import { linesOf } from "../session.ts";
 import type { Note, Pending, Refusal, Refused, Renamed, WordChange, WordCompared } from "../types.ts";
 import { among, lastPageChange, PAGE, stylesBeside, styleTurns, type StyleTurns } from "./beside.ts";
+import { cutsBetween } from "./cuts.ts";
 import { byHand, habitsOf, NO_HABITS, rebuilt, ownAnew, writtenAnewBy } from "./habits.ts";
 import { standing, toldMoves } from "./moves.ts";
 import { numbersBetween } from "./numbers.ts";
@@ -53,6 +54,36 @@ export async function paired(before: Layout, after: Layout): Promise<Pairs> {
   await giveWay();
   return pairs;
 }
+/**
+ * The lines of page heads that are one: those of the part of one name first, by all that tells lines apart, and only then
+ * those of a part that one file alone has, as where Word numbered them anew. A header for some pages that says what the
+ * one for all pages does is no other place of that.
+ */
+function headsPaired(xs: readonly Unit[], ys: readonly Unit[], item: (u: Unit) => Item): (readonly [number, number])[] {
+  const of = (some: readonly Unit[]): Map<string, Unit[]> => {
+    const out = new Map<string, Unit[]>();
+    for (const u of some) out.set(u.line.partName, [...(out.get(u.line.partName) ?? []), u]);
+    return out;
+  };
+  const [partsX, partsY] = [of(xs), of(ys)];
+  const out: (readonly [number, number])[] = [];
+  for (const [name, some] of partsX) {
+    const others = partsY.get(name);
+    if (others === undefined) continue;
+    const among = (units: readonly Unit[]): Item[] => units.map((u, at) => ({ ...item(u), at, of: units.findIndex((t) => t.at === u.of) }));
+    for (const [i, j] of pairLines(among(some), among(others)).of) out.push([some[i]?.at ?? 0, others[j]?.at ?? 0]);
+  }
+  const free = new Set([...partsY].flatMap(([name, some]) => (partsX.has(name) ? [] : some)));
+  for (const [name, some] of partsX)
+    for (const x of partsY.has(name) ? [] : some) {
+      const y = [...free].find((u) => unsectioned(u.line.text) === unsectioned(x.line.text));
+      if (y === undefined) continue;
+      free.delete(y);
+      out.push([x.at, y.at]);
+    }
+  return out;
+}
+
 /** The pairs of two files that are held open, by the older one. */
 const kept = new WeakMap<Layout, WeakMap<Layout, Pairs>>();
 function pairsIn(before: Layout, after: Layout, known: readonly (readonly [string, string])[], apart: ReadonlySet<string>): Pairs {
@@ -70,16 +101,11 @@ function pairsIn(before: Layout, after: Layout, known: readonly (readonly [strin
       const [i, j] = [atX?.get(x), atY?.get(y)];
       return i === undefined || j === undefined ? [] : [[i, j] as const];
     });
-    // A header for some pages that says what the one for all pages does is no other place of that.
-    const free = new Set(part === "header" || part === "footer" ? ys : []);
-    for (const x of free.size === 0 || known.length > 0 ? [] : xs) {
-      const same = [...free].filter((u) => unsectioned(u.line.text) === unsectioned(x.line.text));
-      const y = same.find((u) => u.line.partName === x.line.partName) ?? same[0];
-      if (y === undefined) continue;
-      free.delete(y);
-      told.push([x.at, y.at]);
-    }
-    const p = pairLines(xs.map(itemOf(wereA, apart)), ys.map(itemOf(wereB, apart)), told);
+    if ((part === "header" || part === "footer") && known.length === 0) told.push(...headsPaired(xs, ys, (u) => itemOf(null, apart)(u)));
+    const cuts = part === "body" && known.length + apart.size === 0 ? cutsBetween(xs, ys) : null;
+    if (cuts !== null) told.push(...cuts.told);
+    const item = (were: ((u: Unit) => string) | null) => (u: Unit): Item => ({ ...itemOf(were, apart)(u), ...(cuts?.apart.has(u) === true ? { alone: true as const } : {}) });
+    const p = pairLines(xs.map(item(wereA)), ys.map(item(wereB)), told);
     for (const [i, j] of p.of) {
       const [x, y] = [xs[i]?.line, ys[j]?.line];
       if (x === undefined || y === undefined) continue;

@@ -171,6 +171,12 @@ function placesIn(n: Named): ReadonlyMap<string, readonly number[]> {
   return all;
 }
 
+/** Where the elements with a name stand among the tokens [from, to). */
+export function placesWithin(n: Named, name: string, from: number, to: number): readonly number[] {
+  const places = placesOf(n, name);
+  return places.slice(countBelow(places, from), countBelow(places, to));
+}
+
 /** How many of the places, in order, are before token `at`. */
 export function countBelow(places: readonly number[], at: number): number {
   let [low, high] = [0, places.length];
