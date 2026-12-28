@@ -152,10 +152,10 @@ async function making(onto: Onto, run: (edits: readonly PdfEdit[]) => ReturnType
     const counted = { did, mine: mine.found.map((f) => f.change), made: chosen.length === 0 ? [] : made.changes, told, stood: onto.clashes.map((c) => c.now) };
     const [lost, strays] = [lostWords(counted), strayWords(counted)];
     if (lost.theirs.length + lost.now.length + strays.length === 0) return { ok: true, made, left };
-    // With black on it the rest of a page is read as other lines: words go from one of them for another that is kept out.
-    const took = kept.all.length === 0 ? [] : made.changes.filter((c) => takes(c, lost.now)).map((c) => c.edit);
+    // A page may be read as other lines once a word of it changes: words go from one of them for another that did not come over.
+    const took = kept.all.length + left.length === 0 ? [] : made.changes.filter((c) => takes(c, lost.now)).map((c) => c.edit);
     const out = onto.drop((_, k) => took.includes(k));
     if (out.length === 0) return { ok: false, refused: [lost.theirs.length + lost.now.length > 0 ? lostSaid(lost, barred) : straySaid(strays, barred)] };
-    onto.left.push(...out.map((c) => ({ did: c, said: "It would take out words that stand beside what was kept out" })));
+    onto.left.push(...out.map((c) => ({ did: c, said: "It would take out words that another change has, which did not come over" })));
   }
 }
