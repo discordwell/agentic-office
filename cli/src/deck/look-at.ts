@@ -19,6 +19,7 @@ import { readDeck, type DeckModel } from "@agentic-office/service/core/pml";
 import { drawnDeck } from "@agentic-office/service/render";
 import { drawerOf, drawnAfterAll } from "../drawer.ts";
 import { limitOf, noneDrawn, notDone, undrawn, type Limit } from "../limit.ts";
+import { boxedSaid } from "../boxed-letters.ts";
 import { guessedSaid } from "../guessed-colours.ts";
 import { drawnIn, readThese } from "../look.ts";
 import { aoPorts } from "../ports.ts";
@@ -297,7 +298,7 @@ export async function deckLookAt(
       text: [
         ...by.said,
         ...(paths.length === 0 ? [noneDrawn("slide", p.name, limit)] : now),
-        ...(by.own === null ? guessedSaid(p, shown.bytes, env, pages) : []),
+        ...(by.own === null ? [...guessedSaid(p, shown.bytes, env, pages), ...boxedSaid(shown.bytes, env, pages)] : []),
         ...beforeLines("slide", before),
         ...(left.length === 0 ? [] : [undrawn("slide", left, p.file, limit, ask.in !== undefined)]),
         ...by.also,

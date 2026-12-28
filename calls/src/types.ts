@@ -197,7 +197,7 @@ export interface JoinOptions extends CallOptions {
    */
   readonly only?: readonly string[];
   /** The date the tracked changes carry, and the day by which a workbook's formulas count TODAY; now where it is left out. */
-  readonly date?: Date;
+  readonly now?: Date;
   /** Whose Excel a workbook's formulas are worked out for, and whose shows its cells, as in `change`. */
   readonly country?: string;
   readonly timeZone?: string;

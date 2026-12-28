@@ -22,12 +22,8 @@ export interface RowsFound {
 }
 
 const refuse = (code: string, said: string): Refusal => ({ edit: null, code, said });
-const isCount = (n: unknown): boolean => n === undefined || (typeof n === "number" && Number.isInteger(n) && n >= 0);
 
 export function rowsOf(model: WorkbookModel, { list: name, where, from = 0, count = Infinity }: RowsAsked): RowsFound | Refusal {
-  if (typeof name !== "string") return refuse("list_unknown", "`list` is an Excel table's name, a sheet that holds one list, or an address in a list.");
-  if (where !== undefined && (typeof where !== "object" || where === null || Array.isArray(where))) return refuse("rows_unread", '`where` says what a row holds under some headings, as { Boat: "Gig 1" }.');
-  if (!isCount(from) || !(count === Infinity || isCount(count))) return refuse("rows_unread", "`from` and `count` are whole numbers, `from` counted from 0.");
   const all = model.sheets.flatMap((s) => listsOf(model, s));
   const table = all.find((l) => l.table?.toLowerCase() === name.trim().toLowerCase());
   const place = table === undefined ? placeOf(model, name) : null;

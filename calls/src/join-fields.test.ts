@@ -7,7 +7,7 @@ import { changed, compared, linesOf, NOW, texts } from "./testing/calls.ts";
 import { choices, control, dated, older, para, partOf, run, table, textBox, tick, word } from "./testing/word.ts";
 
 async function joined(v: Versions, more: Partial<JoinOptions> = {}): Promise<WordJoined> {
-  const r = await join(v, { author: "Dana Reed", date: NOW, tracked: false, ...more });
+  const r = await join(v, { author: "Dana Reed", now: NOW, tracked: false, ...more });
   if (!r.ok) throw new Error(JSON.stringify(r.refused));
   if (r.format !== "word") throw new Error(`joined as a ${r.format}`);
   return r;

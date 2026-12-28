@@ -65,6 +65,7 @@ import { noteAuthor } from "../typed.ts";
 import { triedAdvice } from "./printed-marks.ts";
 import { sendFills, sendNotes, sendStamps } from "./send.ts";
 import { wroteAt } from "./sent-lines.ts";
+import { standIns, type StandIns } from "./stand-ins.ts";
 import { unshownLeft, unshownLines } from "./unshown.ts";
 import { saveRunning } from "./running-save.ts";
 import { ownLinesBack, saveWords, wordsAsked } from "./words-save.ts";
@@ -83,12 +84,14 @@ const DRAWN = 4;
  * The lines that name the pages drawn into `<file>.pages/` when the file has at most DRAWN of them, and those time ran
  * out for; none otherwise. Its turn is closed: no call waits behind a drawing the limit left behind.
  */
-async function drawnBy(t: PdfTurn, p: Paths, pageCount: number, limit: Limit): Promise<string[]> {
+async function drawnBy(t: PdfTurn, p: Paths, pageCount: number, limit: Limit, stand: () => StandIns): Promise<string[]> {
   if (pageCount > DRAWN) return [];
-  const d = await drawPages(t, `${p.file}.pages`, pageCount, limit);
+  const lent = stand();
+  const d = await drawPages(t, `${p.file}.pages`, pageCount, limit, undefined, undefined, lent);
   if (typeof d === "string") return [];
   return [
     ...drawnLines(d.paths),
+    ...lent.said(),
     ...(await unshownLines(p, Array.from({ length: pageCount }, (_, k) => k + 1))),
     ...pagesThereLines(d.before, `${p.file}.pages`),
     ...(d.late.length === 0 ? [] : [undrawn("page", d.late, p.file, limit)]),
@@ -113,7 +116,7 @@ async function laidOut(
     const x = await wholeProjection(t);
     await t.close();
     const ink = await pageInk(t, x, limit);
-    const drawn = await drawnBy(t, p, x.facts.pageCount, limit);
+    const drawn = await drawnBy(t, p, x.facts.pageCount, limit, () => standIns(p.file, ports.of("pdf").pdfium, env, limit));
     const brought = from.version === null || from.version === version ? from.pages : [];
     return { layout: layoutOf(p.name, version, x, { ink, from: brought }, host.guide), drawn };
   } finally {
@@ -286,7 +289,7 @@ async function saved(
     const drawn =
       close || !(applied || worded?.written === true)
         ? []
-        : await drawnBy(last, p, x.facts.pageCount, limit);
+        : await drawnBy(last, p, x.facts.pageCount, limit, () => standIns(p.file, ports.of("pdf").pdfium, env, limit));
     const pagesOut = paged?.sent.applied == null ? null : order;
     const from = pagesOut === null ? broughtOf(base) : broughtAfter(pagesOut, base.pages ?? []);
     const layout = layoutOf(p.name, after, x, { ink, from }, h.guide);

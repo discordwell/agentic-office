@@ -87,8 +87,8 @@ function readsGone(changes: readonly BookChange[]): Note[] {
   return first === undefined ? [] : [{ code: "reads_gone", line: first, said: `The formula in ${first}${all.length === 1 ? "" : ` and ${all.length - 1} more`} reads cells that one side took out while the other had it read them: it says ${BROKEN} there, as Excel would.` }];
 }
 
-export async function joinWorkbooks({ base, theirs, now }: Versions, { prefer = "now", only, date = new Date(), limitMs = LIMIT_MS, country, timeZone }: JoinOptions): Promise<BookJoined | Refused> {
-  const reader = readerOf({ country, timeZone, now: date });
+export async function joinWorkbooks({ base, theirs, now }: Versions, { prefer = "now", only, now: day = new Date(), limitMs = LIMIT_MS, country, timeZone }: JoinOptions): Promise<BookJoined | Refused> {
+  const reader = readerOf({ country, timeZone, now: day });
   if (!isReader(reader)) return { ok: false, refused: [reader] };
   const first = await bookReady(base);
   const [second, third] = [await bookReady(theirs, first), await bookReady(now, first)];
@@ -111,7 +111,7 @@ export async function joinWorkbooks({ base, theirs, now }: Versions, { prefer = 
       wants: isWanted,
       isAll: wanted === null,
       leavesBlocks,
-      reckoning: { calculator: calculator(), deadlineMs: Math.min(limitMs, LONGEST_MS), today: date.toISOString().slice(0, 10), whose: { region: reader.region, now: nowIn(n.model, reader) } },
+      reckoning: { calculator: calculator(), deadlineMs: Math.min(limitMs, LONGEST_MS), today: day.toISOString().slice(0, 10), whose: { region: reader.region, now: nowIn(n.model, reader) } },
     });
     const { model } = made.book;
     const d = diffBooks(n.model, model);

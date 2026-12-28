@@ -3,7 +3,7 @@ import { DEFAULT_LIMITS, openPackage } from "@agentic-office/service/core";
 import { readDeck as deckIn } from "@agentic-office/service/core/pml";
 import { bookReady } from "../book/open.ts";
 import { formatOf } from "../by-format.ts";
-import { called } from "../called.ts";
+import { called, notBytes } from "../called.ts";
 import { readDeck } from "../deck/read.ts";
 import { openedFile } from "../file.ts";
 import type { Format, Refused } from "../types.ts";
@@ -51,7 +51,8 @@ export async function holdsOf(file: Uint8Array): Promise<{ readonly ok: true; re
 
 /** What the file holds beside what its reader sees, as data and without advice. Nothing is changed. */
 export async function check(file: Uint8Array, options: CheckOptions = {}): Promise<Checked | Refused> {
-  return called(options, [file, options.against], (its, against) => checked(its, against, options.limitMs));
+  const { against, limitMs } = (options as CheckOptions | null) ?? {};
+  return notBytes({ file }) ?? called("check", options, [file, against], (its, before) => checked(its, before, limitMs));
 }
 
 async function checked(file: Uint8Array, against: Uint8Array | undefined, limitMs: number | undefined): Promise<Checked | Refused> {

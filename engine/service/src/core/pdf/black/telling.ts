@@ -31,19 +31,42 @@ const runsOn = (word: string): boolean => isRunOn([...word][0]) || isRunOn([...w
 
 /** The letters and figures of a text alone, small and without accents, as words are compared. */
 export const flat = (text: string): string => plain(text).replace(/[^\p{L}\p{M}\p{N}]/gu, "");
-/** The letters and figures of a text alone, small, with their accents: where two texts differ in this and in nothing else, one name is spelt in two ways. */
-export const spelt = (text: string): string => apart(text).replace(/[\u0640\p{Default_Ignorable_Code_Point}]/gu, "").toLowerCase().replaceAll("ς", "σ").replace(/[^\p{L}\p{M}\p{N}]/gu, "");
+/** Whether a blank beside a letter says nothing of how a name is spelt: its script sets none, or joins its letters, between which a page's reader sees blanks that are none. */
+const isLoose = (letter: string): boolean => isRunOn(letter) || /[\p{Script=Arabic}\p{Script=Syriac}]/u.test(letter);
+/** A text small, with its accents, and with a blank where words part, but in a script where that says nothing. */
+const spelt = (text: string): string =>
+  apart(text)
+    .replace(/[\u0640\p{Default_Ignorable_Code_Point}]/gu, "")
+    .toLowerCase()
+    .replaceAll("ς", "σ")
+    .replace(/(?<=([\p{L}\p{M}\p{N}])?)[^\p{L}\p{M}\p{N}]+(?=([\p{L}\p{N}])?)/gu, (_, a: string | undefined, b: string | undefined) => (a === undefined || b === undefined || isLoose(a) || isLoose(b) ? "" : " "));
+/** The ways a text may be meant to be spelt: a hyphen at a line's end may be the word's own. */
+const waysOf = (text: string): string[] => [spelt(text), spelt(text.replace(/[-\u00ad\u2010]\s+/gu, ""))];
+/** Whether a text is letters that are all set apart, as in a heading or on a curve: no blank of it says more than another. */
+const isSpaced = (way: string): boolean => /^\p{L}\p{M}*(?: \p{L}\p{M}*){2,}$/u.test(way);
+/** Whether so few figures are asked for that they are one number only where they stand together: apart they are several, as in the rows of a table. */
+export const isShort = (letters: string): boolean => /^\p{N}{1,3}$/u.test(letters);
+/**
+ * Whether words that were asked for as one, "Ina", are only the letters of ordinary ones where they were found, "in a":
+ * a blank parts them before a small letter, where the word asked for has no capital.
+ */
+export function isOrdinary(said: string, asked: string): boolean {
+  if (/[^\p{L}\p{M}]/u.test(asked.trim()) || isSpaced(spelt(said))) return false;
+  const own = [...asked.trim().normalize("NFC")];
+  return [...said.normalize("NFC").matchAll(/(?<![-\u00ad\u2010])[ \t\r\n\u00a0]+(?=\p{Ll})/gu)].some((m) => !/\p{Lu}/u.test(own[[...said.normalize("NFC").slice(0, m.index).replace(/[^\p{L}\p{M}]/gu, "")].length] ?? ""));
+}
 /** Words found in a text or on a page: from which of its signs to which, and what stands there. */
 export interface Place {
   readonly from: number;
   readonly to: number;
   readonly said: string;
 }
-/** In how many places words were found with other accents than any of those asked for has. Two that find a part of one place have found one. */
+/** In how many places words were found that are spelt otherwise than any of those asked for, with other accents or with other blanks. Two that find a part of one place have found one. */
 export function othersIn(places: readonly Place[], asked: readonly string[]): number {
   // In capitals some letters are written as two.
-  const [ways, capitals] = [new Set(asked.map(spelt)), new Set(asked.map((a) => spelt(a.toUpperCase())))];
-  const exact = places.filter((p) => ways.has(spelt(p.said)) || (p.said === p.said.toUpperCase() && capitals.has(spelt(p.said))));
+  const [ways, capitals] = [new Set(asked.flatMap(waysOf)), new Set(asked.flatMap((a) => waysOf(a.toUpperCase())))];
+  const together = new Set([...ways, ...capitals].map((w) => w.replaceAll(" ", "")));
+  const exact = places.filter((p) => waysOf(p.said).some((w) => ways.has(w) || (p.said === p.said.toUpperCase() && capitals.has(w)) || (isSpaced(w) && together.has(w.replaceAll(" ", "")))));
   const others = places.filter((p) => !exact.some((e) => e.from <= p.from && e.to >= p.to)).sort((a, b) => a.from - b.from);
   let [n, end] = [0, -1];
   for (const { from, to } of others) {
@@ -55,23 +78,25 @@ export function othersIn(places: readonly Place[], asked: readonly string[]): nu
 /** The words of a text, small and without accents; a figure that stands at a word is one of its own. */
 export const wordsOf = (text: string): string[] => plain(text).match(/[\p{L}\p{M}]+|\p{N}+/gu) ?? [];
 const has = (long: readonly string[], short: readonly string[]): boolean => long.some((_, i) => short.every((w, k) => long[i + k] === w));
-
-const unseen = (s: string): string => "\u200b".repeat(s.length);
-/**
- * The ways to read a text, each with every sign at its place: as it is; with `\\n` for a line's end, as a line of a file is
- * written; with a word that a hyphen parts at a line's end in one, a figure without the signs between its thousands and a
- * word that is set letter by letter together; and with nothing for an apostrophe in a word.
- */
-function readings(text: string): string[] {
-  const lines = text.replaceAll("\\n", " \n");
-  const whole = lines
-    .replace(/(?<=\p{L})(?:[-\u2010]\s+|\u0002\s*)(?=\p{L})/gu, unseen)
-    .replace(/(?<=\p{N})[.,'\u2019\u00a0\u202f ](?=\p{N}{3}(?!\p{N}))/gu, unseen)
-    .replace(/(?<=(?<!\p{L})\p{L}) (?=\p{L}(?!\p{L}))/gu, unseen);
-  return [...new Set([text, lines, whole, whole.replace(/(?<=\p{L})['\u2019](?=\p{L})/gu, unseen)])];
+/** Whether some of a text's words one after another have these letters and no other, however either is parted into words. */
+function hasTogether(words: readonly string[], letters: string): boolean {
+  return words.some((_, i) => {
+    let at = 0;
+    for (let k = i; at < letters.length; k++) {
+      const word = words[k];
+      if (word === undefined || !letters.startsWith(word, at)) return false;
+      at += word.length;
+    }
+    return true;
+  });
 }
-/** Words of so many letters written together are found as they are; fewer are too often a part of others. */
+
+/** A text as it is, with `\\n` for a line's end, as a line of a file is written, and without the raised numbers of notes, each with every sign at its place. */
+const readings = (text: string): string[] => [...new Set([text, text.replaceAll("\\n", " \n"), text.replace(/[\u00b2\u00b3\u00b9\u2070-\u2079]/gu, "\u200b")])];
+/** Words of so many letters written together are found within a longer one too; fewer are too often a part of others. */
 const GLUED = 6;
+/** So many letters in a longer word are likely the word itself with an ending; fewer stand in many. */
+export const ENDED = 4;
 
 /** What every program calls the states of a button. */
 const STATES: ReadonlySet<string> = new Set(["Yes", "On", "Off"]);
@@ -94,15 +119,29 @@ function lettersOf(text: string): { readonly ch: string; readonly from: number; 
   return out;
 }
 
+interface Whole {
+  readonly text: string;
+  readonly letters: string;
+  readonly runsOn: boolean;
+  readonly within: boolean;
+}
+
+interface Found extends Place {
+  readonly of: Whole;
+  readonly how: How;
+}
+/** How a text has the letters of some words: as these, as a part of a longer word, or as ordinary words that are parted otherwise. The last two are left. */
+export type How = "whole" | "longer" | "ordinary";
+
 export class Telling {
-  /** Words that tell as a whole, each in the ways it is read. */
-  private readonly whole: readonly { readonly text: string; readonly words: readonly (readonly string[])[] }[];
+  /** Texts that tell as a whole, each by its letters; `within`: also where they stand in a longer word. */
+  private readonly whole: readonly Whole[];
   /** Words that stood under a box, a run of them for each line, which tell by a part of them too. */
   private readonly runs: readonly (readonly string[])[];
   constructor(whole: readonly string[], under: readonly string[] = []) {
     this.whole = whole.flatMap((text) => {
-      const words = readings(text).map(wordsOf).filter((r) => r.length > 0);
-      return words.length === 0 ? [] : [{ text, words: [...new Map(words.map((w) => [w.join(" "), w])).values()] }];
+      const letters = flat(text);
+      return letters === "" ? [] : [{ text, letters, runsOn: runsOn(letters), within: wordsOf(text).length > 1 && letters.length >= GLUED }];
     });
     // Two letters that stood under a box are in too many texts to tell of them.
     this.runs = under.map(wordsOf).filter((r) => r.join("").length > 2);
@@ -113,11 +152,17 @@ export class Telling {
     return this.whole.length + this.runs.length > 0;
   }
 
-  /** Those of the words that tell as a whole that the text has; `apart`: only where they stand as words of their own. */
+  /** Those of the words that tell as a whole that the text has, however it parts them; `apart`: only where they stand as words of their own. */
   those(text: string, apart = false): string[] {
+    const near = this.near(text, apart);
+    // A word that stands there only in several may be none.
+    return near.filter((w) => w.runsOn || w.within || wordsOf(text).includes(w.letters) || this.found(text).some((f) => f.of === w && f.how === "whole")).map((w) => w.text);
+  }
+  /** Those whose letters the text has, whatever stands between them. */
+  private near(text: string, apart: boolean): Whole[] {
     if (this.whole.length === 0) return [];
     const read = readings(text).map((t) => [wordsOf(t), flat(t)] as const);
-    return this.whole.filter(({ words }) => words.some((w) => read.some(([said, together]) => has(said, w) || ((runsOn(w.join("")) || (!apart && w.length > 1 && w.join("").length >= GLUED)) && hasRun(together, w.join("")))))).map((w) => w.text);
+    return this.whole.filter((w) => read.some(([said, together]) => (isShort(w.letters) ? said.includes(w.letters) : hasTogether(said, w.letters)) || ((w.runsOn || (w.within && !apart)) && hasRun(together, w.letters))));
   }
   /** Whether the text has any of them. */
   all(text: string): boolean {
@@ -134,26 +179,38 @@ export class Telling {
 
   /** Where a text has the words that tell as a whole, and what stands there. */
   private places(text: string): Place[] {
-    if (!this.all(text)) return [];
+    return this.all(text) ? this.found(text).filter((f) => f.how === "whole") : [];
+  }
+  /** How else a text has the letters of the words, where it is left as it is. */
+  kept(text: string): ReadonlySet<How> {
+    const letters = flat(text);
+    return new Set(this.whole.some((w) => letters.includes(w.letters)) ? this.found(text).flatMap((f) => (f.how === "whole" ? [] : [f.how])) : []);
+  }
+  /** Every place where a text has the letters of the words, and as what. */
+  private found(text: string): Found[] {
     return readings(text).flatMap((read) => {
       const letters = lettersOf(read);
-      return this.whole.flatMap((w) => w.words).flatMap((words) => {
-        const want = [...words.join("")];
-        return letters.flatMap((l, i) => {
+      return this.whole.flatMap((w) => {
+        const want = [...w.letters];
+        return letters.flatMap((l, i): Found[] => {
           const last = i + want.length - 1;
           const end = letters[last];
           if (end === undefined || !want.every((ch, k) => letters[i + k]?.ch === ch) || isOne(letters[i - 1]?.ch, l.ch) || isOne(end.ch, letters[last + 1]?.ch)) return [];
-          const said = read.slice(l.from, end.to);
-          const apart = letters[i - 1]?.word !== l.word && letters[last + 1]?.word !== end.word;
-          if (apart || runsOn(words.join(""))) return [{ from: l.from, to: end.to, said }];
+          const alone = letters[i - 1]?.word !== l.word && letters[last + 1]?.word !== end.word;
+          if (isShort(w.letters) && l.word !== end.word) return [];
+          const place = { from: l.from, to: end.to, said: read.slice(l.from, end.to), of: w };
+          // One word with an ending is told as longer; the ends of two that stand side by side are nothing.
+          if (!alone && !w.runsOn && !w.within) return l.word === end.word && want.length >= ENDED ? [{ ...place, how: "longer" }] : [];
+          if (alone && isOrdinary(place.said, w.text)) return [{ ...place, how: "ordinary" }];
           // Where they stand in a longer word, all of that goes.
-          return words.length > 1 && want.length >= GLUED ? [{ from: letters.find((x) => x.word === l.word)?.from ?? l.from, to: letters.findLast((x) => x.word === end.word)?.to ?? end.to, said }] : [];
+          const [from, to] = alone || w.runsOn ? [l.from, end.to] : [letters.find((x) => x.word === l.word)?.from ?? l.from, letters.findLast((x) => x.word === end.word)?.to ?? end.to];
+          return [{ from, to, said: read.slice(from, to), of: w, how: "whole" }];
         });
       });
     });
   }
 
-  /** In how many places a text has the words that tell as a whole with other accents than any of them has. */
+  /** In how many places a text has the words that tell as a whole spelt otherwise than any of them is. */
   otherwise(text: string): number {
     return othersIn(this.places(text), this.whole.map((w) => w.text));
   }
@@ -176,10 +233,10 @@ export class Telling {
     return this.all(out) ? "\u2026" : out;
   }
 
-  /** Whether the letters of a drawing have any of them, whose blanks are not sure: a long word may stand apart, letter by letter. */
+  /** Whether the letters of a drawing have any of them, whose blanks are not sure: a long word may stand in one with another. */
   drawn(text: string): boolean {
     const together = flat(text);
-    return this.all(text) || this.whole.some(({ words }) => words.some((w) => w.join("").length >= GLUED && hasRun(together, w.join(""))));
+    return this.all(text) || this.whole.some((w) => w.letters.length >= GLUED && hasRun(together, w.letters));
   }
 
   /**

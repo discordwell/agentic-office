@@ -14,15 +14,6 @@ import type { PdfChange, PdfChanged, PdfEdit, PdfJoined } from "./types.ts";
 
 const refused = (code: string, said: string): Refused => ({ ok: false, refused: [refuse(null, code, said)] });
 
-/** What a call asks that cannot be read: a program may be in no typed language. */
-function unread({ author, only, date, never }: JoinOptions): Refused | null {
-  if (typeof author !== "string") return refused("author_missing", "`author` is the name that new marks carry, or \"\" for none");
-  if (date !== undefined && (!(date instanceof Date) || Number.isNaN(date.getTime()))) return refused("date_unread", "`date` is a Date");
-  if (only !== undefined && !(Array.isArray(only) && only.every((id) => typeof id === "string"))) return refused("only_unread", "`only` is a list of the ids of changes");
-  const words: unknown = never?.words ?? [];
-  return Array.isArray(words) && words.every((w) => typeof w === "string") ? null : refused("never_unread", "`never.words` is a list of words");
-}
-
 /** What did not come over, and why. */
 interface Left {
   readonly did: PdfChange | null;
@@ -36,9 +27,8 @@ interface Kept {
 
 export async function joinPdf(files: Versions, options: JoinOptions): Promise<PdfJoined | Refused> {
   const asked = (options ?? {}) as JoinOptions;
-  const no = unread(asked);
-  if (no !== null) return no;
-  const { author, prefer = "now", only, date = new Date(), never } = asked;
+  if (typeof asked.author !== "string") return refused("author_missing", "`author` is the name that new marks carry, or \"\" for none");
+  const { author, prefer = "now", only, now: day = new Date(), never } = asked;
   const r = await statesOf([files.base, files.theirs, files.now]);
   if (!r.ok) return { ok: false, refused: r.refused.map((x): Refusal => ({ ...x, said: `\`${["base", "theirs", "now"][r.file] ?? ""}\`: ${x.said}` })) };
   const [base, theirs, now] = r.states as [State, State, State];
@@ -56,7 +46,7 @@ export async function joinPdf(files: Versions, options: JoinOptions): Promise<Pd
     onto.put(sifted.come);
     kept.all.push(...sifted.kept, ...onto.kept);
   }
-  const run = (edits: readonly PdfEdit[]): ReturnType<typeof changePdf> => changePdf(files.now, edits, { author, now: date, allOrNothing: false });
+  const run = (edits: readonly PdfEdit[]): ReturnType<typeof changePdf> => changePdf(files.now, edits, { author, now: day, allOrNothing: false });
   const joined = await making(onto, run, { chosen: other === null ? chosen : [], mine, kept, barred });
   if (!joined.ok) return joined;
   const { made, left } = joined;
@@ -111,7 +101,7 @@ function spellings(kept: readonly PdfChange[], theirs: State, barred: Barred): N
     const n = barred.otherwise(saidBy(l)) - barred.otherwise(pages.has(l.page) ? "" : (had.get(l.line) ?? ""));
     if (n > 0) by.set(l.page, (by.get(l.page) ?? 0) + n);
   }
-  return [...by].map(([page, n]) => ({ code: "other_spelling", line: null, said: `Of what did not come over, ${placesOf(n)} on page ${page} of \`theirs\` had the words with other accents than \`never\` names them with, as one name is often written in both ways.` }));
+  return [...by].map(([page, n]) => ({ code: "other_spelling", line: null, said: `Of what did not come over, ${placesOf(n)} on page ${page} of \`theirs\` had the words spelt otherwise than \`never\` names them, with other accents or with other blanks, as one name is often written in more than one way.` }));
 }
 
 /** What `theirs` did, parted: what comes over, what is to stay out, and lines that only seem others as black parts the rest of their page. */
@@ -154,8 +144,9 @@ async function making(onto: Onto, run: (edits: readonly PdfEdit[]) => ReturnType
     const made = first.ok && onto.doing.some((d, k) => unmade.has(k) && d.else !== undefined) ? await run(onto.doing.map((d, k) => (unmade.has(k) ? (d.else ?? d.edit) : d.edit))) : first;
     if (!made.ok) return made;
     const left = [...made.refused.map((x): Left => ({ did: onto.doing[x.edit ?? -1]?.did ?? null, said: x.said })), ...onto.left];
-    // Words may be said by two lines together, or by a field that the form works out.
-    const through = barred.through(made.changes);
+    // Words may be said by two lines together, also on two pages, or by a field that the form works out.
+    const alone = barred.through(made.changes);
+    const through = alone.length > 0 ? alone : await barred.over(made.file, made.changes);
     if (through.length > 0) {
       const out = onto.drop((d, k) => through.includes(k) || (through.includes(null) && d.did.part === "fields"));
       if (out.length === 0) return refused("not_provable", "The file made would say words that are to stay out, and nothing tells which change brings them: a fault of ao and not of the files");

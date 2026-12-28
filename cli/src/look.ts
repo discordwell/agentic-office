@@ -26,6 +26,7 @@ import { bodyLinesOf, folderLines, pageAnchors } from "./page-lines.ts";
 import { laidIn, pagesRead } from "./laid-pages.ts";
 import { readAgain } from "./layout.ts";
 import { facesSaid, wordLooked } from "./look-word.ts";
+import { boxedSaid } from "./boxed-letters.ts";
 import { guessedSaid } from "./guessed-colours.ts";
 import type { Said } from "./verbs.ts";
 import { LATE, limitOf, noneDrawn, notDone, spans, undrawn, type Limit } from "./limit.ts";
@@ -324,7 +325,7 @@ export async function aoLook(
       count,
       ...marked,
       ...faces,
-      ...(pdf || own !== null ? [] : guessedSaid(p, bytes, env)),
+      ...(pdf || own !== null ? [] : [...guessedSaid(p, bytes, env), ...boxedSaid(bytes, env, drawn.value.pages)]),
       these,
       ...pages,
       ...(looked?.notes ?? []),

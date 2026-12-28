@@ -1,7 +1,7 @@
 // What the main thread asks PDFium's worker (pdfium-worker.ts) and what it answers. Pages are 0-based, as PDFium
 // counts them. An open document lives in the worker under the id its open gave it; a worker started again after a
 // deadline or a crash holds none, and answers `gone` so the caller opens the document again.
-import type { EngineDoc, LetterUnder, PageLines, ShownPage } from "@agentic-office/contracts";
+import type { EngineDoc, LentFace, LetterUnder, PageLines, ShownPage, Undrawn } from "@agentic-office/contracts";
 import type { Rect } from "@agentic-office/types";
 
 /** The deck renderer's job: pages drawn inside a pixel box, keeping their shape. */
@@ -42,7 +42,9 @@ export type PdfiumJob =
   | { readonly kind: "open"; readonly id: number; readonly pdf: Uint8Array }
   /** The file written again without its lock, where it opens with no password; the worker keeps nothing of it. */
   | { readonly kind: "unlock"; readonly pdf: Uint8Array }
-  | { readonly kind: "chars" | "objects" | "annots"; readonly id: number; readonly page: number }
+  /** Typefaces to draw with where a file has none of its own; every document is let go of, as it holds the fonts it was drawn with. */
+  | { readonly kind: "lend"; readonly faces: readonly LentFace[] }
+  | { readonly kind: "chars" | "objects" | "annots" | "undrawn"; readonly id: number; readonly page: number }
   | { readonly kind: "lined"; readonly id: number; readonly page: number; readonly shown: ShownPage }
   /** The characters and objects of `pages` in their order, as many as are read in a short while and one at least. */
   | { readonly kind: "pages"; readonly id: number; readonly pages: readonly number[] }
@@ -76,6 +78,8 @@ export type PdfiumReply =
   | { readonly kind: "fields"; readonly fields: FieldsAnswer }
   | { readonly kind: "png"; readonly png: Uint8Array }
   | { readonly kind: "shares"; readonly shares: readonly (number | null)[] }
+  | { readonly kind: "undrawn"; readonly letters: readonly Undrawn[] }
+  | { readonly kind: "lent" }
   | { readonly kind: "closed" }
   | { readonly kind: "exports"; readonly names: readonly string[] }
   | { readonly kind: "no_page"; readonly page: number; readonly pageCount: number };
