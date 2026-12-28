@@ -91,7 +91,8 @@ export function pairSlides(a: SideCtx, b: SideCtx, rewritten: boolean, news: New
   if (!rewritten)
     for (const { i, j, n } of scored) {
       if (xs[i]?.key !== ys[j]?.key || pairs.has(i) || taken.has(j)) continue;
-      if (scored.every((s) => s.i !== i || s.n <= n || taken.has(s.j) || isCopy(s.j))) take(i, j);
+      // Where a program counted its slides anew, another one of before is this one.
+      if (scored.every((s) => s.n <= n || (s.i === i ? taken.has(s.j) || isCopy(s.j) : s.j !== j || pairs.has(s.i)))) take(i, j);
     }
   for (const { i, j } of scored) if (!pairs.has(i) && !taken.has(j)) take(i, j);
   // One slide left on each side between the same neighbours has all its words other; of a deck written anew, as many.
