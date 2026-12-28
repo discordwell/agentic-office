@@ -136,3 +136,31 @@ test("half a mark is found and named, but not one that a file came with", async 
   expect(brokenMarks(half, half, sound)).toEqual([]);
   expect(brokenMarks(sound, sound, sound)).toEqual([]);
 });
+
+test("a mark inside a word that nobody wrote, as of Word's spell checker, is in nobody's way", async () => {
+  const styled = (text: string): string => run(text).replace("<w:r>", "<w:r><w:rPr><w:b/></w:rPr>");
+  const from = word(para(run("Due on 1 September 2025 at noon.")));
+  const inside = ['<w:proofErr w:type="spellStart"/>', "<w:r><w:lastRenderedPageBreak/></w:r>", "<w:r><w:softHyphen/></w:r>", marked("_Ref4", 4, "")];
+  const ways: readonly (readonly [Uint8Array, string])[] = [
+    [word(para(run("Due on 1 September ") + styled("2025") + run(" at noon."))), "Due on 1 September **2025** at noon."],
+    [word(para(run("Due on 1 September at noon."))), "Due on 1 September at noon."],
+    [word(para(run("Due on 1 September 2026 at noon."))), "Due on 1 September 2026 at noon."],
+    [word(para(run("Due on 1 September 2025 NEW at noon."))), "Due on 1 September 2025 NEW at noon."],
+    [word(para("")), ""],
+  ];
+  for (const mark of inside)
+    for (const [theirs, reads] of ways)
+      for (const tracked of [false, true]) {
+        const r = await joined({ base: from, theirs, now: word(para(run("Due on 1 September 202") + mark + run("5 at noon."))) }, { tracked });
+        expect((await texts(await decided(r.file, "accept"))).map((t) => t.replaceAll("\u00ad", "").replaceAll("****", ""))).toEqual([reads]);
+        expect(r.clashes).toEqual([]);
+      }
+});
+
+test("what one side does to a part of a word on which the other put a comment comes over", async () => {
+  const theirs = word(para(run("The fee is ") + run("50").replace("<w:r>", "<w:r><w:rPr><w:b/></w:rPr>") + run("0 a month.")));
+  const r = await joined({ base: word(para(run("The fee is 500 a month."))), theirs, now: word(para(run("The fee is ") + commented(1, run("50")) + run("0 a month.")), { comments: { 1: "Fifty?" } }) });
+  expect(await texts(r.file)).toEqual(["The fee is **50**0 a month."]);
+  expect(await said(r.file)).toEqual([["Fifty?", "50", false]]);
+  expect(r.clashes).toEqual([]);
+});

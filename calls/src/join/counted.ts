@@ -12,7 +12,7 @@ type Count = Map<string, number>;
 /** A field shows its number or its day anew, and a picture has no words. */
 const SIGN = /⟦[^⟧]*⟧/gu;
 const readIn = (words: string): string[] =>
-  wordsOf(words.replace(SIGN, " ").replace(/[\u0001\u0002⇥]/gu, " ")).flatMap((w) => (w.kind === "space" ? [] : [w.key]));
+  wordsOf(words.replace(SIGN, " ").replace(/\u00ad/gu, "").replace(/[\u0001\u0002⇥]/gu, " ")).flatMap((w) => (w.kind === "space" ? [] : [w.key]));
 
 /** What is counted by itself: the text, what stands on each page, the notes, and what comments say. */
 const PLACES: readonly (readonly Part[])[] = [["body"], ["header", "footer"], ["footnotes", "endnotes"], []];
