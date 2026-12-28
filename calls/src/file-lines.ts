@@ -100,10 +100,10 @@ export function lineOfBlock(f: FolderFile, own: Written, b: ViewBlock, { partNam
   };
 }
 
-/** The lines of a file that shows a stretch of one story, each with its block. */
+/** The lines of a file that shows a stretch of one story, and the place of each one's block in that. */
 export interface FileLines {
   readonly lines: readonly Laid[];
-  readonly blocks: readonly ViewBlock[];
+  readonly blocks: readonly number[];
 }
 const linesBy = keptWith<FileLines | null>();
 /** A line that says what it said in the version before is the same object, so that what is worked out of it need not be again. */
@@ -114,14 +114,14 @@ export function linesOfFile(f: FolderFile, place: Place, from: number, to: numbe
   const first = place.story.blocks[from];
   const by = [place.partName, first === undefined ? 0 : place.paragraph(elementOf(first)), ...place.story.blocks.slice(from, to), ...place.anchors.slice(from, to)];
   return linesBy(f, by, () => {
-    const [lines, blocks]: [Laid[], ViewBlock[]] = [[], []];
+    const [lines, blocks]: [Laid[], number[]] = [[], []];
     let k = from;
     for (const own of writtenIn(f)) {
       while (k < to && place.anchors[k] !== own.anchor) k++;
       const b = place.story.blocks[k];
       if (k >= to || b === undefined) return null;
       lines.push(asBefore(b.body, lineOfBlock(f, own, b, place)));
-      blocks.push(b);
+      blocks.push(k - from);
     }
     return { lines, blocks };
   });

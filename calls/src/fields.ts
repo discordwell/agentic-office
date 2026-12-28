@@ -3,7 +3,7 @@
 import type { OpenDocument } from "@agentic-office/contracts";
 import { dateOf, formFields, heldFor, nthOf, numberOf, numberShown, viewOf, type FormField, type Shut } from "@agentic-office/service/core";
 import type { AnchorId } from "@agentic-office/types";
-import { atPlace, type Laid, type Layout } from "./layout.ts";
+import type { Laid, Layout } from "./layout.ts";
 import type { Asks, Fault } from "./things.ts";
 import type { Field } from "./types.ts";
 
@@ -24,14 +24,13 @@ const fieldOf = (f: FormField): Field => ({
   open: f.shut === null,
 });
 
-/** The fields that each of these lines shows, by its name. */
-export function fieldsBy(doc: OpenDocument, lines: readonly Pick<Laid, "line" | "scope" | "path">[]): Map<AnchorId, Field[]> {
+/** The fields that each line shows, by its name. `lineOn`: the line of a block. */
+export function fieldsBy(doc: OpenDocument, lineOn: Layout["lineOn"]): Map<AnchorId, Field[]> {
   const out = new Map<AnchorId, Field[]>();
-  const all = formFields(doc);
-  if (all.length === 0) return out;
-  const lineAt = atPlace(lines);
-  for (const f of all) {
-    const line = lineOf(doc, f, lineAt)?.line;
+  const { stories } = viewOf(doc);
+  for (const f of formFields(doc)) {
+    const [site] = f.sites;
+    const line = site === undefined ? undefined : lineOn(stories.findIndex((s) => s.scope === site.scope), site.block)?.line;
     if (line !== undefined) out.set(line, [...(out.get(line) ?? []), fieldOf(f)]);
   }
   return out;
@@ -39,10 +38,6 @@ export function fieldsBy(doc: OpenDocument, lines: readonly Pick<Laid, "line" | 
 
 const blockAt = (doc: OpenDocument, { sites: [site] }: FormField) =>
   viewOf(doc).stories.find((s) => s.scope === site?.scope)?.blocks[site?.block ?? -1];
-function lineOf<L extends Pick<Laid, "scope" | "path">>(doc: OpenDocument, f: FormField, lineAt: ReturnType<typeof atPlace<L>>): L | undefined {
-  const b = blockAt(doc, f);
-  return b === undefined ? undefined : lineAt(b.scope, b.path);
-}
 
 const SHUT: { readonly [K in Shut]: string } = {
   locked: "its maker locked what it holds",

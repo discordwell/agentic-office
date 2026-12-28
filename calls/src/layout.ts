@@ -2,7 +2,7 @@
 // of its paragraph or row and the tracked changes in it. A paragraph of a row's cell is on the row's line, and so is
 // whatever else has no line of its own on the line round it.
 import type { OpenDocument, PendingChange } from "@agentic-office/contracts";
-import { attr, bindAnchors, countBelow, placesOf, REVISION_ELEMENTS, revisionsIn, sameAsBefore, tally, viewOf, type BoundDoc, type DocView, type Named, type ViewBlock } from "@agentic-office/service/core";
+import { attr, bindAnchors, countBelow, placesOf, REVISION_ELEMENTS, revisionsIn, sameAsBefore, tally, viewOf, type BoundDoc, type DocView, type Named, type StoryView, type ViewBlock } from "@agentic-office/service/core";
 import type { AnchorId, AnchorMap, BlockKind, BlockPath, StoryScope } from "@agentic-office/types";
 import type { FolderBase, FolderFile } from "@agentic-office/contracts/folder";
 import { listedUnder } from "@agentic-office/service/folder";
@@ -37,8 +37,8 @@ export interface Layout {
   anchorAt(scope: StoryScope, path: BlockPath): AnchorId | undefined;
   /** As lineAt, of a block by its name. */
   lineOf(anchor: AnchorId): Laid | undefined;
-  /** As lineAt, of a block of the document's view. */
-  lineOn(block: ViewBlock): Laid | undefined;
+  /** As lineAt, of a block of the document's view, by its story's place among the stories and its own in that. */
+  lineOn(story: number, block: number): Laid | undefined;
 }
 
 /** The w:id of each revision a decision of a pending change decides: the other half of one that is cut in two too. */
@@ -91,27 +91,18 @@ export function atPlace<L extends Pick<Laid, "scope" | "path">>(lines: readonly 
   };
 }
 
-/** The line of each block of a view, or of the nearest block round it that has one. `own`: the block's own line. */
-function linesRound(view: DocView, own: ReadonlyMap<ViewBlock, Laid>): Map<ViewBlock, Laid> {
-  const out = new Map<ViewBlock, Laid>();
-  for (const { blocks } of view.stories) {
-    /** The last block with a line at each depth: a block stands after those round it. */
-    const round: ViewBlock[] = [];
-    for (const b of blocks) {
-      const depth = b.path.length;
-      const line = own.get(b);
-      if (line !== undefined) {
-        out.set(b, line);
-        round.length = Math.min(round.length, depth);
-        round[depth] = b;
-        continue;
-      }
-      const near = round.findLast((x) => x !== undefined && x.path.length < depth && x.path.every((k, i) => b.path[i] === k));
-      const over = near === undefined ? undefined : out.get(near);
-      if (over !== undefined) out.set(b, over);
-    }
+/** The line of a story's k-th block, or of the nearest block round it that has one. `own`: each block's own line. */
+function lineRound({ blocks }: StoryView, own: readonly (Laid | undefined)[], k: number): Laid | undefined {
+  const path = blocks[k]?.path ?? [];
+  let line = own[k];
+  // The blocks round one stand before it, that of the story's top level the farthest.
+  for (let i = k - 1, depth = path.length; line === undefined && i >= 0 && depth > 1; i--) {
+    const round = blocks[i]?.path ?? [];
+    if (round.length >= depth || !round.every((x, d) => x === path[d])) continue;
+    depth = round.length;
+    line = own[i];
   }
-  return out;
+  return line;
 }
 
 /** The ids of a part's paragraphs and rows, in capital letters, each by how many have it. */
@@ -149,8 +140,24 @@ const once = <T>(make: () => T): (() => T) => {
   return () => (made ??= { value: make() }).value;
 };
 
-/** The lines of the folder's files as each file tells them, with their blocks. */
-function linesIn(files: readonly FolderFile[], doc: OpenDocument, { stories, at }: BoundDoc): { readonly lines: Laid[]; readonly blocks: ViewBlock[] } {
+/** Where a block is: its story's place among the view's, and its own in that. */
+interface On {
+  readonly story: number;
+  readonly block: number;
+}
+
+/** The line of a block by its place, or of the nearest block round it that has one. `on`: where the block of each line is. */
+function linesOn(view: DocView, on: readonly On[], lines: readonly Laid[]): Layout["lineOn"] {
+  const own = view.stories.map((s) => new Array<Laid | undefined>(s.blocks.length).fill(undefined));
+  on.forEach(({ story, block }, k) => ((own[story] as (Laid | undefined)[])[block] = lines[k]));
+  return (story, block) => {
+    const [s, its] = [view.stories[story], own[story]];
+    return s === undefined || its === undefined ? undefined : lineRound(s, its, block);
+  };
+}
+
+/** The lines of the folder's files as each file tells them, and where the block of each is. */
+function linesIn(files: readonly FolderFile[], doc: OpenDocument, { stories, at }: BoundDoc): { readonly lines: Laid[]; readonly on: On[] } {
   const wdoc = viewOf(doc).wdoc.stories;
   const places = stories.map((s, k): Place => {
     const { part, named } = wdoc[k] as (typeof wdoc)[number];
@@ -160,7 +167,7 @@ function linesIn(files: readonly FolderFile[], doc: OpenDocument, { stories, at 
   const shown = files.filter((f) => f.editable);
   const starts = shown.map((f) => at.get(writtenIn(f)[0]?.anchor as AnchorId));
   const lines: Laid[] = [];
-  const blocks: ViewBlock[] = [];
+  const on: On[] = [];
   shown.forEach((f, k) => {
     const [start, next] = [starts[k], starts[k + 1]];
     const place = places[start?.story ?? -1];
@@ -169,19 +176,20 @@ function linesIn(files: readonly FolderFile[], doc: OpenDocument, { stories, at 
       const all = linesOfFile(f, place, start.block, to);
       if (all !== null) {
         for (const l of all.lines) lines.push(l);
-        for (const b of all.blocks) blocks.push(b);
+        for (const k of all.blocks) on.push({ story: start.story, block: start.block + k });
         return;
       }
     }
     for (const own of writtenIn(f)) {
-      const on = at.get(own.anchor);
-      const [over, b] = [places[on?.story ?? -1], on === undefined ? undefined : stories[on.story]?.story.blocks[on.block]];
-      if (over === undefined || b === undefined) continue;
+      const there = at.get(own.anchor);
+      const over = places[there?.story ?? -1];
+      const b = there === undefined ? undefined : over?.story.blocks[there.block];
+      if (there === undefined || over === undefined || b === undefined) continue;
       lines.push(lineOfBlock(f, own, b, over));
-      blocks.push(b);
+      on.push(there);
     }
   });
-  return { lines, blocks };
+  return { lines, on };
 }
 
 /** The lines of `doc` as its folder has them, its blocks named as `map` names them. */
@@ -190,9 +198,9 @@ export function layoutOf(files: readonly FolderFile[], base: FolderBase, doc: Op
   const view = viewOf(doc);
   const revisions = revisionsIn(view.wdoc);
   const bound = bindAnchors(view, map);
-  const { lines, blocks } = linesIn(files, doc, bound);
+  const { lines, on } = linesIn(files, doc, bound);
   const idOwned = idsOwned(lines, view);
-  const [comments, fields] = [commentsBy(view, lines), fieldsBy(doc, lines)];
+  const [comments, fields] = [commentsBy(view, lines), fieldsBy(doc, linesOn(view, on, lines))];
   const body = lines.filter((l) => l.scope === "body");
   const last = body.findLast((l) => l.path.length === 1) ?? body.at(-1);
   // The page of the last section has no line of its own, so what is pending in it is on the line it ends with.
@@ -203,11 +211,12 @@ export function layoutOf(files: readonly FolderFile[], base: FolderBase, doc: Op
     const pending = [...(block === undefined ? [] : under(block)).map((p) => pendingOf(p, revisions)), ...(l === last ? paged : [])];
     const [para, said, held] = [idOwned(l), comments.get(l.line), fields.get(l.line)];
     if (pending.length === 0 && para === l.para && said === undefined && held === undefined) return l;
-    return laid((blocks[k] as ViewBlock).body, { ...l, pending, para, comments: said ?? [], fields: held ?? [] });
+    const { story, block: at } = on[k] as On;
+    return laid((view.stories[story]?.blocks[at] as ViewBlock).body, { ...l, pending, para, comments: said ?? [], fields: held ?? [] });
   });
   const end = all[last === undefined ? -1 : lines.indexOf(last)];
   const place = once(() => atPlace(all));
-  const round = once(() => linesRound(view, new Map(all.map((l, k) => [blocks[k] as ViewBlock, l] as const))));
+  const lineOn = linesOn(view, on, all);
   const names = once(() => byPlace(map.entries));
   return {
     doc,
@@ -216,11 +225,10 @@ export function layoutOf(files: readonly FolderFile[], base: FolderBase, doc: Op
     lineAt: (scope, path) => place()(scope, path),
     anchorAt: (scope, path) => names()(scope, path)?.anchor,
     lineOf: (anchor) => {
-      const on = bound.at.get(anchor);
-      const b = on === undefined ? undefined : bound.stories[on.story]?.story.blocks[on.block];
-      return b === undefined ? undefined : round().get(b);
+      const there = bound.at.get(anchor);
+      return there === undefined ? undefined : lineOn(there.story, there.block);
     },
-    lineOn: (block) => round().get(block),
+    lineOn,
   };
 }
 

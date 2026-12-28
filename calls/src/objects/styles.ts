@@ -93,9 +93,9 @@ export const keptByWord = (name: string): boolean => builtinNamed(name, "table")
 
 /** The style of each paragraph that a line shows, a row's cells' among them. */
 function* usesOf(layout: Layout): Generator<{ readonly id: string | null; readonly para: WPara; readonly line: Laid }> {
-  for (const s of viewOf(layout.doc).stories)
-    for (const b of s.blocks) {
-      const line = b.source.k === "p" ? layout.lineOn(b) : undefined;
+  for (const [k, s] of viewOf(layout.doc).stories.entries())
+    for (const [i, b] of s.blocks.entries()) {
+      const line = b.source.k === "p" ? layout.lineOn(k, i) : undefined;
       if (b.source.k === "p" && line !== undefined) yield { id: b.source.para.styleId, para: b.source.para, line };
     }
 }

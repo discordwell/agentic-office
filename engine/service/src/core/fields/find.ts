@@ -5,7 +5,7 @@ import type { OpenDocument } from "@agentic-office/contracts";
 import type { StoryScope } from "@agentic-office/types";
 import { dateOf } from "../constructs/date.ts";
 import { isHintStyle } from "../constructs/write-fill.ts";
-import { keptByRun } from "../kept.ts";
+import { placesByRun } from "../kept.ts";
 import { boxBlocks } from "../projection/box-words.ts";
 import type { ViewBlock } from "../projection/model.ts";
 import { present } from "../projection/present.ts";
@@ -338,16 +338,7 @@ const pieceMay = (p: Piece): boolean =>
 /** Whether a block may show a field, by what it holds alone. */
 const blockMay = ({ source: s }: ViewBlock): boolean =>
   s.k === "p" ? s.para.pieces.some(pieceMay) : s.k === "object" ? s.piece.inner.length > 0 : s.k === "row" ? s.cell?.control !== undefined : s.k === "sdt";
-const mayBy = keptByRun<readonly number[]>();
-/** The places of the blocks that may show a field. */
-function mayHold(blocks: readonly ViewBlock[]): number[] {
-  let from = 0;
-  return mayBy(blocks, [], [], (a, b) => [b - a, ...blocks.slice(a, b).flatMap((x, k) => (blockMay(x) ? [k] : []))]).flatMap(([size = 0, ...at]) => {
-    const start = from;
-    from += size;
-    return at.map((k) => start + k);
-  });
-}
+const mayHold = placesByRun(blockMay);
 
 /** One field that runs on over blocks is the first one's. */
 function once(all: readonly Found[]): Found[] {

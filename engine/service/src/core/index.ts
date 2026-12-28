@@ -17,7 +17,7 @@ export * from "./onto/index.ts";
 export * from "./bring/index.ts";
 export * from "./checks/index.ts";
 export * from "./card/index.ts";
-export { keptBy, keptByRun, keptWith, sameAsBefore } from "./kept.ts";
+export { keptBy, keptByRun, keptWith, placesByRun, sameAsBefore } from "./kept.ts";
 export { struckRanges, underComments } from "./comments/index.ts";
 export { titleOfSlide, titleText } from "./deck-refs/app-props.ts";
 export {
