@@ -257,9 +257,11 @@ export function nextStyle(sheet: StyleSheet, id: string | null): string | null {
 /** The nearest numPr along the paragraph style's chain. */
 export function styleNumbering(sheet: StyleSheet, pStyle: string | null): NumRef | null {
   const chain = styleChain(sheet, pStyle);
+  let ilvl: number | null = null;
   for (let k = chain.length - 1; k >= 0; k--) {
     const num = chain[k]?.numPr ?? null;
-    if (num !== null && num.numId !== null) return num;
+    ilvl ??= num?.ilvl ?? null;
+    if (num !== null && num.numId !== null) return { ...num, ilvl };
   }
   return null;
 }

@@ -119,6 +119,17 @@ describe("numbering definitions", () => {
     ]);
   });
 
+  test("a style that states its level alone numbers at that level in the list of the style it is based on", () => {
+    const style = (id: string, on: string, props: string): string =>
+      `<w:style w:type="paragraph" w:styleId="${id}"><w:name w:val="${id}"/>${on}<w:pPr><w:numPr>${props}</w:numPr></w:pPr></w:style>`;
+    const styles =
+      style("Clause", "", '<w:ilvl w:val="0"/><w:numId w:val="1"/>') +
+      style("Point", '<w:basedOn w:val="Clause"/>', '<w:ilvl w:val="1"/>');
+    const styled = (id: string): string => `<w:p><w:pPr><w:pStyle w:val="${id}"/></w:pPr>${r("The dues.")}</w:p>`;
+    const body = [styled("Clause"), styled("Point"), styled("Point"), styled("Clause"), styled("Point")].join("");
+    expect(labels({ body, styles, numbering: decimalList })).toEqual(["1.", "(a)", "(b)", "2.", "(a)"]);
+  });
+
   // A contract restarted its clause list mid-clause with a second instance whose overrides set 24, 4, 1 and whose
   // first item is at level 3: Word shows 24.4.1, then 24.4.2 on the first instance, and the next clause is 25.
   test("an instance first used below its start overrides shows them as parent numbers, and the list it shares goes on from there", () => {
