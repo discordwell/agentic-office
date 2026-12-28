@@ -2,7 +2,7 @@
 // of its paragraph or row and the tracked changes in it. A paragraph of a row's cell is on the row's line, and so is
 // whatever else has no line of its own on the line round it.
 import type { OpenDocument, PendingChange } from "@agentic-office/contracts";
-import { attr, revisionsIn, viewOf, type DocView, type Named, type ViewBlock } from "@agentic-office/service/core";
+import { attr, placesAmong, revisionsIn, viewOf, type DocView, type Named, type ViewBlock } from "@agentic-office/service/core";
 import type { AnchorId, AnchorMap, BlockKind, BlockPath, StoryScope } from "@agentic-office/types";
 import type { FolderBase, FolderFile } from "@agentic-office/contracts/folder";
 import { listedUnder } from "@agentic-office/service/folder";
@@ -110,14 +110,44 @@ function paragraphsOf(n: Named): (el: number) => number {
   return (el) => before[el] ?? 0;
 }
 
+/** An anchored line of a folder's file with those that go on with it, and where the lines under it end. */
+interface Written {
+  readonly anchor: AnchorId;
+  readonly text: string;
+  readonly at: number;
+  readonly end: number;
+}
+const WRITTEN = new WeakMap<FolderFile, readonly Written[]>();
+
+function writtenIn(f: FolderFile): readonly Written[] {
+  const had = WRITTEN.get(f);
+  if (had !== undefined) return had;
+  const out: Written[] = [];
+  const texts = f.text.split("\n");
+  texts.forEach((first, at) => {
+    const [, anchor, goesOn, words = ""] = ANCHORED.exec(first) ?? [];
+    if (anchor === undefined || goesOn !== "") return;
+    const more: string[] = [];
+    let end = at + 1;
+    for (; end < texts.length; end++) {
+      const next = ANCHORED.exec(texts[end] ?? "");
+      if (next?.[1] === anchor && next?.[2] === "+") more.push(next[3] ?? "");
+      else if (!UNDER.test(texts[end] ?? "")) break;
+    }
+    out.push({ anchor: anchor as AnchorId, text: [words, ...more].join(" "), at, end });
+  });
+  WRITTEN.set(f, out);
+  return out;
+}
+
 /** Word's id of the paragraph or row of each line that shows one, by the line. */
 function parasOf(view: DocView, lines: readonly Bare[]): Map<AnchorId, string> {
   const parts = new Map(view.wdoc.stories.map((x) => [x.scope, x.named] as const));
   const idAt = (n: Named, el: number): string => attr(n, el, "w14", "paraId") ?? "";
   const count = new Map<string, number>();
   for (const n of parts.values())
-    for (let i = 0; i < n.t.count; i++) {
-      const id = n.name[i] === "w:p" || n.name[i] === "w:tr" ? idAt(n, i).toUpperCase() : "";
+    for (const i of placesAmong(n, ["w:p", "w:tr"])) {
+      const id = idAt(n, i).toUpperCase();
       if (id !== "") count.set(id, (count.get(id) ?? 0) + 1);
     }
   const out = new Map<AnchorId, string>();
@@ -152,28 +182,19 @@ export function layoutOf(files: readonly FolderFile[], base: FolderBase, doc: Op
   const lines: Bare[] = [];
   for (const f of files) {
     if (!f.editable) continue;
-    const texts = f.text.split("\n");
-    texts.forEach((text, fileLine) => {
-      const [, anchor, goesOn, words = ""] = ANCHORED.exec(text) ?? [];
-      const entry = goesOn === "" ? entries.get(anchor as AnchorId) : undefined;
-      if (entry === undefined) return;
-      const more: string[] = [];
-      let end = fileLine + 1;
-      for (; end < texts.length; end++) {
-        const next = ANCHORED.exec(texts[end] ?? "");
-        if (next?.[1] === anchor && next?.[2] === "+") more.push(next[3] ?? "");
-        else if (!UNDER.test(texts[end] ?? "")) break;
-      }
+    for (const { anchor, text, at: fileLine, end } of writtenIn(f)) {
+      const entry = entries.get(anchor);
+      if (entry === undefined) continue;
       const { anchor: line, scope, path, kind } = entry;
       const place = places.get(scope);
       const el = elements.get(placeOf(scope, path));
-      if (place === undefined || el === undefined) return;
+      if (place === undefined || el === undefined) continue;
       lines.push({
         line,
         part: partOf(scope),
         partName: place.partName,
         at: place.paragraph(el),
-        text: [words, ...more].join(" "),
+        text,
         pending: pendingUnder(line).map((p) => pendingOf(p, revisions)),
         scope,
         path,
@@ -183,7 +204,7 @@ export function layoutOf(files: readonly FolderFile[], base: FolderBase, doc: Op
         fileLine,
         end,
       });
-    });
+    }
   }
   const paras = parasOf(view, lines);
   const [comments, fields] = [commentsBy(view, lines), fieldsBy(view, lines)];

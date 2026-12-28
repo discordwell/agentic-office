@@ -13,6 +13,7 @@ import type {
   ViewContext,
 } from "@agentic-office/contracts";
 import { matchText } from "@agentic-office/contracts/marks";
+import { keptWith } from "../../core/kept.ts";
 import { buildChangeCard } from "../../core/card/index.ts";
 import { boundOf, commentFacts, declaredComments, listedSets } from "../../core/comments/index.ts";
 import { pendingChanges } from "../../core/revisions/registry/index.ts";
@@ -89,10 +90,14 @@ export function netChanges(doc: WordView): ClaimDoc["changed"] {
  * netChanges, and the blocks among them a claim may name but need not: one whose only change is its comments, which
  * the comment names, or its computed number, which another change moved.
  */
-function netParts(doc: WordView): {
+const netParts = (doc: WordView): Net => netOf(doc.state, standing(doc), () => netAnew(doc));
+interface Net {
   readonly changed: ClaimDoc["changed"];
   readonly optional: ReadonlySet<AnchorId>;
-} {
+}
+const netOf = keptWith<Net>();
+
+function netAnew(doc: WordView): Net {
   const now = byAnchor(shownStories(doc.state.doc) ?? []);
   const base = byAnchor(shownStories(doc.base.doc) ?? []);
   const text = differences(base, now, decidedKeys(decisionsOf(doc)))
@@ -233,9 +238,14 @@ export function judgeClaim(j: WordClaim): ClaimMismatch[] {
   });
 }
 
-export function hardChecks(doc: WordView, deps: CheckDeps): readonly CheckResult[] {
-  return checkDraft(doc.base.doc, doc.state.doc, doc.entries, checkContext(doc, deps));
-}
+const checksOf = keptWith<readonly CheckResult[]>();
+
+/** The checks of a draft as it stands, which a close asks for again after the claim did. */
+export const hardChecks = (doc: WordView, deps: CheckDeps): readonly CheckResult[] =>
+  checksOf(doc.state, standing(doc), () => checkDraft(doc.base.doc, doc.state.doc, doc.entries, checkContext(doc, deps)));
+
+/** What a draft's checks and its net changes are read from besides its state: its base, and the entries it has so far. */
+const standing = (doc: WordView): readonly unknown[] => [doc.base, doc.mode, doc.stamp, doc.entries, doc.entries.length, doc.entries.at(-1)];
 
 /** `marks`: the figures as the lines print them, each where its block holds it. */
 function card(doc: WordView, ledger: TurnLedger, marks: boolean): CheckReport["card"] {
