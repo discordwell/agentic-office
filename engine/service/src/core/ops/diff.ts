@@ -5,6 +5,7 @@ import type { Mark } from "@agentic-office/contracts";
 import { foldMap } from "@agentic-office/contracts/fold";
 import type { TypedSpan } from "@agentic-office/types";
 import { addedFitted, type Fit } from "./added-fit.ts";
+import { deletedFitted, type Struck } from "./deleted-fit.ts";
 import { isWord, WORD_SOURCE } from "./words.ts";
 
 export interface Token {
@@ -434,7 +435,8 @@ function stretchesRewritten(
  * The regions that turn `docText` (the span of the document, at offset `base` in its block) into `replace`, and the
  * words kept between them. Equal words are kept as the document has them; folding decides equality unless `exact`.
  * A word kept between two changes leaves them two changes, in both modes, but inside a stretch `rewritable` lets
- * stretchesRewritten strike and type whole. `fit` tells which of like words are the new ones (added-fit.ts).
+ * stretchesRewritten strike and type whole. `fit` tells which of like words are the new ones (added-fit.ts), `struck`
+ * which are the ones taken out (deleted-fit.ts).
  */
 export function wordDiff(
   docText: string,
@@ -443,6 +445,7 @@ export function wordDiff(
   exact: boolean,
   rewritable: Rewritable | null = null,
   fit: Fit | null = null,
+  struck: Struck | null = null,
 ): { readonly regions: Region[]; readonly kept: Kept[] } {
   const a = tokenize(docText);
   const b = tokenize(replace);
@@ -450,10 +453,10 @@ export function wordDiff(
   const slid = changesSlid(wordsWhole(pairsOf(a, b, (i, j) => was[i] === now[j]), a, b), a, b);
   const whole = rewritable === null ? slid : stretchesRewritten(slid, a, b, base, rewritable);
   const joined = spacesJoined(spacesOutside(whole, a, b), a, b);
-  const { pairs, slid: moved } =
-    fit === null
-      ? { pairs: joined, slid: null }
-      : addedFitted(joined, a, b, fit, (p) => wordsWhole(p, a, b).length === p.length);
+  const areWhole = (p: readonly Pair[]): boolean => wordsWhole([...p], a, b).length === p.length;
+  const { pairs: fitted, slid: moved } =
+    fit === null ? { pairs: joined, slid: null } : addedFitted(joined, a, b, fit, areWhole);
+  const pairs = struck === null ? fitted : deletedFitted(fitted, a, b, base, struck, areWhole);
   const out: Region[] = [];
   const kept: Kept[] = [];
   let i = 0;

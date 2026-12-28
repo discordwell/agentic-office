@@ -24,6 +24,7 @@ import {
   type Region,
   type Rewritable,
 } from "./diff.ts";
+import { insertionsFit } from "./deleted-fit.ts";
 import type { Layout } from "./layout.ts";
 import { layoutOf } from "./layout.ts";
 import { keptMarksProblem, runsOf, sidesFit } from "./marked.ts";
@@ -255,11 +256,13 @@ function markedDiff(
   op: ReplaceText,
   index: number,
   span: { from: number; to: number },
-  docSpan: string,
+  layout: Layout,
   rewrite: Rewritable | null,
 ): Found<Region[]> {
   const fit = op.marks === undefined ? null : sidesFit(op.marks);
-  const diff = wordDiff(docSpan, span.from, op.replace, op.exact === true, rewrite, fit);
+  const docSpan = layout.text.slice(span.from, span.to);
+  const struck = insertionsFit(layout);
+  const diff = wordDiff(docSpan, span.from, op.replace, op.exact === true, rewrite, fit, struck);
   if (op.marks === undefined || op.marks.length === 0) return found(diff.regions);
   const inline = t.block.body.k === "text" ? t.block.body.inline : [];
   const drop = dropOf(inline, styleMarksOf(c.wdoc.sheet, para));
@@ -344,7 +347,7 @@ export function resolveReplace(
   if (atoms !== null) return refuse(atoms);
   const docSpan = layout.text.slice(span.from, span.to);
   const regionsBy = (rewrite: Rewritable | null): Found<Region[]> => {
-    const diffed = markedDiff(c, t, para.value, op, index, span, docSpan, rewrite);
+    const diffed = markedDiff(c, t, para.value, op, index, span, layout, rewrite);
     if (!diffed.ok) return diffed;
     const regions = diffed.value;
     const fault = diffFault(t, layout.text, span, op, regions);
