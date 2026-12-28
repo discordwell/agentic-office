@@ -12,6 +12,7 @@ import { latin1Bytes } from "../objects/syntax.ts";
 import { at } from "../read/values.ts";
 import { contentStreams, toDisplayPoint, type PageNode } from "../read/pages.ts";
 import type { Splice } from "../words/write.ts";
+import { isLetter } from "./quiet.ts";
 
 /** A box in user space, its lower left corner and its upper right one. */
 export type Area = PdfBox;
@@ -230,6 +231,14 @@ export function underOn(doc: ObjectDoc, node: PageNode, areas: readonly Area[], 
     return { x0: Math.min(p.x, q.x), x1: Math.max(p.x, q.x), top: Math.min(p.y, q.y), bottom: Math.max(p.y, q.y) };
   };
   let open: Mark[] = [];
+  /** What draws one letter in pieces, by the mark round it. */
+  const pieces = new Map<Mark, { readonly s: Show; readonly within: readonly Mark[] }[]>();
+  const goes = (s: Show, gone: readonly number[], within: readonly Mark[]): void => {
+    letters.set(s, new Set(gone));
+    for (const m of within) holding.add(m);
+    // A letter that stands half under a box goes whole.
+    more.push(...gone.map((k) => inkOf(s, k)));
+  };
   const masked = (form: PdfValue, ctm: Matrix): void => {
     // Whatever such a drawing has under a box would show its shape to who takes the file apart.
     const [inside, no] = [pdfDict([["XObject", pdfDict([["G", form]])]]), (): void => void kept.push({ why: "mask" })];
@@ -253,6 +262,7 @@ export function underOn(doc: ObjectDoc, node: PageNode, areas: readonly Area[], 
     mark: (m) => {
       open = m.op === "EMC" ? open.slice(0, -1) : [...open, m];
       if (m.op === "BDC") saying.add(m);
+      if (areas.length > 0 && isLetter(doc, m)) pieces.set(m, []);
     },
     show: (s) => {
       if (areas.length === 0) return;
@@ -260,13 +270,11 @@ export function underOn(doc: ObjectDoc, node: PageNode, areas: readonly Area[], 
       const { tiled, mode } = s.state;
       if (tiled !== undefined && ((tiled.fill && [0, 2, 4, 6].includes(mode)) || (tiled.stroke && [1, 2, 5, 6].includes(mode))) && s.glyphs.some((_, k) => areas.some((a) => meets(a, letterBox(s, k))))) return void kept.push({ why: "pattern" });
       if (s.state.font === null || runsDown(doc, s.state.font)) return void (strings && kept.push({ why: "letters" }));
+      for (const m of open) pieces.get(m)?.push({ s, within: open });
       const gone = s.glyphs.flatMap((_, k) => (under(letterBox(s, k), areas) || begins(s, k) ? [k] : []));
       if (gone.length === 0) return;
       if (s.state.mode >= 4) return void kept.push({ why: "clip" });
-      letters.set(s, new Set(gone));
-      for (const m of open) holding.add(m);
-      // A letter that stands half under a box goes whole.
-      more.push(...gone.map((k) => inkOf(s, k)));
+      goes(s, gone, open);
     },
     path: (p) => {
       if (!areas.some((a) => p.box[2] >= a[0] && p.box[0] <= a[2] && p.box[3] >= a[1] && p.box[1] <= a[3])) return;
@@ -309,6 +317,12 @@ export function underOn(doc: ObjectDoc, node: PageNode, areas: readonly Area[], 
       else kept.push({ why: "picture", box: shown(box) });
     },
   });
+  for (const all of pieces.values())
+    if (all.some(({ s }) => letters.has(s)))
+      for (const { s, within } of all) {
+        if (s.state.mode >= 4) kept.push({ why: "clip" });
+        else goes(s, [...s.glyphs.keys()], within);
+      }
   return { letters, holding, saying, splices, images, kept, more };
 }
 

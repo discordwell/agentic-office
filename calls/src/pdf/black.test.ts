@@ -206,6 +206,17 @@ test("a name with other accents than it was asked for with goes too, and a note 
   expect(told(await changed(file, [{ blackOut: "Chloe Wren" }, { blackOut: "Chlo\u00eb Wren" }, { blackOut: "chlo\u00eb wr\u00e9n" }, { blackOut: "Chloe Wr\u00e9n" }]))).toEqual([]);
 });
 
+test("a letter whose vowel is drawn by itself, beside where the page says the letter is, goes with it", async () => {
+  // As word processors print Thai: the mark says the letter, each piece of it is drawn at its own place, and the vowel takes no room.
+  const table = "begincmap 1 begincodespacerange <00> <ff> endcodespacerange\n3 beginbfchar\n<21> <0e14>\n<22> <0e35>\n<23> <0e01>\nendbfchar endcmap";
+  const font = `<< /Type /Font /Subtype /Type1 /BaseFont /Courier /FirstChar 33 /LastChar 35 /Widths [600 0 600] /ToUnicode {o0} >>`;
+  for (const x of [66, 72, 79]) {
+    const drawn = `/Span << /ActualText <feff0e140e35> >> BDC BT /F9 16 Tf 72 742 Td <21> Tj ET BT /F9 16 Tf ${x} 745 Td <22> Tj ET EMC BT /F9 16 Tf 120 742 Td <23> Tj ET`;
+    const r = await changed(pdf([{ drawn, keys: "/Resources << /Font << /F9 {o1} >> >>" }], { objects: [stream("", table), font] }), [{ blackOut: "\u0e14\u0e35" }]);
+    expect([await texts(r.file), /<2[12]> Tj/u.test(all(r.file))]).toEqual([["\u0e01"], false]);
+  }
+});
+
 test("a name with an ending stays and is told, and a typeface's table of letters does not spell what went", async () => {
   const r = await changed(inScript(["Wren keeps the keys", "It is one of the Wrens"]), [{ blackOut: "Wren" }]);
   expect([await texts(r.file), r.notes.map((n) => [n.code, n.line])]).toEqual([["keeps the keys", "It is one of the Wrens"], [["typeface_numbered", null], ["longer_words", "p1"]]]);

@@ -31,14 +31,19 @@ export function idOf(doc: ObjectDoc, m: Mark): number | null {
   return k > 0 && n?.t === "num" ? n.v : null;
 }
 
-/** All that a mark says, but the language of it. */
-function textsOf(doc: ObjectDoc, m: Mark): string[] {
+/** All that a mark says, but the language of it; or what it says under one key. */
+function textsOf(doc: ObjectDoc, m: Mark, only?: string): string[] {
   const list = dictOf(named(doc, m));
+  const asked = (key: string | null): boolean => (only === undefined ? key !== "Lang" : key === only);
   const held = list === null
-    ? m.operands.flatMap((t, k) => { const key = m.operands[k - 1]; return key?.t === "name" && key.v === "Lang" ? [] : stringsOf(t); })
-    : [...list].flatMap(([k, v]) => { const s = resolve(doc, v); return k !== "Lang" && s?.t === "str" ? [s.v] : []; });
+    ? m.operands.flatMap((t, k) => { const key = m.operands[k - 1]; return asked(key?.t === "name" ? key.v : null) ? stringsOf(t) : []; })
+    : [...list].flatMap(([k, v]) => { const s = resolve(doc, v); return asked(k) && s?.t === "str" ? [s.v] : []; });
   return held.map(textString);
 }
+
+const LETTERS = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+/** Whether a mark says that all it holds is one letter, as programs write one that they draw in pieces: its vowels and accents each by itself. */
+export const isLetter = (doc: ObjectDoc, m: Mark): boolean => m.op === "BDC" && textsOf(doc, m, "ActualText").some((t) => [...LETTERS.segment(t.trim())].length === 1);
 
 /** Whether a page's content may have marks that say something: it has operators that take a list, or draws forms, which may have them. */
 export function marksOwn(doc: ObjectDoc, node: PageNode): boolean {
