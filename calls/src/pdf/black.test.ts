@@ -432,12 +432,18 @@ test("a name that a page's end parts goes from both pages, in any script, above 
   const file = pdf([{ text: lines("who has the keys of the boat, and that is Karl") }, { text: [{ at: [72, 40], words: "Lease 7" }, ...lines("nothing of the house.").slice(1, 2), { at: [72, 100], words: "Wren the elder, who keeps the shed at the slip and the crane, and" }] }]);
   const r = await changed(file, [{ blackOut: "Karl Wren" }]);
   expect([(await texts(r.file)).join(" | "), r.notes]).toEqual([expect.stringMatching(/that is \| Lease 7 \| Lease 7 \| the elder, who/u), []]);
+  // Running text goes on past a page that is a picture, and a row of a table cell by cell.
+  const picture = pdf([{ text: lines("who has the keys of the boat, and that is Karl") }, { drawn: "0.5 g 72 200 400 400 re f" }, { text: [{ at: [72, 60], words: "Berths let" }, { at: [72, 100], words: "Wren the elder, who keeps the shed at the slip and the crane" }] }]);
+  expect((await texts((await changed(picture, [{ blackOut: "Karl Wren" }])).file)).join(" ")).not.toMatch(/Karl|Wren/u);
+  const row = (cells: readonly string[], y: number): { at: [number, number]; words: string }[] => cells.flatMap((words, k) => (words === "" ? [] : [{ at: [72 + 100 * k, y] as [number, number], words }]));
+  const table = pdf([{ text: [...row(["Owner", "Berth", "Fee"], 700), ...row(["Ida Quill", "12", "5"], 714), ...row(["Karl", "13", "6"], 728)] }, { text: [...row(["Wren", "", ""], 80), ...row(["Ann Moss", "14", "7"], 94)] }]);
+  expect((await texts((await changed(table, [{ blackOut: "Karl Wren" }])).file)).join(" ")).not.toMatch(/Karl|Wren/u);
   // In a script without blanks it is parted anywhere.
   const letters = "\u7acb\u4f1a\u4eba\u306f\u5c71\u7530\u592a\u90ce\u3068\u3059\u308b";
-  const table = `begincmap 1 begincodespacerange <00> <ff> endcodespacerange\n${letters.length} beginbfchar\n${[...letters].map((c, k) => `<${(33 + k).toString(16)}> <${c.charCodeAt(0).toString(16)}>`).join("\n")}\nendbfchar endcmap`;
+  const map = `begincmap 1 begincodespacerange <00> <ff> endcodespacerange\n${letters.length} beginbfchar\n${[...letters].map((c, k) => `<${(33 + k).toString(16)}> <${c.charCodeAt(0).toString(16)}>`).join("\n")}\nendbfchar endcmap`;
   const drawn = (from: number, to: number, y: number): string => `BT /F9 11 Tf 72 ${y} Td <${[...letters.slice(from, to)].map((c) => (33 + letters.indexOf(c)).toString(16)).join("")}> Tj ET`;
   const keys = "/Resources << /Font << /F9 {o1} >> >>";
-  const two = pdf([{ drawn: drawn(0, 6, 62), keys }, { drawn: drawn(6, 11, 762), keys }], { objects: [stream("", table), `<< /Type /Font /Subtype /Type1 /BaseFont /Courier /FirstChar 33 /LastChar 255 /Widths [${Array(223).fill(600).join(" ")}] /ToUnicode {o0} >>`] });
+  const two = pdf([{ drawn: drawn(0, 6, 62), keys }, { drawn: drawn(6, 11, 762), keys }], { objects: [stream("", map), `<< /Type /Font /Subtype /Type1 /BaseFont /Courier /FirstChar 33 /LastChar 255 /Widths [${Array(223).fill(600).join(" ")}] /ToUnicode {o0} >>`] });
   expect(await texts((await changed(two, [{ blackOut: "\u5c71\u7530\u592a\u90ce" }])).file)).toEqual(["\u7acb\u4f1a\u4eba\u306f", "\u3068\u3059\u308b"]);
 });
 
@@ -471,6 +477,14 @@ test("a note's number between the parts of a name does not part it, and a line t
   const keys = "/Resources << /Font << /F9 {o1} >> >>";
   const file = pdf([{ drawn: line("\u05e9\u05dc\u05d5\u05dd \u05d3\u05d5\u05d3", 62), keys }, { drawn: line("\u05dc\u05d5\u05d9 \u05e9\u05dc\u05d5\u05dd", 762), keys }], { objects: [stream("", table), `<< /Type /Font /Subtype /Type1 /BaseFont /Courier /FirstChar 33 /LastChar 255 /Widths [${Array(223).fill(600).join(" ")}] /ToUnicode {o0} >>`] });
   expect((await texts((await changed(file, [{ blackOut: "\u05d3\u05d5\u05d3 \u05dc\u05d5\u05d9" }])).file)).map((t) => [...t].sort().join("").trim())).toEqual(Array(2).fill([..."\u05e9\u05dc\u05d5\u05dd"].sort().join("")));
+});
+
+test("a word that was asked for as one does not take ordinary words with its letters, on a page or in a mark, and what stays is told", async () => {
+  const note = (words: string): { box: [number, number, number, number]; keys: string } => ({ box: [400, 90, 20, 20], keys: `/Subtype /Text /Contents (${words}) /F 4` });
+  const file = pdf([{ text: [{ at: [72, 100], words: "Ina lives in a house, and I NA as well" }], on: [note("Put it in a box"), note("The Inas")] }]);
+  const r = await changed(file, [{ blackOut: "Ina" }]);
+  expect([(await texts(r.file)).join(" "), part(await reading(r.file), "marks").map((m) => m.words), r.notes.map((n) => [n.code, n.line])]).toEqual(["lives in a house, and as well", ["Put it in a box", "The Inas"], [["ordinary_words", "p1"], ["ordinary_words", null], ["other_spelling", "p1"]]]);
+  expect((await changed(pdf([{ text: [{ at: [72, 100], words: "Karl signs" }], on: [note("The Karls")] }]), [{ blackOut: "Karl" }])).notes.map((n) => [n.code, n.line])).toEqual([["longer_words", null]]);
 });
 
 test("few figures are a number where they stand together alone, and a name that only runs over from word to word is no longer one", async () => {

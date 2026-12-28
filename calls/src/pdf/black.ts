@@ -1,13 +1,14 @@
 // The edits of a call that black something out: words wherever the file has them, or what stands under boxes. They are
 // made last, on the file as the other edits leave it, and either all of what they name is gone from it or nothing is done.
-import { blackOut, othersIn, saidBesides, Telling, wordsAt, wordsOver, type BlackRefusal, type Copy, type Place, type Spot } from "@agentic-office/service/core/pdf/black";
+import { blackOut, ENDED, othersIn, saidBesides, Telling, wordsAt, wordsOver, type BlackRefusal, type Copy, type Place, type Spot } from "@agentic-office/service/core/pdf/black";
 import { forbiddenFor } from "@agentic-office/service/core/pdf/fill";
 import { displaySize, pageTree, type PageModel } from "@agentic-office/service/core/pdf/read";
 import { readOnce } from "@agentic-office/service/session/pdf";
 import type { EngineDoc } from "@agentic-office/contracts";
 import type { Rect } from "@agentic-office/types";
 import type { Box, Note, Refusal } from "../types.ts";
-import { boxOf, pageName, printedOn } from "./lines.ts";
+import { aboutOf } from "./about.ts";
+import { boxOf, linesOf, pageName, printedOn, saidBy } from "./lines.ts";
 import { shown, type Raw } from "./marks.ts";
 import { readOf, type Read } from "./open.ts";
 import { facesOf, pairPages, unlike } from "./same-pages.ts";
@@ -84,9 +85,6 @@ const BLIND = {
 type Blind = keyof typeof BLIND;
 const blindSaid = (page: number, why: Blind): string => `Page ${page + 1} ${BLIND[why]}: \`{ blackOut: [box], page: ${page + 1} }\` blacks out what stands in a box on it`;
 
-/** So many letters in a longer word are likely the word itself with an ending; fewer stand in many. */
-const ENDED = 4;
-
 const meet = (a: Rect, b: Rect): boolean => a.x0 < b.x1 && b.x0 < a.x1 && a.top < b.bottom && b.top < a.bottom;
 
 type Chars = Awaited<ReturnType<EngineDoc["chars"]>>;
@@ -104,25 +102,29 @@ interface Hit {
   readonly place: Place & { readonly page: number };
 }
 
+/** A page with so few lines or fewer has none of the text that goes on over it, but a picture, or nothing. */
+const FEW = 3;
 /** Where pages have the words, one page after another; `see`: what else is to be known of a page that is searched. */
 async function hitsOf(pages: readonly PageModel[], letters: EngineDoc, asks: readonly Ask[], see: (page: number, chars: Chars) => void | Promise<void> = () => undefined): Promise<Hit[]> {
   const out: Hit[] = [];
-  let before: readonly [PageModel, Chars] | null = null;
+  // The pages before, from which a text may go on: the last one, and the one before it where a picture stands between.
+  let before: { readonly at: number; readonly own: readonly [PageModel, Chars] }[] = [];
   for (const [page, p] of pages.entries()) {
     const here = asks.filter((a) => isOn(a, page));
     if (here.length === 0) {
-      before = null;
+      before = [];
       continue;
     }
     const own = [p, await letters.chars(page)] as const;
     await see(page, own[1]);
     for (const { of } of here) out.push(...wordsAt(...own, of.words).map((spot) => ({ of, page, spot, place: { page, from: spot.from, to: spot.to, said: spot.said } })));
-    for (const { of } of before === null ? [] : here.filter((a) => a.of.page === null))
-      for (const { head, tail } of wordsOver(before ?? own, own, of.words)) {
-        const place = { page: page - 1, from: head.from, to: head.to, said: `${head.said}\n${tail.said}` };
-        out.push({ of, page: page - 1, spot: head, place }, { of, page, spot: tail, place });
-      }
-    before = own;
+    for (const earlier of before)
+      for (const { of } of here.filter((a) => a.of.page === null))
+        for (const { head, tail } of wordsOver(earlier.own, own, of.words)) {
+          const place = { page: earlier.at, from: head.from, to: head.to, said: `${head.said}\n${tail.said}` };
+          out.push({ of, page: earlier.at, spot: head, place }, { of, page, spot: tail, place });
+        }
+    before = [...(p.lines.length > FEW ? [] : before), { at: page, own }];
   }
   return out;
 }
@@ -130,15 +132,16 @@ async function hitsOf(pages: readonly PageModel[], letters: EngineDoc, asks: rea
 /** What a search of all pages tells: where the words are, and where they may be and cannot be seen. */
 interface Searched {
   readonly hits: readonly Hit[];
-  /** Pages, from 1, with pictures that nobody reads, and with the words in longer ones. */
+  /** Pages, from 1, with pictures that nobody reads, with the words in longer ones, and with their letters in ordinary words. */
   readonly pictures: ReadonlySet<number>;
   readonly longer: ReadonlySet<number>;
+  readonly ordinary: ReadonlySet<number>;
   readonly blind: ReadonlyMap<number, Blind>;
   readonly refused: readonly Refusal[];
 }
 
 async function searched(model: Read["model"], letters: EngineDoc, asks: readonly Ask[], besides: (words: string) => boolean): Promise<Searched> {
-  const [pictures, longer, blind, unsearched] = [new Set<number>(), new Set<number>(), new Map<number, Blind>(), new Map<Ask["of"], Blind>()];
+  const [pictures, longer, ordinary, blind, unsearched] = [new Set<number>(), new Set<number>(), new Set<number>(), new Map<number, Blind>(), new Map<Ask["of"], Blind>()];
   const hits = await hitsOf(model.pages, letters, asks, (page, chars) => {
     const p = model.pages[page];
     if (p === undefined) return;
@@ -147,7 +150,8 @@ async function searched(model: Read["model"], letters: EngineDoc, asks: readonly
     for (const { of } of asks.filter((a) => isOn(a, page))) {
       if (why !== null && of.page !== null) unsearched.set(of, why);
       else if (why !== null) blind.set(page, why);
-      if (of.words.replace(/[^\p{L}]/gu, "").length >= ENDED && wordsAt(p, chars, of.words, true).length > 0) longer.add(page + 1);
+      if (of.words.replace(/[^\p{L}]/gu, "").length >= ENDED && wordsAt(p, chars, of.words, "longer").length > 0) longer.add(page + 1);
+      if (wordsAt(p, chars, of.words, "ordinary").length > 0) ordinary.add(page + 1);
     }
   });
   const refused: Refusal[] = [];
@@ -161,10 +165,10 @@ async function searched(model: Read["model"], letters: EngineDoc, asks: readonly
     // Words that are nowhere are more often written otherwise than gone already.
     if (hits.some((h) => h.of === of) || (of.page === null && besides(of.words))) continue;
     const [page] = blind.keys();
-    if (page === undefined) refused.push(refuse(of.k, "words_not_found", `${of.page === null ? "The file" : `Page ${of.page + 1}`} does not have the words "${of.words}"${atSaid(of.at)}${longer.size === 0 ? "" : ` but in longer ones on page ${[...longer].join(", ")}, which are blacked out by all of their letters`}${pictures.size === 0 ? "" : `, and nobody looked for them in the pictures and drawings on page ${[...pictures].join(", ")}`}`));
+    if (page === undefined) refused.push(refuse(of.k, "words_not_found", `${of.page === null ? "The file" : `Page ${of.page + 1}`} does not have the words "${of.words}"${atSaid(of.at)}${longer.size === 0 ? "" : ` but in longer ones on page ${[...longer].join(", ")}, which are blacked out by all of their letters`}${ordinary.size === 0 ? "" : ` but its letters in ordinary words on page ${[...ordinary].join(", ")}, which are blacked out as they are parted there`}${pictures.size === 0 ? "" : `, and nobody looked for them in the pictures and drawings on page ${[...pictures].join(", ")}`}`));
     else refused.push(refuse(of.k, "page_unsearched", `Nothing that can be searched in the file has the words "${of.words}"${atSaid(of.at)}. ${blindSaid(page, blind.get(page) ?? "scan")}, and this edit is then left out${blind.size === 1 ? "" : `. The same holds for page ${[...blind.keys()].slice(1).map((p) => p + 1).join(", ")}`}`));
   }
-  return { hits, pictures, longer, blind, refused };
+  return { hits, pictures, longer, ordinary, blind, refused };
 }
 
 /** How often a page is blacked out again where what is left on it says the words anew, before the call is refused. */
@@ -184,7 +188,7 @@ export async function blackedOut(file: Uint8Array, last: Read, { asked }: Black,
   if (!opened.ok || bare === null || "refused" in bare) return no(refuse(null, "check_failed", LOST));
   const { doc, model } = opened.state;
   try {
-    const { hits, pictures, longer, blind, refused } = await searched(model, bare, asks, (words) => saidBesides(doc, words));
+    const { hits, pictures, longer, ordinary, blind, refused } = await searched(model, bare, asks, (words) => saidBesides(doc, words));
     if (refused.length > 0) return no(...refused);
     const boxes = asked.flatMap((of) => {
       const page = "boxes" in of ? now(of.page) : null;
@@ -227,6 +231,8 @@ export async function blackedOut(file: Uint8Array, last: Read, { asked }: Black,
         const p = model.pages[page];
         return p !== undefined && rects.some((r) => p.images.some((i) => meet(i.rect, r)) && !p.lines.some((l) => meet(l.rect, r))) ? [page] : [];
       });
+      const all = new Telling(words);
+      const besides = new Set([...linesOf(read).flatMap((l) => (l.part === "marks" || l.part === "fields" ? [`${l.text}\n${saidBy(l)}`] : [])), ...aboutOf(read)].flatMap((t) => [...all.kept(t)]));
       const notes = [
         ...[...blind].map(([page, why]): Note => ({ code: "page_unsearched", line: pageName(page + 1), said: `The words may still stand on page ${page + 1}. ${blindSaid(page, why)}.` })),
         ...unread.map((page): Note => ({ code: "picture_unread", line: pageName(page + 1), said: `What went black on page ${page + 1} is a part of a picture, whose words are not read here, so nobody looked whether the title or a bookmark says them too: \`{ blackOut: words }\` takes them out there.` })),
@@ -236,6 +242,8 @@ export async function blackedOut(file: Uint8Array, last: Read, { asked }: Black,
         ...(made.numbered ? [{ code: "typeface_numbered", line: null, said: "A typeface in the file numbers its letters in the order in which they were first used, and that was in what went black: whoever takes the typeface apart may still make it out. A PDF made anew without these words has none of it." }] : []),
         ...(made.pictures ? [{ code: "picture_elsewhere", line: null, said: "A picture that is black in part now is drawn at another place of the file too, and is whole there." }] : []),
         ...[...longer].map((page): Note => ({ code: "longer_words", line: pageName(page), said: `Page ${page} has the words within longer ones too, as a name with an ending is: these stay, and are blacked out by all of their letters.` })),
+        ...(besides.has("longer") ? [{ code: "longer_words", line: null, said: "A mark, a field, a bookmark or the like has the words within longer ones too: these stay, and are blacked out by all of their letters." }] : []),
+        ...[...[...ordinary].map((page) => [pageName(page), `Page ${page}`] as const), ...(besides.has("ordinary") ? [[null, "A mark, a field, a bookmark or the like"] as const] : [])].map(([line, where]): Note => ({ code: "ordinary_words", line, said: `${where} has the letters of a word that was asked for in several small words too, as ordinary ones may have them: these stay, and are blacked out as they are parted there.` })),
         ...(pictures.size > 0 ? [{ code: "pictures_not_searched", line: null, said: `Nobody looked for the words in the pictures and drawings on page ${[...pictures].join(", ")}.` }] : []),
       ];
       return { file: made.bytes, read, refused: [], notes, black: black.map(({ of, page, rect }) => ({ k: of.k, page, box: boxOf(rect) })), words: asks.map(({ of }) => ({ k: of.k, words: of.words })), otherwise, besides: made.copies.size > 0 || made.marks };

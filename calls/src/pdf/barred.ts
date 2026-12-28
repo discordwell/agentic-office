@@ -187,10 +187,18 @@ export class Barred {
   }
 }
 
-/** What may be the end of a page's text with what may be the beginning of the next one's: the last lines and the first, as a page has a foot and a head. `from`: the pages, from 1, that are looked at; all where it is not given. */
+/**
+ * What may be the end of a page's text with what may be the beginning of the next one's: the last lines and the first, as
+ * a page has a foot and a head, and any line that has more to say with any that may go on from it. `from`: the pages,
+ * from 1, that are looked at; all where it is not given.
+ */
 function endsOf(lines: readonly PdfLine[], from?: readonly number[]): (readonly [PdfWords, PdfWords])[] {
   const byPage = Map.groupBy(lines.filter((l) => l.part === "words"), (l) => l.page);
-  return (from ?? [...byPage.keys()]).flatMap((page) => (byPage.get(page) ?? []).slice(-2).flatMap((last) => (byPage.get(page + 1) ?? []).slice(0, 2).map((next) => [last, next] as const)));
+  const isOpen = (l: PdfWords): boolean => /\S\s+\S*[\p{L}\p{M}\p{N}\u00ad\u2010-]$/u.test(l.text);
+  return (from ?? [...byPage.keys()]).flatMap((page) => {
+    const [own, next] = [byPage.get(page) ?? [], byPage.get(page + 1) ?? []];
+    return own.flatMap((last, k) => next.flatMap((first, n) => ((k >= own.length - 2 && n < 2) || (isOpen(last) && /\s/u.test(first.text)) ? [[last, first] as const] : [])));
+  });
 }
 
 /** Where pages of `base`, by their place from 0, are black in `now`, in the page's own measure. */

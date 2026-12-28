@@ -51,7 +51,7 @@ export type { Copy } from "./copies.ts";
 export { userBox } from "../notes/space.ts";
 export { wordsLeft } from "./last.ts";
 export { lookSays } from "./said.ts";
-export { othersIn, Telling, wordsOf, type Place } from "./telling.ts";
+export { ENDED, othersIn, Telling, wordsOf, type How, type Place } from "./telling.ts";
 
 export interface BlackAsk {
   /** The boxes of each page to black out, by its place from 0, as the page is shown. */
@@ -515,7 +515,7 @@ const inside = (c: Char, b: Rect): boolean => {
 const once = (all: readonly Char[]): Char[] => {
   const again = (o: Char, c: Char): boolean => {
     const [dx, dy] = [Math.abs(o.origin.x - c.origin.x), Math.abs(o.origin.y - c.origin.y)];
-    return (dx < c.rect.x1 - c.rect.x0 && dy < c.size / 6) || (dx < c.size / 3 && dy > c.size / 20 && dy < c.size / 2);
+    return (dx < c.rect.x1 - c.rect.x0 && dy < c.size / 6) || (dx < c.size / 2 && dy > c.size / 20 && dy < c.size / 2);
   };
   return [...Map.groupBy(all, (c) => c.ch).values()].flatMap((same) => same.filter((c, k) => !same.slice(0, k).some((o) => again(o, c))));
 };
