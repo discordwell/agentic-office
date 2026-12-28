@@ -1,6 +1,7 @@
 // Their schemas are in contracts/src/ops.ts.
 import type { AnchorId, CommentKey, OpId, RevisionKey } from "./ids.ts";
 import type { PageLayout, SectionStart, SetSection } from "./section.ts";
+import type { NewCaption, NewContents } from "./word-lists.ts";
 import type { NewPicture, SetPicture } from "./word-pictures.ts";
 
 export type DocOp =
@@ -197,6 +198,10 @@ export interface NewBlock {
   readonly section?: { readonly start: SectionStart; readonly setup?: PageLayout };
   /** A picture alone in its paragraph, in the place of text, cells and rows. */
   readonly picture?: NewPicture;
+  /** A list of the document's headings or captions, `text` a line over it; alone in its batch, whose draft it lists. */
+  readonly contents?: NewContents;
+  /** A caption, `text` its words after the label and number. */
+  readonly caption?: NewCaption;
 }
 /**
  * A table row's height in points (w:trHeight, ECMA-376 17.4.81): exactly so high, its words cut off where they run

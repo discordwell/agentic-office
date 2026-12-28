@@ -1,9 +1,12 @@
 // The tables of contents of a file a call has written, brought to its headings and captions in a session of their own,
 // as the command brings them (cli/contents.ts). No layout is made here, so an entry keeps the page number it had.
 import { contentsBefore, updateContents } from "@agentic-office/service/ao";
+import { contentsMissed } from "@agentic-office/service/core";
 import type { AnchorId, AnchorMap, CallId } from "@agentic-office/types";
 import type { WordFile } from "./file.ts";
+import type { Layout } from "./layout.ts";
 import { openSession, type Writing } from "./session.ts";
+import type { Note } from "./types.ts";
 
 export interface Brought {
   readonly bytes: Uint8Array;
@@ -35,4 +38,18 @@ export async function contentsBrought(
   };
   const entries = map.entries.flatMap((e) => at(names.get(placeOf(e))).map((x) => ({ ...x, anchor: e.anchor })));
   return { bytes: s.bytes(), map: { ...map, entries }, wrote: wrote.flatMap(at) };
+}
+
+const CONTENTS = /⟦(?:field TOC|table of contents)/u;
+
+/** The lists of the file given that no longer show what they list, for a heading or a caption that changed. */
+export function contentsLeft(before: Layout, after: Layout): Note[] {
+  if (before.doc === after.doc || !before.lines.some((l) => CONTENTS.test(l.text))) return [];
+  const body = after.lines.filter((l) => l.scope === "body" && l.el >= 0);
+  return contentsMissed(before.doc, after.doc).map(({ at, captions, left }) => {
+    const line = body.reduce<string | null>((last, l) => (l.el <= at ? l.line : last), null);
+    const [what, list] = captions === null ? ["heading", "contents"] : ["caption", "captions"];
+    const how = left === null ? ", and so does `onlyAsked: false`" : ` (ao does not: ${left})`;
+    return { code: "contents_left", line, said: `A ${what} that this list of ${list} takes in changed, and the list was left as it is: F9 in Word brings it up to date${how}.` };
+  });
 }

@@ -4,6 +4,7 @@ import { pictureFile, type NoPicture } from "@agentic-office/service/core";
 import { betweenRows, endsTable, goneToo } from "../edits.ts";
 import type { Laid, Layout } from "../layout.ts";
 import type { Refusal } from "../types.ts";
+import { listAsked, type AskedList } from "./asked-lists.ts";
 import { pagesAsked, type AskedPages } from "./asked-pages.ts";
 import { picturesOn, type PictureAt } from "./pictures.ts";
 import { no, only, record, UNHELD, type Given, type Read } from "./unread.ts";
@@ -31,9 +32,10 @@ export type Asked =
       readonly width: number | undefined;
       readonly height: number | undefined;
     }
-  | AskedPages;
+  | AskedPages
+  | AskedList;
 
-const KEYS = ["picture", "head", "page", "section"] as const;
+const KEYS = ["picture", "head", "page", "section", "contents", "caption"] as const;
 /** Whether an edit is one of these: it is told by the key that names what it is of. */
 export const isObject = (edit: unknown): boolean => KEYS.some((k) => record(edit)?.[k] !== undefined);
 
@@ -127,7 +129,8 @@ export function objectsAsked(
   const [asked, refused]: [Asked[], Refusal[]] = [[], []];
   for (const [edit, given] of edits) {
     const e = record(given) ?? {};
-    const r = e["picture"] === undefined ? pagesAsked(edit, e, layout) : pictureAsked(edit, e, layout);
+    const listed = e["contents"] !== undefined || e["caption"] !== undefined;
+    const r = listed ? listAsked(edit, e, layout) : e["picture"] === undefined ? pagesAsked(edit, e, layout) : pictureAsked(edit, e, layout);
     if (!r.ok) refused.push({ edit, code: r.code, said: r.said });
     else if (r.value.k === "picture" && gone.has(r.value.of.line)) refused.push(goneToo(edit, r.value.of.line));
     else if (r.value.k === "picture" && asked.some((x) => x.k === "picture" && r.value.k === "picture" && x.of === r.value.of))

@@ -20,7 +20,7 @@ export const isTableBlock = (b: NewBlock): boolean =>
 
 /**
  * Each block has exactly one of text, cells and rows, of the kind its anchor takes: `cells` at a row or cell anchor,
- * else `text` or a picture in every block or one block of `rows`; and no markup in a row's or a column's texts.
+ * else `text`, a picture or a list of contents in every block or one block of `rows`; and no markup in a row's or a column's texts.
  */
 export function blocksProblem(
   op: InsertBlocks,
@@ -32,7 +32,7 @@ export function blocksProblem(
   if (!cells && op.blocks.length === 1 && op.blocks.every(isMovedWhole)) return null;
   const want = cells ? "cells" : op.blocks.some((b) => b.rows !== undefined) ? "rows" : "text";
   for (const [k, b] of op.blocks.entries()) {
-    if (b.picture !== undefined && want === "text") continue;
+    if ((b.picture !== undefined || b.contents !== undefined) && want === "text") continue;
     const path = `ops[${index}].blocks[${k}]`;
     const given = (["text", "cells", "rows"] as const).filter((f) => b[f] !== undefined);
     if (given.length !== 1 || given[0] !== want)

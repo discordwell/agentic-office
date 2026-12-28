@@ -7,7 +7,8 @@ import type { Session, Writing } from "../session.ts";
 import type { Refusal } from "../types.ts";
 import type { Asked, Bytes } from "./asked.ts";
 import { Draft, Unwritten, type Op } from "./draft.ts";
-import type { Places } from "./place.ts";
+import { listOp } from "./asked-lists.ts";
+import type { Beside, Places } from "./place.ts";
 import { writeSections } from "./sections.ts";
 
 export interface Wrote {
@@ -20,7 +21,34 @@ export interface Wrote {
 }
 
 type Pictured = Extract<Asked, { k: "new_picture" | "picture" }>;
-const isPictured = (a: Asked): a is Pictured => a.k === "new_picture" || a.k === "picture";
+type Listed = Extract<Asked, { k: "contents" | "caption" }>;
+
+const placed = (a: Listed, places: Places): Beside => (a.where === "after" ? places.after(a.line, a.edit) : places.before(a.line));
+
+/** Pictures and captions, in one batch, so that those after one line stand in the order of their edits. */
+async function writeLines(s: Session, draft: Draft, asked: readonly Asked[], places: Places): Promise<void> {
+  const ops = asked.flatMap((a): Op[] =>
+    a.k === "new_picture" || a.k === "picture" ? pictureOps(s, a, places) : a.k === "caption" ? [{ edit: a.edit, op: listOp(a, placed(a, places)) }] : [],
+  );
+  const wrote = await draft.write(ops);
+  for (const [{ op, edit }, anchors] of wrote) {
+    const last = anchors.at(-1);
+    if (op.op !== "insert_blocks" || last === undefined) continue;
+    places.put(edit, last);
+    const a = asked.find((x) => x.edit === edit);
+    for (const x of a?.k === "caption" ? a.words.after : []) await draft.write([{ edit, op: { ...x, anchor: last } }]);
+  }
+}
+
+/** Lists of contents last of all, each from the draft with every other edit in it. */
+async function writeLists(draft: Draft, asked: readonly Asked[], places: Places): Promise<void> {
+  for (const a of asked) {
+    if (a.k !== "contents") continue;
+    const op = { edit: a.edit, op: listOp(a, placed(a, places)) };
+    const last = (await draft.write([op])).get(op)?.at(-1);
+    if (last !== undefined) places.put(a.edit, last);
+  }
+}
 
 function pictureOps(s: Session, a: Pictured, places: Places): Op[] {
   const files = (b: Bytes) => ({ image: s.bring(b.image), ...(b.svg === null ? {} : { svg: s.bring(b.svg) }) });
@@ -49,8 +77,9 @@ export async function writeObjects(
 ): Promise<Wrote | { readonly ok: false; readonly refused: readonly Refusal[] }> {
   const draft = new Draft(s, layout, call);
   try {
-    await draft.write(asked.filter(isPictured).flatMap((a) => pictureOps(s, a, places)));
+    await writeLines(s, draft, asked, places);
     await writeSections(draft, layout, asked, places, writing.onlyAsked);
+    await writeLists(draft, asked, places);
   } catch (e) {
     if (e instanceof Unwritten) return { ok: false, refused: [e.refusal] };
     throw e;

@@ -4,7 +4,7 @@ import type { FolderProblem } from "@agentic-office/contracts/folder";
 import { headerLinesPlaced, tracksChanges } from "@agentic-office/service/ao";
 import type { AnchorId, CallId } from "@agentic-office/types";
 import { changesOf } from "./changes.ts";
-import { contentsBrought } from "./contents.ts";
+import { contentsBrought, contentsLeft } from "./contents.ts";
 import { written, type Written } from "./edits.ts";
 import { isSigned, openedFile, type WordFile } from "./file.ts";
 import type { Laid, Layout } from "./layout.ts";
@@ -59,7 +59,7 @@ export async function changeWord(file: Uint8Array, edits: readonly Edit[], optio
     const refused = [...asked.refused, ...objects.refused];
     if (refused.length > 0) return { ok: false, refused };
     at = null;
-    return saved(file, { s, before }, { texts, written: asked, objects: objects.asked }, writing);
+    return saved(file, { s, before }, { edits: some, texts, written: asked, objects: objects.asked }, writing);
   };
   const refused: Refusal[] = [];
   const told = (): Refusal[] => [...refused].sort((a, b) => (a.edit ?? -1) - (b.edit ?? -1));
@@ -161,6 +161,7 @@ function noted(edits: Numbered, made: ReadonlySet<number>, notes: readonly Told[
 
 /** A call's edits read: those of text as the folder's files with them made, and the typed ones. */
 interface Asked {
+  readonly edits: Numbered;
   readonly texts: Numbered;
   readonly written: Written;
   readonly objects: readonly AskedObject[];
@@ -182,13 +183,13 @@ async function textsSaved({ s, before }: Opened, asked: Written): Promise<TextsS
 }
 
 /** The edits saved in the session, with what follows from them, and what they changed; or why nothing of them stands. */
-async function saved(file: Uint8Array, { s, before }: Opened, { texts, written: asked, objects }: Asked, writing: Writing): Promise<Outcome> {
+async function saved(file: Uint8Array, { s, before }: Opened, { edits, texts, written: asked, objects }: Asked, writing: Writing): Promise<Outcome> {
   const base = new Map(s.store.files().map((f) => [f.path, f.text] as const));
   s.store.over = new Map([...asked.files, ...headerLinesPlaced(base, asked.files)]);
   const save = texts.length === 0 ? NO_TEXTS : await textsSaved({ s, before }, asked);
   if (!save.ok) return save;
   const { report } = save;
-  const typed = await writeObjects(s, before, objects, placesOf(before, texts, asked, report.lines, save.receipts), writing, CALL);
+  const typed = await writeObjects(s, before, objects, placesOf(before, edits, asked, report.lines, save.receipts), writing, CALL);
   if (!typed.ok) return typed;
   if (!(await closed(s))) return { ok: false, refused: [] };
   const bytes = s.bytes();
@@ -226,20 +227,7 @@ async function saved(file: Uint8Array, { s, before }: Opened, { texts, written: 
     ...untrackedNotes(report.lines, before, after, lineNow),
     ...objectNotes(objects, typed.by, before, after, lineNow, was, writing.tracked),
   ];
-  return { ok: true, made: { file: last, changes, made, notes: [...notes, ...(writing.onlyAsked ? contentsLeft(before, changes) : [])] } };
-}
-
-/** Whether a line is a heading, or holds a caption's number. */
-const LISTED = /^(?:\[[^\]]*\] )?#{1,9} |⟦field SEQ/u;
-const CONTENTS = /⟦(?:field TOC|table of contents)/u;
-
-/** A table of contents that stays as it was beside a heading that changed. */
-function contentsLeft(before: Layout, changes: readonly WordChange[]): Note[] {
-  const line = before.lines.find((l) => CONTENTS.test(l.text));
-  if (line === undefined || !changes.some((c) => LISTED.test(c.was ?? "") || LISTED.test(c.now ?? ""))) return [];
-  const said =
-    "A heading or a caption changed, and the table of contents was left as it is: F9 in Word brings it up to date, and so does `onlyAsked: false`.";
-  return [{ code: "contents_left", line: null, said }];
+  return { ok: true, made: { file: last, changes, made, notes: [...notes, ...contentsLeft(before, after)] } };
 }
 
 /** Closes the turn, which writes what a save left open; whether the file passed the checks of it. */

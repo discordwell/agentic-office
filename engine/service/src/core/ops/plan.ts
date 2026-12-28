@@ -220,19 +220,22 @@ const COMMENT_OPS = new Set<DocOp["op"]>([
   "delete_comment",
 ]);
 
+/** Whether an operation writes a list of the headings or captions, new or brought up to date. */
+const lists = ({ op }: Numbered): boolean => op.op === "update_toc" || (op.op === "insert_blocks" && op.blocks.some((b) => b.contents !== undefined));
+
 /**
- * Comment writes go in a call of their own: they place markers in runs a text edit would rewrite. So does a table of
- * contents' update, which reads the headings as the batches before it left them.
+ * Comment writes go in a call of their own: they place markers in runs a text edit would rewrite. So does a list of
+ * contents, new or updated, which reads the headings as the batches before it left them.
  */
 function mixed(ops: readonly Numbered[]): RefusalReason | null {
-  if (ops.length > 1 && ops.some((n) => n.op.op === "update_toc"))
+  if (ops.length > 1 && ops.some(lists))
     return {
       code: "invalid_input",
       issues: [
         {
           path: "ops",
-          problem: "update_toc beside other operations",
-          expected: "update_toc alone in its batch",
+          problem: "a list of contents beside other operations",
+          expected: "update_toc, or an insert of a list, alone in its batch",
           didYouMean: null,
         },
       ],

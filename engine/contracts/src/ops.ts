@@ -34,6 +34,8 @@ import type {
   SetControl,
   SetCustomXml,
   SetAlt,
+  NewCaption,
+  NewContents,
   NewPicture,
   SetPicture,
   SetCheck,
@@ -164,6 +166,12 @@ const NewPictureSchema: Schema<NewPicture> = z.strictObject({
   alt: z.string(),
   width: opt(z.number().positive().max(1584)),
 });
+const NewContentsSchema: Schema<NewContents> = z.union([
+  z.strictObject({ levels: z.number().int().min(1).max(9) }),
+  z.strictObject({ captions: z.string().min(1) }),
+]);
+/** A caption's label: words with no mark that a field's code reads as its own. */
+const NewCaptionSchema: Schema<NewCaption> = z.strictObject({ label: opt(z.string().regex(/^[^"\\⟦⟧\s]+(?: [^"\\⟦⟧\s]+)*$/u)) });
 export const NewBlockSchema: Schema<NewBlock> = z.strictObject({
   text: opt(z.string()),
   fields: opt(z.array(FIELD_TOKEN)),
@@ -212,6 +220,8 @@ export const NewBlockSchema: Schema<NewBlock> = z.strictObject({
     }),
   ),
   picture: opt(NewPictureSchema),
+  contents: opt(NewContentsSchema),
+  caption: opt(NewCaptionSchema),
 });
 export const InsertBlocksSchema: Schema<InsertBlocks> = z.strictObject({
   op: z.literal("insert_blocks"),

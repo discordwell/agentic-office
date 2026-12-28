@@ -61,6 +61,19 @@ export interface Page {
   readonly start?: "nextPage" | "continuous" | "evenPage" | "oddPage";
 }
 
+/** A list that Word makes from the document: of its headings, or of its captions with one label. */
+export interface NewContents {
+  /** The headings listed, from level 1 to this one, 1 to 9; 3 where it is left out. */
+  readonly levels?: number;
+  /** In place of the headings: the captions with this label, "Figure", "Table" or another that captions of the file have. */
+  readonly of?: string;
+  /** A line over the list, in the notation of a line's text; none where it is left out. */
+  readonly title?: string;
+}
+
+/** Where a new line or list goes: after a line of the file, or before one. */
+export type Place = { readonly after: string } | { readonly before: string };
+
 export type ObjectEdit =
   /** A new picture after a line of the file. */
   | { readonly after: string; readonly picture: NewPicture }
@@ -89,4 +102,16 @@ export type ObjectEdit =
   /** Another page for a section of the file, by its place from 1. */
   | { readonly section: number; readonly page: Page }
   /** A new section from this line of the body on, to where the section it stands in ends, with this page or the same. */
-  | { readonly before: string; readonly section: Page };
+  | { readonly before: string; readonly section: Page }
+  /**
+   * A new list of contents, in the look of the file's own contents styles or Word's, its entries written with their words,
+   * numbers and links. Page numbers are known only to a program that draws the pages: an entry shows none until Word
+   * brings the list up to date, which a note, `pages_unknown`, says.
+   */
+  | (Place & { readonly contents: NewContents })
+  /**
+   * A new caption, its words in the notation of a line's text. Its number is counted by Word's own field, and the
+   * captions after it count on. It looks as the file's own captions do, else as Word's. `label` left out is that of the
+   * file's captions of such things, else "Table" beside a table and "Figure" elsewhere.
+   */
+  | (Place & { readonly caption: string; readonly label?: string });

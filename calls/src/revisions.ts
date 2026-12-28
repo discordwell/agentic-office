@@ -78,7 +78,10 @@ export function newRevisions(
     const lines = after.lines.filter((l) => l.scope === scope);
     // An object that floats has a line beside that of the paragraph it stands in, whose words the revisions are of.
     const floats = lines.filter((l) => l.kind === "opaque");
-    const shown = new Map([...floats, ...lines.filter((l) => l.kind !== "opaque")].map((l) => [l.el, l] as const));
+    // So has a section break the line of the paragraph that holds it, whose words are no change of the section.
+    const breaks = lines.filter((l) => l.kind === "section_mark");
+    const shown = new Map([...floats, ...breaks, ...lines.filter((l) => l.kind !== "opaque" && l.kind !== "section_mark")].map((l) => [l.el, l] as const));
+    const ends = new Map(breaks.map((l) => [l.el, l] as const));
     const struck = new Map<number, Struck>();
     const marks: { readonly line: Laid; readonly id: string; readonly name: string }[] = [];
     n.name.forEach((name, i) => {
@@ -86,7 +89,8 @@ export function newRevisions(
       if (id === "" || !mine.has(id)) return;
       const round = up(n, i);
       const k = round.findIndex((at) => shown.has(at));
-      const line = shown.get(round[k] ?? -1) ?? (round.some((at) => n.name[at] === "w:sectPr") ? (after.end?.line ?? null) : null);
+      const paged = round.some((at) => n.name[at] === "w:sectPr");
+      const line = (paged ? ends.get(round[k] ?? -1) : undefined) ?? shown.get(round[k] ?? -1) ?? (paged ? (after.end?.line ?? null) : null);
       const el = round.slice(0, k < 0 ? round.length : k).findLast((at) => n.name[at] === "w:p" || n.name[at] === "w:tr");
       // A paragraph struck in a cell that stays is on its row's line.
       if (el === undefined || (n.name[el] === "w:p" && line?.kind === "row")) {
