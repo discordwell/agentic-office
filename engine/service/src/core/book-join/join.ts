@@ -406,7 +406,10 @@ class Joiner {
     const isRow = axis === "rows";
     // Where `now` typed a cell or two into a blank column, one of `theirs` there comes cell by cell.
     const cellwise = new Set(isRow ? [] : this.#cellwise(t, n));
-    const [added, removed] = isRow ? [t.rowsAdded, t.rowsRemoved] : [t.colsAdded.filter((c) => !cellwise.has(c)), t.colsRemoved];
+    // A column that held its heading alone is told by that cell, and is a column all the same where the other side wrote in it.
+    const [lone, itsLone] = isRow ? [new Map<number, CellDiff>(), new Map<number, CellDiff>()] : [loneIn(t), loneIn(n)];
+    for (const [k, c] of lone) this.#told.set(itemOf.removed(t, "cols", k), [itemOf.cell(t, c)]);
+    const [added, removed] = isRow ? [t.rowsAdded, t.rowsRemoved] : [t.colsAdded.filter((c) => !cellwise.has(c)), [...t.colsRemoved, ...lone.keys()]];
     const [isAdded, isRemoved] = [new Set(added), new Set(removed)];
     const most = isRow ? MAX_ROWS : MAX_COLS;
     const end = (s: SheetModel): number => Math.min(most, (isRow ? s.used?.bottom : s.used?.right) ?? 0);
@@ -437,7 +440,7 @@ class Joiner {
       goneLast: removed.filter((k) => isLastGone(t, k)),
       goneLastNow: (isRow ? n.rowsRemoved : n.colsRemoved).filter((k) => isLastGone(n, k)),
       wantsOrder: (r) => !isStill && wants(itemOf.order(t, axis, t.sorts[axis].find((s) => s.first <= r.first && s.last >= r.last) ?? r)),
-      backNow: (isRow ? n.rowsRemoved : n.colsRemoved).filter((k) => n.map[axis].to(k) !== null && byTheirs.has(k) && !isRemoved.has(k)),
+      backNow: (isRow ? n.rowsRemoved : [...n.colsRemoved, ...itsLone.keys()]).filter((k) => n.map[axis].to(k) !== null && byTheirs.has(k) && !isRemoved.has(k)),
       typedNow: (k) => byNow.has(k),
       typedTheirs: (k) => byTheirs.has(k),
       alike: (a, b) => lineWord(t, a, isRow, n) === lineWord(n, b, isRow, t),
@@ -696,7 +699,7 @@ class Joiner {
       }
       const news = cols.fresh.size === 0 ? [] : t.now.cells.rowNumbers().filter((r) => !rows.fresh.has(r));
       for (const r of news) for (const c of cellsOf(t.now, r)) if (cols.fresh.has(c.at.col)) whole(c, place(r, c.at.col), itemOf.added(t, "cols", c.at.col));
-      const changes = [...t.cells.filter(isDone), ...firstIn(t, this.#cellwise(t, n)), ...emptiedIn(t).filter((c) => !part.kept.rows.has(c.was.row) && !part.kept.cols.has(c.was.col))];
+      const changes = [...t.cells.filter((c) => isDone(c) && !(c.now === undefined && part.kept.cols.has(c.was.col))), ...firstIn(t, this.#cellwise(t, n)), ...emptiedIn(t).filter((c) => !part.kept.rows.has(c.was.row) && !part.kept.cols.has(c.was.col))];
       if (changes.length > 0) this.#changed(part, cols, changes, (c) => place(c.is.row, c.is.col), { theirs, now, base }, looks, add);
     }
     for (const [key, to] of this.#added) {
@@ -1007,6 +1010,15 @@ function firstOf(d: { readonly first: number; readonly last: number }, base: (n:
     if (was !== null && gone.has(was)) return was;
   }
   return base(d.first) ?? 0;
+}
+
+/** The columns that held one word alone, a heading, and hold nothing any more, each with that cell. */
+function loneIn(d: SheetDiff): ReadonlyMap<number, CellDiff> {
+  const isBlank = (s: SheetModel, col: number, but: number): boolean => s.cells.rowNumbers().every((r) => r === but || !holds(s.cells.get(r, col)));
+  return new Map(d.cells.flatMap((c) => {
+    const to = c.now !== undefined || c.followed || c.old?.input.kind !== "text" ? null : d.map.cols.to(c.was.col);
+    return to !== null && !d.colsRemoved.includes(c.was.col) && isBlank(d.old, c.was.col, c.was.row) && isBlank(d.now, to, 0) ? [[c.was.col, c] as const] : [];
+  }));
 }
 
 /** The cells of rows and columns that stand where they stood and hold nothing any more, each as a cell that was emptied. */

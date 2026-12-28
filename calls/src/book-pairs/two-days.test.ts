@@ -116,6 +116,16 @@ test("a formula that reads a row which the other side took out says so, and a no
   expect(r.notes).toMatchObject([{ code: "reads_gone", line: "Costs!B5" }]);
 });
 
+test("a note that one side writes in a column keeps its heading, though the other side took the empty column out", async () => {
+  const of = (hasNote: boolean, note: string | null): Uint8Array => book({ Costs: [["Article", "Price", ...(hasNote ? ["Note"] : [])], ["Rope", 10], ["Tar", 20], ...(note === null ? [] : [["Paint", 30, note]])] });
+  const [base, noted, without] = [of(true, null), of(true, "for the mast"), of(false, null)];
+  for (const [theirs, now] of [[noted, without], [without, noted]] as const) {
+    const r = await joined(base, theirs, now);
+    expect(await compare(noted, r.file)).toMatchObject({ ok: true, changes: [] });
+    expect(r.clashes).toHaveLength(1);
+  }
+});
+
 test("a comment where `now` took the last column out stays, though the other side writes further right", async () => {
   const of = (rows: Rows): Uint8Array => book({ Boats: rows });
   const [wide, narrow] = [[["Boat", "Fee", "Note"], ["Gig 1", 24, "dry"], ["Gig 2", 27, "new"]], [["Boat", "Fee"], ["Gig 1", 24], ["Gig 2", 27]]];
