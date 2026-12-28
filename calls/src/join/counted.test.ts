@@ -12,7 +12,7 @@ const laid = async (body: string, more: Made = {}): Promise<Layout> => {
 };
 const lines = (...some: readonly string[]): string => some.map((l) => para(run(l))).join("");
 const [SWEPT, KEPT] = ["The loft is swept weekly by hand.", "The needles are kept dry by the door."] as const;
-const all = { told: () => true, whole: true, met: new Set<never>(), talked: [] };
+const all = { told: () => true, whole: true, met: new Set<never>(), talked: [], followed: [] };
 
 test("a word of theirs that is not in the file is found, in the text, a page head, a note and a comment", async () => {
   const made = (text: string, head: string, note: string, comment: string): Promise<Layout> =>

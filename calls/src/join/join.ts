@@ -12,6 +12,7 @@ import type { Laid, Layout } from "../layout.ts";
 import type { Answer, JoinOptions, Note, Refusal, Refused, Versions, WordChange, WordClash, WordJoined } from "../types.ts";
 import { askedIn, type Chosen } from "./asked.ts";
 import { lostWords, strayWords, type Joined } from "./counted.ts";
+import { brokenMarks } from "./marks.ts";
 import { remarksOf, type RemarkClash } from "./remarks.ts";
 
 const refusal = (code: string, said: string): Refused => ({ ok: false, refused: [{ edit: null, code, said }] });
@@ -75,7 +76,7 @@ export async function joinWord({ base, theirs, now }: Versions, options: JoinOpt
   const clashes = [...clashesOf(made.clashes, did.changes, { B, T, N, F }, prefer), ...talkClashes(talked, did.changes, { N, T, F })];
   const named = new Set(did.changes.flatMap((c) => [`b ${c.oldLine ?? ""}`, `t ${c.line ?? ""}`]));
   const own = new Set(B.lines);
-  const joined: Joined = { base: B, theirs: T, now: N, file: F, told: (l) => !did.anew || named.has(`${own.has(l) ? "b" : "t"} ${l.line}`), whole: chosen === null, met, talked: talked.flatMap((c) => [c.base, c.theirs, c.now].flatMap((r) => (r === null ? [] : [r.first]))) };
+  const joined: Joined = { base: B, theirs: T, now: N, file: F, told: (l) => !did.anew || named.has(`${own.has(l) ? "b" : "t"} ${l.line}`), whole: chosen === null, met, talked: talked.flatMap((c) => [c.base, c.theirs, c.now].flatMap((r) => (r === null ? [] : [r.first]))), followed: followedIn(said.wrote, N, same) };
   const wrong = (code: string, words: readonly string[], how: string): Refused => {
     const some = words.slice(0, 5).map((w) => `"${w}"`).join(", ");
     return { ok: false, refused: [{ edit: null, code, said: `The files could not be made one: ${some} would stand in the file ${how}, and no clash says so. That is a fault of ao.`, words }] };
@@ -84,6 +85,8 @@ export async function joinWord({ base, theirs, now }: Versions, options: JoinOpt
   if (lost.length > 0) return wrong("words_lost", lost, "another number of times than the two sides have it");
   const stray = strayWords(joined);
   if (stray.length > 0) return wrong("words_misplaced", stray, "beside other words than `theirs` has it");
+  const broken = brokenMarks(F, N, T);
+  if (broken.length > 0) return refusal("marks_broken", `The files could not be made one: ${listed(broken.slice(0, 3), "and")} would lose the place in the text. That is a fault of ao.`);
   const notes: Note[] = [
     ...did.notes,
     ...unknownIds(unknown),
@@ -159,6 +162,11 @@ const onlyIn = (chosen: Chosen, scope: Laid["scope"], there: Laid["scope"] | nul
   const elements = (some: ReadonlySet<Laid>, of: Laid["scope"] | null): Set<number> => new Set([...some].flatMap((l) => (l.scope === of ? [l.el] : [])));
   return { base: elements(chosen.base, scope), theirs: elements(chosen.theirs, there), revisions: chosen.revisions };
 };
+
+/** What the comments say whose lines went, one by either hand, and in which nobody wrote. */
+function followedIn(wrote: ReadonlySet<string>, N: Layout, { nowOf }: Pairs): string[] {
+  return N.lines.flatMap((l) => (nowOf.has(l) ? [] : saidOn(l).filter((c) => !wrote.has(c.id.replace(/^cmt:/u, ""))).map((c) => c.text)));
+}
 
 /** The comments on a line and the answers to them. */
 const saidOn = (l: Laid | undefined): Answer[] => (l?.comments ?? []).flatMap((c) => [c, ...c.answers]);

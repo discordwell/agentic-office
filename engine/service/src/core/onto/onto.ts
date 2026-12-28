@@ -15,7 +15,7 @@ import { Blocks, type Kin, type Met, type Only, type Wishes } from "./blocks.ts"
 import { Carrying } from "./carry.ts";
 import { Side } from "./side.ts";
 import { patched, elementsOf, type Kind, type Prop } from "./props.ts";
-import { withFollowing, withRemarks, withStruck, type Remarks } from "./remarks.ts";
+import { withAnswers, withFollowing, withRemarks, withStruck, withWholeMarks, type Remarks } from "./remarks.ts";
 
 /** One part of the three files: its scope in each, null in one that has no such part, and which line is which. */
 export interface PartKin extends Kin {
@@ -163,7 +163,9 @@ export function putOnto(asked: OntoAsk): Onto {
     for (let at = el; at >= 0; at = s.named.t.parent[at] ?? -1) if (lines?.has(at) === true) return at;
     return null;
   };
-  const remarks = withFollowing(withStruck(asked.remarks, docs, (s, el) => lineOf("base", s, el) !== null), docs, {
+  const struck = withStruck(asked.remarks, docs, (s, el) => lineOf("base", s, el) !== null);
+  // A program that writes the file anew sets the ends of comments its own way.
+  const remarks = asked.anew ? struck : withFollowing(struck, docs, {
     line: lineOf,
     pair: (side, scope, line) => partOn("base", scope)?.[side].get(line),
     had: (s, line) => [...(partOn("theirs", s.scope)?.theirs.values() ?? [])].includes(line),
@@ -261,13 +263,18 @@ export function putOnto(asked: OntoAsk): Onto {
   if (styled !== null && styled.splices.length > 0) untracked.add("a style");
   if (styled !== null) splices.set(styled.part, styled.splices);
   const { gone, changed, settled } = ask.remarks;
+  for (const { theirs } of ask.remarks.answers) placed.set(theirs, String(carry.next()));
   if (placed.size + gone.length + changed.length + settled.length > 0) untracked.add("a comment");
   const remarked = placed.size + gone.length + changed.length + settled.length > 0;
   if (!remarked && [...splices.values()].every((s) => s.length === 0)) return { ok: true, doc: null, clashes, untracked: [] };
   const joined = carry.finish(splices);
-  const doc = typeof joined === "string" || !remarked ? joined : withRemarks(joined, ask.theirs, ask.remarks, placed);
+  const doc = typeof joined === "string" || !remarked ? joined : withRemarks(ask.now, joined, ask.theirs, ask.remarks, placed);
   if (typeof doc === "string") return { ok: false, why: doc };
-  const kept = withoutLostNotes(ask.now, doc);
+  const answered = withAnswers(ask.now, doc);
+  if (typeof answered === "string") return { ok: false, why: answered };
+  const whole = withWholeMarks(ask.now, answered);
+  if (typeof whole === "string") return { ok: false, why: whole };
+  const kept = withoutLostNotes(ask.now, whole);
   if (typeof kept === "string") return { ok: false, why: kept };
   return { ok: true, doc: renumbers ? recounted(ask, kept) : kept, clashes, untracked: ask.stamp === null ? [] : [...untracked] };
 }

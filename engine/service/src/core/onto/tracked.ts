@@ -29,7 +29,7 @@ export function elements(xml: string): string[] {
   return out;
 }
 
-function paragraph(xml: string, kind: "ins" | "del", stamp: TurnStamp, next: Next): string {
+function paragraph(xml: string, kind: "ins" | "del" | "moveFrom" | "moveTo", stamp: TurnStamp, next: Next): string {
   const { open, pPr, parts, close } = inside(xml);
   const tag = (): string => `<w:${kind} w:id="${String(next())}" w:author="${escaped(stamp.author)}" w:date="${escaped(stamp.date)}">`;
   let out = "";
@@ -98,6 +98,31 @@ function cell(xml: string, kind: "ins" | "del", stamp: TurnStamp, next: Next): s
   const [first = ""] = elements(inner.slice(open.length, inner.length - "</w:tc>".length));
   if (!first.startsWith("<w:tcPr")) return `${open}<w:tcPr>${mark}</w:tcPr>${inner.slice(open.length)}`;
   return inner.replace(first, () => first.replace(/\s*\/>$/u, "></w:tcPr>").replace(/(?=<w:tcPrChange\b|<\/w:tcPr>$)/u, mark));
+}
+
+const REFERENCE = String.raw`<w:r\b[^>]*>(?:<w:rPr>(?:(?!</w:rPr>).)*</w:rPr>)?<w:commentReference\b[^>]*></w:r>`;
+const MARKS = new RegExp(String.raw`<w:(?:bookmark|commentRange)(?:Start|End)\b[^>]*>|${REFERENCE}`, "gsu");
+/** A block without the comments and bookmarks on its words, and without its names. */
+export const unmarked = (xml: string): string => xml.replace(MARKS, "").replace(/\sw14:(?:paraId|textId)="[^"]*"/gu, "");
+/** A block that was put in with the comments it had elsewhere: their references stand outside of that change, and stay in the file where it is rejected. */
+export const withOwnComments = (xml: string, next: Next): string =>
+  xml.replace(/(<w:ins\b[^>]*[^/]>)(.*?)<\/w:ins>/gsu, (whole, open: string, inner: string) => {
+    if (!inner.includes("<w:commentReference")) return whole;
+    const words = inner.split(new RegExp(REFERENCE, "su"));
+    const references = inner.match(new RegExp(REFERENCE, "gsu")) ?? [];
+    return words.map((x, k) => `${x === "" ? "" : `${k === 0 ? open : open.replace(/(\sw:id=)"[^"]*"/u, `$1"${String(next())}"`)}${x}</w:ins>`}${references[k] ?? ""}`).join("");
+  });
+
+/** A paragraph that goes elsewhere as it stands, as Word writes a move: what stays in its place, and what stands in the new one. */
+export function movedAs(xml: string, stamp: TurnStamp, next: Next): { readonly away: string; readonly here: string } {
+  const name = `move${String(next())}`;
+  const half = (side: "From" | "To", from: string): string => {
+    const id = String(next());
+    const range = (edge: "Start" | "End"): string => `<w:move${side}Range${edge} w:id="${id}"${edge === "End" ? "" : ` w:author="${escaped(stamp.author)}" w:date="${escaped(stamp.date)}" w:name="${name}"`}/>`;
+    const { open, pPr, parts, close } = inside(paragraph(from, `move${side}`, stamp, next));
+    return `${open}${pPr}${range("Start")}${parts.join("")}${close}${range("End")}`;
+  };
+  return { away: half("From", xml), here: half("To", unmarked(xml)) };
 }
 
 /** A block put in by the author of `stamp`. */

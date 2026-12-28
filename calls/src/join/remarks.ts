@@ -55,7 +55,7 @@ function commentsBetween(before: Layout, after: Layout, { nowOf, units }: Pairs)
  * stand, whoever took it out, and of two wordings it is that of the side that `prefer` names. `asked`: the changes that
  * are asked for; null for all.
  */
-export function remarksOf(B: Layout, T: Layout, N: Layout, theirs: Pairs, now: Pairs, mine: () => Pairs, asked: readonly Taken[] | null, prefer: "now" | "theirs"): { readonly remarks: Remarks; readonly clashes: readonly RemarkClash[] } {
+export function remarksOf(B: Layout, T: Layout, N: Layout, theirs: Pairs, now: Pairs, mine: () => Pairs, asked: readonly Taken[] | null, prefer: "now" | "theirs"): { readonly remarks: Remarks; readonly clashes: readonly RemarkClash[]; readonly wrote: ReadonlySet<string> } {
   const did = commentsBetween(B, T, theirs);
   /** Whether what became of a comment is asked for: by its words, and by its id where another reads the same. */
   const takes = (was: Remark | null, is: Remark | null): boolean => {
@@ -70,10 +70,13 @@ export function remarksOf(B: Layout, T: Layout, N: Layout, theirs: Pairs, now: P
   const news = did.added.filter((n) => takes(null, n));
   const own = commentsBetween(B, N, now);
   const wrote = [...own.added, ...own.pairs.flatMap((p) => (p.was.text === p.is.text ? [] : [p.is]))];
-  if (did.pairs.length + gone.length + news.length + wrote.length === 0) return { remarks: NO_REMARKS, clashes: [] };
+  if (did.pairs.length + gone.length + news.length + wrote.length === 0) return { remarks: NO_REMARKS, clashes: [], wrote: new Set() };
   const inNow = new Map(own.pairs.map((p) => [p.was.id, p.is] as const));
-  // One that both put in is there already.
-  const there = news.length === 0 ? new Set<string>() : new Set(commentsBetween(T, N, mine()).pairs.flatMap((p) => (p.was.text === p.is.text && !p.elsewhere && !p.shifted ? [p.was.id] : [])));
+  // One that both put in is there already, and so is an answer, wherever its comment went meanwhile.
+  const twins = news.length === 0 ? [] : commentsBetween(T, N, mine()).pairs.filter((p) => p.was.text === p.is.text);
+  const there = new Set(twins.flatMap((p) => ((!p.elsewhere && !p.shifted) || p.was.id !== p.was.first ? [p.was.id] : [])));
+  /** The comment of `now` that one of `theirs` is. */
+  const mineOf = (id: string): string | undefined => inNow.get(did.pairs.find((p) => p.is.id === id)?.was.id ?? "")?.id ?? twins.find((p) => p.was.id === id && there.has(id))?.is.id;
   const added = news.filter((n) => !there.has(n.id));
   const both = changed.flatMap(({ was, is, elsewhere }) => {
     const to = inNow.get(was.id);
@@ -104,9 +107,18 @@ export function remarksOf(B: Layout, T: Layout, N: Layout, theirs: Pairs, now: P
   }
   const reworded = both.filter((x) => x.was.text !== x.theirs.text && x.now.text !== x.theirs.text);
   for (const x of reworded) if (x.now.text !== x.was.text) clashes.push({ base: x.was, theirs: x.theirs, now: x.now, stands: prefer, wrote: [] });
+  // One that `theirs` has still, on other lines, needs none that went there.
+  const lives = new Set(own.pairs.flatMap((p) => (did.pairs.some((q) => q.was.id === p.was.id) ? [p.is.id] : [])));
+  const comes = new Set([...added.map((n) => n.id), ...back]);
+  // An answer stands where its comment does here.
+  const answers = of.flatMap((r) => {
+    const to = !comes.has(r.id) || r.first === r.id || comes.has(r.first) ? undefined : mineOf(r.first);
+    return to === undefined ? [] : [{ theirs: r.id, to }];
+  });
   return {
     remarks: {
-      added: [...new Set([...added.map((n) => n.id), ...back])],
+      added: [...comes].filter((id) => !answers.some((a) => a.theirs === id)),
+      answers,
       gone: gone.flatMap((c) => (stays.has(c.id) ? [] : (inNow.get(c.id)?.id ?? []))),
       moved: both.filter((x) => x.elsewhere).map((x) => ({ theirs: x.theirs.id, now: x.now.id })),
       changed: reworded.filter((x) => x.now.text === x.was.text || prefer === "theirs").map((x) => ({ theirs: x.theirs.id, now: x.now.id })),
@@ -115,8 +127,9 @@ export function remarksOf(B: Layout, T: Layout, N: Layout, theirs: Pairs, now: P
         const to = inNow.get(was.id);
         return elsewhere || to === undefined ? [] : [{ base: was.id, theirs: is.id, now: to.id, shifted: shifted && takes(was, is) }];
       }),
-      wrote: [...new Set(wrote.flatMap((w) => [w.id, w.first]))],
+      wrote: [...new Set(wrote.flatMap((w) => (lives.has(w.first) ? [] : [w.id, w.first])))],
     },
     clashes,
+    wrote: new Set(wrote.flatMap((w) => [w.id, w.first])),
   };
 }

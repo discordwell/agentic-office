@@ -7,6 +7,7 @@ import { heaviest, pairLines, type Item } from "../compare/pair-lines.ts";
 import { keyOf, turnsOf, type Turn } from "../compare/look.ts";
 import { canonical } from "../compare/format.ts";
 import { relationshipsOf } from "../opc/index.ts";
+import { movesMarked } from "../revisions/write/index.ts";
 import { attr, child, children, namedPart, sectionProps } from "../wml/index.ts";
 import { elementRange, spliceXml, TOKEN, type XmlSplice } from "../xml/index.ts";
 import type { Carrying } from "./carry.ts";
@@ -14,7 +15,7 @@ import { emptied, fitting, type Column } from "./columns.ts";
 import { DECIDED, mergedParagraph, paragraphLike } from "./paragraph.ts";
 import { decidedIn, elementsOf, insert, patched, propsIn, withProp, type Kind, type Prop } from "./props.ts";
 import type { Side } from "./side.ts";
-import { elements, struck, written } from "./tracked.ts";
+import { elements, movedAs, struck, unmarked, withOwnComments, written } from "./tracked.ts";
 
 /** Which element of `base` is which of the others, for the lines a compare paired; `lines`: all that are lines. */
 export interface Kin {
@@ -195,7 +196,7 @@ export class Blocks {
   /** One container in all three: its blocks made one. `whole`: all that differs in it is asked for. */
   container(cb: number, ct: number, cn: number, whole: boolean, pairs?: { readonly theirs: Map<number, number>; readonly now: Map<number, number> }): void {
     const [b, t, n] = [this.#b, this.#t, this.#n];
-    if (b.source(cb) === t.source(ct) && b.leads(cb) === t.leads(ct) && !this.#ask.wrote.theirs.has(ct)) return;
+    if (b.source(cb) === t.source(ct) && b.leads(cb) === t.leads(ct) && !this.#ask.remarked.has(ct)) return;
     const kids = (s: Side, c: number): number[] => children(s.n, c).filter((k) => BLOCKS.has(s.n.name[k] ?? ""));
     const [B, T, N] = [kids(b, cb), kids(t, ct), kids(n, cn)];
     const toT = pairs?.theirs ?? this.#paired(b, B, t, T, this.#kin.theirs, this.#kin.lines.theirs);
@@ -256,7 +257,13 @@ export class Blocks {
         return true;
       };
       if (x !== undefined && z !== undefined) {
-        xml = this.#stamped(this.#moved(z));
+        // It stands there already, where what it passed is gone here or went the other way.
+        const before = this.#past(N, anchor, fromN, taken);
+        if (N[before === null ? 0 : N.indexOf(before) + 1] === z) {
+          anchor = z;
+          continue;
+        }
+        xml = this.#goes(z);
         gone.add(z);
       } else if (x !== undefined) {
         // `now` took out what `theirs` has still. A comment that somebody wrote there keeps the line, as words do.
@@ -472,6 +479,8 @@ export class Blocks {
     const { from, to } = elementRange(this.#n.n.t, z);
     const { stamp } = this.#ask;
     this.#drop(from, to);
+    const left = this.#left.get(z);
+    if (left !== undefined) return void this.splices.push({ from, to, text: left });
     const xml = this.#n.source(z);
     if (xml.includes("<w:sectPr")) this.untracked.add("the pages of a section");
     if (stamp !== null && /^<w:(?:p|tbl|tr|tc)\b/u.test(xml)) this.splices.push({ from, to, text: struck(xml, stamp, () => this.#carry.next()) });
@@ -482,6 +491,31 @@ export class Blocks {
     const inside = this.splices.filter((s) => s.from >= from && s.to <= to && s.to > from && s.from < to);
     for (const s of inside) this.splices.splice(this.splices.indexOf(s), 1);
     return inside;
+  }
+  /** By block of `now` that goes elsewhere, tracked, what stays in its old place until that is decided. */
+  readonly #left = new Map<number, string>();
+  /**
+   * A block of `now` in its new place. Tracked, a paragraph that goes as it stands is Word's own move, whose comments and
+   * bookmarks stay with the old place until it is accepted; any other is put in here and struck there, and has them here.
+   */
+  #goes(z: number): string {
+    const { stamp } = this.#ask;
+    const old = this.#n.source(z);
+    // What reaches past it, as a comment over this and the next line, stays with the others.
+    const beyond = new Set(unclosed(old).map((m) => m.xml));
+    const alone = (xml: string): string => (beyond.size === 0 ? xml : xml.replace(RANGES, (m) => (beyond.has(m) ? "" : m)));
+    if (stamp === null) return alone(this.#moved(z));
+    const { from, to } = elementRange(this.#n.n.t, z);
+    const changes = this.splices.some((s) => s.from >= from && s.to <= to && s.to > from && s.from < to);
+    const next = (): number => this.#carry.next();
+    if (!changes && this.#n.n.name[z] === "w:p" && movesMarked(this.#n.n, z)) {
+      const { away, here } = movedAs(old, stamp, next);
+      this.#left.set(z, away);
+      return here;
+    }
+    const xml = alone(this.#moved(z));
+    this.#left.set(z, struck(unmarked(old), stamp, next) + halves(old));
+    return withOwnComments(this.#stamped(xml), next);
   }
   /** A block of `now` with all that changes in it, on its way to another place. */
   #moved(z: number): string {
@@ -584,7 +618,7 @@ export class Blocks {
     const name = n.n.name[z];
     const { lines } = this.#kin;
     if (name !== "w:tbl" && name !== "w:sdt" && !this.#ask.remarked.has(y) && !this.#marked(x, y) && !this.#widened.has(n.n.t.parent[z] ?? -1) && lines.base.has(x) && !this.#holds.base.has(x) && !this.#holds.theirs.has(y)) return;
-    if (b.source(x) === t.source(y) && b.leads(x) === t.leads(y) && !this.#ask.wrote.theirs.has(y)) return;
+    if (b.source(x) === t.source(y) && b.leads(x) === t.leads(y) && !this.#ask.remarked.has(y)) return;
     const whole = this.#asked(x, y, outer);
     if (name === "w:p") return this.#paragraph(x, y, z, whole);
     if (name === "w:sdt") {
@@ -919,7 +953,8 @@ const PAGES: Readonly<Record<string, readonly string[]>> = {
 const SECTION = "headerReference footerReference footnotePr endnotePr type pgSz pgMar paperSrc pgBorders lnNumType pgNumType cols formProt vAlign noEndnote titlePg textDirection bidi rtlGutter docGrid printerSettings sectPrChange".split(" ").map((x) => `w:${x}`);
 
 /** The halves of ranges in a stretch whose other half is not in it: they stay where the stretch was. */
-export function halves(xml: string): string {
+export const halves = (xml: string): string => unclosed(xml).map((x) => x.xml).join("");
+function unclosed(xml: string): { readonly xml: string }[] {
   const all = [...xml.matchAll(RANGES)].map((m) => ({ kind: m[1] ?? "", half: m[2], id: m[3], xml: m[0] }));
-  return all.filter((x) => !all.some((y) => y.kind === x.kind && y.id === x.id && y.half !== x.half)).map((x) => x.xml).join("");
+  return all.filter((x) => !all.some((y) => y.kind === x.kind && y.id === x.id && y.half !== x.half));
 }

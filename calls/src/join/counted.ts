@@ -76,6 +76,8 @@ export interface Joined {
   readonly met: ReadonlySet<Laid>;
   /** The comments of the clashes over what they say, by their ids in each file. */
   readonly talked: readonly string[];
+  /** What the comments of `now` say that lost each line they were on, and in which nobody wrote: they go with those. */
+  readonly followed: readonly string[];
 }
 /** The words that stand in the file too often or not often enough, in their order there; none where all are accounted for. */
 export const lostWords = (joined: Joined): string[] =>
@@ -84,7 +86,7 @@ export const lostWords = (joined: Joined): string[] =>
     // Two words between which a control or a picture went read as one: then every letter is there all the same.
     return words.length === 0 || unaccounted(joined, place, (line) => readIn(line).flatMap((w) => [...w])).length === 0 ? [] : words;
   });
-function unaccounted({ base, theirs, now, file, told, whole, met, talked }: Joined, place: readonly Part[], readIn: (words: string) => string[]): string[] {
+function unaccounted({ base, theirs, now, file, told, whole, met, talked, followed }: Joined, place: readonly Part[], readIn: (words: string) => string[]): string[] {
   const add = (to: Count, some: readonly Read[], by: 1 | -1): void => {
     for (const u of some) for (const w of readIn(u.words)) to.set(w, (to.get(w) ?? 0) + by);
   };
@@ -108,6 +110,7 @@ function unaccounted({ base, theirs, now, file, told, whole, met, talked }: Join
     for (const l of [base, theirs, now])
       for (const line of l.lines)
         for (const c of line.comments) if (met.has(line) || talked.includes(c.id.replace(/^cmt:/u, ""))) for (const x of [c, ...c.answers]) for (const w of readIn(x.text)) clash.add(w);
+  if (place.length === 0) for (const words of followed) for (const w of readIn(words)) clash.add(w);
   // A line that stands in a clash has its notes with it.
   if (met.size > 0 && place.includes("footnotes"))
     for (const l of [base, theirs, now]) {
