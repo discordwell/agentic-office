@@ -158,6 +158,9 @@ function formulaDecision(x: Context, c: CellModel): ValueDecision | "keep" {
     if (facts?.risky != null) return untrusted("risky_feature", facts) ?? "keep";
     return fromEngine(x, c, facts?.environment === true);
   }
+  // A name that the engine does not know is no error of a file that never had a value for the formula.
+  const made = base === "no_cache" ? x.outcome.values.get(key) : undefined;
+  if (made?.kind === "error" && made.e === "#NAME?") return untrusted("unsupported", facts) ?? "keep";
   // One whose cells no text of it says, and that the engine makes of what it made before, was not reached.
   if (base === "disagrees" && !x.reached.has(key) && x.outcome.values.has(key) && x.trustAt.engine?.(c.at) !== undefined && !cameOtherwise(x, c.at)) return "keep";
   return untrusted(base, facts) ?? fromEngine(x, c, base === "volatile_env");

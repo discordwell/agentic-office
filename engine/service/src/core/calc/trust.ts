@@ -134,6 +134,11 @@ export function trustWhenAsked(doc: OpenDocument, model: WorkbookModel, calculat
     const fresh = asked.filter((at) => {
       const c = sheetOf(model, at.sheet)?.cells.get(at.row, at.col);
       const facts = c === undefined ? null : formulaFacts(c, book);
+      // One with no value has none to be held against what the engine makes of it.
+      if (c?.cached === null && facts !== null && facts.lacks === null && facts.risky === null && !facts.external && !facts.environment && !facts.forgets && c.formula?.spill == null) {
+        known.set(keyOf(at), "no_cache");
+        return false;
+      }
       if (facts === null || !facts.environment || facts.external || facts.lacks !== null || facts.risky !== null) return true;
       known.set(keyOf(at), "volatile_env");
       return false;
