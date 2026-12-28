@@ -23,11 +23,7 @@ const alike = (a: readonly string[], b: readonly string[]): boolean => a.length 
 
 /** The marks of each character of the line's text, by its offset. */
 function marksIn(layout: Layout): (readonly Mark[])[] {
-  const out: (readonly Mark[])[] = [];
-  for (const s of layout.segments)
-    if (s.k === "text" || s.k === "char") out.push(...Array<readonly Mark[]>(s.to - s.from).fill(marksOf(s.leaf.props)));
-    else if (s.k === "atom") out.push(...Array<readonly Mark[]>(s.to - s.from).fill([]));
-  return out;
+  return layout.segments.flatMap((s) => (s.k === "gone" ? [] : Array<readonly Mark[]>(s.to - s.from).fill(s.k === "atom" ? [] : marksOf(s.leaf.props))));
 }
 
 /** The marks that region `r`'s words take where it names none: those of the words they replace, or of those before. */
@@ -43,23 +39,24 @@ export function lineTakenBack(
 ): XmlSplice[] | null {
   const revs = layout.segments.flatMap(revsOf);
   if (!revs.some((r) => r.kind === "del") || !revs.every((r) => own(r) && (r.kind === "del" || r.kind === "ins"))) return null;
-  const before: string[] = [];
-  const now: string[] = [];
+  // Joined and never spread into a call: a line may have more letters than a call takes arguments.
+  let before: readonly string[] = [];
+  let now: readonly string[] = [];
   const marks = marksIn(layout);
   const kept = (from: number, to: number): string[] =>
     Array.from({ length: to - from }, (_, k) => units(layout.text[from + k] ?? "", marks[from + k] ?? [])).flat();
   for (const s of layout.segments) {
     if (s.k === "gone" && s.text === null) return null;
     if (revsOf(s).some((r) => r.kind === "ins")) continue;
-    before.push(...(s.k === "gone" ? unitsOf(s) : kept(s.from, s.to)));
+    before = before.concat(s.k === "gone" ? unitsOf(s) : kept(s.from, s.to));
   }
   let at = 0;
   for (const r of regions) {
-    now.push(...kept(at, r.from));
-    for (const run of r.runs ?? [{ text: r.text, marks: null }]) now.push(...units(run.text, run.marks ?? marksAt(marks, r)));
+    now = now.concat(kept(at, r.from));
+    for (const run of r.runs ?? [{ text: r.text, marks: null }]) now = now.concat(units(run.text, run.marks ?? marksAt(marks, r)));
     at = r.to;
   }
-  now.push(...kept(at, layout.text.length));
+  now = now.concat(kept(at, layout.text.length));
   if (!alike(now, before)) return null;
   return [...new Set(revs.map((r) => r.at))].flatMap((el) => rejectedChange(n, el));
 }

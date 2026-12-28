@@ -20,12 +20,12 @@ async function places(file: Uint8Array): Promise<readonly OpenPlace[]> {
   return r.facts.places;
 }
 
-test("read tells each place by its name, its mark and what it is, and which brackets may be words", async () => {
+test("read tells each place by its name, its mark and what it is, and which marks may be words of the text", async () => {
   const all = await places(letter);
   expect(all.map((p) => [p.place, p.name, p.mark, p.count, p.sure])).toEqual([
     ["typed", "Client", "[Client]", 5, true],
     ["merge", "Client", "«Client»", 1, true],
-    ["typed", "Yard", "«Yard»", 1, true],
+    ["typed", "Yard", "«Yard»", 1, false],
     ["typed", "client", "{client}", 1, true],
     ["field", "Fee", "Fee", 1, true],
     ["field", "Start", "Pick a day", 1, true],

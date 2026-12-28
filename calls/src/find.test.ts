@@ -137,3 +137,10 @@ test("new words that look like the notation or a number of an item are words, an
   expect(xml).toContain('<w:commentRangeStart w:id="3"/>');
   expect(xml).not.toMatch(/<w:delText[^>]*>[^<]*kept/u);
 });
+
+test("a word right after a link changes and goes, and the link keeps its words and where it leads", async () => {
+  const file = word(para(run("See ") + link("rId70", run("our terms")) + run("Q now.")), { links: { rId70: "https://x.example" } });
+  for (const tracked of [false, true])
+    for (const [text, now] of [["", " now."], ["Z", "Z now."]] as const)
+      expect(await texts((await changed(file, [{ find: "Q", text }], { tracked })).file)).toEqual([expect.stringContaining(tracked ? "[our terms](https://x.example)" : `See [our terms](https://x.example)${now}`)]);
+});

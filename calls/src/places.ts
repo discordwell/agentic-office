@@ -2,7 +2,7 @@
 // that people type, as [Client], «Client», <<Client>>, {{Client}} or {Client}, and a row of dots or low lines as on paper.
 // They are sought on the lines as `read` gives them, so that what is told is what an edit fills.
 import { isForm } from "@agentic-office/contracts/marks";
-import { folded, formFields, isOpen, marksIn, placesToFill, shownIn, usageOf, viewOf, type FormField, type Place, type PlaceValue } from "@agentic-office/service/core";
+import { folded, formFields, marksIn, placesToFill, readsAs, shownIn, usageOf, viewOf, type FormField, type Place, type PlaceValue } from "@agentic-office/service/core";
 import { namedIn, rowsIn, type Row } from "./check/marks.ts";
 import { fieldLine, FIELD, setField, SHUT, valueFor, calledOf } from "./fields.ts";
 import type { Laid, Layout } from "./layout.ts";
@@ -91,7 +91,7 @@ function placesIn(passage: Passage, merges: Extract<Place, { k: "merge" }>[]): P
   return out;
 }
 const marksOf = (text: string): (Omit<Row, "sure"> & { readonly sure: boolean; readonly nameAt: number })[] =>
-  !MARKED.test(text) ? [] : [...namedIn(text).map((m) => ({ ...m, sure: isOpen(m) })), ...rowsIn(text).map((r) => ({ ...r, nameAt: r.from }))].sort((a, b) => a.from - b.from);
+  !MARKED.test(text) ? [] : [...namedIn(text).map((m) => ({ ...m, sure: readsAs(m) === "sure" })), ...rowsIn(text).map((r) => ({ ...r, nameAt: r.from }))].sort((a, b) => a.from - b.from);
 
 const known = new WeakMap<Layout, readonly PlaceOn[]>();
 
@@ -168,7 +168,7 @@ export function placesNamed(layout: Layout, { place, line, nth }: PlaceAsked): r
   const [shut] = named;
   if (shut !== undefined) return no("place_shut", `The place "${place}" takes no value here: ${whyShut(shut)}.`);
   if (line !== undefined && !layout.lines.some((l) => l.line === line)) return no("line_unknown", `The file has no line ${line}.`);
-  const names = [...new Set(all.filter((p) => p.sure && p.open).map((p) => (p.name === "" ? p.mark : p.name)))].filter((x) => x !== "");
+  const names = [...new Set(all.filter((p) => p.open && (p.sure || readsAs(p) === "maybe")).map((p) => (p.name === "" ? p.mark : p.name)))].filter((x) => x !== "");
   const there = names.length === 0 ? "none is open there" : `those open are ${names.slice(0, 12).map((x) => `"${x}"`).join(", ")}${names.length > 12 ? ` and ${names.length - 12} more` : ""}`;
   return no("place_unknown", `No open place${line === undefined ? "" : ` of the line ${line}`} is called "${place}": ${there}.`);
 }

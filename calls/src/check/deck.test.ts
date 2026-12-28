@@ -1,7 +1,7 @@
 // check, of a deck: what the show leaves out and what the file holds beside, by its slides and lines, as data.
 import { box } from "@agentic-office/bench/generator/pptx";
 import { expect, test } from "vitest";
-import { check, read, type Held } from "../index.ts";
+import { change, check, read, type Held } from "../index.ts";
 import { deckOf, harbour, textBox, title } from "../testing/deck.ts";
 import { over, related } from "../testing/over.ts";
 
@@ -51,6 +51,13 @@ test("comments stand on their slide or box with their answers, as PowerPoint wri
 test("an empty placeholder and a mark in brackets are places to fill in", async () => {
   const file = deckOf([{ layout: "Title Only", pieces: [title("")] }, { layout: "Title Only", pieces: [title("Offer to [Client]")] }]);
   expect((await of(file, "open_place")).map((h) => [h.name, h.place, h.mark, h.lines])).toEqual([["title", "field", "", [expect.any(String)]], ["Client", "typed", "[Client]", [await lineOf(file, "Offer to")]]]);
+});
+
+test("a link's words in a deck are no place to fill in, and a place in bold has its own name", async () => {
+  const file = deckOf([{ layout: "Title Only", pieces: [title("Offer"), textBox("Terms", 2, "See our terms")] }]);
+  const linked = await change(file, [{ line: await lineOf(file, "See our"), text: "text box: See [our terms](https://heron.example) for [Cl**ient**]" }], { author: "Ann Lark" });
+  if (!linked.ok) throw new Error(linked.refused[0]?.said);
+  expect((await of(linked.file, "open_place")).map((h) => [h.name, h.mark])).toEqual([["Client", "[Client]"]]);
 });
 
 test("a link to a file and somebody who once commented are told", async () => {
