@@ -142,14 +142,15 @@ export function unaccounted({ base, theirs, now, file, acts, own, isAnew, whole,
     const kept = (all: Lines, stays: (l: Line) => boolean): Lines => new Map([...all].map(([key, some]) => [key, some.filter(stays)] as const));
     return [...beyond(kept(lines, still), kept(other, there)), ...[...lines.values()].flat().filter((l) => !still(l))];
   };
-  // A program that writes a deck anew numbers its slides anew.
-  // Of single changes each is looked at for itself, though another of them gives back what it took.
-  const all = (lines: Lines, of: "base" | "theirs"): Line[] => [...lines.values()].flat().filter((l) => isTold(l, of));
-  const [gone, came] = !whole
-    ? [all(B, "base"), all(T, "theirs")]
-    : isAnew
-    ? [beyond(B, T, (l) => isTold(l, "base")), beyond(T, B, (l) => isTold(l, "theirs"))]
-    : [without(B, base, ofT, T, theirs, ofB), without(T, theirs, ofB, B, base, ofT)];
+  const toldOf = (lines: Lines, of: "base" | "theirs"): Line[] => [...lines.values()].flat().filter((l) => isTold(l, of));
+  const turned = (): readonly [Line[], Line[]] => {
+    // Of single changes each is looked at for itself, though another of them gives back what it took.
+    if (!whole) return [toldOf(B, "base"), toldOf(T, "theirs")];
+    // A program that writes a deck anew numbers its slides anew.
+    if (isAnew) return [beyond(B, T, (l) => isTold(l, "base")), beyond(T, B, (l) => isTold(l, "theirs"))];
+    return [without(B, base, ofT, T, theirs, ofB), without(T, theirs, ofB, B, base, ofT)];
+  };
+  const [gone, came] = turned();
   const [did, made] = [more(gone, came), more(beyond(N, F), beyond(F, N))];
   const inFile = new Set([...F.values()].flatMap(([l]) => l?.words ?? []));
   const met = clashes.flatMap((c) => {
@@ -158,7 +159,7 @@ export function unaccounted({ base, theirs, now, file, acts, own, isAnew, whole,
   });
   const told = new Set([...met.flatMap((l) => l.words), ...clashes.flatMap((c) => (c.texts ?? []).flatMap(wordsIn))]);
   // A word cut in two, or made of two, is in the clash with its other half.
-  const clash = { has: (w: string): boolean => told.has(w) || [...told].some((x) => x.startsWith(w) || x.endsWith(w)) };
+  const clash = { has: (w: string): boolean => told.has(w) || (w.length > 1 && [...told].some((x) => x.startsWith(w) || x.endsWith(w))) };
   // What a clash says that stands is there: the words that this side alone has at that place.
   const unkept = clashes.flatMap((c) => {
     const act = acts.find((x) => x.act === c.act);
@@ -178,10 +179,10 @@ export function unaccounted({ base, theirs, now, file, acts, own, isAnew, whole,
   // Whatever both sides took out or put in is in the file as `now` has it, once: so much less can have come over.
   // A line or a box that went from one place to another counts at both.
   const carried = (lines: Lines, some: readonly Line[], places: readonly (Place | null)[]): Count => more([], [...new Set([...some, ...[...lines.values()].flat().filter((l) => places.some((p) => p !== null && isAt(l, p)))])]);
-  const whither = (act: Act): boolean => act.kind === "added" || act.kind === "removed" || (act.kind === "moved" && act.a?.slide !== act.b?.slide);
-  const [did_, own_] = [acts.filter((x) => whither(x.act)), own.filter(whither)];
-  const [gT, cT] = [carried(B, gone, did_.map((x) => x.base)), carried(T, came, did_.map((x) => x.theirs))];
-  const [gN, cN] = [carried(B, without(B, base, ofN, N, now, ofB), own_.map((x) => x.a)), carried(N, without(N, now, ofB, B, base, ofN), own_.map((x) => x.b))];
+  const isElsewhere = (act: Act): boolean => act.kind === "added" || act.kind === "removed" || (act.kind === "moved" && act.a?.slide !== act.b?.slide);
+  const [byTheirs, byNow] = [acts.filter((x) => isElsewhere(x.act)), own.filter(isElsewhere)];
+  const [gT, cT] = [carried(B, gone, byTheirs.map((x) => x.base)), carried(T, came, byTheirs.map((x) => x.theirs))];
+  const [gN, cN] = [carried(B, without(B, base, ofN, N, now, ofB), byNow.map((x) => x.a)), carried(N, without(N, now, ofB, B, base, ofN), byNow.map((x) => x.b))];
   const alike = (x: Count, y: Count, w: string): number => Math.min(x.get(w) ?? 0, y.get(w) ?? 0);
   const lost = [...new Set([...did.keys(), ...made.keys(), ...unkept])].filter((w) => {
     if (unkept.includes(w)) return true;

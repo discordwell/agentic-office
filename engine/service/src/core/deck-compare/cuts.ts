@@ -13,6 +13,8 @@ const PIECES = 4;
 const STILL = 0.6;
 /** So much longer at most two halves are together, both written in. */
 const MORE = 1.3;
+/** Two lines with fewer of a line's words between them are looked at no further. */
+const SHARED = 0.4;
 
 const bare = (text: string): string => text.replace(/\s+/gu, "");
 /** What stays of a line when it is cut: its letters and figures, as a comma or a full stop there goes or comes with it. */
@@ -106,14 +108,20 @@ function piecesOf(wholes: readonly string[], pieces: readonly string[], became: 
       return runs;
     }),
   );
-  if ([...less.values()].every((n) => n <= 0)) return out;
+  // Halves that were written in since have most of the line's words between them.
+  const left = [...less].flatMap(([text, n]) => {
+    const whole = wholes[reads.indexOf(text)] ?? "";
+    return n <= 0 ? [] : [whole, became.get(whole)].flatMap((said) => (said === undefined ? [] : [{ text, said, words: wordsIn(said).map(letters) }]));
+  });
+  if (left.length === 0) return out;
+  const words = pieces.map((p) => wordsIn(p).map(letters));
   takeAll(
     there.flatMap((_, j) => {
       if (!isPiece(j) || !isPiece(j + 1) || !more.has(there[j] ?? "") || !more.has(there[j + 1] ?? "")) return [];
-      return [...less.keys()].filter((text) => {
-        const whole = wholes[reads.indexOf(text)] ?? "";
-        return isLess(text) && [whole, became.get(whole)].some((x) => x !== undefined && areHalves(x, pieces[j] ?? "", pieces[j + 1] ?? ""));
-      }).map((text) => ({ text, from: j, to: j + 2 }));
+      const both = new Set([...(words[j] ?? []), ...(words[j + 1] ?? [])]);
+      return left
+        .filter((l) => l.words.filter((w) => both.has(w)).length >= l.words.length * SHARED && areHalves(l.said, pieces[j] ?? "", pieces[j + 1] ?? ""))
+        .map(({ text }) => ({ text, from: j, to: j + 2 }));
     }),
   );
   return out;
