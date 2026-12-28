@@ -310,7 +310,7 @@ function planItem(
   id: OpId,
   undone: Set<RangeAt>,
 ): CellWrite[] | RefusalReason {
-  const sheet = writableSheet(ctx.model, item.at.sheet);
+  const sheet = writableSheet(ctx.model, item.at.sheet, item.at);
   if ("code" in sheet) return sheet;
   const shape = shapeProblem(item, item.at);
   if (shape !== null)

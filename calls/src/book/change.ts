@@ -2,18 +2,21 @@
 // everything that is different then.
 import { whyNot, type Problem, type SheetEdit } from "@agentic-office/service/ao/xlsx";
 import { saveBook, type Files, type Saved } from "@agentic-office/service/folder/xlsx";
+import { pivotsText } from "@agentic-office/contracts";
+import { formulaCells, type AsOfWhat } from "@agentic-office/service/core/calc";
+import type { WorkbookModel } from "@agentic-office/service/core/sml";
 import { callUnread } from "../asked.ts";
-import { parseA1 } from "@agentic-office/types";
+import { parseA1, type SheetKey } from "@agentic-office/types";
 import type { ChangeOptions, Edit, Note, Refusal, Refused, Reason } from "../types.ts";
 import { macroNotes, signatureNotes } from "../kept.ts";
 import { faultSaid } from "../said.ts";
-import { addressOf } from "./address.ts";
+import { addressOf, cellSaid } from "./address.ts";
 import { Cells, changesOf } from "./changes.ts";
-import { bookReady } from "./open.ts";
+import { bookReady, type Book } from "./open.ts";
 import { planned, type Numbered, type Planned } from "./plan.ts";
 import { isReader, readerOf } from "./reader.ts";
 import { refusalSaid, sentence } from "./said.ts";
-import { CheckFailed, inMemory, LIMIT_MS, openTurn, type InMemory, type Writing } from "./session.ts";
+import { CheckFailed, inMemory, LIMIT_MS, openTurn, workedOut, type InMemory, type Writing } from "./session.ts";
 import type { BookChange, BookChanged, BookEdit, BookMoved } from "./types.ts";
 
 /** A save here is cut short by nothing: only its formulas have a limit. */
@@ -39,6 +42,7 @@ export async function changeBook(file: Uint8Array, edits: readonly Edit[], optio
   const end = performance.now() + limitMs;
   const writing: Writing = { author, now, reader, onlyAsked, limitMs, left: () => Math.max(0, Math.floor(end - performance.now())) };
   const given: Given = { at: inMemory(opened.file, opened.book), writing };
+  if (edits.length === 0) return anew(file, opened.book, given, [options.now, options.country, options.timeZone].some((x) => x !== undefined) ? "all" : "missing");
   const refused: Refusal[] = [];
   // The edits that can be made are made without the others, from the file as it was given: no edit is half done.
   let left: Numbered = [...(edits as readonly BookEdit[]).entries()];
@@ -57,6 +61,25 @@ export async function changeBook(file: Uint8Array, edits: readonly Edit[], optio
   }
   return { ok: true, format: "workbook", file, changes: [], moved: [], notes: [], refused: inOrder(refused) };
 }
+
+/** With no edit: every formula worked out for the day and the country given, or those with no value where none is. */
+async function anew(file: Uint8Array, book: Book, { at: before, writing }: Given, what: AsOfWhat): Promise<BookChanged> {
+  const { at: after, older } = await workedOut(before, writing.reader, what, writing.left());
+  const why = (cell: string): Reason => {
+    const own = older.get(cell);
+    return own === undefined ? { code: "not_computed", said: "It was not worked out here: Excel does as it opens the file." } : { code: own.code, said: sentence(own.why) };
+  };
+  const changes = after === before ? [] : changesOf({ before, after, written: [], editOf: () => undefined, habits: writing.reader.habits, empty: why }).changes;
+  const { model } = after.book;
+  const valueless = new Set(formulaCells(model).flatMap((c) => (c.cached === null ? [placeOf(model, c.at)] : [])));
+  const [first, ...more] = [...older.keys()].filter((at) => !valueless.has(at));
+  const kept: Note[] = first === undefined ? [] : [{ code: "values_kept", line: null, said: `${more.length === 0 ? `The formula in ${first} keeps` : `${more.length + 1} formulas keep`} the value the file has${more.length === 0 ? "" : `, the first in ${first}`}: ${why(first).said}` }];
+  const notes = [...kept, ...valuesMissing(model, changes), ...(after === before ? [] : [...macroNotes(book.doc, changes, []), ...signatureNotes(book.doc)])];
+  return { ok: true, format: "workbook", file: after === before ? file : new Uint8Array(after.file.bytes), changes, moved: [], notes, refused: [] };
+}
+
+const placeOf = (model: WorkbookModel, at: { readonly sheet: SheetKey; readonly row: number; readonly col: number }): string =>
+  addressOf(model.sheets.find((s) => s.key === at.sheet)?.name ?? "", cellSaid(at.row, at.col));
 
 const inOrder = (refused: readonly Refusal[]): Refusal[] => [...refused].sort((a, b) => (a.edit ?? -1) - (b.edit ?? -1));
 
@@ -106,7 +129,7 @@ async function tried(given: Given, edits: Numbered): Promise<Outcome> {
     habits: writing.reader.habits,
     empty: emptyIn(saved, writing.limitMs),
   });
-  const notes = [...[...saved.notes, ...saved.sent.said].map((words): Note => ({ code: "said", line: null, said: sentence(words) })), ...looksLost(now, changes), ...readsPast(saved, writing)];
+  const notes = [...[...saved.notes, ...saved.sent.said].map((words): Note => ({ code: "said", line: null, said: sentence(words) })), ...pivotsOlder(saved), ...valuesStood(saved), ...looksLost(now, changes), ...readsPast(saved, writing), ...valuesMissing(saved.end.book.model, changes)];
   // What was written on a sheet the call adds is told with the sheet.
   const fresh = new Set(changes.flatMap((c) => (c.part === "sheets" && c.kind === "added" ? [c.sheet] : [])));
   const told = [...changes.map((c) => c.edit), ...written.flatMap((e) => (e.kind !== "tab" && fresh.has(e.sheet) ? [plan.editOf(e.from)] : []))];
@@ -124,6 +147,35 @@ function readsPast({ end, sent }: Saved<InMemory>, { reader }: Writing): Note[] 
     if (!p.ok || sheet === undefined) return [];
     return [{ code: "reads_past", line: cells.lineAt(sheet, p.range.top, p.range.left), said: `${at} keeps its formula, ${keeps}, which reads past what was put in above it: ${on} goes on from there.` }];
   });
+}
+
+/** The formulas of the file given back that no value stands for and no change tells of. */
+function valuesMissing(model: WorkbookModel, changes: readonly BookChange[]): Note[] {
+  const told = new Set(changes.flatMap((c) => (c.empty === undefined ? [] : [addressOf(c.sheet ?? "", c.cells ?? "")])));
+  const missing = formulaCells(model).flatMap((c) => {
+    const at = c.cached === null ? placeOf(model, c.at) : null;
+    return at === null || told.has(at) ? [] : [at];
+  });
+  const [first, ...more] = missing;
+  if (first === undefined) return [];
+  const who = more.length === 0 ? `The formula in ${first} has no value in the file` : `${missing.length} formulas have no value in the file, the first in ${first}`;
+  const then = "ao does not work them out, and Excel does as it opens the file";
+  return [{ code: "values_missing", line: null, said: `${who}: ${more.length === 0 ? then.replaceAll("them", "it") : then}.` }];
+}
+
+/** The formulas that keep their value though they may read what the call changed. */
+function valuesStood({ sent }: Saved<InMemory>): Note[] {
+  const [first, ...more] = new Set(sent.applied.flatMap(({ result }) => result.recalc.stood ?? [])).values().map((at) => at.replaceAll("$", ""));
+  if (first === undefined) return [];
+  const [who, its, it] = more.length === 0 ? [`The formula in ${first} keeps its value`, "it reads", "it"] : [`${more.length + 1} formulas keep their values, the first in ${first}`, "they read", "them"];
+  return [{ code: "value_unsure", line: null, said: `${who}: ao cannot tell whether ${its} what changed, and Excel works ${it} out as it opens the file.` }];
+}
+
+/** The pivot tables that show what their lists held before. */
+function pivotsOlder({ sent }: Saved<InMemory>): Note[] {
+  const pivots = sent.applied.flatMap((a) => a.result.notes.flatMap((n) => (n.note === "pivot_older" ? n.pivots : [])));
+  const last = new Map(pivots.map((p) => [`${p.sheet}!${p.name}`, p]));
+  return last.size === 0 ? [] : [{ code: "pivot_older", line: null, said: sentence(pivotsText([...last.values()])) }];
 }
 
 /** The cells whose words had several looks and have one now. */
@@ -184,7 +236,10 @@ function emptyIn(saved: Saved<InMemory>, limitMs: number): (cell: string) => Rea
   let all: Reason = { code: "not_computed", said: "It was not worked out here: Excel does as it opens the file." };
   for (const { result } of saved.sent.applied) {
     const { recalc } = result;
-    if (recalc.ran) for (const c of recalc.notComputed) own.set(c.at, { code: c.why, said: sentence(c.detail) });
+    if (recalc.ran) {
+      for (const c of recalc.notComputed) own.set(c.at, { code: c.why, said: sentence(c.detail) });
+      for (const c of recalc.newErrors) if (c.error === "circular") own.set(c.at, { code: "circular", said: "It reads itself, by way of the cells it reads: Excel gives it no value." });
+    }
     else if (recalc.why === "deadline") all = { code: "deadline", said: `The formulas had ${limitMs} ms, which ended before this one was worked out: a larger \`limitMs\` gives them more.` };
     else all = { code: recalc.why, said: "The workbook's formulas could not be worked out here: Excel does as it opens the file." };
   }

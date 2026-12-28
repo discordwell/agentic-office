@@ -148,7 +148,7 @@ function othersRead(parsed: readonly Parsed[], lines: readonly string[], base: S
   const laid = new Set(base.text.split("\n"));
   const typed = new Set(lines);
   const left = Map.groupBy([...laid].filter((l) => l.trim() !== "" && !typed.has(l)), unplaced);
-  const last = Math.max(...[...base.entries.values()].map((e) => (e.kind === "range" ? e.area.bottom : e.row)));
+  const last = base.entries.values().reduce((n, e) => Math.max(n, e.kind === "range" ? e.area.bottom : e.row), 0);
   const out = new Map<number, string>();
   for (const p of parsed) {
     const line = lines[p.line - 1] ?? "";

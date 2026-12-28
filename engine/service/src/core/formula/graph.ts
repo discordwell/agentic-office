@@ -8,7 +8,7 @@ import {
   type RangeAt,
   type SheetKey,
 } from "@agentic-office/types";
-import type { FormulaReading, FormulaRef } from "./types.ts";
+import type { FormulaReading, FormulaRef, Span } from "./types.ts";
 
 export type StructuredRef = Extract<FormulaRef, { readonly kind: "structured" }>;
 export interface GraphFormula {
@@ -28,6 +28,8 @@ export interface GraphInput {
   readonly names: readonly GraphName[];
   /** The cells a structured reference in the formula at `at` reads; null when no table of that name exists. */
   table(ref: StructuredRef, at: CellAt): readonly RangeAt[] | null;
+  /** The cells that the formula at `at` comes to read by addresses it makes, where that was worked out. */
+  learned?(at: CellAt): readonly RangeAt[] | undefined;
 }
 export interface DependencyGraph {
   /** The ranges the formula at `at` reads, names and tables resolved. */
@@ -52,6 +54,23 @@ const overlaps = (r: RangeAt, o: RangeAt): boolean =>
   o.top <= r.bottom &&
   r.left <= o.right &&
   o.left <= r.right;
+
+/** A line named without a "$" in a name's formula is so many lines past the cell that uses it, counted from A1. */
+const past = (n: number, by: number, max: number): number => ((n - 1 + by - 1) % max) + 1;
+
+/** A name's formula as the cell `at` reads it: a file holds one as it reads in A1. */
+function fromCell(r: FormulaReading, at: CellAt): FormulaReading {
+  const moves = (ref: FormulaRef): boolean => (ref.kind === "cell" || ref.kind === "range") && ref.absolute.includes(false);
+  if (!r.refs.some(moves)) return r;
+  const refs = r.refs.map((ref): FormulaRef => {
+    if (ref.kind !== "cell" && ref.kind !== "range") return ref;
+    const [top, left, bottom, right] = ref.absolute;
+    const [a, b] = [top ? ref.range.top : past(ref.range.top, at.row, MAX_ROWS), bottom ? ref.range.bottom : past(ref.range.bottom, at.row, MAX_ROWS)];
+    const [c, d] = [left ? ref.range.left : past(ref.range.left, at.col, MAX_COLS), right ? ref.range.right : past(ref.range.right, at.col, MAX_COLS)];
+    return { ...ref, range: { top: Math.min(a, b), left: Math.min(c, d), bottom: Math.max(a, b), right: Math.max(c, d) } };
+  });
+  return { ...r, refs };
+}
 
 interface Resolved {
   readonly ranges: RangeAt[];
@@ -79,8 +98,32 @@ class Resolver {
     }
     // `seen` holds the names on the path here, so a name used twice is no cycle.
     seen.add(key);
-    this.reading(found.reading, at, out, seen);
+    this.reading(fromCell(found.reading, at), at, out, seen);
     seen.delete(key);
+  }
+
+  /** What a reading names within a part of its text: one rectangle for each sheet. */
+  private within(r: FormulaReading, [from, to]: Span, at: CellAt, out: Resolved, seen: Set<string>): RangeAt[] {
+    const part: Resolved = { ranges: [], opaque: false };
+    for (const ref of r.refs) if (ref.span[0] >= from && ref.span[1] <= to) this.ref(ref, at, part, seen);
+    out.opaque ||= part.opaque;
+    const on = new Map<SheetKey, RangeAt>();
+    for (const a of part.ranges) {
+      const b = on.get(a.sheet) ?? a;
+      on.set(a.sheet, { sheet: a.sheet, top: Math.min(a.top, b.top), left: Math.min(a.left, b.left), bottom: Math.max(a.bottom, b.bottom), right: Math.max(a.right, b.right) });
+    }
+    return [...on.values()];
+  }
+
+  /** The cells a formula reads that no reference of it names (types.ts Beyond). */
+  private beyond(r: FormulaReading, at: CellAt, out: Resolved, seen: Set<string>): void {
+    for (const span of r.beyond?.between ?? []) out.ranges.push(...this.within(r, span, at, out, seen));
+    for (const { from, like } of r.beyond?.sized ?? []) {
+      const [size] = this.within(r, like, at, out, seen);
+      if (size === undefined) continue;
+      for (const a of this.within(r, from, at, out, seen))
+        out.ranges.push({ ...a, bottom: Math.min(MAX_ROWS, a.top + size.bottom - size.top), right: Math.min(MAX_COLS, a.left + size.right - size.left) });
+    }
   }
 
   private threeD(ref: Extract<FormulaRef, { kind: "three_d" }>, out: Resolved): void {
@@ -138,6 +181,7 @@ class Resolver {
   reading(r: FormulaReading, at: CellAt, out: Resolved, seen: Set<string> = new Set()): Resolved {
     if (!r.parsed || r.volatile === "indirect") out.opaque = true;
     for (const ref of r.refs) this.ref(ref, at, out, seen);
+    if (r.beyond !== undefined) this.beyond(r, at, out, seen);
     return out;
   }
 }
@@ -294,8 +338,10 @@ export function dependencyGraph(input: GraphInput): DependencyGraph {
   for (const f of input.formulas) {
     formulas.push(f.at);
     const r = resolver.reading(f.reading, f.at, { ranges: [], opaque: false });
+    const made = input.learned?.(f.at);
+    if (made !== undefined) r.ranges.push(...made);
     reads.set(keyOf(f.at), r.ranges);
-    if (r.opaque) opaque.push(f.at);
+    if (r.opaque && made === undefined) opaque.push(f.at);
     for (const range of r.ranges) index.add(range, f.at);
   }
   return {

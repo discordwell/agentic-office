@@ -7,6 +7,7 @@ import { refCells } from "../charts/data.ts";
 import { joinedGaps } from "../charts/joined-gaps.ts";
 import { readChart } from "../charts/read.ts";
 import { partXml, replaceParts, type PartEdit } from "../opc/index.ts";
+import { readCharts } from "../sml/charts.ts";
 import { readWorkbook, type ChartModel, type WorkbookModel } from "../sml/index.ts";
 import { spliceXml } from "../xml/index.ts";
 import type { SheetDraft } from "./types.ts";
@@ -47,7 +48,8 @@ export function refreshCaches(
 export function storedAnew(draft: SheetDraft, takes: (chart: ChartModel) => boolean, formed: Formed = () => false, own: readonly PartName[] = []): CachesDone | string {
   const edits: PartEdit[] = [];
   for (const sheet of draft.model.sheets)
-    for (const chart of sheet.charts) {
+    // The model holds no chart of a chart sheet, on which nothing is written: its figures are kept as any chart's.
+    for (const chart of sheet.kind === "chartsheet" && sheet.part !== null ? readCharts(draft.doc, sheet.part) : sheet.charts) {
       const [stale, mine] = [takes(chart), own.includes(chart.part)];
       if (!stale && !mine) continue;
       const x = partXml(draft.doc, chart.part);

@@ -94,7 +94,7 @@ export const SHEET_CASES: readonly ShiftCase[] = [
     "Data:r-5x1",
     'SUMIFS(Data!$C:$C,Data!$A:$A,A5,Data!$B:$B,"Water")',
   ],
-  ["INDEX(Fees!$B$7:$B$10,MATCH(A5,Fees!$A$7:$A$10,0))", "r+5x2", "!unparsed"],
+  ["INDEX(Fees!$B$7:$B$10,MATCH(A5,Fees!$A$7:$A$10,0))", "r+5x2", "INDEX(Fees!$B$7:$B$10,MATCH(A7,Fees!$A$7:$A$10,0))"],
   [
     "INDEX(Data!$B$7:$B$10,MATCH(A5,Data!$A$7:$A$10,0))",
     "Data:r+8x1",
@@ -118,7 +118,8 @@ export const SHEET_CASES: readonly ShiftCase[] = [
   ["Feb!A5", "Feb:r+5x2", "Feb!A7"],
   ["Feb!A5", "Jan:r+5x2", "Feb!A5"],
   ["Jan!A5+Feb!A5+Mar!A5", "Feb:r-5x1", "Jan!A5+Feb!#REF!+Mar!A5"],
-  ["NotASheet!A5", "r+5x2", "!unparsed"],
+  ["NotASheet!A5", "r+5x2", "NotASheet!A5"],
+  ["!A5+!$A$5", "r+5x2", "!A5+!$A$5"],
   ["SUM(A5", "r+5x2", "!unparsed"],
   ["A5)", "r+5x2", "!unparsed"],
   ["A5;A6", "r+5x2", "!unparsed"],

@@ -1,7 +1,7 @@
 // Everything a reader of the file given back sees different: each cell with another value or formula, rows, columns and
 // sheets put in and taken out, looks, and the lines of the other parts. Rows that only moved are no change: each cell
 // is held against the one it was, and each line's addresses are carried through the moves.
-import { cellText, lookOf, type SheetEdit } from "@agentic-office/service/ao/xlsx";
+import { lineText, lookOf, type SheetEdit } from "@agentic-office/service/ao/xlsx";
 import { renameSheet } from "@agentic-office/service/core/formula";
 import { orderOf } from "@agentic-office/service/core/refs";
 import type { CellModel, Habits, SheetModel, WorkbookModel } from "@agentic-office/service/core/sml";
@@ -37,7 +37,7 @@ interface Pair {
 type Made = Omit<BookChange, "id" | "edit" | "followed">;
 
 const at = (c: CellModel): string => cellSaid(c.at.row, c.at.col);
-const said = (c: CellModel, model: WorkbookModel): string => `${at(c)}: ${cellText(c, model)}`.trimEnd();
+const said = (c: CellModel, model: WorkbookModel): string => `${at(c)}: ${lineText(c, model)}`.trimEnd();
 
 /** Whether a cell holds anything, a blank too, which a reader does not see and a formula does. */
 const holds = (c: CellModel): boolean => c.input.kind !== "empty" || c.cached !== null;
@@ -149,6 +149,7 @@ const sameValue = (a: CellModel | undefined, b: CellModel | undefined): boolean 
   const [x, y] = [valueKey(a), valueKey(b)];
   return x === y;
 };
+const isFilledBy = (c: CellModel): boolean => c.role === "array_member" || c.role === "spill_member" || c.role === "data_table_member";
 function valueKey(c: CellModel | undefined): string | null {
   if (c === undefined) return null;
   const v = c.formula !== null || c.role !== "own" ? c.cached : c.input;
@@ -171,13 +172,15 @@ function cellsChanged(x: Compared, { was: s, now: t, moves }: Pair, pairs: reado
   const base = { part: "cells" as const, sheet: t.name };
   const out: (Made & { readonly row: number; readonly col: number })[] = [];
   const cell = (a: CellModel | undefined, b: CellModel | undefined, row: number, col: number): void => {
-    const [had, has] = [a !== undefined && holds(a), b !== undefined && holds(b)];
+    // A cell that another one's formula fills is there with no value too, and is told where it had one or is new.
+    const had = a !== undefined && holds(a);
+    const has = b !== undefined && (holds(b) || (isFilledBy(b) && (had || a === undefined || !isFilledBy(a))));
     if (!had && !has) return;
     if (a !== undefined && b !== undefined && had && has && sameValue(a, b) && sameFormula(a, b)) return;
     // What was taken out has the address it had.
     const name = has || a === undefined ? cellSaid(row, col) : at(a);
     const older = had && a !== undefined ? { oldLine: was.lineAt(s, a.at.row, a.at.col), oldCells: at(a) } : NEW;
-    const why = has && b?.formula != null && b.cached === null ? x.empty(addressOf(t.name, name)) : undefined;
+    const why = has && b !== undefined && (b.formula !== null || isFilledBy(b)) && b.cached === null ? x.empty(addressOf(t.name, name)) : undefined;
     out.push({
       ...base,
       kind: !had ? "added" : has ? "text" : "removed",

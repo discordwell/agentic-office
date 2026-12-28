@@ -1,12 +1,13 @@
 import type { Habits } from "@agentic-office/service/core/sml";
 import type { ReadOptions, Refused } from "../types.ts";
-import { isPlace, meets, placeOf } from "./address.ts";
+import { addressOf, isPlace, meets, placeOf } from "./address.ts";
 import { cellOf, commentsOn } from "./cells.ts";
 import { factsOf, sheetSaid } from "./facts.ts";
 import type { Laid } from "./lines.ts";
 import { listSaid, listsOf } from "./lists.ts";
 import { bookReady } from "./open.ts";
 import { isReader, readerOf } from "./reader.ts";
+import { sentence } from "./said.ts";
 import { inMemory, linesAsOf, LIMIT_MS } from "./session.ts";
 import type { BookCell, BookLine, BookReading } from "./types.ts";
 
@@ -18,7 +19,11 @@ export async function readBook(file: Uint8Array, { part, find, country, now, tim
   if (!isReader(reader)) return { ok: false, refused: [reader] };
   const opened = await bookReady(file);
   if (!opened.ok) return { ok: false, refused: [opened.refused] };
-  const { book, lines: laid } = now === undefined ? { book: opened.book, lines: inMemory(opened.file, opened.book).lines } : await linesAsOf(opened, reader, LIMIT_MS);
+  const { book, lines: laid, older } = now === undefined ? { book: opened.book, lines: inMemory(opened.file, opened.book).lines, older: null } : await linesAsOf(opened, reader, LIMIT_MS);
+  const dated = (c: BookCell): BookCell => {
+    const why = older?.get(addressOf(c.sheet, c.cell));
+    return why === undefined ? c : { ...c, older: { code: why.code, said: sentence(why.why) } };
+  };
   const { model } = book;
   const place = part === undefined ? null : placeOf(model, part);
   if (place !== null && !isPlace(place)) return { ok: false, refused: [{ edit: null, ...place }] };
@@ -35,7 +40,7 @@ export async function readBook(file: Uint8Array, { part, find, country, now, tim
     lines: given.map(lineOf),
     sheets: model.sheets.map((s) => sheetSaid(book, s, said.get(s.name) ?? [])),
     lists: model.sheets.flatMap((s) => listsOf(model, s).map(listSaid)),
-    cells: cellsOf(book.model, given, reader.habits),
+    cells: cellsOf(book.model, given, reader.habits).map(dated),
     facts: factsOf(book),
   };
 }

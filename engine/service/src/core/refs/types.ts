@@ -116,9 +116,11 @@ export interface RewrittenCell {
   readonly stored: string;
   /** Rule 6 grew it, so its text is not the plain shift and the effect declares it. */
   readonly grown: boolean;
-  /** Its value may change: a reference took or lost lines, or it reads its own place (ROW, COLUMN, CELL, OFFSET,
-   * INDIRECT). A reference that only moved reads the same cells, so the formula is no seed of recalculation. */
+  /** Its value may change: a reference took or lost lines. A reference that only moved reads the same cells, so the
+   * formula is no seed of recalculation. */
   readonly seed: boolean;
+  /** Its value may change by its place alone: it has ROW, COLUMN, CELL, OFFSET or INDIRECT. */
+  readonly placed: boolean;
 }
 
 export interface HolderEdits {

@@ -10,10 +10,11 @@ const unheldSaid = (what: string, text: string): string =>
 export function callUnread(edits: unknown, options: unknown, breaks = false): Refusal | null {
   const refuse = (code: string, said: string): Refusal => ({ edit: null, code, said });
   if (!Array.isArray(edits)) return refuse("edits_unread", "`edits` is a list of edits.");
-  const { author, now, tracked } = (options ?? {}) as Readonly<Record<string, unknown>>;
+  const { author, now, tracked, limitMs } = (options ?? {}) as Readonly<Record<string, unknown>>;
   if (typeof author !== "string" || (author.trim() === "" && tracked !== false))
     return refuse("author_missing", "`author` is the name that tracked changes and comments carry.");
   if (UNHELD.test(author)) return refuse("author_unread", unheldSaid("`author`", author));
+  if (limitMs !== undefined && !(typeof limitMs === "number" && limitMs >= 0)) return refuse("limit_unread", "`limitMs` is a number of milliseconds.");
   if (now !== undefined && !(now instanceof Date && !Number.isNaN(now.getTime())))
     return refuse("date_unread", "`now` is a Date.");
   for (const [at, e] of edits.entries()) {

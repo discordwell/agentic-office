@@ -99,7 +99,7 @@ function vml(book: HolderBook, c: HolderChange, out: EditsBuilder): void {
       const r = shapeSplices(shape, c);
       return r === "gone" ? [{ from: shape.from, to: shape.to, text: "" }] : r;
     });
-    out.splice(p.part, ...splices);
+    out.spliceAll(p.part, splices);
   }
 }
 

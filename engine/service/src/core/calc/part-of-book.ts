@@ -8,6 +8,7 @@ import type { CellValue } from "@agentic-office/contracts";
 import { cellsOfRows, type CellModel, type CellStore, type SheetModel, type WorkbookModel } from "../sml/index.ts";
 import { graphOf } from "./affected.ts";
 import { formulaCells, keyOf } from "./cells.ts";
+import { toldAs } from "./made-told.ts";
 
 export interface PartOfBook {
   readonly model: WorkbookModel;
@@ -19,7 +20,8 @@ export interface PartOfBook {
 const FEW = 64;
 const TOTALS: ReadonlySet<string> = new Set(["SUBTOTAL", "AGGREGATE"]);
 /** Functions that answer by whether a cell holds a formula, by its text, or by all it lays out, as C2# does. */
-const SEES_FORMULAS: ReadonlySet<string> = new Set(["ANCHORARRAY", "ISFORMULA", "FORMULATEXT", "CELL"]);
+const SEES_FORMULAS: ReadonlySet<string> = new Set(["ISFORMULA", "FORMULATEXT", "CELL"]);
+const SPILLED = /\bANCHORARRAY\s*\(/iu;
 
 const areaCells = (a: Area): number => (a.bottom - a.top + 1) * (a.right - a.left + 1);
 const meets = (a: Area, b: Area): boolean => a.top <= b.bottom && b.top <= a.bottom && a.left <= b.right && b.left <= a.right;
@@ -70,18 +72,6 @@ function valueOf(c: CellModel): CellModel {
   return made;
 }
 
-/** A name whose formula says a place beside the cell that uses it, which the graph takes for one place. */
-function placesByCell(model: WorkbookModel): ReadonlySet<string> {
-  return new Set(
-    model.names
-      .filter((n) => n.refs.some((r) => (r.kind === "cell" || r.kind === "range") && r.absolute.includes(false)))
-      .map((n) => n.name.toLowerCase()),
-  );
-}
-
-/** A range whose end a function gives, as C2:INDEX(D:D,9), reads cells its text does not name. */
-const RANGE_BY_FUNCTION = /\)\s*:|:\s*[A-Za-z_][\w.]*\(/u;
-
 class Cut {
   readonly #model: WorkbookModel;
   readonly #sheets: ReadonlyMap<SheetKey, SheetModel>;
@@ -89,7 +79,6 @@ class Cut {
   readonly #queue: CellModel[] = [];
   readonly #read = new Map<SheetKey, Read>();
   readonly #spills = new Map<SheetKey, Area[]>();
-  readonly #byCell: ReadonlySet<string>;
   readonly #opaque: ReadonlySet<string>;
   /** The formulas whose value the file does not store, with the cells they fill, by sheet. */
   readonly #valueless = new Map<SheetKey, { readonly cell: CellModel; readonly over: Area }[]>();
@@ -100,7 +89,6 @@ class Cut {
   constructor(model: WorkbookModel) {
     this.#model = model;
     this.#sheets = new Map(model.sheets.map((s) => [s.key, s]));
-    this.#byCell = placesByCell(model);
     this.#opaque = new Set(graphOf(model).opaque.map(keyOf));
     const all = formulaCells(model);
     this.#totals = all.filter((c) => c.formula?.functions.some((x) => TOTALS.has(x)));
@@ -124,7 +112,7 @@ class Cut {
       if (at === this.#queue.length) break;
     }
     const beside = this.#queue.slice(asked).map((c) => c.at);
-    return { model: { ...this.#model, sheets: this.#model.sheets.map((s) => this.#sheet(s)) }, beside };
+    return { model: toldAs({ ...this.#model, sheets: this.#model.sheets.map((s) => this.#sheet(s)) }, this.#model), beside };
   }
 
   #keep(c: CellModel | undefined): void {
@@ -143,10 +131,9 @@ class Cut {
       // Whatever stands where its answer may come to lie is in its way.
       this.#on(c.at.sheet).add(f.storage === "array" ? f.spill : { ...f.spill, bottom: MAX_ROWS, right: MAX_COLS });
     }
-    const unknown = f.refs.some((r) => r.kind === "name" && this.#byCell.has(r.name.toLowerCase()));
-    if (unknown || this.#opaque.has(keyOf(c.at)) || RANGE_BY_FUNCTION.test(f.stored)) this.#whole = true;
+    if (this.#opaque.has(keyOf(c.at))) this.#whole = true;
     const totals = f.functions.some((x) => TOTALS.has(x));
-    const all = f.functions.some((x) => SEES_FORMULAS.has(x));
+    const all = f.functions.some((x) => SEES_FORMULAS.has(x)) || SPILLED.test(f.stored);
     for (const r of graphOf(this.#model).precedents(c.at)) {
       const grew = this.#on(r.sheet).add(r);
       if (totals || all) this.#formulasIn(r, all ? formulaCells(this.#model) : this.#totals);

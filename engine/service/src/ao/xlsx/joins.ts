@@ -3,7 +3,7 @@
 // ends with the list takes them (core/refs/join.ts), and a formula column goes on into the cells they leave empty. A row
 // that plainly is none of the list's (joins-why.ts) stays outside, and the receipt says what leaves it out, where a table
 // or a name ends right above it: nothing on the sheet shows that.
-import { isFilled, regionsOf } from "../../core/regions/index.ts";
+import { isCounted, isFilled, regionsOf } from "../../core/regions/index.ts";
 import type { Region, SheetModel, WorkbookModel } from "../../core/sml/index.ts";
 import { translateFormula } from "../../core/formula/index.ts";
 import type { Area, CellAt } from "@agentic-office/types";
@@ -68,6 +68,15 @@ function columnRuns(r: Region): [number, number][] {
   return runs;
 }
 
+/** The last row of the list in these columns of a region: one that ends above another beside it, filled to its own end. */
+function ownEnd(was: SheetModel, r: Region, [a, z]: readonly [number, number], asked: boolean): number {
+  const filled = (row: number): boolean => was.cells.row(row).some((c) => c.at.col >= a && c.at.col <= z && isFilled(c));
+  let end = r.data.last;
+  while (end > r.data.first && !filled(end)) end--;
+  for (let row = r.data.first; row < end && !asked; row++) if (!filled(row)) return r.data.last;
+  return end;
+}
+
 /** The rows a save writes cells of, each with its columns, where it leaves them: every one, and those that held nothing. */
 interface Rows {
   readonly written: ReadonlyMap<number, readonly number[]>;
@@ -93,17 +102,18 @@ function rowsWritten(was: SheetModel, edits: readonly SheetEdit[], moves: Moves)
 }
 
 /** The sheet's lists of the version the save began from, in the columns of the new rows near each one's end. */
-function listsOf(was: SheetModel, before: WorkbookModel, { written }: Rows, moves: Moves): List[] {
+function listsOf(was: SheetModel, before: WorkbookModel, { written }: Rows, moves: Moves, asked: boolean): List[] {
   const inserted = (row: number): boolean => moves.length > 0 && origin(row, "rows", moves) === null;
   return regionsOf(was, before).flatMap((r): List[] => {
     const table = r.source === "excel_table";
-    if (r.source === "form" || (r.confidence === "low" && !table)) return [];
-    const [first, last] = [edge(r.data.first, r.data.last, moves), edge(r.data.last, r.data.first, moves)];
-    if (first === null || last === null) return [];
-    let bottom = last;
-    while (inserted(bottom + 1)) bottom++;
-    const near = [...written].filter(([row]) => row > bottom && row <= bottom + NEAR).flatMap(([, cols]) => cols);
+    if (r.source === "form" || (r.confidence === "low" && !table && !asked && !isCounted(before, r))) return [];
     return columnRuns(r).flatMap(([a, z]): List[] => {
+      const end = table ? r.data.last : ownEnd(was, r, [a, z], asked);
+      const [first, last] = [edge(r.data.first, end, moves), edge(end, r.data.first, moves)];
+      if (first === null || last === null) return [];
+      let bottom = last;
+      while (inserted(bottom + 1)) bottom++;
+      const near = [...written].filter(([row]) => row > bottom && row <= bottom + NEAR).flatMap(([, cols]) => cols);
       const [left, right] = [mapped(a, "cols", moves), mapped(z, "cols", moves)];
       if (left === null || right === null || !near.some((c) => c >= left && c <= right)) return [];
       const at = (row: number | null): number | null => (row === null ? null : mapped(row, "rows", moves));
@@ -200,11 +210,11 @@ function joinsOf(s: SheetModel, list: List, spans: Spans, rows: Rows, keep: read
 }
 
 /** The list with the rows `+ |` lines put under it, as an insert grows what ends there; without them where it grew nothing. */
-function ended(model: WorkbookModel, s: SheetModel, list: List, reads: readonly Read[]): [List, Spans] {
-  const spans = spansOf(model, s, list, reads);
+function ended(model: WorkbookModel, s: SheetModel, list: List, reads: readonly Read[], asked: boolean): [List, Spans] {
+  const spans = spansOf(model, s, list, reads, asked);
   if (spans.any || list.put === 0) return [list, spans];
   const typed = { ...list, area: { ...list.area, bottom: list.area.bottom - list.put }, put: 0 };
-  return [typed, spansOf(model, s, typed, reads)];
+  return [typed, spansOf(model, s, typed, reads, asked)];
 }
 
 /**
@@ -226,9 +236,10 @@ export function rowsJoining(
     const moves = linesMoved(mine, mine.find((e) => "sheet" in e)?.sheet ?? "");
     const rows = rowsWritten(was, mine, moves);
     if (rows.fresh.size === 0) continue;
-    const lists = listsOf(was, before, rows, moves);
+    const asked = mine.some((e) => e.kind === "set" && e.ofList === true);
+    const lists = listsOf(was, before, rows, moves, asked);
     const reads = lists.length === 0 ? [] : readsOn(after, s);
-    for (const [list, spans] of lists.map((l) => ended(after, s, l, reads))) {
+    for (const [list, spans] of lists.map((l) => ended(after, s, l, reads, asked))) {
       const j = joinsOf(s, list, spans, rows, grownFormulas(after, spans, edits, named));
       joins.push(...j.joins);
       said.push(...j.said);

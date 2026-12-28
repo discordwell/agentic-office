@@ -212,7 +212,7 @@ export function bookEdits(
     }
     order.push(l.name);
     const own = lineEdits(b, l);
-    edits.push(...own);
+    for (const x of own) edits.push(x);
     const kept = paperKept(b, l, own);
     if (kept !== null) problems.push({ file: BOOK, line: l.line, text: l.text, why: kept });
   }
@@ -237,8 +237,8 @@ export function bookEdits(
       from: { file: BOOK, lines: [], before: "", after: `${item.move ?? ""} moved` },
     });
   const opens = opened(base, lines);
-  edits.push(...opens.edits);
-  problems.push(...opens.problems);
+  for (const x of opens.edits) edits.push(x);
+  for (const x of opens.problems) problems.push(x);
   if (edits.length === 0 && problems.length === 0) problems.push(...openKept(base, lines));
   // A refused line that would add a sheet: the lines that need the sheet wait for it (waiting.ts).
   const names = new Set([...base, ...lines].map((b) => b.name));
