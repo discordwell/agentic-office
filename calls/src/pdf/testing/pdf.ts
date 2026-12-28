@@ -43,8 +43,8 @@ function written(bodies: readonly string[]): Uint8Array {
   return Uint8Array.from(text, (c) => c.charCodeAt(0) & 0xff);
 }
 
-/** An A4 file of these pages. `catalog`: more keys of the catalog; `objects`: more objects, `{o0}` in any keys the first. */
-export function pdf(pages: readonly Page[], { catalog = "", objects = [] }: { readonly catalog?: string; readonly objects?: readonly string[] } = {}): Uint8Array {
+/** An A4 file of these pages. `catalog`: more keys of the catalog; `info`: more properties; `objects`: more objects, `{o0}` in any keys the first. */
+export function pdf(pages: readonly Page[], { catalog = "", info = "", objects = [] }: { readonly catalog?: string; readonly info?: string; readonly objects?: readonly string[] } = {}): Uint8Array {
   const annots = pages.flatMap((p, page) => (p.on ?? []).map((a) => ({ ...a, page })));
   const pageAt = (i: number): number => HEAD + 2 * i;
   const annotAt = (k: number): number => pageAt(pages.length) + 2 * k;
@@ -64,7 +64,7 @@ export function pdf(pages: readonly Page[], { catalog = "", objects = [] }: { re
     `<< /Type /Pages /Count ${pages.length} /Kids [${pages.map((_, i) => `${pageAt(i)} 0 R`).join(" ")}] /MediaBox [0 0 ${WIDTH} ${HEIGHT}] /Resources << /Font << /F1 3 0 R >> >> >>`,
     "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
     "<< /Type /Font /Subtype /Type1 /BaseFont /ZapfDingbats >>",
-    "<< /Title (Mooring) /Author (Ann Teal) >>",
+    `<< /Title (Mooring) /Author (Ann Teal) ${info} >>`,
     ...pages.flatMap((p, i) => [
       `<< /Type /Page /Parent 2 0 R /Contents ${pageAt(i) + 1} 0 R /Annots [${refs((a) => a.page === i)}] ${named(p.keys ?? "")} >>`,
       stream("", content(p)),

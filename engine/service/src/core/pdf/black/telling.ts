@@ -136,6 +136,12 @@ export class Telling {
     return [...Map.groupBy(this.places(text), (p) => p.from).values()].filter((at) => !at.some((p) => asked.has(spelt(p.said)))).length;
   }
 
+  /** Whether the name that somebody gave to a property says them: one word of a longer text that stood under a box is too common to tell of it. */
+  keyed(name: string): boolean {
+    const words = wordsOf(name);
+    return this.all(name) || (this.by(name) && (words.length > 1 || this.runs.some((run) => run.length === 1 && run[0] === words[0])));
+  }
+
   /** The text with "\u2026" for each of the words that tell as a whole, so that none of them stands in it. */
   without(text: string): string {
     if (!this.all(text)) return text;

@@ -1,4 +1,5 @@
 // Words and what stands under a box blacked out: gone from the pages, the pictures and every copy in the file, or refused.
+import { createHash } from "node:crypto";
 import { deflateSync, inflateSync } from "node:zlib";
 import { expect, test } from "vitest";
 import type { PdfEdit } from "../index.ts";
@@ -278,6 +279,27 @@ test("words that stand in the properties alone, or in a field, are gone from the
   expect(author.changes).toMatchObject([{ kind: "removed", part: "file", line: null, page: null, was: "author: \u2026", now: null, edit: 0 }]);
   const owner = await changed(file, [{ blackOut: "Ann Teal" }, { blackOut: "Karl Wren" }]);
   expect([/Teal|Wren/u.test(all(owner.file)), /Teal|Wren/u.test(JSON.stringify([owner.changes, owner.notes])), owner.changes.map((c) => [c.field, c.edit])]).toEqual([false, false, [["owner", 1], [null, 0]]]);
+});
+
+test("a property that is named by the words goes as a whole, in the file's list and in its metadata, and others stay", async () => {
+  const xml = (keys: string): string => stream("/Type /Metadata /Subtype /XML", `<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF><rdf:Description><dc:title>Berths</dc:title><pdfx:Company>Harbour</pdfx:Company>${keys}</rdf:Description></rdf:RDF></x:xmpmeta>`);
+  const objects = [xml("<pdfx:Karl\xe2\x86\x820020Wren>open</pdfx:Karl\xe2\x86\x820020Wren>")];
+  const file = pdf([{ text: [{ at: [72, 100], words: "The boat of Karl Wren" }] }], { catalog: "/Metadata {o0}", objects, info: "/Karl#20Wren (open) /Company (Harbour)" });
+  const r = await changed(file, [{ blackOut: "Karl Wren" }]);
+  expect([/Karl|Wren/u.test(all(r.file)), all(r.file).includes("(Harbour)"), r.notes.map((n) => n.code)]).toEqual([false, true, ["properties_out"]]);
+  // A name of the format's own is none that somebody gave.
+  const title = await changed(pdf([{ text: [{ at: [72, 100], words: "Title and Company" }] }], { catalog: "/Metadata {o0}", objects: [xml("")] }), [{ blackOut: "title" }]);
+  expect([(await texts(title.file)).join(), title.notes, all(title.file).includes("<dc:title>Berths")]).toEqual(["and Company", [], true]);
+});
+
+test("the file lists nothing about what went from which somebody could try out the words", async () => {
+  const drawn = "3f2504e0-4f89-41d3-9a0c-0305e82c3301";
+  const digest = (name: string): string => createHash("sha256").update(name).digest("hex").slice(-12);
+  const note = (name: string, k: number) => ({ box: [400, 90 + 40 * k, 20, 20] as const, keys: `/Subtype /Text /Contents (Ask Karl Wren) /NM (${name}) /F 4` });
+  const names = [drawn, "Karl Wren", "20449173", `${drawn}-Karl Wren`];
+  const file = pdf([{ text: [{ at: [72, 100], words: "Karl Wren, 20449173" }], on: names.map(note) }], { info: "/Subject (Karl Wren) /Client (Karl Wren)" });
+  const list = /\/AOBlacked \[([^\]]*)\]/u.exec(all((await changed(file, [{ blackOut: "Karl Wren" }])).file))?.[1] ?? "";
+  expect([...list.matchAll(/\(([^)]*)\)/gu)].map((m) => m[1])).toEqual([digest(drawn), "Subject"]);
 });
 
 test("a file that has the words where nothing takes them out, as in the name of a button's state or a photograph's remarks, is not given back", async () => {
