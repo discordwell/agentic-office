@@ -51,3 +51,11 @@ describe.each([true, false])("a line cut in two or two made one, with names of p
     expect(left.ok && left.changes).toEqual([]);
   });
 });
+
+it("a line that still stands is not cut, though both its halves are written once more", async () => {
+  const now = file(true, [[1, SWEPT], [7, HEAD], [8, TAIL], [2, KEPT], [3, SHUT]]);
+  const told = await compare(file(true, BASE), now);
+  expect(told.ok && told.changes.map((c) => [c.kind, c.now])).toEqual([["added", HEAD], ["added", TAIL]]);
+  const bare = await compare(file(false, BASE), file(false, [[1, HEAD], [2, TAIL], [3, SWEPT], [4, KEPT], [5, SHUT]]));
+  expect(bare.ok && bare.changes.map((c) => [c.kind, c.now])).toEqual([["added", HEAD], ["added", TAIL]]);
+});
