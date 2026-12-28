@@ -1,7 +1,7 @@
 // cut: some lines of a Word file as a small one, whole, with where each of them stands in the long one.
 import { askedAt, cutSteps, DEFAULT_LIMITS, thinSteps, type Asked, type CutOutcome, type Standing } from "@agentic-office/service/core";
 import { inTurns } from "@agentic-office/contracts/turns";
-import { called } from "../called.ts";
+import { called, notBytes } from "../called.ts";
 import { openedFile, type WordFile } from "../file.ts";
 import { hashOf, isOpen } from "../open.ts";
 import { linesOf } from "../session.ts";
@@ -57,14 +57,12 @@ function isLineAt(x: unknown): x is LineAt {
  */
 export async function cut(file: Uint8Array, lines: readonly (string | LineAt)[], options: CutOptions = {}): Promise<Cut | Refused> {
   const { styles = [], beside = false } = (options as CutOptions | null) ?? {};
-  return called(options, [file, lines, { styles, beside }], cutLines);
+  return notBytes({ file }) ?? called("cut", options, [file, lines, { styles, beside }], cutLines);
 }
 
 async function cutLines(file: Uint8Array, lines: readonly (string | LineAt)[], along: Required<Pick<CutOptions, "styles" | "beside">>): Promise<Cut | Refused> {
-  const { styles } = along;
   const refuse = (refused: Refusal): Refused => ({ ok: false, refused: [refused] });
   if (!Array.isArray(lines) || lines.length === 0) return refuse({ edit: null, code: "lines_missing", said: "`lines` is a list of lines, one or more: their names, as `read` gives them, or { partName, para } or { partName, at }." });
-  if (styles !== "all" && !(Array.isArray(styles) && styles.every((s) => typeof s === "string"))) return refuse({ edit: null, code: "styles_unread", said: "`styles` is \"all\" or a list of the names of styles, as [\"Heading 1\"]." });
   // A few lines of a file that nobody has opened are cut without opening it.
   const thin = isOpen(file) || !lines.every(isLineAt) ? null : await inTurns(thinSteps(file, DEFAULT_LIMITS, lines.map((l) => ({ ...l, part: l.partName })), along));
   if (thin?.ok === true) return cutOf(hashOf(file), thin);

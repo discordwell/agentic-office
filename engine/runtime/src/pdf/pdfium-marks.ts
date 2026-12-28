@@ -30,6 +30,8 @@ interface ObjectInfo {
   readonly mcid: number;
   readonly artifact: boolean;
   readonly layers: readonly string[];
+  /** The mark whose /ActualText is read in place of what the object draws, by its handle; 0 for none. */
+  readonly spoken: number;
 }
 
 /** The marks that hold a page object, by name, the outermost first. */
@@ -71,10 +73,16 @@ const layersIn = (l: WrappedPdfiumModule, marks: ReturnType<typeof marksOf>): st
   marks.flatMap(({ mark, name }) => (name === "OC" ? [groupName(l, mark)] : [])).filter((n) => n !== "");
 export const layersOf = (l: WrappedPdfiumModule, obj: number): string[] => layersIn(l, marksOf(l, obj));
 
+/** What PDFium answers of an entry that is a string. */
+const STRING = 3;
+/** The innermost of the marks that has an /ActualText; 0 for none. */
+const spokenIn = (l: WrappedPdfiumModule, marks: ReturnType<typeof marksOf>): number =>
+  marks.findLast(({ mark }) => l.FPDFPageObjMark_GetParamValueType(mark, "ActualText") === STRING)?.mark ?? 0;
+
 /**
  * Each page object's handle, those inside form XObjects included, with the page-order index of the top-level object
  * that draws it, its marked-content id (the drawing form's when it has none), whether an Artifact mark holds it, and
- * the layers it and the forms that draw it stand on.
+ * the layers it and the forms that draw it stand on, and the mark that says what it reads as.
  */
 export function objectIndex(l: WrappedPdfiumModule, page: number): Map<number, ObjectInfo> {
   const out = new Map<number, ObjectInfo>();
@@ -86,6 +94,7 @@ export function objectIndex(l: WrappedPdfiumModule, page: number): Map<number, O
       mcid: own >= 0 ? own : (outer?.mcid ?? -1),
       artifact: (outer?.artifact ?? false) || marks.some((m) => m.name === "Artifact"),
       layers: [...(outer?.layers ?? []), ...layersIn(l, marks)],
+      spoken: spokenIn(l, marks),
     };
     out.set(obj, info);
     if (l.FPDFPageObj_GetType(obj) !== 5 || depth > 8) return;

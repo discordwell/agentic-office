@@ -1,7 +1,7 @@
 // The proof of a join, which needs no knowledge of how it was made: each word stands in the file as often as in `now`,
 // more or less by as much as `theirs` has it more or less than `base`; or both sides changed it alike, or a clash has it.
 // What a form's field holds is seen likewise, as many show it by no word: a tick, a choice, a date's day.
-import { attr, child, viewOf, wordsOf } from "@agentic-office/service/core";
+import { attr, child, decodeText, viewOf, wordsOf } from "@agentic-office/service/core";
 import { rebuilt } from "../compare/habits.ts";
 import { unitsOf } from "../compare/units.ts";
 import type { Laid, Layout } from "../layout.ts";
@@ -151,21 +151,32 @@ function unaccounted({ base, theirs, now, file, told, tracked, whole, met, talke
   return wrong.sort((a, b) => (first.get(a) ?? 0) - (first.get(b) ?? 0));
 }
 
-/** What the lines of a file read between whose ends one waits struck, as they do once somebody accepts that: one line. */
+/** What the lines of a file read between which an end waits struck, as they do once somebody accepts that: one line, in a cell too. */
 function linesOnceAccepted(file: Layout): string[] {
   const n = viewOf(file.doc).wdoc.stories.find((s) => s.scope === "body")?.named;
   if (n === undefined || !n.t.source.includes("<w:del ")) return [];
-  const goesOn = ({ line: { el } }: Read): boolean => el >= 0 && n.name[el] === "w:p" && child(n, child(n, child(n, el, "w:pPr"), "w:rPr"), "w:del") >= 0;
+  const words = (el: number): string => decodeText(n.t.source.slice(n.t.start[el], n.t.start[(n.t.pair[el] ?? el) + 1]).replace(/<w:tab\/>/gu, "\t").replace(/<w:(?:instrText|delText|pPr)\b.*?<\/w:(?:instrText|delText|pPr)>|<[^>]*>/gsu, ""));
+  const goesOn = (el: number): boolean => child(n, child(n, child(n, el, "w:pPr"), "w:rPr"), "w:del") >= 0;
   const out: string[] = [];
   let before = "";
+  // As lines are read, with their breaks, notes and fields; a cell's are one line of its row, and are read from the markup.
   for (const u of unitsOf(file).get("body") ?? []) {
-    if (u.kind !== "text") before = "";
-    else if (goesOn(u)) before += u.words;
-    else {
-      if (before !== "") out.push(before + u.words);
-      before = "";
-    }
+    if (u.kind === "pages") continue;
+    const isOpen = u.kind === "text" && n.name[u.line.el] === "w:p" && goesOn(u.line.el);
+    if (before !== "" && u.kind === "text" && !isOpen) out.push(before + u.words);
+    before = isOpen ? before + u.words : "";
   }
+  let last = -1;
+  n.name.forEach((name, el) => {
+    if (name !== "w:p") return;
+    if (before !== "" && n.t.parent[el] !== n.t.parent[last]) before = "";
+    const joined = before !== "";
+    before += words(el);
+    last = el;
+    if (goesOn(el)) return;
+    if (joined) out.push(before);
+    before = "";
+  });
   return out;
 }
 

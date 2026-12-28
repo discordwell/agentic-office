@@ -19,10 +19,8 @@ import { signAlone } from "./signs.ts";
 const refusal = (code: string, said: string): Refused => ({ ok: false, refused: [{ edit: null, code, said }] });
 
 export async function joinWord({ base, theirs, now }: Versions, options: JoinOptions): Promise<WordJoined | Refused> {
-  const { author, prefer = "now", only, date = new Date() } = (options ?? {}) as JoinOptions;
+  const { author, prefer = "now", only, now: day = new Date() } = (options ?? {}) as JoinOptions;
   if (typeof author !== "string" || (author.trim() === "" && options.tracked !== false)) return refusal("author_missing", "`author` is the name that the tracked changes carry.");
-  if (!(date instanceof Date) || Number.isNaN(date.getTime())) return refusal("date_unread", "`date` is a Date.");
-  if (only !== undefined && !(Array.isArray(only) && only.every((id) => typeof id === "string"))) return refusal("only_unread", "`only` is a list of the ids of changes.");
   const b = await laidOut(base);
   const [t, n] = [await laidOut(theirs), await laidOut(now)];
   const refused: Refusal[] = [["base", b] as const, ["theirs", t] as const, ["now", n] as const].flatMap(([name, x]) => (x.ok ? [] : [{ ...x.refused, said: `\`${name}\`: ${x.refused.said}` }]));
@@ -50,7 +48,7 @@ export async function joinWord({ base, theirs, now }: Versions, options: JoinOpt
     now: N.doc,
     parts,
     prefer,
-    stamp: tracked ? stampOf(author, date) : null,
+    stamp: tracked ? stampOf(author, day) : null,
     habit: did.habit,
     anew: did.anew,
     styles: new Map([...did.styles].filter(([name, turns]) => turns.length > 0 && (chosen === null || chosen.styles.has(name)))),
@@ -273,14 +271,19 @@ function clashesOf(
     const line = (n === undefined ? undefined : fromN.nowOf.get(n)) ?? (t === undefined ? undefined : fromT.nowOf.get(t));
     const c = changes.find((x) => (t !== undefined && x.line === t.line && x.now !== null) || (b !== undefined && x.oldLine === b.line));
     const id = c?.id ?? "";
+    /** What a side has there: all its lines, where one was parted or several were made one. */
+    const reads = (l: Layout, side: "base" | "theirs" | "now"): string | null => {
+      const lines = new Set([m, ...(m.more ?? []).map((x) => ({ ...m, ...x }))].flatMap((x) => lineAt(l, x, side) ?? []));
+      return lines.size === 0 ? null : [...lines].map((x) => x.text).join("\n");
+    };
     out.set(`${id} ${b?.line ?? ""}`, {
       id,
       part: (line ?? t ?? n ?? b)?.part ?? null,
       line: line?.line ?? null,
       para: line?.para ?? null,
-      base: b?.text ?? null,
-      theirs: t?.text ?? null,
-      now: n?.text ?? null,
+      base: reads(B, "base"),
+      theirs: reads(T, "theirs"),
+      now: reads(N, "now"),
       stands: m.stands ?? prefer,
     });
   }

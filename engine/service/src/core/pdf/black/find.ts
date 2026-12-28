@@ -1,127 +1,120 @@
 // Where a file's pages have some words, in whatever way they are drawn: whole words, in large or small letters, over a
-// line's end, set letter by letter, and also where no viewer shows them.
-import type { EngineDoc } from "@agentic-office/contracts";
+// line's end or a page's, set letter by letter or with no blank between them, drawn twice, and also where no viewer shows
+// them.
 import type { Rect } from "@agentic-office/types";
-import type { PageModel } from "../read/index.ts";
-import { lineChars } from "../words/printed.ts";
-import { flat, isOne, isRunOn, type Place } from "./telling.ts";
-
-type Char = Awaited<ReturnType<EngineDoc["chars"]>>[number];
+import type { PageModel, TextBlock } from "../read/index.ts";
+import { boxesOf } from "./boxes.ts";
+import { farApart, goesOn, lettersOf, orderOf, saidBy, withinOne, type Char, type Letter, type Lettered } from "./letters.ts";
+import { flat, isOrdinary, isShort, wordsOf, type How, type Place } from "./telling.ts";
 
 /** Words on a page: a box for each line that they stand on, and how the page spells them, by the places of its characters. */
 export interface Spot extends Place {
   readonly boxes: readonly Rect[];
+  /** Its characters, as the page draws them. */
+  readonly letters: readonly Char[];
 }
 
-/** One letter of a text that is searched: what it says, the characters it is, an accent that is drawn by itself among them, and whether it goes on with the one before. */
-interface Letter {
-  readonly ch: string;
-  readonly is: number[];
-  readonly joins: boolean;
-}
-
-/** An accent as a sign of its own, which typesetters draw first and the letter under it after. */
-const ACCENT = /^[`^~\u00a8\u00af\u00b4\u00b8\u02c6\u02c7\u02d8-\u02dd]$/u;
-const standsOver = (accent: Char, letter: Char | undefined): boolean =>
-  letter !== undefined && /^\p{L}/u.test(letter.ch) && Math.min(accent.rect.x1, letter.rect.x1) - Math.max(accent.rect.x0, letter.rect.x0) > (accent.rect.x1 - accent.rect.x0) / 2;
-
-/** The characters in an order, as letters alone. A hyphen at a line's end parts a word that goes on; any other sign parts words. */
-function lettersOf(chars: readonly Char[], order: readonly (number | null)[]): Letter[] {
-  const out: Letter[] = [];
-  let joins = false;
-  let over: number[] = [];
-  order.forEach((i, k) => {
-    const c = i === null ? undefined : chars[i];
-    // A letter that is two units of UTF-16 is given as two characters, one after the other.
-    const [half, rest] = [order[k - 1], order[k + 1]];
-    if (i !== null && c !== undefined && /^[\udc00-\udfff]$/.test(c.ch) && /^[\ud800-\udbff]$/.test(chars[half ?? -1]?.ch ?? "")) return;
-    const pair = /^[\ud800-\udbff]$/.test(c?.ch ?? "") && rest != null ? [rest] : [];
-    const said = c === undefined ? "" : flat(`${c.ch}${pair.map((r) => chars[r]?.ch ?? "").join("")}`);
-    if (i !== null && c !== undefined && ACCENT.test(c.ch) && standsOver(c, chars[order[k + 1] ?? -1])) {
-      over.push(i);
-      return;
-    }
-    const before = joins && said === "" && /^[\p{M}\u0640]+$/u.test(c?.ch ?? "") ? out.at(-1) : undefined;
-    if (i !== null && before !== undefined) {
-      before.is.push(i);
-      return;
-    }
-    if (i === null || said === "") {
-      const hyphen = c !== undefined && /[-\u00ad\u0002\u2010]/u.test(c.ch) && (order[k + 1] === null || (chars[order[k + 1] ?? -1]?.ch.trim() ?? "") === "");
-      const after = k > 0 ? chars[order[k - 1] ?? -1]?.ch : undefined;
-      joins = joins && (hyphen || (after !== undefined && /[-\u00ad\u0002\u2010]/u.test(after) && (c === undefined || c.ch.trim() === "")));
-      return;
-    }
-    for (const ch of said) {
-      out.push({ ch, is: [i, ...pair, ...over], joins });
-      [joins, over] = [true, []];
-    }
-  });
-  return out;
-}
-
-/** Where the letters say it. `longer`: a part of a longer word, which is left. What begins or ends within a letter is another word. */
-function hitsIn(letters: readonly Letter[], want: readonly string[]): { readonly at: readonly number[]; readonly longer: boolean }[] {
+/** Where the letters say the words. What begins or ends within a letter is another word. */
+function hitsIn(letters: readonly Letter[], want: readonly string[], words: string): { readonly letters: readonly Letter[]; readonly how: How }[] {
   return letters.flatMap((first, at) => {
     const end = at + want.length;
-    if (first.ch !== want[0] || !want.every((ch, k) => letters[at + k]?.ch === ch)) return [];
-    // A figure after a name, as a footnote's, is no part of it, nor is a letter after a number.
-    const goesOn = (k: number): boolean => letters[k]?.joins === true && !isRunOn(letters[k - 1]?.ch) && !isRunOn(letters[k]?.ch) && /\p{N}/u.test(letters[k - 1]?.ch ?? "") === /\p{N}/u.test(letters[k]?.ch ?? "");
-    const longer = goesOn(at) || goesOn(end);
-    if (!longer && [at, end].some((k) => letters[k]?.joins === true && isOne(letters[k - 1]?.ch, letters[k]?.ch))) return [];
-    return [{ at: letters.slice(at, end).flatMap((l) => l.is), longer }];
+    if (first.ch !== want[0] || !want.every((ch, k) => letters[at + k]?.ch === ch) || (isShort(want.join("")) && letters.slice(at + 1, end).some((l) => l.gap !== ""))) return [];
+    const longer = goesOn(letters, at) || goesOn(letters, end);
+    const own = letters.slice(at, end);
+    return !longer && (withinOne(letters, at) || withinOne(letters, end)) ? [] : [{ letters: own, how: longer ? "longer" : isOrdinary(saidBy(own), words) ? "ordinary" : "whole" }];
   });
 }
 
-const area = (r: Rect): number => Math.max(0, r.x1 - r.x0) * Math.max(0, r.bottom - r.top);
-const around = (a: Rect, b: Rect): Rect => ({ x0: Math.min(a.x0, b.x0), top: Math.min(a.top, b.top), x1: Math.max(a.x1, b.x1), bottom: Math.max(a.bottom, b.bottom) });
+const spotOf = (chars: readonly Char[], letters: readonly Letter[]): Spot => {
+  const [first, all] = [letters.map((l) => l.is[0] ?? 0), letters.flatMap((l) => l.is)];
+  return { boxes: boxesOf(chars, all), letters: [...new Set(all)].flatMap((i) => chars[i] ?? []), from: Math.min(...first), to: Math.max(...first) + 1, said: saidBy(letters) };
+};
 
-/** The boxes round letters, one for those of a line. */
-function boxesOf(chars: readonly Char[], hit: readonly number[]): Rect[] {
-  const out: { box: Rect; ink: number }[] = [];
-  for (const i of new Set(hit)) {
-    const c = chars[i];
-    if (c === undefined) continue;
-    const last = out.at(-1);
-    const size = Math.max(4, c.size);
-    const box = last === undefined ? c.rect : around(last.box, c.rect);
-    const near = last !== undefined && area(box) <= 2.5 * (last.ink + area(c.rect)) && Math.min(Math.max(c.rect.x0 - last.box.x1, last.box.x0 - c.rect.x1), Math.max(c.rect.top - last.box.bottom, last.box.top - c.rect.bottom)) < size;
-    if (last !== undefined && near) out[out.length - 1] = { box, ink: last.ink + area(c.rect) };
-    else out.push({ box: c.rect, ink: area(c.rect) });
-  }
-  return out.map((o) => o.box);
-}
-
-/** Each place of the words on a page: in the order that PDFium reads its characters in, and in the order of its lines. `longer`: those in longer words alone. */
-export function wordsAt(page: PageModel, chars: readonly Char[], words: string, longer = false): Spot[] {
-  const want = [...[...words].map(flat).join("")];
+/** Each place of the letters of some words on a page, and as what it has them; of those in a longer word only such as part them no more than they were asked for. */
+export function wordsAt({ chars, orders }: Lettered, words: string): (Spot & { readonly how: How })[] {
+  const want = [...flat(words)];
   if (want.length === 0) return [];
-  const read = [...page.blocks.flatMap((b) => b.lines), ...page.lines.keys()].filter((l, k, all) => all.indexOf(l) === k);
-  const byLine = read.flatMap((l): (number | null)[] => {
-    const line = page.lines[l];
-    if (line === undefined) return [];
-    const own = lineChars(line, chars);
-    if (own === null) return [];
-    // A blank of the line's text parts its words.
-    const out: (number | null)[] = [];
-    let k = 0;
-    for (const word of line.text.split(/\s+/u)) {
-      for (let n = 0; n < word.length && k < own.length;) {
-        const i = own[k++] ?? 0;
-        out.push(i);
-        n += chars[i]?.ch.length ?? 1;
-      }
-      out.push(null);
-    }
-    return out;
-  });
-  const hits = [chars.map((_, i) => i), byLine].flatMap((order) => hitsIn(lettersOf(chars, order), want)).flatMap((h) => (h.longer === longer ? [h.at] : []));
-  const seen = new Set<string>();
-  return hits.flatMap((hit) => {
-    const key = [...hit].sort((a, b) => a - b).join();
+  // Before which of its letters a word of them begins.
+  const parted = new Set(wordsOf(words).map((_, k, all) => all.slice(0, k).join("").length));
+  const all = orders.flatMap(({ letters, text }) => (text.includes(want.join("")) ? hitsIn(letters, want, words) : []));
+  // What is one word in one order is none that is parted in another.
+  const taken = new Set(all.flatMap((h) => (h.how === "whole" ? h.letters.map((l) => l.is[0]) : [])));
+  const hits = all.filter((h) => (h.how === "longer" ? h.letters.every((l, k) => k === 0 || l.gap !== " " || parted.has(k)) : h.how === "whole" || !h.letters.some((l) => taken.has(l.is[0]))));
+  const had = new Set<string>();
+  const signs = hits.map((h) => new Set(h.letters.flatMap((l) => l.is)));
+  return hits.flatMap((hit, k) => {
+    const own = signs[k] ?? new Set();
+    const key = `${hit.how} ${[...own].sort((a, b) => a - b).join()}`;
     // One order may leave out an accent that the other has.
-    if (seen.has(key) || hits.some((h) => h.length > hit.length && hit.every((i) => h.includes(i)))) return [];
-    seen.add(key);
-    return [{ boxes: boxesOf(chars, hit), from: Math.min(...hit), to: Math.max(...hit) + 1, said: [...new Set(hit)].map((i) => chars[i]?.ch ?? "").join("") }];
+    if (had.has(key) || signs.some((o, n) => hits[n]?.how === hit.how && o.size > own.size && own.isSubsetOf(o))) return [];
+    had.add(key);
+    return [{ ...spotOf(chars, hit.letters), how: hit.how }];
   });
+}
+
+/** What stands at the head and at the foot of a page, and is no part of its text. */
+const ROUND: ReadonlySet<TextBlock["kind"]> = new Set(["header", "footer", "page_number"]);
+/** Notes under the text and the like. */
+const BESIDE: ReadonlySet<TextBlock["kind"]> = new Set(["other", "caption", "form_area"]);
+/** What may be the end of a page's text, or the beginning of it: its last block, the last that is no note, and the one before a line that stands apart from it, as a page's foot does. */
+function edgesOf(page: PageModel, end: boolean): ReadonlySet<TextBlock | undefined> {
+  const all = page.blocks.filter((b) => !ROUND.has(b.kind) && b.text.trim() !== "");
+  const [edge, next, ...rest] = end ? all.toReversed() : all;
+  if (edge === undefined || next === undefined) return new Set([edge]);
+  const away = Math.max(edge.rect.top - next.rect.bottom, next.rect.top - edge.rect.bottom);
+  return new Set([edge, [edge, next, ...rest].find((b) => !BESIDE.has(b.kind)), ...(edge.lines.length === 1 && away > 1.5 * (edge.rect.bottom - edge.rect.top) ? [next] : [])]);
+}
+
+/** Blocks of running text on a page that end, or begin, as the words may be parted there: a paragraph that has more to say, wherever on the page it stands. */
+function openOn(page: PageModel, end: boolean, want: string): TextBlock[] {
+  return page.blocks.filter((b) => {
+    if (ROUND.has(b.kind) || b.kind === "table" || (end && !/[\p{L}\p{M}\p{N}\u00ad\u2010-]\s*$/u.test(b.text))) return false;
+    const own = flat(b.text);
+    return [...want].some((_, k) => k > 0 && (end ? own.length > k && own.endsWith(want.slice(0, k)) : own.length > want.length - k && own.startsWith(want.slice(k))));
+  });
+}
+
+/** The cells of the last row of a page, or of the first: what stands far apart on one line, each with where it begins. */
+function cellsOn({ page, chars, twice }: Lettered, end: boolean): { readonly x: number; readonly size: number; readonly of: number; readonly letters: Letter[] }[] {
+  return [...edgesOf(page, end)].flatMap((b) => {
+    const edge = page.lines[(end ? b?.lines.at(-1) : b?.lines[0]) ?? -1]?.rect;
+    const row = edge === undefined ? [] : (b?.lines ?? []).filter((l) => { const r = page.lines[l]?.rect; return r !== undefined && Math.min(r.bottom, edge.bottom) - Math.max(r.top, edge.top) > (edge.bottom - edge.top) / 2; });
+    const cells: Letter[][] = [];
+    for (const l of row) {
+      let last: Char | undefined;
+      for (const letter of lettersOf(chars, orderOf(page.lines[l], chars), twice)) {
+        const c = chars[letter.is[0] ?? -1];
+        if (last === undefined || (c !== undefined && farApart(last, c))) cells.push([]);
+        cells.at(-1)?.push(letter);
+        last = c;
+      }
+    }
+    return cells.flatMap((letters) => { const c = chars[letters[0]?.is[0] ?? -1]; return c === undefined ? [] : [{ x: c.rect.x0, size: c.size, of: cells.length, letters }]; });
+  });
+}
+
+/** Where the words begin at the end of what one page says and go on at the beginning of the next, between any two of their letters. */
+export function wordsOver(above: Lettered, below: Lettered, words: string): { readonly head: Spot; readonly tail: Spot }[] {
+  const want = [...flat(words)];
+  // As its lines are laid out, and as PDFium reads its characters: a line that runs to the left is laid out from its end.
+  const texts = ({ page, chars, twice, raised }: Lettered, b: TextBlock | undefined): Letter[][] => {
+    const laid = b?.lines.flatMap((l) => orderOf(page.lines[l], chars)) ?? [];
+    const own = new Set(laid.filter((i) => i !== null));
+    const all = [...chars.keys()].slice(Math.min(...own), Math.max(-1, ...own) + 1).filter((i) => own.has(i) || chars[i]?.ch.trim() === "");
+    return own.size === 0 ? [] : [laid, all].flatMap((order) => [order, ...(raised.size === 0 ? [] : [order.filter((i) => i === null || !raised.has(i))])]).map((order) => lettersOf(chars, order, twice));
+  };
+  const [ends, begins] = [edgesOf(above.page, true), edgesOf(below.page, false)];
+  const [open, goesOnIn] = [openOn(above.page, true, want.join("")), openOn(below.page, false, want.join(""))];
+  // What is at the edge of neither page is told by both being running text.
+  const isWide = open.length > 0 && goesOnIn.length > 0;
+  const heads = [...ends.union(new Set(isWide ? open : []))].flatMap((b) => texts(above, b));
+  const tails = [...begins.union(new Set(isWide ? goesOnIn : []))].flatMap((b) => texts(below, b));
+  // A row of a table that goes on over the page's end does so cell by cell.
+  const [last, first] = [cellsOn(above, true), cellsOn(below, false)];
+  const inCells = last.flatMap((a) => first.flatMap((b) => (a.of + b.of > 2 && Math.abs(a.x - b.x) < Math.max(a.size, b.size) ? [[a.letters, b.letters] as const] : [])));
+  return [...heads.flatMap((h) => tails.map((t) => [h, t] as const)), ...inCells].flatMap(([h, t]) => want.flatMap((_, k) => {
+    const [head, tail] = [h.slice(h.length - k), t.slice(0, want.length - k)];
+    if (k === 0 || h.length < k || [...head, ...tail].map((l) => l.ch).join("") !== want.join("") || goesOn(h, h.length - k) || withinOne(h, h.length - k) || goesOn(t, tail.length) || withinOne(t, tail.length)) return [];
+    return [{ head: spotOf(above.chars, head), tail: spotOf(below.chars, tail) }];
+  }));
 }

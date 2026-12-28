@@ -183,6 +183,17 @@ export function copiesOut(e: Edited, tells: Telling): Set<Copy> {
 export interface Said {
   readonly key: string;
   readonly on: "field" | "mark" | "drawn" | "other";
+  /** The object that says it; null for the file's trailer. */
+  readonly ref: ObjRef | null;
+}
+
+/** What a string may say: a text in the file's own letters or as UTF-8, or in two bytes for each. One of other bytes, as a table of colours, says nothing. */
+export function textsOf(s: Uint8Array): string[] {
+  if (s[0] === 0xfe && s[1] === 0xff) return [textString(s)];
+  if (s[0] === 0xff && s[1] === 0xfe) return [new TextDecoder("utf-16le").decode(s)];
+  if (!s.some((b) => b < 0x09 || (b > 0x0d && b < 0x18))) return [textString(s), new TextDecoder("utf-8").decode(s)];
+  const isWide = (first: number): boolean => s.length > 3 && s.length % 2 === 0 && s.every((b, i) => i % 2 !== first || b === 0);
+  return isWide(0) ? [new TextDecoder("utf-16be").decode(s)] : isWide(1) ? [new TextDecoder("utf-16le").decode(s)] : [];
 }
 
 const OWN_NAMES: ReadonlySet<string> = new Set(["SubFilter", "BaseFont", "FontName", "FontFamily", "RoleMap", "ClassMap", "S"]);
@@ -192,6 +203,7 @@ export const MADE_UP: ReadonlySet<string> = new Set(["T", "NM", "ID", "M", "Crea
 /** Where a file still says any of the words, as strings and names of its objects say them, and texts that are not pages'. */
 export function stillSaid(doc: ObjectDoc, tells: Telling, pages: ReadonlySet<ObjRef>): Said[] {
   const found: Said[] = [];
+  let own: ObjRef | null = null;
   // A name of one word is one of the format's own, or stands for nothing that anybody is shown.
   const named = (name: string): boolean => /[\p{L}\p{N}][^\p{L}\p{N}]+[\p{L}\p{N}]/u.test(name) && tells.by(name);
   const seen = new Set<ObjRef>();
@@ -203,17 +215,17 @@ export function stillSaid(doc: ObjectDoc, tells: Telling, pages: ReadonlySet<Obj
     } else if (v.t === "str") {
       const least = key === "JS" ? 3 : 2;
       // The names of a typeface's letters are no text.
-      if (key !== "CharSet" && [textString(v.v), ...(v.v[0] === 0xfe ? [] : [new TextDecoder("utf-8").decode(v.v)])].some((t) => (MADE_UP.has(key) ? tells.named(t) || (key === "T" && on === "mark" && tells.by(t)) : tells.by(t, least)))) found.push({ key, on });
+      if (key !== "CharSet" && textsOf(v.v).some((t) => (MADE_UP.has(key) ? tells.named(t) || (key === "T" && on === "mark" && tells.by(t)) : tells.by(t, least)))) found.push({ key, on, ref: own });
     } else if (v.t === "name") {
-      if (named(v.v)) found.push({ key, on });
+      if (named(v.v)) found.push({ key, on, ref: own });
     } else if (v.t === "array") for (const x of v.v) look(x, key, on);
     else {
       const d = dictOf(v);
       if (d === null) return;
-      if (key === "Info" && givenNames(d).some(([, name]) => tells.keyed(name))) found.push({ key, on });
+      if (key === "Info" && givenNames(d).some(([, name]) => tells.keyed(name))) found.push({ key, on, ref: own });
       const here = d.has("FT") || (d.has("T") && d.has("Kids")) ? "field" : d.has("Subtype") && d.has("Rect") ? "mark" : on;
       for (const [k, x] of d) {
-        if (key === "Dests" ? tells.named(k) : named(k)) found.push({ key: k, on: here });
+        if (key === "Dests" ? tells.named(k) : named(k)) found.push({ key: k, on: here, ref: own });
         // What a signature is made of is no text, and how it is packed is a name of the format's, as a typeface's is its own.
         if (!(k === "Contents" && d.has("ByteRange")) && !OWN_NAMES.has(k)) look(x, k, here);
       }
@@ -224,6 +236,7 @@ export function stillSaid(doc: ObjectDoc, tells: Telling, pages: ReadonlySet<Obj
     const { ref, key, on } = to;
     const v = doc.get(ref);
     if (v === null) continue;
+    own = ref;
     // What a page shows, or a mark, is of the page's or of the mark's own.
     look(v, key, dictOf(v)?.has("MediaBox") === true || nameOf(dictOf(v)?.get("Type")) === "Page" ? "other" : on);
     // Texts that a file holds packed: its properties, its scripts. What a page draws is read as a page is.
@@ -234,7 +247,7 @@ export function stillSaid(doc: ObjectDoc, tells: Telling, pages: ReadonlySet<Obj
     const text = decoded(doc, { t: "ref", v: ref });
     const strange = [...text.slice(0, 4000)].filter((c) => /[\u0000-\u0008\u000e-\u001f\ufffd]/u.test(c)).length;
     const properties = nameOf(v.v.dict.get("Type")) === "Metadata";
-    if (strange < 20 && !text.includes("begincmap") && (tells.by(saidIn(text), properties ? 2 : 3) || (properties && namesIn(text).some((n) => tells.keyed(n))))) found.push({ key: properties ? "Metadata" : key, on });
+    if (strange < 20 && !text.includes("begincmap") && (tells.by(saidIn(text), properties ? 2 : 3) || (properties && namesIn(text).some((n) => tells.keyed(n))))) found.push({ key: properties ? "Metadata" : key, on, ref });
   }
   return found;
 }
@@ -245,7 +258,7 @@ export function stillDrawn(doc: ObjectDoc, said: Telling): Said[] {
     const d = doc.get(ref)?.t === "stream" ? dictOf(doc.get(ref)) : null;
     const tile = d?.has("PatternType") === true;
     if (d === null || !(tile || nameOf(d.get("Subtype")) === "Form") || !said.drawn(drawnIn(doc, { t: "ref", v: ref }, null))) return [];
-    return [{ key: tile ? "Pattern" : "XObject", on: "drawn" as const }];
+    return [{ key: tile ? "Pattern" : "XObject", on: "drawn" as const, ref }];
   });
 }
 
