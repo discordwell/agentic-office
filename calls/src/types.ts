@@ -192,8 +192,8 @@ export interface JoinOptions extends CallOptions {
   readonly prefer?: "now" | "theirs";
   /**
    * Only these changes, by the ids that `change` or `compare` gave them, whichever of the two was called the older. A
-   * footnote comes or goes with its mark. One that cannot be alone, as a row of a table that came whole, does nothing,
-   * and a note, `not_alone`, says which others to name with it.
+   * footnote comes or goes with its mark. One that cannot be alone, as a row of a table that came whole or one half of a
+   * line parted with Enter, does nothing, and a note, `not_alone`, says which others to name with it.
    */
   readonly only?: readonly string[];
   /** The date the tracked changes carry, and the day by which a workbook's formulas count TODAY; now where it is left out. */
