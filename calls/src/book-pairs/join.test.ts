@@ -35,6 +35,13 @@ describe("join of three workbooks", () => {
     expect([r.clashes, r.notes, r.moved]).toEqual([[], [], []]);
   });
 
+  it("says where the rows of `now` and those of `theirs` are in the file", async () => {
+    const r = await joined(BASE, list([ONE, ["Punt", 1, 9], TWO, THREE, FOUR, FIVE]), list([TWO, THREE, FOUR, FIVE]));
+    const rows = (moved: BookJoined["moved"]): (readonly [number, number | null])[] => moved.flatMap((m) => (m.axis === "rows" ? [[m.from, m.to] as const] : []));
+    // The Punt stands in row 2 of the file, over all that `now` has.
+    expect([rows(r.moved), rows(r.movedFromTheirs)]).toEqual([[[2, 3]], [[2, null], [3, 2]]]);
+  });
+
   it("puts a change on the row where a sort left it, whichever side sorted", async () => {
     const [sorted, fee] = [list([THREE, TWO, ONE, FIVE, FOUR]), list([ONE, TWO, THREE, ["Gig 4", 3, 25], FIVE])];
     const both = list([THREE, TWO, ONE, FIVE, ["Gig 4", 3, 25]]);

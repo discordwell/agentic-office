@@ -194,6 +194,8 @@ export type BookMoved =
       readonly count: number;
       readonly to: number | null;
     }
+  /** Rows of these columns alone, 1 being A, as those of one of two lists side by side that was sorted: its first and its last column. */
+  | { readonly sheet: string; readonly axis: "cells"; readonly columns: readonly [first: number, last: number]; readonly from: number; readonly count: number; readonly to: number | null }
   /** A sheet that has another name now, or is gone. */
   | { readonly sheet: string; readonly axis: "sheet"; readonly to: string | null };
 
@@ -211,6 +213,7 @@ export interface BookChanged extends ChangedBase {
 export interface BookCompared extends ComparedBase {
   readonly format: "workbook";
   readonly changes: readonly BookChange[];
+  /** From the older file to the newer one. */
   readonly moved: readonly BookMoved[];
 }
 
@@ -226,7 +229,10 @@ export interface BookClash extends ClashBase {
 export interface BookJoined extends JoinedBase {
   readonly format: "workbook";
   readonly changes: readonly BookChange[];
+  /** From `now` to the file given back, as in `change`. */
   readonly moved: readonly BookMoved[];
+  /** From `theirs` to the file given back, for a program that has `theirs` open. */
+  readonly movedFromTheirs: readonly BookMoved[];
   readonly clashes: readonly BookClash[];
   readonly differs: readonly BookChange[];
 }

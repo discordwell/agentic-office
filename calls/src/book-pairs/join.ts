@@ -122,6 +122,7 @@ export async function joinWorkbooks({ base, theirs, now }: Versions, { prefer = 
     if (unread !== null) throw new Error(`the join would leave ${unread.part} so that no program opens it whole (${unread.detail})`);
     written(file, made.book, third.file);
   }
+  const back = diffBooks(t.model, model);
   const byNow = new Map(made.clashes.some((c) => c.of === "thing") ? toldOf(made.meanwhile, reader.habits).map((x) => [x.item, x.change]) : []);
   return {
     ok: true,
@@ -129,6 +130,7 @@ export async function joinWorkbooks({ base, theirs, now }: Versions, { prefer = 
     file,
     changes,
     moved,
+    movedFromTheirs: movedOf(back),
     clashes: made.clashes.flatMap((c): BookClash[] => {
       if (c.of === "thing") {
         const [its, own] = [changeOf(c.item), c.its === null ? null : byNow.get(c.its)];
@@ -140,7 +142,7 @@ export async function joinWorkbooks({ base, theirs, now }: Versions, { prefer = 
       if (at === null || change === undefined) return [];
       return [{ id: change.id, part: change.part, ...at, base: textAt(b.model, c.base, c.of), theirs: textAt(t.model, c.theirs, c.of), now: textAt(n.model, c.now, c.of), stands: c.stands }];
     }),
-    differs: changesOf(diffBooks(t.model, model), reader.habits),
+    differs: changesOf(back, reader.habits),
     notes: [
       ...unknownIds(unknown),
       ...notesOf(made.did, thingsOf(made.did)),

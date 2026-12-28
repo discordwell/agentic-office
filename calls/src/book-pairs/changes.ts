@@ -294,9 +294,15 @@ export function movedOf(d: BookDiff): BookMoved[] {
       const to = kept.get(s)?.name ?? null;
       return to === s.name ? [] : [{ sheet: s.name, axis: "sheet", to }];
     }),
-    ...d.sheetsKept.flatMap(({ old, now, map, rowsRemoved, colsRemoved }): BookMoved[] => [
+    ...d.sheetsKept.flatMap(({ old, now, map, rowsRemoved, colsRemoved, strips }): BookMoved[] => [
       ...withLastGone(map.rows.runs(MAX_ROWS), rowsRemoved, map.rows, now.used?.bottom ?? 0).map((r) => ({ sheet: old.name, axis: "rows" as const, ...r })),
       ...withLastGone(map.cols.runs(MAX_COLS), colsRemoved, map.cols, now.used?.right ?? 0).map((r) => ({ sheet: old.name, axis: "columns" as const, ...r })),
+      ...strips.flatMap(({ old: was, now: is, rows }) => {
+        const { left, right } = filledIn(old, was);
+        const filled = (s: SheetModel, x: Span): number[] => s.cells.rowNumbers().filter((r) => s.cells.row(r).some((c) => c.at.col >= x.left && c.at.col <= x.right && (c.input.kind !== "empty" || c.cached !== null)));
+        const end = filled(now, is).at(-1) ?? 0;
+        return withLastGone(rows.runs(MAX_ROWS), filled(old, was), rows, end).map((r) => ({ sheet: old.name, axis: "cells" as const, columns: [left, right] as const, ...r }));
+      }),
     ]),
   ];
 }

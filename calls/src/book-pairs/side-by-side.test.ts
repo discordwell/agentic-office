@@ -32,6 +32,9 @@ const paid = (rows: readonly Row[], name: string, fee: number): Row[] => rows.ma
 test("a sort of one of two lists is one change, of its cells", async () => {
   const seen = await compare(BASE, SORTED);
   expect(seen.ok && seen.changes).toMatchObject([{ kind: "moved", cells: "A2:D6", oldCells: "A2:D6", was: "sort A2:D6 by A", now: "sort A2:D6 by B" }]);
+  // Gig 1 is the last one now, and no berth went anywhere.
+  expect(seen.ok && seen.format === "workbook" && seen.moved).toContainEqual({ sheet: "Harbour", axis: "cells", columns: [1, 4], from: 2, count: 1, to: 6 });
+  expect(seen.ok && seen.format === "workbook" && seen.moved.every((m) => m.axis === "cells" && m.columns[1] === 4)).toBe(true);
 });
 
 test("a fee typed meanwhile stands with its boat, whichever side sorted, and all of it is taken back", async () => {
