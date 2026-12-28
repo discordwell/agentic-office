@@ -688,8 +688,11 @@ class Plan {
     const row = area.top;
     const lists = listsOf(this.#model, sheet).filter((l) => (l.header ?? l.first) <= row && row <= l.last);
     const [list, second] = lists;
-    if (list === undefined || second !== undefined)
-      throw new Unread(list === undefined ? "list_unknown" : "list_unclear", `Row ${row} of ${sheet.name} is in ${list === undefined ? "no list, so its columns have no headings" : `${lists.length} lists side by side`}: put it in with { into: "${sheet.name}", text: "insert 1 row after ${row}" } and write its cells.`);
+    if (list === undefined || second !== undefined) {
+      const ends = lists.find((l) => l.last === row);
+      const how = ends === undefined ? `put it in with { into: "${sheet.name}", text: "insert 1 row after ${row}" } and write its cells` : `rows go to the end of one of them with { rows, into: "${addressOf(sheet.name, ends.cells)}" }`;
+      throw new Unread(list === undefined ? "list_unknown" : "list_unclear", `Row ${row} of ${sheet.name} is in ${list === undefined ? "no list, so its columns have no headings" : `${lists.length} lists side by side`}: ${how}.`);
+    }
     const values = this.#onceOnly(list, this.#byColumn(list, rows), once);
     if (values.length > 0) this.#insert(list, row, values);
   }
