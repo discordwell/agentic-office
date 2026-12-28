@@ -71,8 +71,8 @@ function keptOf(x: Bag, y: Bag): number {
   return x.size === 0 ? 1 : kept / x.size;
 }
 
-/** Slides of `a` by those of `b` they are, by their places. */
-export function pairSlides(a: SideCtx, b: SideCtx, rewritten: boolean, news: News | null): Map<number, number> {
+/** Slides of `a` by those of `b` they are, by their places. `known`: those that a join has put there, by their ids. */
+export function pairSlides(a: SideCtx, b: SideCtx, rewritten: boolean, news: News | null, known: ReadonlyMap<SlideKey, SlideKey> = new Map()): Map<number, number> {
   const [xs, ys] = [a.s.deck.slides, b.s.deck.slides];
   const pairs = new Map<number, number>();
   const taken = new Set<number>();
@@ -83,10 +83,14 @@ export function pairSlides(a: SideCtx, b: SideCtx, rewritten: boolean, news: New
   // One of the other version, which was put in here before.
   const isNew = ys.map((y) => news?.slides.has(y.key) === true && news.slides.get(y.key) === wordsOfSlide(y) && !xs.some((x) => x.key === y.key));
   const byId = new Map(ys.map((y, j) => [y.key, j] as const));
+  xs.forEach((x, i) => {
+    const j = byId.get(known.get(x.key) ?? (-1 as SlideKey));
+    if (j !== undefined) take(i, j);
+  });
   if (!rewritten)
     xs.forEach((x, i) => {
       const j = byId.get(x.key);
-      const y = j === undefined ? undefined : ys[j];
+      const y = j === undefined || pairs.has(i) || taken.has(j) ? undefined : ys[j];
       if (j !== undefined && y !== undefined && sameBytes(a.s, x.part, b.s, y.part)) take(i, j);
     });
   const left = xs.flatMap((x, i) => (pairs.has(i) ? [] : [{ i, at: traitsOf(a, x) }]));
