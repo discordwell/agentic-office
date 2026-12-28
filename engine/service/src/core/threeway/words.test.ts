@@ -23,15 +23,43 @@ describe("a line that two people changed", () => {
   it("has the changes of both where three words that nobody changed stand between, and no digit", () => {
     expect(both("The loft is swept weekly.", "The loft is swept daily.", "The old loft is swept weekly.")).toEqual({ text: "The old loft is swept daily.", clashes: [] });
     oneOfTheTwo("The loft is swept weekly.", "The loft is swept daily.", "The loft was swept weekly.");
+    oneOfTheTwo("Yours faithfully", "Yours sincerely", "Yours faithfully, Joe");
     oneOfTheTwo("The loft of berth 9 is swept weekly.", "The loft of berth 9 is swept daily.", "The barn of berth 9 is swept weekly.");
     expect(both("今日は東の空の天気がいい。", "今日は東の空の天気がとてもいい。", "明日は東の空の天気がいい。").text).toBe("明日は東の空の天気がとてもいい。");
   });
 
+  it("has them with two words between, a comma or the end of a sentence too, where neither changed a figure", () => {
+    expect(both("Yours faithfully, with thanks", "Yours sincerely, with thanks", "Yours faithfully, with thanks and regards")).toEqual({ text: "Yours sincerely, with thanks and regards", clashes: [] });
+    expect(both("We meet on Monday at nine.", "We meet on Tuesday at nine.", "We meet on Monday at nine in the hall.")).toEqual({ text: "We meet on Tuesday at nine in the hall.", clashes: [] });
+    expect(both("Please pay by Friday. Thank you.", "Please pay by Monday. Thank you.", "Please pay by Friday. Thank you, Joe.")).toEqual({ text: "Please pay by Monday. Thank you, Joe.", clashes: [] });
+    oneOfTheTwo("It is open from 9 a.m.", "It is open from 10 a.m.", "It is open from 9 p.m.");
+    oneOfTheTwo("Less 10% as agreed £200.", "Less 15% as agreed £200.", "Less 10% as agreed £300.");
+  });
+
+  it("never holds a day or a sum in words that neither wrote, in the language of the line", () => {
+    for (const [line, a, A, b, B] of [
+      ["We meet on Monday the ninth of May in the hall.", "Monday", "Tuesday", "May", "June"],
+      ["The fee is one thousand two hundred and fifty pounds a year.", "one", "two", "fifty", "sixty"],
+      ["You give notice of one month before the end of a year.", "one", "two", "a year", "a week"],
+      ["Die Miete ist zweihundertfünfzig Euro und die Kaution ist eintausend Euro.", "zweihundertfünfzig", "dreihundert", "eintausend", "zweitausend"],
+      ["Le bail court du premier mars et il finit le trois avril.", "premier", "deux", "avril", "mai"],
+      ["Spotkanie jest w poniedziałek czyli dziewiątego dnia miesiąca maja na sali.", "poniedziałek", "wtorek", "maja", "czerwca"],
+    ] as const)
+      oneOfTheTwo(line, line.replace(a, A), line.replace(b, B));
+    // Words that are values in another language, or in another sentence, are in nobody's way.
+    for (const [line, a, A, b, B] of [
+      ["The rent is due at the office and the tenant may not be late with it.", "due", "paid", "late", "slow"],
+      ["Please pay by Friday. The hall is open on Monday.", "Friday", "Thursday", "Monday", "Tuesday"],
+      ["The tenant paints the kitchen door and cleans the long garden path.", "kitchen", "cellar", "garden", "gravel"],
+    ] as const)
+      expect(both(line, line.replace(a, A), line.replace(b, B))).toEqual({ text: line.replace(a, A).replace(b, B), clashes: [] });
+  });
+
   it("has one side's words over the whole stretch from the first changed word to the last", () => {
-    const [base, theirs, now] = ["The loft is swept weekly by the crew of the boat.", "The barn is swept daily by the crew of the quay.", "The shed is swept weekly by the crew of the boat."];
+    const [base, theirs, now] = ["The loft swept weekly by the crew of the boat.", "The barn swept daily by the crew of the quay.", "The shed swept weekly by the crew of the boat."];
     expect(both(base, theirs, now)).toEqual({
-      text: "The shed is swept weekly by the crew of the quay.",
-      clashes: [{ base: "loft is swept weekly", theirs: "barn is swept daily", now: "shed is swept weekly", stands: "now" }],
+      text: "The shed swept weekly by the crew of the quay.",
+      clashes: [{ base: "loft swept weekly", theirs: "barn swept daily", now: "shed swept weekly", stands: "now" }],
     });
   });
 

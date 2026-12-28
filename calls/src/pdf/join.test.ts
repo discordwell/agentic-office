@@ -81,9 +81,9 @@ test("a printed line that both changed at words far apart has both, and near eac
   const theirs = (await changed(BASE, [{ line, text: "The boat is moored at the south berth until May." }])).file;
   const now = (await changed(BASE, [{ line, text: "The skiff is moored at the north berth until May." }])).file;
   expect((await texts((await joined({ base: BASE, theirs, now })).file))[1]).toBe("The skiff is moored at the south berth until May.");
-  const east = (await changed(BASE, [{ line, text: "The boat is moored at the east berth until June." }])).file;
+  const east = (await changed(BASE, [{ line, text: "The boat is moored at the east quay until May." }])).file;
   const r = await joined({ base: BASE, theirs, now: east });
-  expect([(await texts(r.file))[1], r.clashes.length]).toEqual(["The boat is moored at the east berth until June.", 1]);
+  expect([(await texts(r.file))[1], r.clashes.length]).toEqual(["The boat is moored at the east quay until May.", 1]);
   expect((await texts((await joined({ base: BASE, theirs, now: east }, { prefer: "theirs" })).file))[1]).toBe("The boat is moored at the south berth until May.");
 });
 

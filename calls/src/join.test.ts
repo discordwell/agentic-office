@@ -42,13 +42,13 @@ test("where theirs changed nothing, the bytes of now come back, and where now is
 });
 
 test("the same words changed by both are a clash that prefer settles for all that stands near them", async () => {
-  const [theirs, now] = [lines("The barn is swept daily."), lines("The shed is swept weekly.")];
-  const from = lines("The loft is swept weekly.");
+  const [theirs, now] = [lines("The barn swept daily."), lines("The shed swept weekly.")];
+  const from = lines("The loft swept weekly.");
   const r = await joined({ base: from, theirs, now });
-  expect(await texts(r.file)).toEqual(["The shed is swept weekly."]);
-  expect(r.clashes).toMatchObject([{ base: "The loft is swept weekly.", theirs: "The barn is swept daily.", now: "The shed is swept weekly.", stands: "now", line: await named(r.file, "shed") }]);
+  expect(await texts(r.file)).toEqual(["The shed swept weekly."]);
+  expect(r.clashes).toMatchObject([{ base: "The loft swept weekly.", theirs: "The barn swept daily.", now: "The shed swept weekly.", stands: "now", line: await named(r.file, "shed") }]);
   const other = await joined({ base: from, theirs, now }, { prefer: "theirs" });
-  expect(await texts(other.file)).toEqual(["The barn is swept daily."]);
+  expect(await texts(other.file)).toEqual(["The barn swept daily."]);
   expect(other.clashes).toMatchObject([{ stands: "theirs" }]);
 });
 

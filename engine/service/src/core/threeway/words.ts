@@ -2,6 +2,7 @@
 // number comes out that neither of them wrote, so a word is never made of two, and changes of both stand only where they
 // are clearly apart. Everything else is a clash, and one side's words stand for all of it.
 import { diffOf, type Edit, type Keyed } from "./diff.ts";
+import { coreOf, FIGURE, valuesIn } from "./values.ts";
 
 export interface Word extends Keyed {
   /**
@@ -22,8 +23,17 @@ export interface Stretch {
   readonly wrote: "theirs" | "now" | null;
 }
 
-/** So many words that nobody changed stand between two changes that are clearly apart, and no digit. */
+/**
+ * So many words that nobody changed stand between two changes that are clearly apart, and never a digit. Fewer do where
+ * neither side changed a figure: two, or a comma or the end of a sentence.
+ */
 const APART = 3;
+const APART_IN_WORDS = 2;
+/** What parts a line, at the end of a word. */
+const PAUSE = /[,;:.!?…]["'’”»)\]]*$/u;
+const FULL_STOP = /[.!?…]["'’”»)\]]*$/u;
+/** "a.m." and "z.B." end no sentence. */
+const SHORTENED = /^\P{L}*(?:\p{L}\.){2,}$/u;
 /** Signs of scripts that set no space between words; two of them count as a word. */
 export const UNSPACED: RegExp = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]/u;
 /** A space that is not to be broken holds one word together, as "1 250". */
@@ -112,11 +122,48 @@ export function stretchesOf(base: readonly Word[], theirs: readonly Word[], now:
   const between = (of: readonly number[], from: number, to: number): number => (of[to] ?? 0) - (of[from] ?? 0);
   /** Whether something that is no word is in the way of a change from `from` to `to`: inside it, or taken out by it. */
   const within = (e: Edit, from: number, to: number): boolean => (e.from < e.to ? e.from < to && e.to > from : from < e.from && e.to < to);
+  /** 1 where the word at that end of an edit is the one that stood there, but for the signs on it. */
+  const kept = (s: Side, e: Edit, at: "first" | "last"): number => {
+    const [was, is] = at === "first" ? [B[e.from], s.units[e.a]] : [B[e.to - 1], s.units[e.b - 1]];
+    return e.from < e.to && e.a < e.b && was?.kind === "word" && is?.kind === "word" && coreOf(was.key) !== "" && coreOf(was.key) === coreOf(is.key) ? 1 : 0;
+  };
+  /** Whether a comma or a full stop that nobody changed is between an edit and what begins at `to`. */
+  const paused = (s: Side, e: Edit, to: number): boolean => {
+    const own = PAUSE.exec(B[e.to - 1]?.key ?? "")?.[0];
+    if (e.from < e.to && e.a < e.b && own !== undefined && PAUSE.exec(s.units[e.b - 1]?.key ?? "")?.[0] === own) return true;
+    return B.slice(e.to, to).some((u) => u.kind === "word" && PAUSE.test(u.key));
+  };
+  const plainWords = (from: number, to: number): number => B.slice(from, to).filter((u, k) => u.kind === "word" && !changed.has(from + k)).length;
+  const figures = (s: Side, e: Edit): boolean => [...B.slice(e.from + kept(s, e, "first"), e.to), ...s.units.slice(e.a + kept(s, e, "first"), e.b)].some((u) => writes([u]) && FIGURE.test(u.key));
+  let isValue: ((at: number) => boolean) | null = null;
+  /** Whether both edits took out a part of a value in one sentence, one of them in words: together they would make a third. */
+  const oneValue = (first: Edit, second: Edit, p: number, q: number): boolean => {
+    const value = (isValue ??= valuesIn(B.map((u) => (u.kind === "word" || u.kind === "sign" ? u.key : ""))));
+    const took = (from: number, to: number): readonly [figure: boolean, words: boolean] => {
+      const at = Array.from({ length: Math.max(0, to - from) }, (_, k) => from + k).filter((i) => writes([B[i] as Unit]));
+      return [at.some((i) => FIGURE.test(B[i]?.key ?? "")), at.some(value)];
+    };
+    const [a, b] = [took(first.from, Math.min(first.to, p)), took(Math.max(second.from, q), second.to)];
+    if (!((a[1] && (b[0] || b[1])) || (b[1] && a[0]))) return false;
+    return !B.slice(first.from, second.from).some((u, k, some) => {
+      const next = (some[k + 1] ?? B[second.from])?.key ?? "";
+      return FULL_STOP.test(u.key) && !SHORTENED.test(u.key) && !/^\P{L}*\p{Ll}/u.test(next);
+    });
+  };
   const near = (t: Edit, n: Edit): boolean => {
     if (T.wordless(t)) return within(t, n.from, n.to) || within(n, t.from, t.to);
     if (N.wordless(n)) return within(n, t.from, t.to);
     const [end, start] = [Math.min(t.to, n.to), Math.max(t.from, n.from)];
-    return start <= end || between(still, end, start) < APART || between(digits, end, start) > 0;
+    if (t.from < n.to && n.from < t.to) return true;
+    const [[L, first], [R, second]] = t.from < n.from || (t.from === n.from && t.to <= n.to) ? ([[T, t], [N, n]] as const) : ([[N, n], [T, t]] as const);
+    if (first.from === second.from && first.to === second.to) return true;
+    // A word that only got or lost a sign, or words behind it, is the word it was.
+    const [p, q] = [end - kept(L, first, "last"), start + kept(R, second, "first")];
+    if (between(digits, p, q) > 0) return true;
+    const [words, pause] = [between(still, end, start) + (end - p) + (q - start), paused(L, first, second.from)];
+    if (start <= end && !pause && words < APART_IN_WORDS) return true;
+    if (words < APART && !((plainWords(end, start) + (end - p) + (q - start) >= APART_IN_WORDS || pause) && !figures(L, first) && !figures(R, second))) return true;
+    return oneValue(first, second, p, q);
   };
   const sides = [T, N] as const;
   let clashes: Span[] = [];

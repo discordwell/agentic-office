@@ -82,7 +82,7 @@ const HARD: readonly (readonly [says: string, theirs: readonly string[], now: re
   ["Enter pressed twice, and a word by the other", [HEAD, "", TAIL, KEPT, SHUT], [SWEPT.replace("loft", "barn"), KEPT, SHUT], "now", [HEAD.replace("loft", "barn"), "", TAIL, KEPT, SHUT], 0],
   ["Enter within a word, and a word by the other", [SWEPT.replace("loft", "barn"), KEPT, SHUT], ["The loft is swept weekly and the nee", "dles are kept dry by the door", KEPT, SHUT], "now", ["The barn is swept weekly and the nee", "dles are kept dry by the door", KEPT, SHUT], 0],
   ["a line cut and moved, and a word of it by the other", [KEPT, SHUT, HEAD, TAIL], [SWEPT.replace("door", "stove"), KEPT, SHUT], "now", [KEPT, SHUT, HEAD, TAIL.replace("door", "stove")], 0],
-  ["a word typed after Enter, and a word near it by the other", [SWEPT.replace("needles", "sails"), KEPT, SHUT], [HEAD, `Now ${TAIL}`, KEPT, SHUT], "theirs", [SWEPT.replace("needles", "sails"), KEPT, SHUT], 1],
+  ["a word typed after Enter, and a word near it by the other", [SWEPT.replace("needles", "sails"), KEPT, SHUT], [HEAD, `Now ${TAIL}`, KEPT, SHUT], "theirs", [HEAD, `Now ${TAIL.replace("needles", "sails")}`, KEPT, SHUT], 0],
 ];
 test.each(HARD)("%s", async (_says, theirs, now, prefer, reads, clashes) => {
   const r = await joined(file(...BASE), file(...theirs), file(...now), { prefer });
