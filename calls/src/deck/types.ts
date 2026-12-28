@@ -126,6 +126,8 @@ export interface DeckFacts {
   readonly sections: readonly { readonly name: string; readonly from: number | null; readonly to: number | null }[];
   /** The file carries a digital signature, which any change breaks. */
   readonly signed: boolean;
+  /** It holds macros, which stay as they are. */
+  readonly macros: boolean;
 }
 
 export interface DeckReading extends ReadingBase {

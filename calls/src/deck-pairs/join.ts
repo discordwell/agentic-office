@@ -2,6 +2,7 @@
 // `theirs` open has still to take in.
 import { joinDecks, walkedFrom } from "@agentic-office/service/core/deck-join";
 import type { DeckClash, DeckJoined } from "../deck/types.ts";
+import { signatureNotes } from "../kept.ts";
 import type { JoinOptions, Refusal, Refused, Versions } from "../types.ts";
 import { changesOf, differenceOf, notesFor, type Difference } from "./compare.ts";
 import { openedDeck, type DeckFile } from "./open.ts";
@@ -55,6 +56,6 @@ export async function joinDeck(versions: Versions, options: JoinOptions): Promis
     changes: made.bytes === null ? [] : changesOf(differenceOf(now, file), now, file),
     clashes: made.clashes.map((c) => clashOf(c, d, base, theirs, now)),
     differs: changesOf(differenceOf(theirs, file), theirs, file),
-    notes: [...notesFor(d), ...made.notes.map((n) => ({ ...n, line: null }))],
+    notes: [...notesFor(d), ...made.notes.map((n) => ({ ...n, line: null })), ...(made.bytes === null ? [] : signatureNotes(now.side.doc, "`now`"))],
   };
 }

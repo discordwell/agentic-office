@@ -5,7 +5,7 @@ import { saveBook, type Files, type Saved } from "@agentic-office/service/folder
 import { callUnread } from "../asked.ts";
 import { parseA1 } from "@agentic-office/types";
 import type { ChangeOptions, Edit, Note, Refusal, Refused, Reason } from "../types.ts";
-import { isSigned } from "../file.ts";
+import { macroNotes, signatureNotes } from "../kept.ts";
 import { faultSaid } from "../said.ts";
 import { addressOf } from "./address.ts";
 import { changesOf } from "./changes.ts";
@@ -46,7 +46,7 @@ export async function changeBook(file: Uint8Array, edits: readonly Edit[], optio
     const outcome = await tried(given, left);
     if (outcome.ok) {
       const { file: bytes, changes, moved, notes } = outcome.made;
-      const more = [...(tracked === true ? [NOT_TRACKED] : []), ...(bytes !== null && isSigned(opened.book.doc) ? [SIGNATURE_BROKEN] : [])];
+      const more = [...(tracked === true ? [NOT_TRACKED] : []), ...(bytes !== null ? [...macroNotes(opened.book.doc, changes, moved), ...signatureNotes(opened.book.doc)] : [])];
       return { ok: true, format: "workbook", file: bytes ?? file, changes, moved, notes: [...notes, ...more], refused: inOrder(refused) };
     }
     const why = outcome.refused.length > 0 ? outcome.refused : [await failing(given, left)];
@@ -61,12 +61,6 @@ export async function changeBook(file: Uint8Array, edits: readonly Edit[], optio
 const inOrder = (refused: readonly Refusal[]): Refusal[] => [...refused].sort((a, b) => (a.edit ?? -1) - (b.edit ?? -1));
 
 const NOT_TRACKED: Note = { code: "not_tracked", line: null, said: "A workbook tracks no changes: these are written directly." };
-const SIGNATURE_BROKEN: Note = {
-  code: "signature_broken",
-  line: null,
-  said: "The file was signed, and its signature does not hold for the file with these changes.",
-};
-
 interface Given {
   readonly at: InMemory;
   readonly writing: Writing;

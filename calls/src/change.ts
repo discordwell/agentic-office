@@ -9,7 +9,8 @@ import { toldMoves } from "./compare/moves.ts";
 import { contentsBrought, contentsLeft } from "./contents.ts";
 import { PartNotRead } from "./door.ts";
 import { written, type Written } from "./edits.ts";
-import { isSigned, openedFile, type WordFile } from "./file.ts";
+import { openedFile, type WordFile } from "./file.ts";
+import { signatureNotes } from "./kept.ts";
 import type { Laid, Layout } from "./layout.ts";
 import { notesOf, type Noted, type Told } from "./notes.ts";
 import { isObject, objectsAsked, type Asked as AskedObject } from "./objects/asked.ts";
@@ -78,7 +79,7 @@ export async function changeWord(file: Uint8Array, edits: readonly Edit[], optio
     const outcome = await tried(left);
     if (outcome.ok) {
       const { file: bytes, changes, notes, moves, did } = outcome.made;
-      const broken = isSigned(doc) && bytes !== file ? [SIGNATURE_BROKEN] : [];
+      const broken = bytes !== file ? signatureNotes(doc) : [];
       const said = noted(left.filter(([k]) => !did.has(k)), changes, notes);
       return { ok: true, format: "word", file: bytes, changes: toldChanges(moves(changes)), notes: [...said, ...broken], refused: told() };
     }
@@ -89,12 +90,6 @@ export async function changeWord(file: Uint8Array, edits: readonly Edit[], optio
   }
   return { ok: true, format: "word", file, changes: [], notes: [], refused: told() };
 }
-
-const SIGNATURE_BROKEN: Note = {
-  code: "signature_broken",
-  line: null,
-  said: "The file was signed, and its signature does not hold for the file with these changes.",
-};
 
 /**
  * What a save refused, by edit. Where several edits are of one line, it is the last of the fewest first ones of them

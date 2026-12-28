@@ -4,7 +4,7 @@
 import { putOnto, savePackage, type Only, type PartKin, type PlacedMet } from "@agentic-office/service/core";
 import { tracksChanges } from "@agentic-office/service/ao";
 import { changesBetween, laidOut, pairsOf, type Pairs } from "../compare/compare.ts";
-import { isSigned } from "../file.ts";
+import { signatureNotes } from "../kept.ts";
 import type { Laid, Layout } from "../layout.ts";
 import type { JoinOptions, Note, Refusal, Refused, Versions, WordChange, WordClash, WordJoined } from "../types.ts";
 import { askedIn, type Chosen } from "./asked.ts";
@@ -49,7 +49,7 @@ export async function joinWord({ base, theirs, now }: Versions, options: JoinOpt
   const notes: Note[] = [
     ...did.notes,
     ...made.beside.map((m): Note => ({ code: "both_put_in", line: lineIn(F, N, lineAt(N, m, "now")), said: "Both sides put words in at one place of this line, and both stand: those of `now` first." })),
-    ...(isSigned(N.doc) && made.doc !== null ? [{ code: "signature_broken", line: null, said: "`now` was signed, and its signature does not hold for the file with these changes." }] : []),
+    ...(made.doc !== null ? signatureNotes(N.doc, "`now`") : []),
   ];
   return { ok: true, format: "word", file, changes: into.changes, clashes, differs: differs.changes, notes };
 }

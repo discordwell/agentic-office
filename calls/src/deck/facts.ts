@@ -1,6 +1,6 @@
 // What is known of a deck as a whole.
 import type { FiledLayout } from "@agentic-office/deck/laid-out";
-import { isSigned } from "../file.ts";
+import { holdsMacros, isSigned } from "../kept.ts";
 import type { DeckFacts } from "./types.ts";
 
 const EMU_IN_POINT = 12_700;
@@ -36,5 +36,6 @@ export function factsOf({ base, shown, filed: { deck, doc } }: FiledLayout): Dec
     })),
     sections: header.sections,
     signed: isSigned(doc),
+    macros: holdsMacros(doc),
   };
 }

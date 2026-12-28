@@ -21,13 +21,13 @@ import {
   viewOf,
 } from "@agentic-office/service/core";
 import type { Layout } from "./layout.ts";
+import { holdsMacros, isSigned } from "./kept.ts";
 import { stylesOf } from "./objects/styles.ts";
 import { openFile, type OpenFile } from "./open.ts";
 import type { Head, HeadPages, Refusal, Section, WordFacts } from "./types.ts";
 
 export const ENTROPY: Entropy = { bytes: (n) => new Uint8Array(randomBytes(n)) };
 
-const SIGNED = /\/digital-signature\/origin$/u;
 const OTHER_FORMATS: ReadonlySet<PackageRefusal["reason"]> = new Set([
   "unsupported_main_part",
   "binary_workbook",
@@ -67,8 +67,6 @@ function openedAnew(open: OpenFile): Opened {
     return refused("format_not_served", "This is no Word file (.docx).");
   return refused("file_unreadable", `The file does not read: ${detail}.`);
 }
-
-export const isSigned = (doc: OpenDocument): boolean => relationshipsOf(doc, null).some((r) => SIGNED.test(r.type));
 
 const points = (twips: number): number => twips / 20;
 
@@ -131,6 +129,7 @@ export function factsOf(layout: Layout): WordFacts {
     tracks: tracksChanges(doc),
     locked: lock === null ? null : { to: lock.kind, open: lock.open, password: lock.password },
     signed: isSigned(doc),
+    macros: holdsMacros(doc),
     language: documentLanguages(doc)?.val || null,
     sections: sectionsOf(layout),
     styles: stylesOf(layout),

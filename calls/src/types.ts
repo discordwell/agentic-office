@@ -332,6 +332,8 @@ export interface WordFacts {
   } | null;
   /** The file carries a digital signature, which any change breaks. */
   readonly signed: boolean;
+  /** It holds macros, which stay as they are. */
+  readonly macros: boolean;
   /** The language of its words, as "en-GB"; null where the file names none. */
   readonly language: string | null;
   readonly sections: readonly Section[];

@@ -21,6 +21,7 @@ import type { OpenDocument, OwnList } from "@agentic-office/contracts";
 import type { PartName } from "@agentic-office/types";
 import { listsUsed } from "../styles/used-lists.ts";
 import { decideWhole } from "../revisions/write/whole.ts";
+import { asDocument } from "../join/stays.ts";
 import { onlyLook } from "./like-parts.ts";
 import { tableUsed } from "./like-table.ts";
 import {
@@ -182,7 +183,9 @@ export function docxLike(bytes: Uint8Array, bare = false): MadeLike | string {
   }
   const cut = replaceParts(doc, edits);
   // Its headers and footers with their tracked changes accepted, so that none names who made it and when.
-  const made = cut.ok ? onlyLook(decideWhole(cut.doc, "accept")) : cut;
+  const look = cut.ok ? onlyLook(decideWhole(cut.doc, "accept")) : cut;
+  // Made in the look of a template or of a file with macros, it is a document all the same.
+  const made = look.ok ? asDocument(look.doc) : look;
   if (!made.ok) return made.refusal.detail;
   const wdoc = readDocument(doc);
   return { bytes: savePackage(made.doc), lists: listsUsed(wdoc), table: tableUsed(wdoc) };

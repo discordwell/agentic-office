@@ -5,7 +5,7 @@ import type { DeckBase } from "@agentic-office/deck/folder";
 import { PASSES, savePass, type Before, type PassDone } from "@agentic-office/deck/pass";
 import { callUnread } from "../asked.ts";
 import { PartNotRead } from "../door.ts";
-import { isSigned } from "../file.ts";
+import { signatureNotes } from "../kept.ts";
 import { faultSaid } from "../said.ts";
 import type { ChangeOptions, Edit, Note, Refusal, Refused } from "../types.ts";
 import { madeAfterwards } from "./afterwards.ts";
@@ -40,7 +40,7 @@ export async function changeDeck(file: Uint8Array, edits: readonly Edit[], optio
       const { notes, asked, made } = outcome;
       if (made === null) return { ok: true, format: "deck", file, changes: [], notes: [...notes, ...idle(left, new Set())], refused };
       const { changes, made: by } = changesOf(given, await made.laid(), asked);
-      const broken = isSigned(given.layout.filed.doc) ? [SIGNATURE_BROKEN] : [];
+      const broken = signatureNotes(given.layout.filed.doc);
       return { ok: true, format: "deck", file: new Uint8Array(made.open.bytes), changes, notes: [...notes, ...idle(left, by), ...broken], refused };
     }
     refused.push(...outcome.refused);
@@ -51,12 +51,6 @@ export async function changeDeck(file: Uint8Array, edits: readonly Edit[], optio
   }
   return { ok: true, format: "deck", file, changes: [], notes: [], refused };
 }
-
-const SIGNATURE_BROKEN: Note = {
-  code: "signature_broken",
-  line: null,
-  said: "The file was signed, and its signature does not hold for the file with these changes.",
-};
 
 /** A note for each edit that changed nothing. */
 const idle = (edits: Numbered, made: ReadonlySet<number>): Note[] =>
