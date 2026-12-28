@@ -26,7 +26,7 @@ function sizesNow(d: DrawnDeck, s: Slide, { path, text }: Pick<Words, "path" | "
 /** "set its text at 14 pt, not 16 pt"; null where no legible size keeps them in. */
 export function sizeWay(d: DrawnDeck, s: Slide, { path, text, box, role }: Words): string | null {
   const { pt, upTo } = bodyWays(d.deck, s.fit.slide, path, text, box, packMetrics(), role);
-  return pt === null ? null : `set its text at ${range(pt, upTo ?? pt)}, not ${range(...sizesNow(d, s, { path, text }))}`;
+  return pt == null ? null : `set its text at ${range(pt, upTo ?? pt)}, not ${range(...sizesNow(d, s, { path, text }))}`;
 }
 
 /** A smaller text than this, in points, is no way to hold words on one line. */

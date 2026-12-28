@@ -40,6 +40,14 @@ it("asks for no taller row where a piece beside it reaches further down, which w
   expect(await findings([...cards(1, 3.2), lane])).toEqual([expect.stringMatching(/in past their box\. Set its text at \d+ pt, not 18 pt, to keep its words inside\.$/u)]);
 });
 
+it("asks small print for a larger box alone, and says nothing of a smaller size, which it has not tried", async () => {
+  const lane: GPiece = { kind: "shape", name: "Lane", geom: "rect", fill: { rgb: "E7E6E6" }, box: box(12.6, 1.9, 0.5, 3) };
+  const print = (size: number): GPiece => ({ kind: "shape", name: "Job", geom: "rect", fill: INK, box: box(0.8, 2, 3.6, 0.45), body: { paras: [{ runs: [{ text: JOBS[1] ?? "", size, color: WHITE }] }] } });
+  const under: GPiece = { ...boxOf("When", 2.6, "In November", { size: 14, color: INK }), box: box(0.8, 2.6, 3.6, 0.5) };
+  expect(await findings([print(11), under, lane])).toEqual([expect.stringMatching(/in past their box\. Give it a larger box, or move part of its words to another slide, to keep its words inside\.$/u)]);
+  expect(await findings([print(16), under, lane])).toEqual([expect.stringMatching(/in past their box\. No text size down to 12 pt fits; give it a larger box,/u)]);
+});
+
 it("leaves words on a panel that run past a text box nobody sees and stay clear of all, and names them where they meet a piece", async () => {
   const note = { ...boxOf("Note", 2, "Ask at the gate for the key to the upper shed, and leave it there at night", { size: 18, color: INK }), box: box(1, 2, 3, 0.5) };
   const panel: GPiece = { kind: "shape", name: "Panel", geom: "rect", fill: { rgb: "F3F1EC" }, box: box(0.8, 1.8, 6, 3) };

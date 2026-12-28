@@ -42,7 +42,7 @@ function waysAbove(d: DrawnDeck, s: Slide, own: string): readonly string[] {
   const kept = shrink?.kind === "shrink" && (shrink.fontScale ?? 100) < 100 ? ", with its shrinking on overflow taken off" : "";
   return [
     ...(paras === null ? [] : [`move its last ${paras === 1 ? "paragraph" : `${paras} paragraphs`} to another slide`]),
-    ...(pt === null ? [] : [`set its text at ${range(pt, upTo ?? pt)}, not ${range(Math.min(...now), Math.max(...now))}${kept}`]),
+    ...(pt == null ? [] : [`set its text at ${range(pt, upTo ?? pt)}, not ${range(Math.min(...now), Math.max(...now))}${kept}`]),
   ];
 }
 

@@ -73,7 +73,8 @@ const STAYS: ReadonlySet<string> = new Set(["title", "ctrTitle", "subTitle"]);
 /**
  * `pt`: the largest size under the body's own at which it fits, its stored shrink left off, with all its text at that
  * size, or, where its words have several, with the smallest at `pt` and the largest at `upTo`; `paras`: its fewest
- * last paragraphs to move, none for a title's or a subtitle's (`role`: its placeholder's type, null for none); `blank`:
+ * last paragraphs to move, none for a title's or a subtitle's (`role`: its placeholder's type, null for none); no `pt`
+ * where its words are at the least size as they are; `blank`:
  * its empty last lines, where its words fit without them.
  */
 export function bodyWays(
@@ -84,7 +85,7 @@ export function bodyWays(
   box: Box,
   fonts: FontMetricsSource,
   role: string | null,
-): { readonly pt: number | null; readonly upTo?: number; readonly paras: number | null; readonly blank?: number } {
+): { readonly pt?: number | null; readonly upTo?: number; readonly paras: number | null; readonly blank?: number } {
   const blank = blankEnd(deck, slide, path, body, box, fonts);
   if (blank !== undefined) return { pt: null, paras: null, blank };
   const own = largest(deck, slide, path, body);
@@ -94,7 +95,7 @@ export function bodyWays(
   );
   const stays = STAYS.has(role ?? "");
   return {
-    pt: size?.pt ?? null,
+    ...(own !== null && sizes.length === 0 ? {} : { pt: size?.pt ?? null }),
     ...(size?.upTo === undefined ? {} : { upTo: size.upTo }),
     paras: stays ? null : lastParas(deck, slide, path, body, box, fonts),
   };
