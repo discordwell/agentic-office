@@ -7,7 +7,7 @@ import type { Box } from "../types.ts";
 import type { State } from "./between.ts";
 import { markName } from "./lines.ts";
 import type { PagesPaired } from "./same-pages.ts";
-import type { PdfChange, PdfLine } from "./types.ts";
+import type { PdfChange, PdfHeld, PdfLine } from "./types.ts";
 
 type Area = ReturnType<typeof userBox>;
 /** So many words of a longer text one after another are taken from it, and three where they are long ones. */
@@ -73,6 +73,13 @@ export class Barred {
   /** A text with "\u2026" for the words. */
   bare(text: string): string {
     return this.words.without(text);
+  }
+
+  /** What a field holds, the same way. */
+  held(h: PdfHeld | null): PdfHeld | null {
+    if (h === null) return null;
+    const { value, shown } = h;
+    return { value: typeof value === "string" ? this.bare(value) : Array.isArray(value) ? value.map((v: string) => this.bare(v)) : value, shown: this.bare(shown) };
   }
 
   /** Whether what a line of `base` is in `theirs` may not come over: it has the words, or stood where `now` is black. */

@@ -668,12 +668,13 @@ empties a field. A number is written with the marks that the field itself writes
 ```js
 const author = "Ann Teal";
 const filled = await change(file, [{ field: "boat.name", value: "Heron" }, { field: "insured", value: true }], { author });
-for (const c of filled.changes) console.log(c.field, c.now, c.followed ? "(follows)" : "");
-// boat.name Boat [required]: Heron
-// insured Insured: checked
+for (const c of filled.changes) console.log(c.field, "|", c.now, "|", c.holds.value, c.followed ? "(follows)" : "");
+// boat.name | Boat [required]: Heron | Heron
+// insured | Insured: checked | true
 ```
 
-Each field is drawn as every viewer shows it, in the form's own typeface, or in one that comes with ao where that lacks a
+`was` and `now` are the field's whole line, and `held` and `holds` what it held and holds alone, as data in `value` and as
+the field shows it in `shown`. Each field is drawn as every viewer shows it, in the form's own typeface, or in one that comes with ao where that lacks a
 letter. A sum that the form works out by itself follows; one that only a script knows is named in a note,
 `not_worked_out`, as no script is run.
 

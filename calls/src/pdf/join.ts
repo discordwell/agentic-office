@@ -88,7 +88,7 @@ export async function joinPdf(files: Versions, options: JoinOptions): Promise<Pd
   if (lost !== null) return { ok: false, refused: [lost] };
   // Whoever reads the answer is often the one who is not to see the words that were kept out: no text of it has them.
   const bare = (text: string | null): string | null => (text === null ? null : barred.bare(text));
-  const quiet = (c: PdfChange): PdfChange => ({ ...c, ...(together.has(c.id) ? { was: c.was && "\u2026", now: c.now && "\u2026" } : { was: bare(c.was), now: bare(c.now) }), field: c.now === null ? bare(c.field) : c.field });
+  const quiet = (c: PdfChange): PdfChange => ({ ...c, ...(together.has(c.id) ? { was: c.was && "\u2026", now: c.now && "\u2026" } : { was: bare(c.was), now: bare(c.now) }), held: barred.held(c.held), holds: barred.held(c.holds), field: c.now === null ? bare(c.field) : c.field });
   return {
     ok: true,
     format: "pdf",

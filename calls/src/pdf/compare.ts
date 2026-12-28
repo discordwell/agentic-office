@@ -3,7 +3,7 @@
 import { withIds } from "../change-id.ts";
 import type { Box } from "../types.ts";
 import { sharedWords, type PagesPaired } from "./same-pages.ts";
-import type { PdfChange, PdfField, PdfLine, PdfMark, PdfPage, PdfRunning, PdfWords } from "./types.ts";
+import type { PdfChange, PdfField, PdfHeld, PdfLine, PdfMark, PdfPage, PdfRunning, PdfWords } from "./types.ts";
 
 /** A line of the old file and the one of the new file that it is now; null for one put in or taken out. */
 export type Pair = readonly [was: PdfLine | null, now: PdfLine | null];
@@ -265,6 +265,8 @@ function kindOf(was: PdfLine, now: PdfLine, places: Places): PdfChange["kind"] |
   return same(looks(was), looks(now)) ? null : "format";
 }
 
+const heldBy = (l: PdfLine | null): PdfHeld | null => (l?.part === "fields" ? { value: l.value, shown: l.shown } : null);
+
 /** What a pair of lines says is different; null for a line that is as it was. */
 function changeOf([was, now]: Pair, places: Places): Omit<PdfChange, "id"> | null {
   const line = now ?? was;
@@ -281,6 +283,8 @@ function changeOf([was, now]: Pair, places: Places): Omit<PdfChange, "id"> | nul
     page: line.page,
     field: line.field,
     box: line.box,
+    held: heldBy(was),
+    holds: heldBy(now),
     ...(moved ? { from: { page: was.page, box: was.box } } : {}),
   };
 }

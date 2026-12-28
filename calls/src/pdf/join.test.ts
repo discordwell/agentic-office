@@ -155,6 +155,7 @@ test("what was kept out is told without its words, also where they stood before 
   ]);
   expect(r.clashes.map((c) => c.base)).toEqual([expect.stringMatching(/: \u2026$/u), expect.stringMatching(/: \u2026 has the keys, and \u2026\\nthe boat$/u)]);
   expect(r.differs.map((c) => c.was)).toContainEqual(expect.stringMatching(/: Heron of \u2026$/u));
+  expect(r.differs.flatMap((c) => c.held?.shown ?? [])).toContain("Heron of \u2026");
   expect(allSaid(r)).not.toMatch(/karl|wren/iu);
   // Another paper is told the same way.
   const other = await join({ base, theirs, now: pdf([{ text: [{ at: [72, 90], words: "Minutes of the harbour board" }] }]) }, { author: "", never: { words: ["Karl Wren"] } });

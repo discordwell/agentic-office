@@ -281,6 +281,9 @@ export type PdfEdit =
   | { readonly blackOut: string; readonly page?: number }
   | { readonly blackOut: readonly Box[]; readonly page: number };
 
+/** A field's value, and the words it shows of it: "2027-05-04" and "4 May 2027". */
+export type PdfHeld = Pick<PdfField, "value" | "shown">;
+
 export interface PdfChange extends ChangeBase {
   /** "format": it says the same, and looks otherwise. "moved": it has another place or size. "blacked_out": words gone for good. */
   readonly kind: "text" | "added" | "removed" | "format" | "moved" | "blacked_out";
@@ -290,6 +293,9 @@ export interface PdfChange extends ChangeBase {
   readonly page: number;
   readonly field: string | null;
   readonly box: Box | null;
+  /** Of a field: what it held before and what it holds now, without its label and what else its line says. Null for any other line, and where there was no field. */
+  readonly held: PdfHeld | null;
+  readonly holds: PdfHeld | null;
   /** Of what was moved: where it stood in the file given. */
   readonly from?: { readonly page: number; readonly box: Box | null };
 }

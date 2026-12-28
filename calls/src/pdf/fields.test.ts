@@ -41,6 +41,12 @@ test("a text, a tick and a choice are set by the field's name, and the answer ha
   ]);
   expect(part(await reading(r.file), "fields").map((f) => f.value).slice(0, 3)).toEqual(["Curlew", true, "b"]);
   expect(r.changes[0]).toMatchObject({ part: "fields", field: "boat.name", page: 1, box: [120, 88, 200, 16] });
+  // The values alone stand beside the lines.
+  expect(r.changes.map((c) => [c.held, c.holds])).toEqual([
+    [{ value: "Heron", shown: "Heron" }, { value: "Curlew", shown: "Curlew" }],
+    [{ value: false, shown: "" }, { value: true, shown: "checked" }],
+    [{ value: null, shown: "" }, { value: "b", shown: "Berth B" }],
+  ]);
 });
 
 test("what a new value replaces is nowhere in the file, and a value put in an empty field is added after the bytes given", async () => {
