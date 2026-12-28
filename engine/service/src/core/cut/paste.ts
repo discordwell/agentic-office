@@ -10,10 +10,10 @@ import { recounted } from "../onto/index.ts";
 import { mainDocumentPart, packagePart, packageParts, partBytes, relationshipsOf, savePackage } from "../opc/index.ts";
 import { withoutLostLinks } from "../opc/link-rels.ts";
 import { attr, child, children, nameElements, placesOf, readDocument, sectionProps, type Named } from "../wml/index.ts";
-import { decodeAttribute, elementRange, spliceXml, type XmlSplice } from "../xml/index.ts";
+import { attributesOf, decodeAttribute, elementRange, spliceXml, type XmlSplice } from "../xml/index.ts";
 import { aligned, alike, markupOf, wordsOf, type Pair } from "./align.ts";
 import { Carry, openRoot, type Renamed } from "./carry.ts";
-import { besideOf, isBlankKey, isLine, keyAt, linesApart, wordsAt, type LineBeside, type LineBy } from "./found.ts";
+import { besideOf, idIn, isBlankKey, isLine, keyAt, keysOf, linesApart, wordsAt, type LineBeside, type LineBy } from "./found.ts";
 import { remarkedIn, withMarks, type Remarked } from "./comments.ts";
 import { fieldLeft, longFields, marksLeft, openEnds, Remarks, withoutLoneMarks } from "./halves.ts";
 import { renumbers } from "./renumbers.ts";
@@ -29,7 +29,10 @@ export interface Block {
   readonly at: number;
   readonly cutAt: number;
   readonly count: number;
-  /** Of one with none: each paragraph that stood there, in their order, by its key (found.ts). */
+  /**
+   * Of one with none: each paragraph that stood there, in their order, by its key (found.ts). Of an empty line: the key of
+   * the line it was, whose words were deleted in the cut.
+   */
   readonly gone?: readonly string[];
 }
 /** A paragraph taken out before, by its key, or something typed among such: `els`, what comes in there of the small file now. */
@@ -157,6 +160,8 @@ interface Stand {
   readonly el: number;
   readonly from: number;
   readonly edit: Edit | null;
+  /** The key of the line that an empty one was. */
+  readonly was?: string | undefined;
 }
 
 interface Parts {
@@ -186,6 +191,8 @@ class Story {
   private readonly sections: Standing["sections"];
   /** Whether it stands where it says. */
   private stood = true;
+  /** What the empty lines were whose words were deleted in the cut, by their elements in the long file. */
+  private readonly emptied = new Map<number, string>();
   /** Where in the long file something was taken out before, in order. */
   private readonly spots: readonly Spot[];
   private readonly part: PartName;
@@ -194,6 +201,7 @@ class Story {
   private readonly n: Named;
   private readonly j: Named;
   private readonly brings: Named | undefined;
+  private brought: ReadonlyMap<string, readonly string[]> | null = null;
   private readonly carry: Carry;
   private readonly root: Root;
   private readonly fields: ReturnType<typeof longFields>;
@@ -217,7 +225,8 @@ class Story {
     this.spots = blocks
       .flatMap((b) => (b.count > 0 ? [] : [{ at: b.at, items: (b.gone ?? []).map((words) => ({ words, els: [] })), from: this.offsetOf(b.at, top) ?? endIn(n, top) }]))
       .sort((a, b) => a.at - b.at);
-    for (const { at, cutAt, count } of blocks) {
+    for (const { at, cutAt, count, gone } of blocks) {
+      if (count === 1 && gone?.[0] !== undefined) this.emptied.set(paragraphAt(n, at), gone[0]);
       // The struck paragraphs or rows of a block stand beside the one it is of.
       for (let k = 0; k < count;) {
         const [mine, its] = [blocksFrom(c, paragraphAt(c, cutAt + k), count - k), blocksFrom(n, paragraphAt(n, at + k), count - k)];
@@ -344,11 +353,13 @@ class Story {
       return words.length > 0 && !words.every(isBlankKey) && this.spots.some((s) => itemAt(s, words, null, SURE) >= 0);
     };
     for (const [k, p] of out.entries()) {
-      if (p.was === null || p.same || ownOf(p) < 0 || !isBlank(this.c, p.was, true) || !hasPlace(p.now)) continue;
+      if (p.was === null || p.same || ownOf(p) < 0 || !isBlank(this.c, p.was, true) || p.now === null || this.wasLine(ownOf(p), this.wordsIn(p.now))) continue;
       const isBeside = (q: Pair): boolean => q.was === null && q.now !== null && isBlock(this.j, q.now) && !hasPlace(q.now) && wordsOf(this.j, q.now) !== "";
       const next = out.findIndex((q, i) => i > k && q.was !== null && ownOf(q) >= 0);
       const last = out.findLastIndex((q, i) => i < k && q.was !== null && ownOf(q) >= 0);
-      const at = out.findIndex((q, i) => i > last && (next < 0 || i < next) && isBeside(q));
+      const isHere = (q: Pair, i: number): boolean => i > last && (next < 0 || i < next) && q.was === null && q.now !== null;
+      const its = out.findIndex((q, i) => isHere(q, i) && this.wasLine(ownOf(p), this.wordsIn(q.now ?? -1)));
+      const at = its >= 0 || !hasPlace(p.now) ? its : out.findIndex((q, i) => isHere(q, i) && isBeside(q));
       const other = out[at];
       if (other === undefined) continue;
       out[k] = { was: null, now: p.now, same: false };
@@ -357,26 +368,40 @@ class Story {
     return out;
   }
 
+  /** Whether an empty line of the long file is one that these are the words of, deleted in the cut before. */
+  private wasLine(own: number, words: readonly string[]): boolean {
+    const [key, first] = [this.emptied.get(own), words[0]];
+    return key !== undefined && first !== undefined && words.length === 1 && (isLine(key, first, "id") || isLine(key, first, "words") || isLine(key, first, "likeness"));
+  }
+
   /** A line that was taken out before and comes back in the row of another that goes: no change of that one. */
   private apart(pair: Pair, own: number): Pair[] {
     const { was, now } = pair;
     if (was === null || now === null || own < 0 || pair.same || !isBlock(this.j, now)) return [pair];
-    if (wordsOf(this.c, was) === wordsOf(this.j, now)) return [pair];
     const words = this.wordsIn(now);
-    const id = attr(this.c, was, "w14", "paraId");
-    // One that is like the line in whose row it stands is that one, changed; a join can give it the id of that line too.
-    const like = alike(wordsOf(this.c, was), wordsOf(this.j, now)) >= 0.5;
-    const ways: readonly LineBy[] = id !== undefined && id === attr(this.j, now, "w14", "paraId") ? (like ? [] : ["words"]) : like ? SURE : [...SURE, "likeness"];
+    if (wordsOf(this.c, was) === wordsOf(this.j, now) || this.wasLine(own, words)) return [pair];
+    // One that is like the line in whose row it stands is that one, changed.
+    const [row, its] = [keyAt(this.c, paragraphsBefore(this.c)[was] ?? 0), words[0] ?? ""];
+    if (isLine(row, its, "id")) return [pair];
+    const ways: readonly LineBy[] = alike(wordsOf(this.c, was), wordsOf(this.j, now)) >= 0.5 ? SURE : [...SURE, "likeness"];
     const spot = words.every(isBlankKey) ? undefined : this.spots.find((s) => itemAt(s, words, null, ways) >= 0);
     if (spot === undefined) return [pair];
     const [goes, comes] = [{ was, now: null, same: false }, { was: null, now, same: false }];
     return spot.from <= (this.n.t.start[own] ?? 0) ? [comes, goes] : [goes, comes];
   }
 
-  /** The words of each paragraph of a block of the small file now, as a place keeps them. */
+  /**
+   * The key of each paragraph of a block of the small file now, as a place keeps it; with the id that it has in the file that
+   * brings it, since a join can give it that of the line in whose row it came.
+   */
   private wordsIn(el: number): string[] {
     const first = paragraphsBefore(this.j)[el] ?? 0;
-    return range(first, first + paragraphsIn(this.j, el)).map((at) => keyAt(this.j, at));
+    this.brought ??= Map.groupBy(this.brings === undefined ? [] : keysOf(this.brings), (key) => key.split(" ")[0] ?? "");
+    return range(first, first + paragraphsIn(this.j, el)).map((at) => {
+      const key = keyAt(this.j, at);
+      const its = isBlankKey(key) ? undefined : this.brought?.get(key.split(" ")[0] ?? "");
+      return its?.length === 1 ? (its[0] ?? key) : key;
+    });
   }
 
   /**
@@ -432,7 +457,7 @@ class Story {
     for (const { words, els } of items) {
       if (els.length === 0 && words !== null) out.push(words);
       if (els.length > 0) leave();
-      for (const el of els) at = this.putBack(el, at);
+      for (const [k, el] of els.entries()) at = this.putBack(el, at, k === 0 && words !== null ? idIn(words) : null);
     }
     leave();
   }
@@ -457,8 +482,8 @@ class Story {
     return after >= 0 ? (n.t.start[after] ?? 0) : (n.t.start[endOf(n, before) + 1] ?? 0);
   }
 
-  /** What was taken out comes back where it stood. Gives the place after it. */
-  private putBack(el: number, spot: number): number {
+  /** What was taken out comes back where it stood, under the id that it had. Gives the place after it. */
+  private putBack(el: number, spot: number, id: string | null): number {
     const { n, j } = this;
     const left = this.leftFor(el, spot);
     if (left < 0) {
@@ -470,7 +495,7 @@ class Story {
         if (!/^w:bookmarkEnd$/u.test(n.name[Math.min(mark, end)] ?? "")) break;
         at = n.t.start[Math.min(mark, end)] ?? at;
       }
-      this.insert(el, at, false);
+      this.insert(el, at, false, id);
       return at < spot ? at : spot;
     }
     const [own, there] = [sectOf(j, el), sectOf(n, left)];
@@ -506,7 +531,7 @@ class Story {
     }
     const name = this.c.name[was] ?? "";
     // What the cut had whole stands whole in the long file, whatever changed in it.
-    if (inside && !whole) this.stands.push({ el: now, from: this.n.t.start[own] ?? 0, edit: null });
+    if (inside && !whole) this.stands.push({ el: now, from: this.n.t.start[own] ?? 0, edit: null, ...(isBlank(this.j, now, true) ? { was: isBlank(this.c, was, true) ? this.emptied.get(own) : keyAt(this.n, paragraphsBefore(this.n)[own] ?? 0) } : {}) });
     if (HOLDERS.has(name) && !(same && inside)) this.holder(was, now, own, inside);
     else if (same) return;
     else this.replace(own, now, this.carry.text(this.name, this.j, now, this.kept(was, now, own)));
@@ -574,13 +599,14 @@ class Story {
     const { n } = this;
     const went = paragraphsIn(n, own);
     const first = paragraphsBefore(n)[own] ?? 0;
-    const out = kept && went > 0 ? { out: range(first, first + went).map((at) => keyAt(n, at)) } : {};
+    const out = kept && went > 0 ? { out: range(first, first + went).map((at) => this.emptied.get(paragraphAt(n, at)) ?? keyAt(n, at)) } : {};
     this.edits.push({ ...elementRange(n.t, own), text: withAttributes(text, this.more), went, came: el === null ? (text === "" ? 0 : 1) : paragraphsIn(this.j, el), ...(el === null ? { gone: own } : {}), ...out });
   }
 
-  private insert(el: number, at: number, whole: boolean): void {
+  /** `id`: Word's id of the paragraph, which it had before and no other has. */
+  private insert(el: number, at: number, whole: boolean, id: string | null = null): void {
     const { before, after } = whole ? { before: [], after: [] } : this.marksOn(el);
-    const text = [...before, el, ...after].map((x) => this.carry.text(this.name, this.j, x, x === el ? this.sectionIn(el) : [])).join("");
+    const text = [...before, el, ...after].map((x) => this.carry.text(this.name, this.j, x, x === el ? [...this.sectionIn(el), ...this.withId(el, id)] : [])).join("");
     const edit = { from: at, to: at, text: withAttributes(text, this.more), went: 0, came: paragraphsIn(this.j, el) };
     this.edits.push(edit);
     if (!whole) this.stands.push({ el, from: at, edit });
@@ -602,6 +628,14 @@ class Story {
       if (this.isLeft(id)) return false;
       return [...this.stay].some((el) => el <= to && from <= endOf(c, el));
     });
+  }
+
+  /** The splice that gives a paragraph its own id again, where a join gave it that of the line in whose row it came. */
+  private withId(el: number, id: string | null): XmlSplice[] {
+    const { j, n } = this;
+    const own = id === null || j.name[el] !== "w:p" ? undefined : attributesOf(j.t, el).find((a) => a.name === "w14:paraId");
+    if (own === undefined || own.raw.toUpperCase() === id || n.t.source.toUpperCase().includes(`W14:PARAID="${id ?? ""}"`)) return [];
+    return [{ from: own.valueStart, to: own.valueEnd, text: id ?? "" }];
   }
 
   /**
@@ -725,12 +759,12 @@ class Story {
     const starts = paragraphStarts(n);
     const numberAt = (offset: number): number => lowest(starts, offset);
     const out: Block[] = [];
-    for (const { el, from, edit } of this.stands) {
+    for (const { el, from, edit, was } of this.stands) {
       const count = paragraphsIn(j, el);
       if (count === 0) continue;
       // What came right before a block stands before it.
       const moved = edit === null ? this.movedAt(from) : (shift.get(edit) ?? 0);
-      out.push({ part: this.part, at: numberAt(from) + moved, cutAt: paragraphsBefore(j)[el] ?? 0, count });
+      out.push({ part: this.part, at: numberAt(from) + moved, cutAt: paragraphsBefore(j)[el] ?? 0, count, ...(was === undefined ? {} : { gone: [was] }) });
     }
     // Of what goes, a paragraph may stay for a break or half of a field: the place is before it.
     const places = order.flatMap((e) => (e.out === undefined ? [] : [{ at: numberAt(e.from) + (shift.get(e) ?? 0), out: e.out }]));

@@ -659,7 +659,7 @@ export interface Place {
    * there when it comes back. What is typed beside a line of the cut stands beside it.
    */
   readonly count: number;
-  /** Where `count` is 0: by which `join` knows the lines that stood there, in their order, should they come back. */
+  /** Where `count` is 0, or the line was emptied: by which `join` knows the lines that stood there, in their order, should they come back. */
   readonly gone?: readonly string[];
 }
 

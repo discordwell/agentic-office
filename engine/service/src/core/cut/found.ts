@@ -64,6 +64,8 @@ export const keyAt = (n: Named, at: number): string => {
   return p === undefined ? BLANK : keyOf(p);
 };
 export type LineBy = "id" | "words" | "likeness";
+/** The keys of all paragraphs of a part. */
+export const keysOf = (n: Named): string[] => paragraphsOf(n).map(keyOf);
 /** Whether two such keys are of one line: by the id, by the words, or as one of which some words were changed since. */
 export function isLine(a: string, b: string, by: LineBy): boolean {
   const [[words, id = "", some = ""], [others, its, more = ""]] = [a, b].map((key) => key.split(" ")) as [string[], string[]];
@@ -73,6 +75,8 @@ export function isLine(a: string, b: string, by: LineBy): boolean {
   const both = x.filter((h) => y.includes(h)).length;
   return both > 1 && 3 * both >= 2 * Math.max(x.length, y.length);
 }
+/** Word's id in such a key. */
+export const idIn = (key: string): string | null => key.split(" ")[1] || null;
 export const isBlankKey = (key: string): boolean => key.split(" ")[0] === BLANK;
 
 /** The numbers of the paragraphs that read otherwise in a part with as many of them. */
@@ -257,6 +261,8 @@ export interface FoundBlock {
   readonly words: string;
   /** Where it stood, of one that is not there any more and that somebody wrote in since, or that a change took out before. */
   readonly spot: Pick<Block, "part" | "at" | "gone"> | null;
+  /** Where it is now, of an empty line whose words were deleted in the cut, and which these were. */
+  readonly emptied?: Pick<Block, "part" | "at" | "gone">;
   /** Somebody wrote in it since, and nothing tells where it stood. */
   readonly lost: boolean;
 }
@@ -358,12 +364,14 @@ export function foundIn(small: OpenDocument, stood: Standing, long: OpenDocument
         const el = there[at ?? -1]?.el;
         return at === undefined || el === undefined ? [] : [{ scope, el: climbed(best.n, el, up) }, ...came(at), ...came(at + 1)];
       });
+      const itsAt = b.count === 1 && b.gone !== undefined ? [...of].flatMap(([x, block]) => (block === b ? (best.at.get(x) ?? []) : []))[0] : undefined;
+      const emptied = itsAt === undefined || there[itsAt]?.words !== BLANK ? {} : { emptied: { part: best.name, at: itsAt, gone: b.gone ?? [] } };
       const [begins] = [...of].flatMap(([x, block]) => (block === b ? [x] : []));
       const typed = (): boolean => edited().came.size > 0 && mine.slice(b.cutAt, b.cutAt + b.count).some((x) => edited().went.has(x.words));
       const wrote = asked.length === 0 && typed();
       const stood = !wrote || begins === undefined ? null : spotOf(begins.at, 1, known, best.at);
       if (stood !== null) asked.push(...came(stood));
-      out.set(b, { asked, words: Array.from({ length: b.count }, (_, k) => mine[b.cutAt + k]?.text ?? "").join(" ").trim(), spot: stood === null || asked.length > 0 ? null : { part: best.name, at: stood, gone: typedInto(mine.slice(b.cutAt, b.cutAt + b.count)) }, lost: wrote && stood === null });
+      out.set(b, { asked, words: Array.from({ length: b.count }, (_, k) => mine[b.cutAt + k]?.text ?? "").join(" ").trim(), spot: stood === null || asked.length > 0 ? null : { part: best.name, at: stood, gone: typedInto(mine.slice(b.cutAt, b.cutAt + b.count)) }, lost: wrote && stood === null, ...emptied });
     }
   }
   return { blocks: blocks.map((b) => out.get(b) ?? { asked: [], words: "", spot: null, lost: true }), beside: besideNow };
