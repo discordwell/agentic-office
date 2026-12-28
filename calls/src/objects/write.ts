@@ -19,16 +19,14 @@ type Listed = Extract<Asked, { k: "contents" | "caption" }>;
 
 const placed = (a: Listed, places: Places): Beside => (a.where === "after" ? places.after(a.line, a.edit) : places.before(a.line));
 
-/** Pictures, charts and captions, in one batch, so that those after one line stand in the order of their edits. */
+/** Pictures and captions, in one batch, so that those after one line stand in the order of their edits. */
 async function writeLines(s: Session, draft: Draft, asked: readonly Asked[], places: Places): Promise<void> {
   const ops = asked.flatMap((a): Op[] =>
     a.k === "new_picture" || a.k === "picture"
       ? pictureOps(s, a, places)
-      : a.k === "chart"
-        ? chartOps(a)
-        : a.k === "caption"
-          ? [{ edit: a.edit, op: listOp(a, placed(a, places)) }]
-          : [],
+      : a.k === "caption"
+        ? [{ edit: a.edit, op: listOp(a, placed(a, places)) }]
+        : [],
   );
   // A part keeps its last paragraph, empty, where an edit takes it out; with a new object there it goes after all.
   const empty = asked.find((a) => (a.k === "new_picture" && places.emptied.has(a.after.line)) || (a.k === "caption" && places.emptied.has(a.line.line)));
@@ -42,6 +40,11 @@ async function writeLines(s: Session, draft: Draft, asked: readonly Asked[], pla
     const a = asked.find((x) => x.edit === edit);
     for (const x of a?.k === "caption" ? a.words.after : []) await draft.write([{ edit, op: { ...x, anchor: last } }]);
   }
+}
+
+/** Each chart by itself, on what the one before left: two may be drawn from one part, or read one workbook. */
+async function writeCharts(draft: Draft, asked: readonly Asked[]): Promise<void> {
+  for (const a of asked) if (a.k === "chart") await draft.write([chartOp(a)]);
 }
 
 /** Lists of contents last of all, each from the draft with every other edit in it. */
@@ -70,9 +73,9 @@ function pictureOps(s: Session, a: Pictured, places: Places): Op[] {
   ];
 }
 
-function chartOps({ of, edit, title, categories, series }: AskedChart): Op[] {
+function chartOp({ of, edit, title, categories, series }: AskedChart): Op {
   const given = { ...(title === undefined ? {} : { title }), ...(categories === undefined ? {} : { categories }), ...(series === undefined ? {} : { series }) };
-  return [{ edit, op: { op: "set_chart", anchor: of.anchor, picture: of.nth, ...given } }];
+  return { edit, op: { op: "set_chart", anchor: of.anchor, picture: of.nth, ...given } };
 }
 
 /** Runs `write`, or says which edit it cannot write. */
@@ -101,6 +104,7 @@ export const writeObjects = (
 ): Promise<readonly Refusal[]> =>
   tried(async () => {
     await writeLines(s, draft, asked, places);
+    await writeCharts(draft, asked);
     await writeStyles(draft, layout, asked, places);
     await writeSections(draft, layout, asked, places, writing.onlyAsked);
     await writeLists(draft, asked, places);

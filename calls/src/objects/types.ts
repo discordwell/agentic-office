@@ -20,7 +20,7 @@ export interface ChartSeries {
   readonly name: string;
   /** One for each category; null where the chart draws none. */
   readonly values: readonly (number | null)[];
-  /** Of a scatter or a bubble chart, which has no categories: where each value stands across. */
+  /** Of a scatter or a bubble chart, which has no categories: where each value stands across. A chart of categories takes none. */
   readonly x?: readonly (number | null)[];
   /** Of a bubble chart: how large each bubble is. */
   readonly sizes?: readonly (number | null)[];
@@ -157,7 +157,8 @@ export type ObjectEdit =
    * What is given of a chart takes the place of what it has, on the page and in the workbook that "Edit Data" opens.
    * `series` is every series it then draws, in their order, each with a value for each category. One keeps its look by
    * its name, or under a new name by its place; a further one takes the look of the one before it, in the next colour.
-   * `categories` alone are other names for the same values. `title: null` takes the title off.
+   * `categories` alone are other names for the same values. What is drawn at one category alone, as a column in a colour
+   * of its own or a label, goes with the name of the category. `title: null` takes the title off.
    */
   | {
       readonly chart: string;

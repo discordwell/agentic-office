@@ -1,5 +1,5 @@
 // The charts of a file's lines: each a picture of its line (pictures.ts), with what its part draws.
-import { chartPartOf, chartShown, figuresKept, frameOf, partXml, readChart, typedLabels, viewOf, type ChartRead } from "@agentic-office/service/core";
+import { besideOf, chartPartOf, chartShown, figuresKept, frameOf, hiddenNames, partXml, readChart, viewOf, type Beside, type ChartRead } from "@agentic-office/service/core";
 import type { PartName } from "@agentic-office/types";
 import type { Laid, Layout } from "../layout.ts";
 import { picturesOn, type PictureAt } from "./pictures.ts";
@@ -8,8 +8,9 @@ import type { Chart } from "./types.ts";
 export interface ChartAt extends PictureAt {
   readonly part: PartName;
   readonly read: ChartRead;
-  /** The labels that somebody typed, by series. */
-  readonly labels: readonly (readonly string[])[];
+  /** What stands beside each series' figures, and the names of the series that a filter hides. */
+  readonly beside: readonly Beside[];
+  readonly hidden: readonly string[];
   readonly chart: Chart;
 }
 
@@ -30,8 +31,8 @@ export function chartsOn(layout: Layout): ReadonlyMap<Laid, readonly ChartAt[]> 
     const { tokens } = xml.xml;
     const read = readChart(tokens);
     const { title, kind, categories, series } = chartShown(tokens, read);
-    const labels = read.series.map((s) => typedLabels(tokens, s));
-    return [{ ...p, part, read, labels, chart: { id: p.picture.id, title, kind, categories, series, readOnly: figuresKept(doc, part, tokens, read) } }];
+    const beside = read.series.map((s) => besideOf(tokens, s));
+    return [{ ...p, part, read, beside, hidden: hiddenNames(tokens), chart: { id: p.picture.id, title, kind, categories, series, readOnly: figuresKept(doc, part, tokens, read) } }];
   };
   const on = new Map([...picturesOn(layout)].map(([l, of]) => [l, of.flatMap(chartOf)] as const).filter(([, of]) => of.length > 0));
   FOUND.set(layout, on);
