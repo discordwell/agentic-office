@@ -23,6 +23,7 @@ export function objectNotes(
   was: ReadonlyMap<Laid, Laid>,
   tracked: boolean,
 ): Told[] {
+  if (asked.length === 0) return [];
   const now = (a: Pictured): PictureAt | undefined => {
     const made = a.k !== "new_picture" ? a.of.anchor : [...by].find(([, edits]) => edits.includes(a.edit))?.[0];
     const line = made === undefined ? undefined : lineNow(made);
