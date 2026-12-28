@@ -8,12 +8,11 @@
 import type { Box } from "@agentic-office/types";
 import { boundsIn, filledOf, holdsLine, intersect, type Drawn } from "@agentic-office/service/core/fit";
 import { coverOf, type PieceModel } from "@agentic-office/service/core/pml";
-import type { DrawnDeck } from "@agentic-office/deck/drawn";
-import type { Standing } from "../deck/faults.ts";
-import { inkOf, wordsIn } from "@agentic-office/deck/onto-nothing";
-import { drawingsBehind, inkWhere, type Behind } from "@agentic-office/deck/over";
+import type { DrawnDeck } from "../drawn.ts";
+import { inkOf, wordsIn } from "../onto-nothing.ts";
+import { drawingsBehind, inkWhere, type Behind } from "../over.ts";
 import { fadesOut } from "./deck-faded.ts";
-import { leaves, type Piece, type Slide } from "@agentic-office/deck/found/drawn-slide";
+import { leaves, type Piece, type Slide } from "./drawn-slide.ts";
 import { inOwnFace } from "./own-face.ts";
 
 /** Letters that meet by less than this, 0.03 in, are not seen to. */
@@ -129,14 +128,31 @@ const OVER = /^(?:⚑ )?words over (the (?:layout|master)'s \w+)/u;
 /** A fault of one piece with another. */
 const MEETS = /^(?:⚑ )?(?:in front of|words under|words over) |past the foot of the band/u;
 
-/** Whether two pieces that a fault names stand so on purpose. */
-function pairMeant(d: DrawnDeck, s: Slide, front: string, back: string): boolean {
+/** Whether a filled piece drawn between the two hides all of the place where they meet, as the disc under a number does the line behind it. */
+function hiddenBetween(front: Piece, back: Piece, all: readonly Piece[]): boolean {
+  const [from, to] = [all.findIndex((p) => p.model === back.model), all.findIndex((p) => p.model === front.model)];
+  const place = front.extent.extent === null || back.extent.extent === null ? null : intersect(front.extent.extent, back.extent.extent);
+  return place !== null && covered(place, all.slice(from + 1, to));
+}
+
+/** Whether words that cross an edge of a panel go on over others beside it, as a label over two fields of a matrix does. */
+function onPanels(front: Piece, back: Piece, all: readonly Piece[]): boolean {
+  if (front.extent.opaque || letters(back).length > 0 || !back.extent.opaque) return false;
+  const panels = all.filter((p) => p.extent.opaque && !p.extent.content && p.extent.text === null && p.extent.drawn() === null).map((p) => p.extent.box);
+  return letters(front).every((l) => {
+    const on = panels.filter((b) => meet(l, b) && b.y - EDGE <= l.y && b.y + b.h + EDGE >= l.y + l.h).toSorted((a, b) => a.x - b.x);
+    return on.reduce<number>((x, b) => (b.x <= x + EDGE ? Math.max(x, b.x + b.w) : x), l.x) + EDGE >= l.x + l.w;
+  });
+}
+
+/** Whether two pieces, by their anchors, stand on one another as they were meant to. */
+export function pairMeant(d: DrawnDeck, s: Slide, front: string, back: string): boolean {
   const [f, b] = [s.at.get(front), s.at.get(back)];
   if (f === undefined || b === undefined) return false;
   const all = leaves(s.fit, []);
   const ways = (p: Piece): Piece[] => [p, ...inOwnFace(s, p)];
   const clear = (x: Piece, y: Piece): boolean => ways(x).some((v) => ways(y).some((w) => seen(v, w, d.ink) === false));
-  return leaves(s.fit, f).every((x) => leaves(s.fit, b).every((y) => clear(x, y) || isMark(x, y) || isPattern(x, y, all) || inRow(x, y, all)));
+  return leaves(s.fit, f).every((x) => leaves(s.fit, b).every((y) => clear(x, y) || isMark(x, y) || hiddenBetween(x, y, all) || onPanels(x, y, all) || isPattern(x, y, all) || inRow(x, y, all)));
 }
 
 /** What a layout's shape fills of its box, as a wedge does in a corner; null where that is all of it, or not known. */
@@ -173,8 +189,15 @@ function panelMeant(d: DrawnDeck, s: Slide, own: string, what: string): boolean 
   return lines.length > 0 && drawingsBehind(d.deck, s.fit.slide, d.ink).every((x) => x.what !== what || !crossesDrawing(lines, x, pieces));
 }
 
+/** A fault as a slide's file in the folder shows it: the slide's anchor, its key, `own>other` for two pieces, and its words. */
+interface Shown {
+  readonly anchor: string;
+  readonly key: string;
+  readonly text: string;
+}
+
 /** Whether a fault of the laid-out deck is one that its slide was meant to show. `wasAt`: a slide of the deck as it was. */
-export function meantIn(d: DrawnDeck, slideAt: (anchor: string) => Slide | null, wasAt: (anchor: string) => Slide | null): (f: Standing) => boolean {
+export function meantIn(d: DrawnDeck, slideAt: (anchor: string) => Slide | null, wasAt: (anchor: string) => Slide | null): (f: Shown) => boolean {
   return (f) => {
     const s = slideAt(f.anchor);
     if (s?.clicks === true && MEETS.test(f.text)) return true;

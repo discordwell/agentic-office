@@ -147,6 +147,7 @@ export function flagLine(
     const words = departureWords(f.departure, places);
     return backs.has(words) ? `${words} ${PUT_BACK}` : words;
   }
+  if (f.flag === "overflows") return `⚑ overflows by ${inch(f.by)} in (needs ${inch(f.needs)} in)${overflowWays(f, line)}`;
   if (f.flag === "past_place") return pastPlaceText(f, line);
   if (f.flag === "title_wraps")
     return titleWrapsText({ ...f, words: oneLine(f.words) }, (t) => `"${oneLine(t)}" (↵ a line break)`);
@@ -178,6 +179,9 @@ const sizeLine = (p: PieceView): SizeLine => ({
   words: ownWords(p) !== null,
 });
 
+/** A flag of piece `p` as its ⚑ line says it, which names what to write on the piece's own line. */
+export const flagOn = (p: PieceView, f: DeckFlag, pieces: ReadonlyMap<string, PieceView>, backs?: ReadonlySet<string>, places?: readonly PlaceClass[]): string => flagLine(f, pieces, backs, places, sizeLine(p));
+
 /** A fit that is not plain "fits", as a ⚑ line. */
 function fitFlag(p: FolderPiece): string | null {
   const f = p.fit;
@@ -185,8 +189,8 @@ function fitFlag(p: FolderPiece): string | null {
   const over = f.needs === null ? null : f.needs - f.has;
   if (f.status === "overflows" && f.needs !== null && over !== null) {
     const flag = p.flags.find((x) => x.flag === "overflows");
-    const ways = p.instead ?? (flag?.flag === "overflows" ? overflowWays(flag, sizeLine(p)) : "");
-    return `⚑ overflows by ${inch(over)} in (needs ${inch(f.needs)} in)${ways}`;
+    if (flag !== undefined && p.instead === undefined) return flagOn(p, flag, new Map());
+    return `⚑ overflows by ${inch(over)} in (needs ${inch(f.needs)} in)${p.instead ?? ""}`;
   }
   if (f.status === "may_overflow")
     return f.metrics === "approximate"
@@ -316,7 +320,7 @@ function pieceLines(
       ...(fit === null ? [] : [fit]),
       ...p.flags
         .filter((f) => p.fit === null || (f.flag !== "overflows" && f.flag !== "may_overflow"))
-        .map((f) => flagLine(f, pieces, p.backs, places, sizeLine(p))),
+        .map((f) => flagOn(p, f, pieces, p.backs, places)),
       ...(p.loneWords ?? []),
       ...(p.unseen === undefined ? [] : [p.unseen]),
     ]),

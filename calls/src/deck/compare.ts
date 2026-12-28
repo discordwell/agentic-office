@@ -4,6 +4,7 @@ import type { Side } from "../deck-pairs/places.ts";
 import type { Note } from "../types.ts";
 import { paired } from "./align.ts";
 import type { Written } from "./edits.ts";
+import { newMisfits } from "./fits.ts";
 import type { Laid } from "./lines.ts";
 import type { DeckFile, LaidDeck } from "./open.ts";
 import type { DeckChange, DeckComment, DeckMoved } from "./types.ts";
@@ -17,13 +18,16 @@ export interface Asked extends Written {
 export interface LaidFile extends LaidDeck {
   readonly file: DeckFile;
 }
-function sideWith({ file, lines }: LaidFile): Side {
+export function sideWith({ file, lines, layout: { shown, filed: { pieces } } }: LaidFile): Side {
   const bySlide = Map.groupBy(lines, (l) => l.slide);
-  return { file, lines: (slide) => bySlide.get(slide + 1) ?? [] };
+  return { file, filed: (n) => (shown.slides[n] === undefined ? null : { slide: shown.slides[n], pieces }), lines: (n) => bySlide.get(n + 1) ?? [] };
 }
 
-/** What is different between a deck and what edits made of it, what followed, and which of the edits something came of. */
-export function changesOf(old: LaidFile, now: LaidFile, asked: Asked): { readonly changes: DeckChange[]; readonly moved: readonly DeckMoved[]; readonly notes: readonly Note[]; readonly made: ReadonlySet<number> } {
+/**
+ * What is different between a deck and what edits made of it, what followed, and which of the edits something came of.
+ * `copied`: the slides of the older one that edits made others like.
+ */
+export function changesOf(old: LaidFile, now: LaidFile, asked: Asked, copied: readonly number[]): { readonly changes: DeckChange[]; readonly moved: readonly DeckMoved[]; readonly notes: readonly Note[]; readonly made: ReadonlySet<number> } {
   const d = differenceOf(sideWith(old), sideWith(now));
   const all = changesBetween(d);
   const by = editsOf(all, old, now, asked);
@@ -31,7 +35,7 @@ export function changesOf(old: LaidFile, now: LaidFile, asked: Asked): { readonl
     const edit = by[i]?.at(-1);
     return { ...c, ...(edit === undefined ? { followed: true } : { edit }) };
   });
-  return { changes, moved: movedOf(d), notes: notesFor(d), made: new Set(by.flat()) };
+  return { changes, moved: movedOf(d), notes: [...notesFor(d), ...newMisfits(d, copied)], made: new Set(by.flat()) };
 }
 
 /** The names of a line in the parts of the file that edits ask for, by what a change is of. */

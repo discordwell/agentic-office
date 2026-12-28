@@ -54,6 +54,8 @@ export {
   bulletShown,
   cellText,
   flagLine,
+  flagOn,
+  piecesByAnchor,
   type FolderDeck,
   type FolderPiece,
   type FolderSlide,

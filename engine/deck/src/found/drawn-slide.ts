@@ -22,7 +22,7 @@ export interface Slide {
   readonly clicks: boolean;
 }
 
-function slideOf(d: DrawnDeck, fit: SlideFit): Slide {
+export function slideOf(d: Pick<DrawnDeck, "doc" | "anchorOf">, fit: SlideFit): Slide {
   const at = new Map(fit.all.flatMap(([p, path]) => (d.anchorOf(p) === null ? [] : [[d.anchorOf(p) ?? "", path] as const])));
   return { fit, at, clicks: comeByClicks(d.doc, fit.slide) };
 }

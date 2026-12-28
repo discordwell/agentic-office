@@ -86,7 +86,10 @@ function startsBox(text: string): boolean {
 
 /** A box's line of its own with the place, facts and words that `typed` leaves out as `was` has them. */
 export function filledIn(was: string, typed: string): string {
-  const [old, now] = [pieceHeadOf(was), pieceHeadOf(typed)];
+  const [old, head] = [pieceHeadOf(was), pieceHeadOf(typed)];
+  // Without its place a line does not say where what the box is ends: `content · table 10 × 3 · text 12 pt`.
+  const more = old.label.split(" · ").slice(1);
+  const now = { ...head, facts: head.facts.filter((f) => !more.includes(f)) };
   const isNamed = now.label !== "" && (now.label === old.label || old.label.startsWith(`${now.label} · `));
   if (!isNamed)
     throw new Unmade("text_unread", `A box's line begins with what the box is, here \`${old.label}\`: write the line as \`read\` gives it, or give \`words\` in place of \`text\` to change its words alone.`);

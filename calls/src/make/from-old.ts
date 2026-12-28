@@ -2,6 +2,7 @@
 // counts what stands in both files with readers of its own, as that program's word that it did is no count.
 import { formOf, oldHeld, type OldForm } from "@agentic-office/service/ao/from-old";
 import { DEFAULT_LIMITS, openPackage } from "@agentic-office/service/core";
+import { misfitsFound } from "../check/deck-fits.ts";
 import type { Note, Refused } from "../types.ts";
 import type { FromOld, MadeFromOld, NewKind } from "./types.ts";
 
@@ -33,11 +34,13 @@ export async function fromOld({ as, from, convert }: FromOld): Promise<MadeFromO
     return refused("not_converted", `The converter made no file: ${error instanceof Error && error.message !== "" ? error.message : typeof error === "string" && error !== "" ? error : "it gave no reason"}`);
   }
   if (!(file instanceof Uint8Array) || !opens(file, as)) return refused("not_converted", `What the converter gave does not open as ${NEW[as].said} (.${NEW[as].to}).`);
+  // How the boxes of the old deck stood is not known.
+  const wrong = as === "deck" ? misfitsFound(file).map(({ code, line, said }): Note => ({ code, line, said })) : [];
   const compared = held.kind === "read" ? held.against(file) : null;
   if (compared === null) {
     const why = form === "other" || form === "office" ? "ao does not read files of its kind" : held.kind === "unread" ? held.why : "the new file does not read";
-    return { ok: true, format: as, file, same: [], apart: [], uncounted: `What the old file holds is not counted, as ${why}: compare the two by eye.`, notes: [] };
+    return { ok: true, format: as, file, same: [], apart: [], uncounted: `What the old file holds is not counted, as ${why}: compare the two by eye.`, notes: wrong };
   }
   const { same, apart, left, unseen } = compared;
-  return { ok: true, format: as, file, same, apart, uncounted: null, notes: [...left.map((said) => note("stays_in_the_old_file", said)), note("not_compared", `Not compared: ${unseen}.`)] };
+  return { ok: true, format: as, file, same, apart, uncounted: null, notes: [...left.map((said) => note("stays_in_the_old_file", said)), note("not_compared", `Not compared: ${unseen}.`), ...wrong] };
 }

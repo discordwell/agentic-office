@@ -55,14 +55,29 @@ export interface DeckComment {
 }
 
 /**
+ * What is wrong with how a box stands on its slide, by ao's own measure of its words, in points. A cover that was meant, a
+ * caption on a picture or a badge on a card, is none, nor is what runs past a box where no viewer sees it.
+ */
+export interface DeckFits {
+  /** Its words, or a table's rows, need the height `needs`, `by` more than there is. */
+  readonly over?: { readonly by: number; readonly needs: number };
+  /** The boxes behind it that it hides words of, or whose words or edges its own words run into, each with the part where they meet. */
+  readonly covers?: readonly { readonly line: string; readonly wide: number; readonly high: number }[];
+  /** It runs `by` past this edge of the slide; `wholly`: nothing of it is on the slide. */
+  readonly outside?: { readonly side: "left" | "right" | "top" | "bottom"; readonly by: number; readonly wholly: boolean };
+  /** All of it, a sentence for each, with what mends it where ao knows. */
+  readonly said: string;
+}
+
+/**
  * A slide's own line, a box (a placeholder, a text box, a shape, a picture, a table, a chart, a group), a paragraph, a
  * row, a line of a chart, a box's alt text, the notes' own line.
  */
 export interface DeckLine extends LineBase {
   readonly part: DeckPart;
   /**
-   * As ao's folder writes it, in inches, without the {name} before it and without what ao works out for an agent (how the
-   * words fit, the lines that start with ⚑). A {name} within it is another line's or a cell's, as an arrow's ends are:
+   * As ao's folder writes it, in inches, without the {name} before it and without what ao works out for an agent (the
+   * lines that start with ⚑): how the words fit stands in `fits`. A {name} within it is another line's or a cell's, as an arrow's ends are:
    * `# slide · layout "Title and Content"`, `title · x 0.50 y 0.30 w 9.00 h 1.25: What changes`,
    * `• Fees rise by **3%**` with two spaces before it for each level below the first, `| Boat | Fee |`,
    * `series "Boats": 12 · 30 · 44`, `alt: A boat at its berth`.
@@ -93,6 +108,8 @@ export interface DeckLine extends LineBase {
   readonly chart?: DeckChart;
   /** The comments on this slide or box, in their order; not there for a line without any. */
   readonly comments?: readonly DeckComment[];
+  /** On a box's own line, where `fits` was asked for: what is wrong with how it stands on the slide; not there where nothing is. */
+  readonly fits?: DeckFits;
 }
 
 /** Something that stands on many slides, by its master or its layouts. */

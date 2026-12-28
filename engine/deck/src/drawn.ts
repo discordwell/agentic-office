@@ -293,21 +293,24 @@ export function inkSeen(
   const bands = new Map(
     pairs.map(([v, m]) => [v.anchor, (drawn.get(m) ?? []).map((x) => PAST_BAND.exec(x)?.[1])] as const),
   );
-  const inks = new Map(
-    pairs.flatMap(([v, m]) => {
-      const b = inkApart(deck, ink, m);
-      return b === null ? [] : [[v.anchor, b] as const];
-    }),
-  );
-  const boxes = new Map(pairs.map(([v, m]) => [v.anchor, inks.get(v.anchor) ?? m.box] as const));
+  const models = new Map<string, PieceModel>(pairs.map(([v, m]) => [v.anchor, m] as const));
+  const inks = new Map<string, Box | null>();
+  // A picture is read where a flag asks for its ink.
+  const inkIn = (a: string): Box | null => {
+    const m = models.get(a);
+    if (m !== undefined && !inks.has(a)) inks.set(a, inkApart(deck, ink, m));
+    return inks.get(a) ?? null;
+  };
   const { cx, cy } = deck.size;
   return (v, f) => {
-    const own = inks.get(v.anchor);
+    if (f.flag !== "off_slide" && f.flag !== "overlaps") return true;
+    const own = inkIn(v.anchor);
     if (f.flag === "off_slide")
-      return own === undefined || f.wholly || own.x < 0 || own.y < 0 || own.x + own.w > cx || own.y + own.h > cy;
-    if (f.flag === "overlaps" && (bands.get(v.anchor) ?? []).includes(f.other)) return false;
-    if (f.flag !== "overlaps" || (own === undefined && !inks.has(f.other))) return true;
-    const [a, b] = [boxes.get(v.anchor), boxes.get(f.other)];
+      return own === null || f.wholly || own.x < 0 || own.y < 0 || own.x + own.w > cx || own.y + own.h > cy;
+    if ((bands.get(v.anchor) ?? []).includes(f.other)) return false;
+    const others = inkIn(f.other);
+    if (own === null && others === null) return true;
+    const [a, b] = [own ?? models.get(v.anchor)?.box, others ?? models.get(f.other)?.box];
     return a === undefined || b === undefined || meets(a, b);
   };
 }

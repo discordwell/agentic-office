@@ -4,11 +4,11 @@
 import { joinedOn, stoodOf, type Point } from "@agentic-office/service/core/connect";
 import type { Box } from "@agentic-office/types";
 import { bodyWords } from "@agentic-office/service/ao/check";
-import { pairOf } from "@agentic-office/deck/overlaps";
-import type { DrawnDeck, Placed } from "@agentic-office/deck/drawn";
+import { pairOf } from "../overlaps.ts";
+import type { DrawnDeck, Placed } from "../drawn.ts";
 import type { StillFault } from "@agentic-office/service/ao/found";
-import { middle, pointsOf, within } from "@agentic-office/deck/found/deck-words-crossed";
-import type { Slide } from "@agentic-office/deck/found/drawn-slide";
+import { middle, pointsOf, within } from "./deck-words-crossed.ts";
+import type { Slide } from "./drawn-slide.ts";
 
 const ROUND = new Set(["ellipse", "pie", "blockArc", "arc", "donut", "chord", "flowChartOr", "flowChartConnector", "flowChartSummingJunction"]);
 /** How many round shapes about one middle are a wheel, and how far apart their middles are at the most, 0.05 in. */
@@ -71,8 +71,9 @@ function isWatermark({ deck: { slides } }: DrawnDeck, [p, path, e]: Placed): boo
   return e?.turned === true && !e.opaque && path.join() === "0" && words !== "" && slides.length > 1 && slides.every(({ pieces: [first] }) => first?.rotation === p.rotation && bodyWords(first.text) === words);
 }
 
-function onPurpose(s: Slide, f: StillFault, two: readonly Placed[]): boolean {
-  const isClear = f.seen.startsWith("it runs over ");
+/** Whether two pieces that stand on one another, the one behind first, do so on purpose. `isClear`: the front one hides none of the other's words. */
+export function onPurpose(d: DrawnDeck, s: Slide, isClear: boolean, two: readonly Placed[]): boolean {
+  if (two.some((p) => isWatermark(d, p))) return true;
   if (two.some(isSign)) return isClear;
   const [back, front] = two;
   if (back !== undefined && front !== undefined && (isBar(front, back) || (isClear && (isStamp(front) || isBadge(front, back) || isInset(front, back))))) return true;
@@ -105,5 +106,5 @@ export function isSetOn(d: DrawnDeck, s: Slide, f: StillFault): boolean {
   const of = (pairOf(f.key)?.of ?? "").split(" ").map((a) => placed(s, a));
   // The one behind first.
   const two = s.fit.all.filter((p) => of.includes(p));
-  return two.length === 2 && (two.some((p) => isWatermark(d, p)) || onPurpose(s, f, two));
+  return two.length === 2 && onPurpose(d, s, f.seen.startsWith("it runs over "), two);
 }

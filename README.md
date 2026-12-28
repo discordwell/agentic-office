@@ -706,6 +706,26 @@ Two edits that contradict one another, as a cell's value and the end of its row,
 
 With `onlyAsked`, as it is unless a call says otherwise, no box, column, row or text size changes that no edit names.
 
+A program hears what does not fit on a slide without looking at one. `read(file, { fits: true })` gives `fits` on the line of
+a box where something is wrong with how it stands: its words need more room than it has, it stands over another's words, or
+part of it lies off the slide. The lengths are in points, and `said` has it in words, with what mends it where ao knows:
+
+```js
+const long = await change(file, [{ after: fees.line, text: twelveMorePoints }], { author: "Ann Teal" });
+long.notes[0]; // { code: "words_over", line: "v85c5y", slide: 2, said: "Slide 2, content v85c5y: overflows by 3.10 in (needs 8.00 in): …" }
+
+const { lines } = await read(long.file, { fits: true });
+lines.find((l) => l.fits).fits;
+// { over: { by: 223.2, needs: 576 }, said: "Overflows by 3.10 in (needs 8.00 in): move its last 6 paragraphs to another slide to keep its words inside." }
+// another box may have { covers: [{ line: "v85c5y", wide: 113.6, high: 21.6 }], said } or { outside: { side: "right", by: 36, wholly: false }, said }
+```
+
+The `notes` of `change` and `join` tell what is new of it by that call, as `words_over`, `box_covers` and `off_slide`, each
+with its line and its slide: of what was so before nothing is said, in a join of what either side had. `check` finds all of
+it, and with `against` what is new since. What is meant is not told: a caption on a picture, words on a card, a badge on
+its edge, a shape without words that runs off the slide. Where the file names a face whose widths ao does not know, only
+words that run over in any face are told, with "about". `read` measures the slides for it, which is why it is asked for.
+
 ##### PDFs
 
 A PDF has pages and places, so its lines and its edits say where on a page they are.
@@ -1228,7 +1248,8 @@ for (const h of seen.holds) console.log(h.kind, h.said);
 
 It reads Word files, workbooks, decks and PDFs. With `against`, the file as it was, `found` says also what a change since
 then lost, broke or left as it was, the worst first, by the rules of `ao check` that need nothing but the two files: no
-page is drawn, so what only shows on one, as words that run over their box, is for `ao check` itself.
+page is drawn, so what only shows on one, as a heading alone at the end of a page, is for `ao check` itself. Of a deck
+`found` says also how the boxes do not fit on their slides, and that without `against` too.
 
 ```js
 const { found } = await check(now, { against: before });

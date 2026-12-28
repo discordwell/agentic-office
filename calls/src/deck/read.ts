@@ -1,7 +1,9 @@
 // read, of a deck.
 import { matchText } from "@agentic-office/contracts/marks";
 import type { ReadOptions, Refused } from "../types.ts";
+import { sideWith } from "./compare.ts";
 import { factsOf } from "./facts.ts";
+import { fitsOf } from "./fits.ts";
 import type { Laid } from "./lines.ts";
 import { openedDeck } from "./open.ts";
 import type { DeckLine, DeckReading } from "./types.ts";
@@ -9,13 +11,19 @@ import type { DeckLine, DeckReading } from "./types.ts";
 /** A line as a caller has it, without where the folder has it. */
 const lineOf = ({ file: _file, at: _at, pad: _pad, brace: _brace, mark: _mark, point: _point, ...line }: Laid): DeckLine => line;
 
-export async function readDeck(file: Uint8Array, { part, slide, find }: ReadOptions): Promise<DeckReading | Refused> {
+export async function readDeck(file: Uint8Array, { part, slide, find, fits }: ReadOptions): Promise<DeckReading | Refused> {
   const opened = openedDeck(file);
   if (!opened.ok) return { ok: false, refused: [opened.refused] };
-  const { layout, lines, masters } = await opened.file.laid();
+  const laid = await opened.file.laid();
+  const { layout, lines, masters } = laid;
   const sought = find?.toLowerCase();
   // Words sought may run over bold or a link, whose marks a line's text shows, or name what only its text shows.
   const holds = (text: string): boolean => sought === undefined || [text, matchText(text)].some((t) => t.toLowerCase().includes(sought));
   const found = lines.filter((l) => (part === undefined || l.part === part) && (slide === undefined || l.slide === slide) && holds(l.text));
-  return { ok: true, format: "deck", lines: found.map(lineOf), facts: factsOf(layout, masters) };
+  const side = fits === true ? sideWith({ ...laid, file: opened.file }) : null;
+  const fitted = (l: Laid): DeckLine => {
+    const its = side === null || l.kind !== "box" ? undefined : fitsOf(side, l.slide - 1).get(l.line);
+    return { ...lineOf(l), ...(its === undefined ? {} : { fits: its }) };
+  };
+  return { ok: true, format: "deck", lines: found.map(fitted), facts: factsOf(layout, masters) };
 }
