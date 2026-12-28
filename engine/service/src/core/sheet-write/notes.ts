@@ -14,11 +14,12 @@ import { childNamed, childrenNamed, listSplices, removal } from "../refs/sheet-x
 import { boxField, noteShapes, type NoteShape } from "../refs/parts/note-shapes.ts";
 import type { Note, NoteHead, SheetModel } from "../sml/index.ts";
 import { relOfType } from "../sml/book-parts.ts";
+import { nameOf } from "../sml/notes.ts";
 import { decodeXstring } from "../sml/strings.ts";
 import { attributesOf, elementRange, escapeText, TOKEN, type XmlSplice } from "../xml/index.ts";
 import { textContent } from "../xml/access.ts";
 import type { XmlTokens } from "../xml/tokenize.ts";
-import { noteBox } from "./note-box.ts";
+import { furtherDown, heightOf, noteBox } from "./note-box.ts";
 import { cellPrefix, relElement } from "./rows.ts";
 
 const SML = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
@@ -62,10 +63,13 @@ export interface NoteWrite {
 export function noteAfter({ text, author, as }: Pick<NoteWrite, "text" | "author" | "as">, was: Pick<Note, "text" | "heads"> | undefined): string {
   const words = text ?? "";
   if (was === undefined || as === undefined || as === "instead") return words;
-  if (as === "answer") return `${was.text.replace(/\n+$/u, "")}\n${author}:\n${words}`;
+  if (as === "answer") return `${was.text.replace(/\n+$/u, "")}\n${overAnswer(author)}:\n${words}`;
   const [own, answers] = ownWords(was);
   return `${was.text.slice(0, own)}${words}${answers === undefined ? "" : `\n${was.text.slice(answers)}`}`;
 }
+
+/** A name as it stands over an answer, on one line. */
+const overAnswer = (author: string): string => nameOf(author).trim();
 
 /** Where in a note its author's own words begin, and where the first answer under them does. */
 function ownWords({ heads = [] }: Pick<Note, "heads">): readonly [number, number | undefined] {
@@ -151,7 +155,7 @@ function bodyAfter(p: string, w: NoteWrite, was: readonly Run[], bare: string, n
   const plain = notBold(runs.at(-1)?.rPr || USUAL(p));
   if (w.as === "answer") {
     const stands = between(runs, 0, note.text.replace(/\n+$/u, "").length);
-    return runsXml(p, [...stands, { rPr: inBold(p, plain), text: `\n${w.author}:` }, { rPr: plain, text: `\n${w.text ?? ""}` }]);
+    return runsXml(p, [...stands, { rPr: inBold(p, plain), text: `\n${overAnswer(w.author)}:` }, { rPr: plain, text: `\n${w.text ?? ""}` }]);
   }
   const [own, answers] = ownWords(note);
   if (own === 0 && answers === undefined) return bodyXml(p, w.text ?? "", was);
@@ -200,17 +204,24 @@ function shapesOf(writes: readonly NoteWrite[], first: number, sheet: SheetModel
     .join("");
 }
 
-/** A note's shape made as large as its words need, where they need more than it has. */
-function grown(shape: NoteShape, sheet: SheetModel, w: NoteWrite, text: string): string {
-  const box = noteBox(sheet, w.row, w.col, text);
-  const size = (side: "width" | "height"): number => Number(new RegExp(`(?<![\\w-])${side}\\s*:\\s*([\\d.]+)pt`, "u").exec(shape.body)?.[1] ?? Number.NaN);
-  const anchor = boxField(shape, "Anchor");
-  if (anchor === null || !(size("height") < box.heightPt)) return shape.body;
-  const [a, z] = [anchor.from - shape.from, anchor.to - shape.from];
-  const wide = Math.max(size("width"), box.widthPt);
-  return `${shape.body.slice(0, a)}${box.anchor.join(", ")}${shape.body.slice(z)}`
-    .replace(/(?<![\w-])width\s*:\s*[\d.]+pt/u, `width:${wide}pt`)
-    .replace(/(?<![\w-])height\s*:\s*[\d.]+pt/u, `height:${box.heightPt}pt`);
+const PIXELS: Readonly<Record<string, number>> = { px: 1, pt: 4 / 3, in: 96 };
+/** A side of a shape as its style gives it, in pixels. */
+function sideOf(body: string, side: "width" | "height"): { readonly px: number; readonly unit: string } | null {
+  const m = new RegExp(`(?<![\\w-])${side}\\s*:\\s*([\\d.]+)(px|pt|in)`, "u").exec(body);
+  return m === null ? null : { px: Number(m[1]) * (PIXELS[m[2] ?? ""] ?? 1), unit: m[2] ?? "pt" };
+}
+
+/** A note's shape made as tall as its words need where they need more than it has; it stays where it is, and as wide. */
+function grown(shape: NoteShape, sheet: SheetModel, text: string): string {
+  const [width, height] = [sideOf(shape.body, "width"), sideOf(shape.body, "height")];
+  const more = width === null || height === null ? 0 : heightOf(text, width.px) - height.px;
+  if (height === null || more <= 0) return shape.body;
+  const tall = Math.round((height.px + more) / (PIXELS[height.unit] ?? 1));
+  const body = shape.body.replace(/(?<![\w-])height\s*:\s*[\d.]+(?=px|pt|in)/u, `height:${tall}`);
+  const anchor = boxField({ from: 0, to: body.length, body }, "Anchor");
+  const at = (anchor?.value ?? "").split(",").map((n) => Number(n.trim()));
+  if (anchor === null || at.length !== 8 || !at.every(Number.isInteger)) return body;
+  return `${body.slice(0, anchor.from)}${[...at.slice(0, 6), ...furtherDown(sheet, at[6] ?? 0, at[7] ?? 0, more)].join(", ")}${body.slice(anchor.to)}`;
 }
 
 /** The part's text with each write's shape added, or taken off; a changed note keeps its shape, which an answer or other words of its writer's may make larger. */
@@ -227,7 +238,7 @@ function vmlAfter(
   const now = (s: NoteShape): string => {
     const w = said.get(cellOf(s));
     if (gone.has(cellOf(s))) return "";
-    return w === undefined ? s.body : grown(s, sheet, w, noteAfter(w, noteIn(sheet, w)));
+    return w === undefined ? s.body : grown(s, sheet, noteAfter(w, noteIn(sheet, w)));
   };
   const out = noteShapes(text).reduceRight((left, s) => left.slice(0, s.from) + now(s) + left.slice(s.to), text);
   const top = Math.max(1024, ...[...out.matchAll(/_x0000_s(\d+)/gu)].map((m) => Number(m[1])));
@@ -275,6 +286,9 @@ function commentsSplices(
   const names = had.map((a) => textContent(t, a));
   const list = childNamed(t, t.root, "commentList");
   const comments = list === undefined ? [] : childrenNamed(t, list, "comment");
+  // A comment may name an author that the list lacks, who is nobody by name and no new one.
+  const most = Math.max(-1, ...comments.map((c) => Number(authorIdOf(t, c) ?? -1)).filter(Number.isInteger));
+  if (writes.some((w) => w.text !== null)) while (names.length <= most) names.push("");
   const fresh: string[] = [];
   for (const w of writes) {
     const el = comments.find(
@@ -291,7 +305,7 @@ function commentsSplices(
     const words = childNamed(t, el, "text");
     const body = bodyAfter(p, w, runsOf(t, el), words === undefined ? "" : decodeXstring(textContent(t, words)), noteIn(sheet, w));
     // Whoever answers is on the list too, by which their name is known in the note's words.
-    if (w.as === "answer") authorId(names, w.author);
+    if (w.as === "answer") authorId(names, overAnswer(w.author));
     if (w.as === "instead" || words === undefined || authorIdOf(t, el) === undefined) plan.splice(part, { ...elementRange(t, el), text: commentXml(p, w, authorId(names, w.author), body) });
     else plan.splice(part, { ...elementRange(t, words), text: `<${p}text>${body}</${p}text>` });
   }

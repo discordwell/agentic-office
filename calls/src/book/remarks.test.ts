@@ -84,3 +84,33 @@ test("an answer in a thread is one of its comments, by a person of the workbook,
 test("a cell with no comment has none to answer", async () => {
   expect(await change(FEES, [{ answer: "Fees!B3", text: "Done" }], { author: "Ben Quay" })).toMatchObject({ ok: false, refused: [{ edit: 0, code: "comment_unknown" }] });
 });
+
+test("only a name written over an answer makes one: a quoted name, a heading in bold and a name on two lines are what they are", async () => {
+  const ann = (await by("Ann Teal", FEES, { cell: "Fees!B2", comment: "Please check" })).file;
+  const quoting = "Who does what\nAnn Teal:\nthe fees";
+  expect(await on((await by("Ben Quay", ann, { cell: "Fees!B3", comment: quoting })).file, "B3")).toEqual([["Ben Quay", quoting]]);
+  const bold = over(ann, { "/xl/comments1.xml": (xml) => xml.replace(/<text>.*<\/text>/su, '<text><r><t xml:space="preserve">Made of\n</t></r><r><rPr><b/></rPr><t>Total:</t></r><r><t xml:space="preserve">\n40 a day</t></r></text>') });
+  expect(await on(bold)).toEqual([["Ann Teal", "Made of\nTotal:\n40 a day"]]);
+  const answered = await by("Ben\nQuay ", ann, { answer: "Fees!B2", text: "Done" });
+  expect(await on(answered.file)).toEqual([["Ann Teal", "Please check"], ["Ben Quay", "Done"]]);
+});
+
+test("the line of a comment with answers changes nothing as it was read, and any other words on it are refused with what works", async () => {
+  const ann = (await by("Ann Teal", FEES, { cell: "Fees!B2", comment: "Please check" })).file;
+  for (const file of [(await by("Ben Quay", ann, { answer: "Fees!B2", text: "Done" })).file, (await by("Ben Quay", await threaded(), { answer: "Fees!B2", text: "Done" })).file]) {
+    const r = await read(file, { part: "Fees" });
+    const text = (r.ok && r.lines.findLast((l) => l.line === "note:Fees!B2")?.text) || "";
+    const same = await by("Ann Teal", file, { line: "note:Fees!B2", text });
+    expect([await on(same.file), same.changes]).toEqual([[["Ann Teal", "Please check"], ["Ben Quay", "Done"]], []]);
+    expect(await change(file, [{ line: "note:Fees!B2", text: `${text}!` }], { author: "Ann Teal" })).toMatchObject({ ok: false, refused: [{ code: "comment_answered" }] });
+  }
+});
+
+test("new words are signed by the caller, and somebody's own go along with their name", async () => {
+  const ann = (await by("Ann Teal", FEES, { cell: "Fees!B2", comment: "Please check" })).file;
+  const put = (text: string): Parameters<typeof change>[1] => [{ into: "Fees", text }];
+  expect(await change(ann, put("note on B3 by Ann Teal: Pay it"), { author: "Cleo Marsh" })).toMatchObject({ ok: false, refused: [{ code: "comment_name" }] });
+  expect(await on((await by("Cleo Marsh", ann, { into: "Fees", text: "note on B3 by Ann Teal: Please check" })).file, "B3")).toEqual([["Ann Teal", "Please check"]]);
+  // The same words by another person are that person's.
+  expect(await on((await by("Ben Quay", ann, { cell: "Fees!B2", comment: "Please check" })).file)).toEqual([["Ben Quay", "Please check"]]);
+});

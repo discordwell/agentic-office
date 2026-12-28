@@ -446,9 +446,14 @@ const coloursSay = (c: ConditionalFormat): string => c.rules.map((r) => `${lookW
 
 /** A thread that another program keeps as one note, under words of Excel's of its own. */
 const AS_NOTE = /^\[(?:Threaded comment|Kommentarthread|[^\]]{3,40})\]/u;
+/** Whether two names may be one writer's: some programs keep no name, or write one of their own for every note. */
+function isSameWriter(a: string, b: string): boolean {
+  const [x, y] = [a, b].map((n) => n.replace(/\s+/gu, " ").trim().toLowerCase());
+  return x === y || [x, y].some((n) => n === "" || n === "unknown author" || n === "none" || n === "author" || n?.startsWith("tc=") === true);
+}
 function isSameThread(a: readonly Note[], b: readonly Note[]): boolean {
   const words = (n: Note): string => textSign(n.text).trim();
-  if (a.length === b.length && a.every((x, k) => { const y = b[k]; return y !== undefined && words(x) === words(y); })) return true;
+  if (a.length === b.length && a.every((x, k) => { const y = b[k]; return y !== undefined && words(x) === words(y) && isSameWriter(x.author, y.author); })) return true;
   const [thread, note] = a.some((n) => n.threaded) ? [a, b[0]] : [b, a[0]];
   return thread.some((n) => n.threaded) && note !== undefined && !note.threaded && AS_NOTE.test(note.text) && thread.every((n) => note.text.includes(words(n)));
 }

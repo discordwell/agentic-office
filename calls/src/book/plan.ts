@@ -377,9 +377,19 @@ class Plan {
     const own = this.#known(name);
     const said = own.line.startsWith("note:") ? /^\s*note on [A-Z]+\d+(?: by (?:"[^"]*"|(?:(?!: ).)*))?:(.*)$/su.exec(text) : null;
     // What a comment's line says is written by whoever writes the line.
-    if (said !== null) return this.#comment(own.line.slice("note:".length), unescaped(said[1]?.trim() ?? ""));
+    if (said !== null) {
+      const { model, area } = this.#cellsOn(own.line.slice("note:".length));
+      const notes = model?.notes.filter((n) => n.at.row === area.top && n.at.col === area.left) ?? [];
+      const words = unescaped(said[1]?.trim() ?? "");
+      // Given back as `read` has it. A comment with answers has the words of several people on its line.
+      if (this.#now.lines.lines.some((l) => l.line === own.line && l.text.trim() === text.trim())) return;
+      if (notes.flatMap(remarksIn).length < 2) return this.#comment(own.line.slice("note:".length), words);
+      const at = own.line.slice("note:".length);
+      throw new Unread("comment_answered", `The comment on ${at} has answers, and its line holds the words of all: give { cell: "${at}", comment } for other words for the first, or { answer: "${at}", text } for one more answer.`);
+    }
     if (own.line.startsWith("list:"))
       throw new Unread("heading_line", "This line says where the list stands, and is not written: write its rows, or put rows into the list with { rows, into }.");
+    if (own.part === "cells") this.#ownName(text);
     // A sheet's number and a cell's address may be left out: the line's name says them.
     const start = own.part === "sheets" ? /^\d+\. /u : own.line === addressOf(own.sheet ?? "", own.key) ? /^\s*[A-Z]+\d+(?::[A-Z]+\d+)?:/iu : null;
     const whole = start === null || start.test(text) ? text : `${own.key}${own.part === "sheets" ? "." : ":"} ${text}`;
@@ -390,7 +400,20 @@ class Plan {
     this.#file(this.#path(own)).write(own.at, this.#edit, words);
   }
 
+  /** Refuses a comment's line that signs new words with another name than the caller's; somebody's own words may go with their name. */
+  #ownName(text: string): void {
+    for (const line of text.split("\n")) {
+      const [, quoted, plain, words = ""] = /^\s*note on [A-Z]+\d+ by (?:"([^"]*)"|((?:(?!: ).)*)):(.*)$/su.exec(line) ?? [];
+      const name = (quoted ?? plain)?.trim();
+      if (name === undefined || name === this.#by.author.trim()) continue;
+      const said = unescaped(words.trim());
+      if (!this.#model.sheets.some((s) => s.notes.some((n) => n.author.trim() === name && n.text.trim() === said)))
+        throw new Unread("comment_name", `A comment stands under the name of whoever writes it, and this line signs new words with the name ${name}: leave the name out, as "note on B3: …", or give { cell, comment }.`);
+    }
+  }
+
   #after(name: string, text: string): void {
+    this.#ownName(text);
     const own = this.#known(name);
     if (own.part === "sheets") this.#unlocked();
     // A row's comments and links stand under it, and what goes after the row goes after them.
@@ -418,6 +441,7 @@ class Plan {
   }
 
   #intoCells(title: string, sheet: SheetModel | null, text: string): void {
+    this.#ownName(text);
     const file = this.#file(sheetPath(title));
     const rows = text.split("\n").filter((l) => /^\s*\+ ?\|/u.test(l));
     const others = text.split("\n").filter((l) => !/^\s*\+ ?\|/u.test(l));
@@ -539,19 +563,31 @@ class Plan {
   }
 
   /** A comment by whoever calls. Over their own it is other words for it, and another person's goes for it, of which a note tells. */
-  #comment(address: string, text: string | null): void {
+  #comment(address: string, given: string | null): void {
     const { sheet, at, notes } = this.#remarked(address);
     const [first] = notes;
-    if (text !== null && text.trim() === "") throw new Unread("text_empty", "A comment has words: null takes the one that stands there out.");
+    if (given !== null && given.trim() === "") throw new Unread("text_empty", "A comment has words: null takes the one that stands there out.");
     const was = notes.flatMap(remarksIn);
-    // As it stands, or as its line has it.
-    if (text !== null && (text === was[0]?.text || text === first?.text)) return;
-    const own = first !== undefined && first.author.trim() === this.#by.author.trim();
-    const words = own && first.heads?.[0]?.at === 0 && text?.startsWith(first.text.slice(0, first.heads[0].from)) === true ? text.slice(first.heads[0].from) : text;
+    const isOwn = first !== undefined && first.author.trim() === this.#by.author.trim();
+    if (!isOwn) {
+      this.#says(sheet, at, given, first);
+      if (given === null || was.length === 0) return;
+      const said = was.map((r) => `${r.author.trim() === "" ? "Somebody without a name" : r.author.trim()} wrote "${r.text}"`).join(", and ");
+      const name = this.#by.author.trim();
+      return void this.notes.push({ code: "comment_replaced", line: `note:${addressOf(sheet, at)}`, said: `The comment on ${addressOf(sheet, at)} is ${name === "" ? "nobody's by name" : `by ${name}`} now, in place of what stood there: ${said}. To leave that and answer it, give { answer: "${addressOf(sheet, at)}", text }.` });
+    }
+    const [head, next] = [first.heads?.[0]?.at === 0 ? first.heads[0].from : 0, first.heads?.find((h) => h.at > 0)?.at];
+    // The whole of a note may be given, with the writer's name over it and the answers under it, which stay.
+    let words = given?.replace(/\r\n?/gu, "\n") ?? null;
+    if (words !== null && head > 0 && words.startsWith(first.text.slice(0, head))) words = words.slice(head);
+    if (words !== null && next !== undefined && words.endsWith(`\n${first.text.slice(next)}`)) words = words.slice(0, -(first.text.length - next + 1));
+    if (words === was[0]?.text) return;
     this.#says(sheet, at, words, first);
-    if (text === null || own || was.length === 0) return;
-    const said = was.map((r) => `${r.author.trim() === "" ? "Somebody without a name" : r.author.trim()} wrote "${r.text}"`).join(", and ");
-    this.notes.push({ code: "comment_replaced", line: `note:${addressOf(sheet, at)}`, said: `The comment on ${addressOf(sheet, at)} is ${this.#by.author.trim() === "" ? "nobody's by name" : `by ${this.#by.author.trim()}`} now, in place of what stood there: ${said}. To leave that and answer it, give { answer: "${addressOf(sheet, at)}", text }.` });
+    // Another program may have left an answer as plain words of the note.
+    const own = was[0]?.text ?? "";
+    const lost = words === null || first.threaded ? null : /\n(\S[^\n]{0,60}):\n(?=[^\n])/u.exec(own);
+    if (lost !== null && words?.includes(lost[0]) !== true)
+      this.notes.push({ code: "comment_replaced", line: `note:${addressOf(sheet, at)}`, said: `The comment on ${addressOf(sheet, at)} has other words, and what stood under "${lost[1]}:" went with the old ones, which may have been somebody's answer: ${own.slice(lost.index + 1)}` });
   }
 
   #answer(address: string, text: string): void {
@@ -562,7 +598,8 @@ class Plan {
     this.#says(sheet, at, text, first, true);
   }
 
-  #says(sheet: string, at: string, text: string | null, first: CellNote | undefined, answers = false): void {
+  #says(sheet: string, at: string, given: string | null, first: CellNote | undefined, answers = false): void {
+    const text = given?.replace(/\r\n?/gu, "\n") ?? null;
     const by = { author: this.#by.author, date: this.#by.now.toISOString().slice(0, 22) };
     this.beside.push({ kind: "note", sheet, at, text, expect: first?.text ?? null, by, ...(answers ? { answer: true } : {}), from: this.#fromHere(sheet, `note on ${at}: ${text ?? ""}`) });
   }

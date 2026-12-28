@@ -9,7 +9,7 @@ import { foldLookalikes } from "@agentic-office/contracts/fold";
 import { PartPlan } from "../deck-write/parts.ts";
 import { linkTarget, writeLinks, type LinkWrite } from "../sheet-write/links.ts";
 import { noteAfter, writeNotes, type NoteWrite } from "../sheet-write/notes.ts";
-import { noteUnder, Threads } from "../sheet-write/threads.ts";
+import { noteUnder, People, Threads } from "../sheet-write/threads.ts";
 import { relationshipsOf } from "../opc/index.ts";
 import { tokensOf } from "../refs/sheet-xml.ts";
 import { relOfType } from "../sml/book-parts.ts";
@@ -94,10 +94,11 @@ function threadWrite(threads: Threads, n: Item & { readonly by: NonNullable<Item
   }
   const [words, as] = [n.text, asOf(n, notes[0])];
   const [first = "", ...answers] = notes.map((x) => x.text);
-  if (as === "answer") return threads.answer(row, col, words, n.by) ? { row, col, text: noteUnder(under, [first, ...answers, words]), author: "" } : null;
+  const author = `tc=${threads.idOn(row, col) ?? ""}`;
+  if (as === "answer") return threads.answer(row, col, words, n.by) ? { row, col, text: noteUnder(under, [first, ...answers, words]), author } : null;
   if (as === "words") {
     threads.reword(row, col, words);
-    return { row, col, text: noteUnder(under, [words, ...answers]), author: "" };
+    return { row, col, text: noteUnder(under, [words, ...answers]), author };
   }
   threads.remove(row, col);
   return { row, col, text: noteUnder(under, [words]), author: `tc=${threads.start(row, col, words, n.by)}`, as };
@@ -137,6 +138,7 @@ export function applyNotes(
 ): NotesDone | Failed {
   const plan = new PartPlan(draft.doc);
   const used: string[] = [];
+  const people = new People(plan, draft.model, used);
   const facts: SheetNoteFact[] = [];
   const declared: NonNullable<SheetEffect["notes"]>[number][] = [];
   for (const o of ops) {
@@ -159,10 +161,13 @@ export function applyNotes(
       const [old] = stands;
       const write: NoteWrite = { row, col, text: n.text, author: n.by?.author ?? n.author ?? author, ...(n.by === undefined || old === undefined ? {} : { as: asOf(n, old) }) };
       if (old?.threaded === true && n.by !== undefined) {
-        threads ??= new Threads(plan, draft.model, sheet, used);
-        const own = threadWrite(threads, { ...n, by: n.by }, stands, noteBelow(draft, sheet, row, col));
+        threads ??= new Threads(plan, sheet, people);
+        const below = noteBelow(draft, sheet, row, col);
+        // A program that knows threads alone keeps no note under one.
+        if (below === null) had.delete(`${row},${col}`);
+        const own = threadWrite(threads, { ...n, by: n.by }, stands, below);
         if (own === null) return bad(o.index, `notes[${k}].at`, "the comment has no id that an answer could name", "a new comment on the cell");
-        writes.push(own);
+        if (below !== null || own.text !== null) writes.push(own);
       } else writes.push(write);
       const did = n.text === null ? "deleted" : c.had ? "changed" : "added";
       const at = `${columnLetters(n.at.col)}${n.at.row}`;
@@ -176,6 +181,7 @@ export function applyNotes(
     if (links.length > 0) writeLinks(plan, sheet, links);
     if (writes.length > 0) writeNotes(plan, sheet, writes, had, used);
   }
+  people.finish();
   const built = plan.build();
   if (!built.ok)
     return {

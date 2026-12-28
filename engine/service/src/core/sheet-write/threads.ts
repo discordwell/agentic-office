@@ -35,50 +35,67 @@ function guid(seed: string, text: string): string {
 /** The prefix the elements of a part go by, "" or "x:". */
 const prefixIn = (t: XmlTokens): string => /^[^:]*:/u.exec(tagName(t, t.root))?.[0] ?? "";
 
-/** The id of a person of the workbook, who is put on its list where nobody of that name is. */
-function personId(plan: PartPlan, book: WorkbookModel, author: string, used: string[]): string {
-  const list = relOfType(relationshipsOf(plan.doc, book.part), "person")?.part;
-  const t = list == null ? null : plan.tokens(list);
-  const known = t === null ? undefined : childrenNamed(t, t.root, "person").find((p) => attribute(t, p, "displayName") === author);
-  const id = t === null || known === undefined ? undefined : attribute(t, known, "id");
-  if (id !== undefined) return id;
-  const own = guid(`person ${author}`, t?.source ?? "");
-  const p = t === null ? "" : prefixIn(t);
-  const person = `<${p}person displayName=${Q(author)} id="${own}" userId=${Q(author)} providerId="None"/>`;
-  if (t !== null && list != null) plan.splice(list, lastChild(t, t.root, person));
-  else {
-    const part = nextPartName(plan.doc, "/xl/persons/", "person", "xml", used);
-    used.push(part);
-    plan.add(part, `${XML_DECLARATION}<personList xmlns="${THREADED}">${person}</personList>`, PERSON_TYPE);
-    plan.relate(book.part, PERSON_REL, { part });
+/** The people of a workbook, who write in its threads: each once, whichever sheets they write on. */
+export class People {
+  readonly #plan: PartPlan;
+  readonly #book: WorkbookModel;
+  readonly #used: string[];
+  readonly #list: PartName | null;
+  readonly #t: XmlTokens | null;
+  readonly #ids = new Map<string, string>();
+  #fresh = "";
+
+  constructor(plan: PartPlan, book: WorkbookModel, used: string[]) {
+    [this.#plan, this.#book, this.#used] = [plan, book, used];
+    this.#list = relOfType(relationshipsOf(plan.doc, book.part), "person")?.part ?? null;
+    this.#t = this.#list === null ? null : plan.tokens(this.#list);
   }
-  return own;
+
+  /** The id of a person, who is put on the list where nobody of that name is. */
+  id(author: string): string {
+    const t = this.#t;
+    const known = t === null ? undefined : childrenNamed(t, t.root, "person").find((p) => attribute(t, p, "displayName") === author);
+    const id = (t === null || known === undefined ? undefined : attribute(t, known, "id")) ?? this.#ids.get(author);
+    if (id !== undefined) return id;
+    const own = guid(`person ${author}`, (t?.source ?? "") + this.#fresh);
+    this.#ids.set(author, own);
+    this.#fresh += `<${t === null ? "" : prefixIn(t)}person displayName=${Q(author)} id="${own}" userId=${Q(author)} providerId="None"/>`;
+    return own;
+  }
+
+  finish(): void {
+    if (this.#fresh === "") return;
+    if (this.#t !== null && this.#list !== null) return this.#plan.splice(this.#list, lastChild(this.#t, this.#t.root, this.#fresh));
+    const part = nextPartName(this.#plan.doc, "/xl/persons/", "person", "xml", this.#used);
+    this.#used.push(part);
+    this.#plan.add(part, `${XML_DECLARATION}<personList xmlns="${THREADED}">${this.#fresh}</personList>`, PERSON_TYPE);
+    this.#plan.relate(this.#book.part, PERSON_REL, { part });
+  }
 }
 
 /** The threads of a sheet that has some. */
 export class Threads {
   readonly #plan: PartPlan;
-  readonly #book: WorkbookModel;
   readonly #part: PartName;
   readonly #t: XmlTokens;
-  readonly #used: string[];
-  readonly #people = new Map<string, string>();
+  readonly #people: People;
   #fresh = "";
 
-  constructor(plan: PartPlan, book: WorkbookModel, sheet: SheetModel, used: string[]) {
+  constructor(plan: PartPlan, sheet: SheetModel, people: People) {
     const part = relOfType(relationshipsOf(plan.doc, sheet.part), "threadedComment")?.part;
     if (part == null) throw new RangeError(`${sheet.name} has no threads`);
-    [this.#plan, this.#book, this.#part, this.#t, this.#used] = [plan, book, part, plan.tokens(part), used];
+    [this.#plan, this.#part, this.#t, this.#people] = [plan, part, plan.tokens(part), people];
   }
 
   /** A cell's comments, the first one first. */
   #on(row: number, col: number): number[] {
-    return childrenNamed(this.#t, this.#t.root, "threadedComment").filter((el) => attribute(this.#t, el, "ref") === cellText(row, col));
+    const all = childrenNamed(this.#t, this.#t.root, "threadedComment").filter((el) => attribute(this.#t, el, "ref") === cellText(row, col));
+    const isAnswer = (el: number): boolean => attribute(this.#t, el, "parentId") !== undefined;
+    return [...all.filter((el) => !isAnswer(el)), ...all.filter(isAnswer)];
   }
 
   #put(row: number, col: number, text: string, by: WrittenBy, parent?: string): string {
-    const person = this.#people.get(by.author) ?? personId(this.#plan, this.#book, by.author, this.#used);
-    this.#people.set(by.author, person);
+    const person = this.#people.id(by.author);
     const [ref, p] = [cellText(row, col), prefixIn(this.#t)];
     const id = guid(`comment ${ref} ${parent ?? ""} ${by.author} ${by.date} ${text}`, this.#t.source + this.#fresh);
     this.#fresh += `<${p}threadedComment ref="${ref}" dT="${by.date}" personId="${person}" id="${id}"${parent === undefined ? "" : ` parentId="${parent}"`}>${this.#words(text)}</${p}threadedComment>`;
@@ -90,10 +107,15 @@ export class Threads {
     return `<${p}text xml:space="preserve">${xstring(text)}</${p}text>`;
   }
 
+  /** The id of a cell's comment, by which its answers and its note name it. */
+  idOn(row: number, col: number): string | undefined {
+    const [first] = this.#on(row, col);
+    return first === undefined ? undefined : attribute(this.#t, first, "id");
+  }
+
   /** An answer under a cell's comment; false where that has no id to answer to. */
   answer(row: number, col: number, text: string, by: WrittenBy): boolean {
-    const [first] = this.#on(row, col);
-    const id = first === undefined ? undefined : attribute(this.#t, first, "id");
+    const id = this.idOn(row, col);
     if (id === undefined) return false;
     this.#put(row, col, text, by, id);
     return true;

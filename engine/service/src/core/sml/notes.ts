@@ -12,7 +12,7 @@ import { attr, isEl, kid, kids } from "./xml.ts";
 export const THREADED = "http://schemas.microsoft.com/office/spreadsheetml/2018/threadedcomments";
 
 /** A person's name as its note's line shows it: a line break in it is a space, so that it does not end the line. */
-const nameOf = (name: string): string => name.replace(/\s*[\n\r]+\s*/gu, " ");
+export const nameOf = (name: string): string => name.replace(/\s*[\n\r]+\s*/gu, " ");
 
 /** Which signs of a note's words are bold, as Excel makes a writer's name over them. */
 const boldIn = (t: XmlTokens, text: number): boolean[] =>
@@ -24,8 +24,9 @@ const boldIn = (t: XmlTokens, text: number): boolean[] =>
   });
 
 /**
- * The names over a note's words, each on a line of its own with words under it. The first is its author's; one further
- * down is over an answer, and is bold or an author of the sheet's notes.
+ * The names over a note's words, each on a line of its own with words under it. The first is its author's. One further
+ * down is over an answer where it is bold with the line's break before it, as an answer is written, or bold and the name
+ * of one of the sheet's authors: a heading in bold, and a name that somebody only quotes, are words of the note.
  */
 function headsIn(text: string, author: string, bold: readonly boolean[], authors: ReadonlySet<string>): NoteHead[] {
   const heads: NoteHead[] = [];
@@ -34,7 +35,7 @@ function headsIn(text: string, author: string, bold: readonly boolean[], authors
     const from = at + line.length + 1;
     const name = nameOf(/^(\S(?:.*\S)?):\s*$/u.exec(line)?.[1] ?? "");
     const isBold = bold.length === text.length && bold.slice(at, at + name.length).every(Boolean);
-    if (name !== "" && text.slice(from).trim() !== "" && (at === 0 ? name === author : isBold || authors.has(name))) heads.push({ author: name, at, from });
+    if (name !== "" && text.slice(from).trim() !== "" && (at === 0 ? name === author : isBold && (bold[at - 1] === true || authors.has(name)))) heads.push({ author: name, at, from });
     at = from;
   }
   return heads;
@@ -91,7 +92,10 @@ export function readThreaded(
   persons: ReadonlyMap<string, string>,
 ): Note[] {
   if (!isEl(t, t.root, "ThreadedComments", THREADED)) return [];
-  return kids(t, t.root, "threadedComment", THREADED).flatMap((c): Note[] => {
+  // A comment comes before its answers, in whatever order the file has them.
+  const all = kids(t, t.root, "threadedComment", THREADED);
+  const isAnswer = (c: number): boolean => attr(t, c, "parentId") !== undefined;
+  return [...all.filter((c) => !isAnswer(c)), ...all.filter(isAnswer)].flatMap((c): Note[] => {
     const at = cellOf(attr(t, c, "ref")?.split(":")[0]);
     if (at === null) return [];
     const text = kid(t, c, "text", THREADED);
