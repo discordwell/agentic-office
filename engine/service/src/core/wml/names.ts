@@ -7,6 +7,7 @@ import {
   decodeAttribute,
   earlier,
   others,
+  stirred,
   type Copied,
   OFFICE_PREFIXES,
   tagName,
@@ -65,7 +66,7 @@ export function nameElements(t: XmlTokens): Named {
   const had = NAMED.get(t);
   if (had !== undefined) return had;
   const from = earlier(t, (was) => NAMED.get(was));
-  const [name, scope] = from === null ? [[], []] : [spread(from.was.name, from.copied, t.count, ""), spread(from.was.scope, from.copied, t.count, undefined)];
+  const [name, scope] = from === null ? [[], []] : [spread(from.was.name, from.copied, t.count), spread(from.was.scope, from.copied, t.count)];
   const named = { t, name, scope };
   const seen: Seen = new Map();
   for (const [a, b] of others(from?.copied ?? [], t.count, (c) => c.at)) nameNew(named, a, b, seen);
@@ -73,15 +74,19 @@ export function nameElements(t: XmlTokens): Named {
   return named;
 }
 
-/** The old values where they stand now, and `none` in the places between them. */
-function spread<T>(was: readonly T[], copied: readonly Copied[], count: number, none: T): T[] {
+/** The old values where they stand now, and any in the places between them. */
+function spread<T>(was: readonly T[], copied: readonly Copied[], count: number): T[] {
+  if (was.length === count) {
+    const out = was.slice();
+    for (const c of copied) if (c.at !== c.from) for (let i = c.from; i < c.to; i++) out[c.at + i - c.from] = was[i] as T;
+    return out;
+  }
   const parts: T[][] = [];
   let at = 0;
   for (const c of copied) {
-    parts.push(new Array<T>(c.at - at).fill(none), was.slice(c.from, c.to));
+    parts.push(new Array<T>(c.at - at).fill(was[0] as T), was.slice(c.from, c.to));
     at = c.at + c.to - c.from;
   }
-  parts.push(new Array<T>(count - at).fill(none));
   return ([] as T[]).concat(...parts);
 }
 
@@ -125,29 +130,54 @@ export function placesOf(n: Named, name: string): readonly number[] {
 }
 
 function placesIn(n: Named): ReadonlyMap<string, readonly number[]> {
-  const from = earlier(n.t, (was) => PLACES.get(NAMED.get(was) ?? n));
-  const all = new Map<string, number[]>();
-  for (const [name, was] of from?.was ?? []) {
-    const now: number[] = [];
-    let k = 0;
-    for (const c of from?.copied ?? []) {
-      while (k < was.length && (was[k] ?? 0) < c.from) k++;
-      for (; k < was.length && (was[k] ?? 0) < c.to; k++) now.push((was[k] ?? 0) - c.from + c.at);
-    }
-    if (now.length > 0) all.set(name, now);
-  }
-  const fresh = new Set<number[]>();
-  for (const [a, b] of others(from?.copied ?? [], n.name.length, (c) => c.at))
+  const from = earlier(n.t, (was) => {
+    const places = PLACES.get(NAMED.get(was) ?? n);
+    return places === undefined ? undefined : { places, count: was.count };
+  });
+  const copied = from?.copied ?? [];
+  const fresh = new Map<string, number[]>();
+  for (const [a, b] of others(copied, n.name.length, (c) => c.at))
     for (let i = a; i < b; i++) {
       const own = n.name[i] ?? "";
       if (own === "") continue;
-      const at = all.get(own) ?? [];
-      all.set(own, at);
-      at.push(i);
-      fresh.add(at);
+      const at = fresh.get(own);
+      if (at === undefined) fresh.set(own, [i]);
+      else at.push(i);
     }
-  if (from !== null) for (const at of fresh) at.sort((a, b) => a - b);
+  if (from === null) return fresh;
+  const all = new Map<string, readonly number[]>(fresh);
+  const { from: a, to: b } = stirred(copied, from.was.count);
+  for (const [name, was] of from.was.places) {
+    const own = fresh.get(name) ?? [];
+    const [i, j] = [countBelow(was, a), countBelow(was, b)];
+    if (i === j && own.length === 0) all.set(name, was);
+    else {
+      const now = [...was.slice(0, i), ...[...movedOf(was, i, j, copied), ...own].sort((x, y) => x - y), ...was.slice(j)];
+      if (now.length > 0) all.set(name, now);
+    }
+  }
   return all;
+}
+
+/** How many of the places, in order, are before token `at`. */
+function countBelow(places: readonly number[], at: number): number {
+  let [low, high] = [0, places.length];
+  while (low < high) {
+    const mid = (low + high) >> 1;
+    if ((places[mid] ?? 0) < at) low = mid + 1;
+    else high = mid;
+  }
+  return low;
+}
+
+/** The places from the i-th to the j-th that are copied, where they are now. */
+function movedOf(was: readonly number[], i: number, j: number, copied: readonly Copied[]): number[] {
+  const now: number[] = [];
+  for (const c of copied) {
+    while (i < j && (was[i] ?? 0) < c.from) i++;
+    for (; i < j && (was[i] ?? 0) < c.to; i++) now.push((was[i] ?? 0) - c.from + c.at);
+  }
+  return now;
 }
 
 /** Where the elements with any of these names stand, in the part's order. */

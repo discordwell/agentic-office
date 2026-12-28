@@ -606,6 +606,7 @@ function movedBlocks(was: Flat, story: Story, from: Mark): ViewBlock[] {
     const [a, b] = [was.story.blocks[k], story.blocks[k]];
     if (a !== undefined && b !== undefined && a !== b) pair(a, b);
   }
+  if (now.size === 0) return was.blocks.slice(from.view);
   const of = <T extends object>(x: T): T => (now.get(x) as T | undefined) ?? x;
   return was.blocks.slice(from.view).map((v): ViewBlock => {
     const s = v.source;
