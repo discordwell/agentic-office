@@ -5,7 +5,8 @@ import { parseSlide } from "@agentic-office/service/ao/deck";
 import type { Paths } from "@agentic-office/host/state";
 import { leftUntrue, savedUntrue, sumsSaid, today, type LeftUntrue } from "../left-untrue.ts";
 import { NO_FAULT, NO_OVERFLOW } from "./last-lines.ts";
-import { baseFrom, knownOf, type DeckBase } from "./folder.ts";
+import { knownOf, type DeckBase } from "./folder.ts";
+import { baseFrom } from "./on-disk.ts";
 
 export const deckPlacesOf = (b: DeckBase): Place[] =>
   deckPlaces(

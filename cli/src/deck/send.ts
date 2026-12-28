@@ -8,7 +8,7 @@ import type { DeckApplied, RefusalReason } from "@agentic-office/contracts";
 import { doing } from "@agentic-office/service/ao";
 import { isMasterOp } from "./diff-master.ts";
 import { OPS_KEY, sentAs, stepOf, TOOL_ORDER, type Change, type Step } from "./change.ts";
-import type { DeckTool, DeckTurn } from "./engine.ts";
+import type { DeckTool, DeckTurn } from "./turn.ts";
 import { pieceNames, resolvedText, saidText, slideNames } from "./made-names.ts";
 import { namedOp } from "./named-op.ts";
 import { joinedWhy, reasonOf } from "./reasons.ts";

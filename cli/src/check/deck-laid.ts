@@ -10,7 +10,7 @@ import type { DrawnDeck } from "../deck/drawn.ts";
 import { keepOpened, standingIn } from "../deck/faults.ts";
 import type { DeckBase, Layout } from "../deck/folder.ts";
 import { faultLines } from "../deck/last-lines.ts";
-import { laidOut } from "../deck/laid-out.ts";
+import { laidOut } from "../deck/on-disk.ts";
 import { deckLeft } from "../deck/left-faults.ts";
 import { pairOf } from "../deck/overlaps.ts";
 import { keptAnew } from "../deck/opened-again.ts";

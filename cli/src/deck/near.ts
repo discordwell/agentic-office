@@ -14,7 +14,8 @@ import type { Said } from "../verbs.ts";
 import { pagesOf } from "../xlsx/look.ts";
 import { viewsOf } from "./departs.ts";
 import { nearEdges } from "./drawn.ts";
-import { openDeckTurn, wholeProjection } from "./engine.ts";
+import { openDeckTurn } from "./engine.ts";
+import { wholeProjection } from "./turn.ts";
 import { inksOf } from "./image-parts.ts";
 import { leavingNoFolder } from "./look-at.ts";
 

@@ -2,9 +2,6 @@
 // pass added, or that slide's whole old one. The pass before could not delete it, as the piece is copied from there, and
 // laid its lines out again: they are taken out of the folder's file once more, and the next pass deletes the piece once
 // its copy stands. A deletion that waits for a line refused for good too stays refused.
-import { rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
-import type { Paths } from "@agentic-office/host/state";
 import { allPieces, parseSlide, type SlideDoc } from "@agentic-office/service/ao/deck";
 import type { Change, Problem } from "./change.ts";
 import { knownOf, type DeckBase, type SlideBase } from "./folder.ts";
@@ -80,11 +77,4 @@ export function cutLater(
     return cut === null;
   });
   return { refused: left, texts };
-}
-
-/** Those files as the next pass is to read them, written into the folder. */
-export function layCuts(p: Paths, texts: CutLater["texts"]): void {
-  for (const [file, text] of texts)
-    if (text === null) rmSync(join(p.folder, file), { force: true });
-    else writeFileSync(join(p.folder, file), text);
 }

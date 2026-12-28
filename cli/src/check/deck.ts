@@ -4,7 +4,7 @@ import { pairedPlaces, shareAWord, toFillIn, untrueIn, wrongInNew, type FileName
 import { untrueFindings, cut, deckAlone, deckChange, slidesNow, slideWords, unreadXml, type DeckRead, type Finding } from "@agentic-office/service/ao/check";
 import { isAnother } from "../deck/another-deck.ts";
 import { deckSaid } from "../deck/deck-said.ts";
-import { DeckUnreadable } from "../deck/engine.ts";
+import { DeckUnreadable } from "../deck/turn.ts";
 import { deckPlacesOf } from "../deck/left-untrue.ts";
 import { plainLine } from "../deck/plain-line.ts";
 import { today } from "../left-untrue.ts";

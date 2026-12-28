@@ -1,6 +1,6 @@
 // The languages a deck's text is marked in, and where: deck.md names each with its slides and notes, so a language set
 // by its line is checked without the package, and the receipt of a language set names the words that stay in another.
-import { readFileSync } from "node:fs";
+import { ranges } from "@agentic-office/service/ao/deck";
 import { DEFAULT_LIMITS, openPackage, partXml } from "@agentic-office/service/core";
 import {
   readDeck,
@@ -10,7 +10,6 @@ import {
   type PieceModel,
   type TextBody,
 } from "@agentic-office/service/core/pml";
-import { spans } from "../limit.ts";
 import type { Change } from "./change.ts";
 
 type Xml = (part: string) => string;
@@ -37,7 +36,7 @@ const deep = (ps: readonly PieceModel[]): PieceModel[] =>
   ps.flatMap((p) => [p, ...deep(p.children)]);
 
 const slidesText = (ns: readonly number[]): string =>
-  `slide${ns.length === 1 ? "" : "s"} ${spans(ns).replaceAll(",", ", ")}`;
+  `slide${ns.length === 1 ? "" : "s"} ${ranges(ns)}`;
 
 /** deck.md's line of the languages the text is marked in, the most used first, each with its slides and notes. */
 export function languagesLine(deck: DeckModel, xml: Xml): string {
@@ -69,9 +68,9 @@ export function languagesLine(deck: DeckModel, xml: Xml): string {
   return `The text's languages, by its words: ${parts.join("; ")}.`;
 }
 
-/** The words of the deck at `path` marked in another language than `lang`, and how to mark them in it too; "" for none. */
-function inOthers(path: string, lang: string): string {
-  const opened = openPackage(new Uint8Array(readFileSync(path)), DEFAULT_LIMITS, ["presentation"]);
+/** The words of the deck marked in another language than `lang`, and how to mark them in it too; "" for none. */
+function inOthers(file: Uint8Array, lang: string): string {
+  const opened = openPackage(file, DEFAULT_LIMITS, ["presentation"]);
   const deck = opened.ok ? readDeck(opened.doc) : null;
   if (!opened.ok || deck?.ok !== true) return "";
   const words = wordsByLanguage(slideParts(deck.model), (part) => {
@@ -88,10 +87,10 @@ function inOthers(path: string, lang: string): string {
   return `${others.join("; ")}: to mark every word ${lang}, write \`language: ${lang}, all words\``;
 }
 
-/** Written changes told with the words that stay in another language than the one deck.md's line set. */
-export const languagesTold = (path: string, written: readonly Change[]): readonly Change[] =>
+/** Written changes told with the words of `file` that stay in another language than the one deck.md's line set. */
+export const languagesTold = (file: () => Uint8Array, written: readonly Change[]): readonly Change[] =>
   written.map((c) => {
     const lang = (c.op.file as { readonly language?: string } | undefined)?.language;
-    const then = c.tool !== "deck.style" || lang === undefined ? "" : inOthers(path, lang);
+    const then = c.tool !== "deck.style" || lang === undefined ? "" : inOthers(file(), lang);
     return then === "" ? c : { ...c, then };
   });

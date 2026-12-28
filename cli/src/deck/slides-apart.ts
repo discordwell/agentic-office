@@ -1,10 +1,8 @@
 // Several slides typed in one file, each under a head line of its own, `# slide · layout "Title Only"`, as a Markdown
 // deck is written: each goes into a file of its own, in their order, before a save reads the folder, which holds a file
 // a slide. In one file the last slide's title and content took the place of the others', whose words were lost.
-import { join } from "node:path";
-import { writeAtomic, type Paths } from "@agentic-office/host/state";
 import type { Noted } from "./change.ts";
-import { folderNow, type DeckBase } from "./folder.ts";
+import type { DeckBase } from "./folder.ts";
 
 const HEAD = /^#\s*(?:\{([0-9a-z]+)\}\s*)?slide\b/iu;
 const RULE = /^\s*(?:-{3,}|\*{3,}|_{3,})\s*$/u;
@@ -38,16 +36,20 @@ function namesAfter(file: string, count: number, names: readonly string[]): read
   return Array.from({ length: count }, (_, k) => `${free ? short : stem}${letters(k)}.md`);
 }
 
-/** Puts each slide typed in another's file into one of its own, and says so. */
-export function slidesApart(p: Paths, base: DeckBase): readonly Noted[] {
-  const now = folderNow(p);
-  return [...now].flatMap(([file, text]) => {
+/** The folder's files with each slide typed in another's file in one of its own, and what the save says of it. */
+export function slidesApart(
+  given: ReadonlyMap<string, string>,
+  base: DeckBase,
+): { readonly files: ReadonlyMap<string, string>; readonly noted: readonly Noted[] } {
+  const files = new Map(given);
+  const noted = [...given].flatMap(([file, text]): Noted[] => {
     if (!file.startsWith("slides/") || text === base.files[file]) return [];
     const [own = [], ...others] = slidesIn(text, base);
     if (others.length === 0) return [];
-    const names = namesAfter(file, others.length, [...now.keys()]);
-    others.forEach((lines, k) => writeAtomic(join(p.folder, names[k] ?? ""), `${lines.join("\n")}\n`));
-    writeAtomic(join(p.folder, file), `${own.join("\n")}\n`);
+    const names = namesAfter(file, others.length, [...given.keys()]);
+    others.forEach((lines, k) => files.set(names[k] ?? "", `${lines.join("\n")}\n`));
+    files.set(file, `${own.join("\n")}\n`);
     return [{ at: { file, line: 1 }, note: `the ${others.length + 1} slides typed in this file are read as a file each, the others ${names.join(", ")}` }];
   });
+  return { files, noted };
 }

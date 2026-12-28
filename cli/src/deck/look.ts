@@ -23,7 +23,8 @@ import { pathsOf, readHost } from "@agentic-office/host/state";
 import type { Drawings, Said } from "../verbs.ts";
 import { deckOf, emptiedNote, emptiedSlides } from "./emptied.ts";
 import { crowdedFeet, crowdedNote } from "./footer-gap.ts";
-import { openDeckTurn, type DeckTurn } from "./engine.ts";
+import { openDeckTurn } from "./engine.ts";
+import type { DeckTurn } from "./turn.ts";
 import {
   clearDrawings,
   deckLookAt,

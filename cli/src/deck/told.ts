@@ -104,7 +104,7 @@ export function told(
     readonly last: (line: string) => boolean;
   },
 ): Said & { readonly lower: ReadonlySet<string>; readonly flagged: boolean } {
-  const own = languagesTold(p.file, ownTold(figuresTold(groundsTold(x.sent), base, layout), layout));
+  const own = languagesTold(() => new Uint8Array(readFileSync(p.file)), ownTold(figuresTold(groundsTold(x.sent), base, layout), layout));
   const atOpen = ownAtOpen(p);
   const settled = new Set([...x.touched].filter((a) => !x.filling.has(a)));
   const bands = x.failed.length > 0 ? { said: [], asFull: new Set<string>(), stood: new Set<string>() } : bandLines(base, layout, settled, x.ink, (a) => atOpen?.signs.has(a) === true);

@@ -6,7 +6,7 @@ import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
 import { folderDiff } from "./deck/diff-deck.ts";
-import { folderNow, readBase } from "./deck/folder.ts";
+import { folderNow, readBase } from "./deck/on-disk.ts";
 import { pathsOf } from "@agentic-office/host/state";
 import { copied, removeCopies } from "./testing/files.ts";
 import { TASKS } from "./testing/tasks.ts";

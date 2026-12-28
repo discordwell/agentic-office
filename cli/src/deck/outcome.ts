@@ -6,14 +6,6 @@
 // others is put back too and written again without those others, so a line the receipt says is not written is not
 // in the file. A receipt that says no line was written is so of a file as it was.
 import type { VersionId } from "@agentic-office/files";
-import { DiskVersionDoor } from "@agentic-office/host/door";
-import {
-  readUndos,
-  writeUndos,
-  type HostRecord,
-  type Paths,
-  type Undo,
-} from "@agentic-office/host/state";
 import type { Change } from "./change.ts";
 import type { DeckBase, Layout } from "./folder.ts";
 import { unheldOf, type Already, type ReadBack, type Respelled, type Unheld } from "./held.ts";
@@ -28,19 +20,18 @@ export interface Turned {
   readonly after: VersionId;
 }
 
-/**
- * A pass's lines to read back: `before` the file's version before the pass, `joins` the first pass's undo record when
- * this is the second.
- */
+/** A pass's lines to read back, over the file it writes. */
 export interface Pass<T extends Turned> {
-  readonly p: Paths;
-  readonly host: HostRecord;
   readonly base: DeckBase;
   /** The agent's files as the save read them. */
   readonly mine: ReadonlyMap<string, string>;
   readonly turned: T;
+  /** The file's version before the pass. */
   readonly before: VersionId;
-  readonly joins: Undo | null;
+  /** The pass wrote the file, which is at `after` now. */
+  readonly wrote: (after: VersionId) => void;
+  /** The file put back to its bytes before the pass, as if the pass had not been. */
+  readonly putBack: () => Promise<void>;
   /** The file laid out as it is on disk now, in a turn of its own that keeps the versions named. */
   readonly layOut: (keep: readonly VersionId[]) => Promise<Layout>;
   /**
@@ -61,8 +52,6 @@ export interface Outcome<T extends Turned> {
   /** The agent's files, each new piece's line with the anchor its add gave. */
   readonly agent: ReadonlyMap<string, string>;
   readonly after: VersionId;
-  /** The undo record the save has left, which a second pass widens. */
-  readonly wrote: Undo | null;
   /** Whether the pass wrote the file and put it back, since the file held none of its lines. */
   readonly putBack: boolean;
   /** The turn whose writes the file holds. */
@@ -109,22 +98,6 @@ function outcomeOf(sent: Sent, failed: readonly string[], r: ReadBack): Read {
 /** A quiet change is a step of another (a section set again), so it holds no line of its own. */
 const holdsNone = (done: Sent): boolean => done.written.every((c) => c.quiet === true);
 
-/** The pass's undo record, written once the pass moved the file: the first pass's widened to both. */
-function undoOf(x: Pass<Turned>, after: VersionId): Undo | null {
-  if (after === x.before) return x.joins;
-  const wrote = { before: x.joins?.before ?? x.before, after };
-  const undos = readUndos(x.p);
-  writeUndos(x.p, [...(x.joins === null ? undos : undos.slice(0, -1)), wrote]);
-  return wrote;
-}
-
-/** The file put back to its bytes before the pass, and the undo records as they were. */
-async function putBack(x: Pass<Turned>, undos: readonly Undo[]): Promise<void> {
-  const door = new DiskVersionDoor(x.p, x.host.file, null);
-  await door.putBack((await door.read(x.host.file, x.before)).bytes);
-  writeUndos(x.p, undos);
-}
-
 /** A line left out of a pass written again, with what the file held there when it was written. */
 function leftOut(u: Unheld): { change: Change; why: string } {
   const held = u.now === null ? "did not hold it" : `held ${JSON.stringify(u.now)} there`;
@@ -153,7 +126,6 @@ async function readOnce<T extends Turned>(x: Pass<T>, turned: T) {
 }
 
 export async function passOutcome<T extends Turned>(x: Pass<T>): Promise<Outcome<T>> {
-  const undos = readUndos(x.p);
   let turned = x.turned;
   // The lines the pass, written again, left out, each with why.
   const left: { change: Change; why: string }[] = [];
@@ -161,12 +133,12 @@ export async function passOutcome<T extends Turned>(x: Pass<T>): Promise<Outcome
   const late = new Set<Change>();
   for (let k = 0; ; k++) {
     const { after } = turned;
-    const wrote = undoOf(x, after);
+    if (after !== x.before) x.wrote(after);
     // A deletion written before the line written in its place was refused: the pass goes again, the deletion after
     // that line, so it waits for it.
     const early = turned.failed.length === 0 && after !== x.before ? writtenEarly(turned.sent) : [];
     if (early.length > 0 && k < AGAIN) {
-      await putBack(x, undos);
+      await x.putBack();
       for (const c of early) late.add(c.from ?? c);
       turned = await x.again(new Set(left.map((u) => u.change.from ?? u.change)), late);
       continue;
@@ -176,13 +148,13 @@ export async function passOutcome<T extends Turned>(x: Pass<T>): Promise<Outcome
     const done: Sent = { ...read.done, refused: [...read.done.refused, ...left] };
     const some = after !== x.before && !holdsNone(read.done);
     if (some && read.unheld.length > 0 && turned.failed.length === 0 && k < AGAIN) {
-      await putBack(x, undos);
+      await x.putBack();
       left.push(...read.unheld.map(leftOut));
       turned = await x.again(new Set(left.map((u) => u.change.from ?? u.change)), late);
       continue;
     }
     if (!some && after !== x.before) {
-      await putBack(x, undos);
+      await x.putBack();
       return {
         done: { ...done, written: [], applied: [], made: new Map(), pieces: new Map() },
         respelled: [],
@@ -190,12 +162,11 @@ export async function passOutcome<T extends Turned>(x: Pass<T>): Promise<Outcome
         layout: await x.layOut([]),
         agent: x.mine,
         after: x.before,
-        wrote: x.joins,
         putBack: true,
         turned,
       };
     }
     const { respelled, already } = read;
-    return { done, respelled, already, layout, agent, after, wrote, putBack: false, turned };
+    return { done, respelled, already, layout, agent, after, putBack: false, turned };
   }
 }

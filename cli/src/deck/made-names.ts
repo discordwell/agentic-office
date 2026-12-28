@@ -1,7 +1,7 @@
 // What the tokens in a follow-up op stand for once a save's adds have run: each new slide's anchor, each new piece's
 // anchor and name, and those of a new slide's placeholder that its line gives a fact of its own.
 import type { PieceView } from "@agentic-office/contracts";
-import type { DeckTurn } from "./engine.ts";
+import type { DeckTurn } from "./turn.ts";
 import { cellToken, nameToken, paraToken, pieceToken } from "./new-piece.ts";
 import { newToken } from "./new-slide.ts";
 import { reasonOf } from "./reasons.ts";

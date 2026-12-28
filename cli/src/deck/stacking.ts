@@ -5,7 +5,7 @@
 import type { PieceNode } from "@agentic-office/service/ao/deck";
 import { change, sentAs, type Change } from "./change.ts";
 import { keptInOrder } from "./diff-paras.ts";
-import type { DeckTurn } from "./engine.ts";
+import type { DeckTurn } from "./turn.ts";
 import { nameOf } from "./kinds.ts";
 import { pieceKey } from "./new-piece.ts";
 import { kindNamed } from "./new-shape.ts";

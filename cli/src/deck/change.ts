@@ -1,7 +1,7 @@
 // A change the save found in the folder: one op of a typed deck tool, in the tool's own wire form, with the folder
 // line it came from and the words a receipt says of it. The save groups changes by tool into calls (send.ts).
 import type { InchBox } from "@agentic-office/service/ao/deck";
-import type { DeckTool } from "./engine.ts";
+import type { DeckTool } from "./turn.ts";
 import type { Untaken } from "./untaken.ts";
 import type { Stack } from "./stacking.ts";
 import type { StandsAfter } from "./stands-after.ts";

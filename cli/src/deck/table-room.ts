@@ -7,7 +7,7 @@
 import type { DeckApplied, PieceView } from "@agentic-office/contracts";
 import { sizeOf } from "@agentic-office/service/ao/deck";
 import { isHeight, sentAs, type Change } from "./change.ts";
-import type { DeckTurn } from "./engine.ts";
+import type { DeckTurn } from "./turn.ts";
 
 const IN = 914_400;
 /** Pieces this near only touch, as a slide's boxes are rounded: 0.02 in. */

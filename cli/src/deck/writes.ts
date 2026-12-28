@@ -3,7 +3,7 @@
 import { statementText } from "@agentic-office/contracts/results";
 import type { VersionId } from "@agentic-office/files";
 import type { Change } from "./change.ts";
-import type { DeckTurn } from "./engine.ts";
+import type { DeckTurn } from "./turn.ts";
 import type { Turned } from "./outcome.ts";
 import { sendAll } from "./send.ts";
 import type { Holds } from "./waits.ts";
@@ -37,7 +37,7 @@ export async function writes(
   const failed = notSaved ? await failedChecks(t) : [];
   await t.close([before]);
   const unconfirmed = (statement.unconfirmed ?? []).map((u) => u.text);
-  return { t, sent, failed, notSaved, unconfirmed, after: t.door.onDisk().version };
+  return { t, sent, failed, notSaved, unconfirmed, after: t.version() };
 }
 
 /** The words of each check the turn's deck fails, read after a close that wrote nothing for them. */

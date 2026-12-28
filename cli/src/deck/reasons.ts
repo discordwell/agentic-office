@@ -3,7 +3,7 @@
 import type { Refused, RefusalReason } from "@agentic-office/contracts";
 import { renderRefusal } from "@agentic-office/contracts/results";
 import { q, type Change } from "./change.ts";
-import type { DeckTool, DeckTurn } from "./engine.ts";
+import type { DeckTool, DeckTurn } from "./turn.ts";
 
 /** What the folder writes instead, where the engine's reason names a tool's call. */
 const INSTEAD: readonly (readonly [RegExp, string])[] = [
