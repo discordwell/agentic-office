@@ -36,9 +36,9 @@ import { pageWritten } from "../words/write.ts";
 import { copiesOut, Edited, listLess, saidIn, stillDrawn, stillSaid, type Copy } from "./copies.ts";
 import { blackened, isBlack } from "./pictures.ts";
 import { prepared } from "./prepare.ts";
-import { elementsQuieted, partOf, quieted, stillLoud } from "./quiet.ts";
+import { elementsQuieted, marksOwn, partOf, quieted, stillLoud } from "./quiet.ts";
 import { lookSays, refsIn } from "./said.ts";
-import { meets, underOn, type Area, type Kept, type Origin } from "./take.ts";
+import { meets, underOn, type Area, type Kept, type Origin, type Under } from "./take.ts";
 import { Telling } from "./telling.ts";
 import { unusedOut } from "./unused.ts";
 
@@ -174,6 +174,7 @@ export async function blackOut(given: ObjectDoc, model: PdfModel, engine: PdfEng
   const [parts, faces, painted] = [new Set<string>(), new Set<ObjRef>(), new Set<ObjRef>()];
   for (const [index, node] of nodes.entries()) {
     const areas = areasOf(index);
+    if (areas.length === 0 && !marksOwn(doc, node)) continue;
     const under = underOn(doc, node, areas, read.origins.get(index));
     if (areas.length > 0) refused.push(...under.kept.map((k) => ({ ...k, page: index })));
     const pictures = [];
@@ -395,6 +396,7 @@ interface Written {
 /** What the written file, read anew, still has of what went, or shows otherwise than it should. */
 async function proven({ was, now, model, engine, ask, areasOf, taken, marks, tells }: Written): Promise<{ readonly refused: BlackRefusal[]; readonly elsewhere: boolean }> {
   const refused: BlackRefusal[] = [];
+  const saying = new Map<number, Under["saying"]>();
   const nodes = pageTree(now);
   const [before, after] = [await engine.open(was.plain, OPEN_MS), await engine.open(now.plain, OPEN_MS)];
   if ("refused" in before || "refused" in after) return { refused: [{ why: "shown", page: 0, by: "file" }], elsewhere: false };
@@ -403,6 +405,7 @@ async function proven({ was, now, model, engine, ask, areasOf, taken, marks, tel
       const [node, page, areas, boxes] = [nodes[index], model.pages[index], areasOf(index), ask.areas.get(index) ?? []];
       if (node === undefined || page === undefined) return { refused: [{ why: "shown", page: index, by: "file" }], elsewhere: false };
       const left = underOn(now, without(now, node), areas);
+      saying.set(index, left.saying);
       if (left.letters.size + left.splices.length + left.kept.length > 0) refused.push({ why: "shown", page: index, by: "left" });
       for (const i of left.images) if (!(await isBlack(now, i, areas, engine))) refused.push({ why: "packed", page: index });
       if ((await after.chars(index)).some((c) => c.ch.trim() !== "" && c.obj >= 0 && boxes.some((b) => inside(c, b)))) refused.push({ why: "shown", page: index, by: "letters" });
@@ -415,7 +418,8 @@ async function proven({ was, now, model, engine, ask, areasOf, taken, marks, tel
     after.close();
   }
   if (now.revisions.length !== 1) refused.push({ why: "shown", page: 0, by: "file" });
-  const loud = nodes.findIndex((node) => stillLoud(now, node, underOn(now, without(now, node), []).saying, (t) => tells.by(t)));
+  const marksOf = (node: PageNode, i: number): Under["saying"] => saying.get(i) ?? (marksOwn(now, node) ? underOn(now, without(now, node), []).saying : new Set());
+  const loud = nodes.findIndex((node, i) => stillLoud(now, node, marksOf(node, i), (t) => tells.by(t)));
   if (loud >= 0) refused.push({ why: "shown", page: loud, by: "left" });
   const pages = new Set(nodes.flatMap((n) => contentStreams(now, n)));
   const said = new Telling(ask.words);

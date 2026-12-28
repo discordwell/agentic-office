@@ -40,6 +40,19 @@ function textsOf(doc: ObjectDoc, m: Mark): string[] {
   return held.map(textString);
 }
 
+/** Whether a page's content may have marks that say something: it has operators that take a list, or draws forms, which may have them. */
+export function marksOwn(doc: ObjectDoc, node: PageNode): boolean {
+  const forms = dictOf(at(doc, node.resources, "XObject"));
+  return (
+    [...(forms?.values() ?? [])].some((v) => nameOf(at(doc, v, "Subtype")) === "Form") ||
+    contentStreams(doc, node).some((r) => {
+      const data = doc.decoded(r);
+      const text = data instanceof Uint8Array ? Buffer.from(data.buffer, data.byteOffset, data.length) : null;
+      return text !== null && (text.includes("BDC") || text.includes("DP") || text.includes("BMC") || text.includes("MP"));
+    })
+  );
+}
+
 /** The marks of a page written without what they say: all of it where they hold something that goes, else what tells of it. */
 export function quieted(doc: ObjectDoc, { holding, saying }: { readonly holding: ReadonlySet<Mark>; readonly saying: ReadonlySet<Mark> }, tells: (text: string) => boolean): Splice[] {
   return [...new Set([...holding, ...saying])].flatMap((m) => {
