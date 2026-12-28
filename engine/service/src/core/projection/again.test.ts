@@ -1,0 +1,44 @@
+import { describe, expect, it } from "vitest";
+import type { OpenDocument } from "@agentic-office/contracts";
+import { DEFAULT_LIMITS, mainDocumentPart, openPackage, packagePart, replaceParts } from "../opc/index.ts";
+import { docx } from "../wml/docx.fixture.ts";
+import { viewOf } from "./view.ts";
+
+const level = (k: number, text: string): string => `<w:lvl w:ilvl="${k}"><w:start w:val="1"/><w:numFmt w:val="decimal"/><w:lvlText w:val="${text}"/></w:lvl>`;
+const numbering = `<w:abstractNum w:abstractNumId="1">${level(0, "%1.")}${level(1, "%1.%2")}</w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="1"/></w:num>`;
+const styles = '<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style>';
+const p = (k: number, at?: number): string =>
+  `<w:p>${at === undefined ? "" : `<w:pPr><w:numPr><w:ilvl w:val="${at}"/><w:numId w:val="1"/></w:numPr></w:pPr>`}<w:r><w:t>Clause ${k} stands.</w:t></w:r></w:p>`;
+
+function opened(body: string): OpenDocument {
+  const r = openPackage(docx({ body, numbering, styles }), DEFAULT_LIMITS);
+  if (!r.ok) throw new Error(r.refusal.detail);
+  return r.doc;
+}
+function written(doc: OpenDocument, was: string, now: string): OpenDocument {
+  const part = mainDocumentPart(doc);
+  const r = replaceParts(doc, [{ part, text: (packagePart(doc, part)?.xml?.text ?? "").replace(was, now) }]);
+  if (!r.ok) throw new Error(r.refusal.detail);
+  return r.doc;
+}
+/** What the body shows, and the items its lists count, in their order. */
+const read = (doc: OpenDocument): unknown => {
+  const body = viewOf(doc).stories.find((s) => s.scope === "body");
+  return { total: body?.total, blocks: body?.blocks.map((b) => [b.path, b.ordinal, b.place, b.body]), counted: [...(body?.counted.values() ?? [])] };
+};
+
+describe("the view of a long story after a change", () => {
+  // Items at both levels at its start, and more far on.
+  const items = new Map([[1, 0], [2, 1], [3, 0], [600, 0], [601, 1]]);
+  const body = (n: number): string => Array.from({ length: n }, (_, k) => p(k, items.get(k))).join("");
+
+  it("counts the items of its lists as a reading of the file alone does, once an item before them is none", () => {
+    const first = opened(body(900));
+    viewOf(first);
+    const plain = written(first, p(2, 1), p(2));
+    viewOf(plain);
+    const last = written(plain, "Clause 100 stands.", "Clause 100 goes.");
+    const alone = opened(body(900).replace(p(2, 1), p(2)).replace("Clause 100 stands.", "Clause 100 goes."));
+    expect(read(last)).toEqual(read(alone));
+  });
+});
