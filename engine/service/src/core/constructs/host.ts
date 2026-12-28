@@ -19,6 +19,7 @@ import type { RevisionIds } from "../revisions/write/index.ts";
 import type { RunWork } from "../revisions/write/runs.ts";
 import type { Named, NotePartKind, WDoc } from "../wml/index.ts";
 import type { XmlSplice } from "../xml/index.ts";
+import type { ShownBy } from "../fields/write.ts";
 import type { Edge } from "./edges.ts";
 import type { LinkWork } from "./write-link.ts";
 
@@ -81,6 +82,9 @@ export class ConstructState {
     AnchorId,
     { op: OpId; before: string; regions: { from: number; to: number; text: string }[] }
   > = new Map();
+
+  /** By anchor: the fields a plan gave a value in the block, by their token (fields/write.ts). */
+  readonly shown: ShownBy = new Map();
 
   constructor(host: Host) {
     this.host = host;

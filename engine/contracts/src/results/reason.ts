@@ -84,6 +84,7 @@ const NO_CHANGE = {
   nothing_to_revert: () => "none of the ops named is live",
   nothing_to_review: () => "no pending change of another author matches the selection",
   already_resolved: (i: number) => `${item(i)} names a thread that is already resolved`,
+  already_open: (i: number) => `${item(i)} names a thread that is open`,
   already_formatted: (i: number) => `${item(i)} names a block that already has that formatting`,
   already_filled: (i: number) => `${item(i)} would fill a slot with the value it already holds`,
   already_empty: (i: number) =>

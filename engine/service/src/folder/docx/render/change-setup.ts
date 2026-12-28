@@ -3,6 +3,7 @@
 import {
   attr,
   child,
+  hexOf,
   setupOf,
   tableStyleName,
   wVal,
@@ -96,7 +97,7 @@ const PLAIN: ReadonlySet<string> = new Set(["w:tblStyle", "w:jc"]);
 
 const fillOf = (n: Named, props: number): string => {
   const shd = child(n, props, "w:shd");
-  const fill = shd < 0 ? "auto" : (attr(n, shd, "w", "fill") ?? "auto");
+  const fill = shd < 0 ? "auto" : (hexOf(attr(n, shd, "w", "fill")) ?? "auto");
   return fill.toLowerCase() === "auto" ? "none" : fill.toUpperCase();
 };
 

@@ -6,7 +6,7 @@ import { chartTextsSaid, type ChartTexts } from "@agentic-office/service/ao/xlsx
 import { coveredBy } from "@agentic-office/service/core/sheet-ops";
 import type { SheetModel, WorkbookModel } from "@agentic-office/service/core/sml";
 import { formatA1, parseA1 } from "@agentic-office/types";
-import type { Sent } from "./send.ts";
+import type { Sent } from "@agentic-office/service/folder/xlsx";
 
 const listed = (xs: readonly string[]): string =>
   xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1) ?? ""}`;

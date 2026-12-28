@@ -10,7 +10,7 @@ import { afterEach, expect, it } from "vitest";
 import { bookFile } from "./testing/books.ts";
 import { answerIn, SAVE_MS } from "./testing/command.ts";
 import { removeCopies } from "./testing/files.ts";
-import { modelOf } from "./xlsx/layout.ts";
+import { modelOf } from "@agentic-office/service/folder/xlsx";
 import { builtAo } from "./testing/built.ts";
 
 const MAIN = builtAo();

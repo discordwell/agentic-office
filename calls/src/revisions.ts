@@ -2,7 +2,7 @@
 // whole paragraph or row is on no line of the new file, which shows them no more: it goes to the line that is gone. Words
 // written over in a change that the same author has pending are that change's still, and a struck note's mark is its line's.
 import type { OpenDocument } from "@agentic-office/contracts";
-import { attr, REVISION_ELEMENTS, textContent, viewOf, type Named } from "@agentic-office/service/core";
+import { attr, placesAmong, REVISION_ELEMENTS, textContent, viewOf, type Named } from "@agentic-office/service/core";
 import type { StoryScope } from "@agentic-office/types";
 import type { Laid, Layout } from "./layout.ts";
 
@@ -13,8 +13,22 @@ export function storiesOf(doc: OpenDocument): Map<StoryScope, Named> {
   return new Map(viewOf(doc).wdoc.stories.map((s) => [s.scope, s.named] as const));
 }
 
+/** Where a part's revisions stand, in its order. */
+const revisionsIn = (n: Named): number[] => placesAmong(n, [...REVISION_ELEMENTS]);
+
+/**
+ * The ids of the new file's revisions that a save by `author` did not write: those the old file has, and the new id on
+ * the second half of a colleague's insertion that new words cut in two, which stays the colleague's.
+ */
+export function pendingBefore(before: Layout, after: Layout, author: string): Set<string> {
+  const out = new Set([...storiesOf(before.doc).values()].flatMap(idsIn));
+  for (const n of storiesOf(after.doc).values())
+    for (const i of revisionsIn(n)) if ((attr(n, i, "w", "author") ?? author) !== author) out.add(idAt(n, i));
+  return out;
+}
+
 export function idsIn(n: Named): string[] {
-  return n.name.flatMap((_, i) => idAt(n, i) || []);
+  return revisionsIn(n).flatMap((i) => idAt(n, i) || []);
 }
 
 /** The words in an element, without spaces: those that stand, or those the revisions of `by` struck. */
@@ -55,8 +69,8 @@ const ofMark = (n: Named, i: number): boolean => {
 /**
  * The w:id of each revision the save wrote, by the line of the new file it is on, or by the line of the old one that it
  * took out. `was`: the line of the old file each line of the new one was; `gone`: the old file's lines that are no more;
- * `tracked`: the edits are tracked, so words written over in a change that was pending are that change's; `author`: of
- * the edits. A colleague's insertion that new words cut in two has a new id on its second half, and stays the colleague's.
+ * `tracked`: the edits are tracked, so words written over in a change that was pending are that change's; `there`: the
+ * ids of the new file's revisions that were pending before.
  */
 export function newRevisions(
   before: Layout,
@@ -64,16 +78,15 @@ export function newRevisions(
   was: ReadonlyMap<Laid, Laid>,
   gone: readonly Laid[],
   tracked: boolean,
-  author: string,
+  there: ReadonlySet<string>,
 ): Map<Laid, number[]> {
   const out = new Map<Laid, number[]>();
   const put = (line: Laid, ids: readonly string[]): void => {
     out.set(line, [...new Set([...(out.get(line) ?? []), ...ids.map(Number)])].sort((a, b) => a - b));
   };
   const old = storiesOf(before.doc);
-  const had = new Set([...old.values()].flatMap(idsIn));
   for (const [scope, n] of storiesOf(after.doc)) {
-    const mine = new Set(n.name.flatMap((_, i) => (had.has(idAt(n, i)) || (attr(n, i, "w", "author") ?? author) !== author ? [] : idAt(n, i) || [])));
+    const mine = new Set(idsIn(n).filter((id) => !there.has(id)));
     if (mine.size === 0) continue;
     const lines = after.lines.filter((l) => l.scope === scope);
     // An object that floats has a line beside that of the paragraph it stands in, whose words the revisions are of.
@@ -83,13 +96,17 @@ export function newRevisions(
     const shown = new Map([...ends, ...[...floats, ...lines.filter((l) => l.kind !== "opaque" && l.kind !== "section_mark")].map((l) => [l.el, l] as const)]);
     const struck = new Map<number, Struck>();
     const marks: { readonly line: Laid; readonly id: string; readonly name: string }[] = [];
-    n.name.forEach((name, i) => {
+    revisionsIn(n).forEach((i) => {
+      const name = n.name[i] ?? "";
       const id = idAt(n, i);
       if (id === "" || !mine.has(id)) return;
       const round = up(n, i);
       const k = round.findIndex((at) => shown.has(at));
       const ofSection = round.some((at) => n.name[at] === "w:sectPr");
-      const line = (ofSection ? ends.get(round[k] ?? -1) : undefined) ?? shown.get(round[k] ?? -1) ?? (ofSection ? (after.end?.line ?? null) : null);
+      // What stands in a text box is on the box's own line.
+      const boxed = round.slice(0, k).some((at) => n.name[at] === "w:txbxContent");
+      const apart = boxed ? floats.find((l) => l.el === round[k]) : ofSection ? ends.get(round[k] ?? -1) : undefined;
+      const line = apart ?? shown.get(round[k] ?? -1) ?? (ofSection ? (after.end?.line ?? null) : null);
       const el = round.slice(0, k < 0 ? round.length : k).findLast((at) => n.name[at] === "w:p" || n.name[at] === "w:tr");
       // A paragraph struck in a cell that stays is on its row's line.
       if (el === undefined || (n.name[el] === "w:p" && line?.kind === "row")) {
@@ -104,8 +121,10 @@ export function newRevisions(
     });
     // A paragraph put in or taken out at the end of its part has the break before it marked, on the line that stays.
     for (const { line, id, name } of marks) {
-      const next = lines.slice(lines.indexOf(line) + 1).findIndex((l) => was.has(l));
-      const added = lines.slice(lines.indexOf(line) + 1).slice(0, next < 0 ? undefined : next).at(-1);
+      // What floats beside the line is of its paragraph too.
+      const later = lines.slice(lines.indexOf(line) + 1).filter((l) => l.el !== line.el);
+      const next = later.findIndex((l) => was.has(l));
+      const added = later.slice(0, next < 0 ? undefined : next).at(-1);
       const until = lines.filter((l) => l.el > line.el && was.has(l)).reduce((least, l) => Math.min(least, l.el), n.t.count);
       const taken = [...struck].filter(([el]) => el > line.el && el < until).sort(([a], [b]) => a - b).at(-1);
       if (name === "w:ins" && added !== undefined) put(added, [id]);
@@ -139,7 +158,7 @@ export function newRevisions(
     const [note, n] = [NOTE_MARKS.get(l.scope), old.get(l.scope)];
     if (note === undefined || n === undefined || all.has(l)) continue;
     const el = [l.el, ...up(n, l.el)].find((at) => n.name[at] === note.note) ?? -1;
-    const ids = [...stories.values()].flatMap((x) => struckMark(x, note.mark, attr(n, el, "w", "id") ?? "").filter((id) => !had.has(id)));
+    const ids = [...stories.values()].flatMap((x) => struckMark(x, note.mark, attr(n, el, "w", "id") ?? "").filter((id) => !there.has(id)));
     // Its mark goes with the words round it, which one decision decides.
     const together = after.lines.flatMap((x) => x.pending.map((p) => p.id.split("+"))).filter((x) => x.some((id) => ids.includes(id)));
     if (ids.length > 0) all.set(l, [...new Set([...ids, ...together.flat()].map(Number))].sort((a, b) => a - b));
@@ -157,9 +176,18 @@ function ofTables(all: Map<Laid, number[]>, lines: readonly Laid[], stories: Rea
   }
 }
 
-/** The w:id of each revision of a section's page. */
-export const sectionRevisions = ({ doc }: Layout): ReadonlySet<number> =>
-  new Set([...storiesOf(doc).values()].flatMap((n) => n.name.flatMap((name, i) => (name === "w:sectPrChange" ? [Number(idAt(n, i))] : []))));
+/** Takes the revisions of the last section's page off the line that `revisions` has them on, which only ends it. */
+export function lastPageRevisions(after: Layout, revisions: Map<Laid, number[]>): number[] {
+  const line = after.end?.line;
+  const all = line === undefined ? undefined : revisions.get(line);
+  const n = storiesOf(after.doc).get("body");
+  if (line === undefined || all === undefined || n === undefined) return [];
+  const ofPages = new Set(revisionsIn(n).flatMap((i) => (n.name[i] === "w:sectPrChange" ? [Number(idAt(n, i))] : [])));
+  const [page, left] = [all.filter((id) => ofPages.has(id)), all.filter((id) => !ofPages.has(id))];
+  if (left.length > 0) revisions.set(line, left);
+  else revisions.delete(line);
+  return page;
+}
 
 /** Whether a line's markup is as it was. A table's own line has what stands before its rows. */
 export function sameMarkup(before: Layout, was: Laid, after: Layout, now: Laid): boolean {
@@ -168,7 +196,8 @@ export function sameMarkup(before: Layout, was: Laid, after: Layout, now: Laid):
     if (n === undefined || l.el < 0) return null;
     const last = n.t.pair[l.el] ?? l.el;
     const row = l.kind === "table" ? n.name.findIndex((name, i) => i > l.el && i < last && name === "w:tr") : -1;
-    return n.t.source.slice(n.t.start[l.el], n.t.start[row < 0 ? last : row]);
+    // A note before this one gives it another id, as it does another number, and it is the same.
+    return n.t.source.slice(n.t.start[l.el], n.t.start[row < 0 ? last : row]).replace(/(<(?:\w+:)?(?:foot|end)noteReference\b[^>]*?) (?:\w+:)?id="\d+"/gu, "$1");
   };
   const old = markup(before.doc, was);
   return old !== null && old === markup(after.doc, now);
@@ -213,7 +242,7 @@ function beside(n: Named, a: number, b: number): boolean {
 
 /** `by` with the revisions that one decision decides on one line: the first of them's, and a move's on both its lines. */
 function whole(by: ReadonlyMap<Laid, readonly number[]>, { lines, doc }: Layout): Map<Laid, number[]> {
-  const moved = new Set([...storiesOf(doc).values()].flatMap((n) => n.name.flatMap((name, i) => (MOVES.has(name) ? idAt(n, i) || [] : []))));
+  const moved = new Set([...storiesOf(doc).values()].flatMap((n) => placesAmong(n, [...MOVES]).flatMap((i) => idAt(n, i) || [])));
   const line = new Map([...by].flatMap(([l, ids]) => ids.map((id) => [id, l] as const)));
   for (const p of lines.flatMap((l) => l.pending)) {
     const ids = p.id.split("+").map(Number).filter((id) => line.has(id));

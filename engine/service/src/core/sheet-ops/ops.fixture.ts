@@ -120,6 +120,7 @@ export function context(
     printDefault: () => false,
     fresh: () => false,
     widenText: true,
+    keepWidths: false,
     ...over,
   };
 }

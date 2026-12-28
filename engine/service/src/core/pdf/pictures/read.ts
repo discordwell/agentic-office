@@ -7,7 +7,7 @@ import { OtherCoding, Unread, type PictureRead } from "./types.ts";
 
 const ascii = (b: Uint8Array, from: number, to: number): string => String.fromCharCode(...b.subarray(from, to));
 
-type Reader = (b: Uint8Array) => PictureRead;
+type Reader = (b: Uint8Array, clear: boolean) => PictureRead;
 
 const READERS: readonly { readonly is: (b: Uint8Array) => boolean; readonly read: Reader }[] = [
   {
@@ -17,7 +17,7 @@ const READERS: readonly { readonly is: (b: Uint8Array) => boolean; readonly read
       return { ok: true, format: "JPEG", pages: [page], place };
     },
   },
-  { is: (b) => ascii(b, 1, 8) === "PNG\r\n\x1a\n", read: (b) => ({ ok: true, format: "PNG", pages: [readPng(b)], place: false }) },
+  { is: (b) => ascii(b, 1, 8) === "PNG\r\n\x1a\n", read: (b, clear) => ({ ok: true, format: "PNG", pages: [readPng(b, clear)], place: false }) },
   {
     is: (b) => /^(?:II[*+]\0|MM\0[*+])$/u.test(ascii(b, 0, 4)),
     read: (b) => ({ ok: true, format: "TIFF", pages: readTiff(b), place: false }),
@@ -35,7 +35,8 @@ function otherKind(b: Uint8Array): string | null {
   return ascii(b, 4, 8) === "jP  " ? "a JPEG 2000 picture" : null;
 }
 
-export function readPicture(b: Uint8Array): PictureRead {
+/** `clear`: what is clear in a PNG stays so (PageImage.alpha); else it is laid on white. */
+export function readPicture(b: Uint8Array, clear = false): PictureRead {
   const reader = READERS.find((r) => r.is(b));
   if (reader === undefined) {
     const kind = otherKind(b);
@@ -44,7 +45,7 @@ export function readPicture(b: Uint8Array): PictureRead {
       : { ok: false, why: `is ${kind}, which ao cannot read`, kind: true };
   }
   try {
-    return reader.read(b);
+    return reader.read(b, clear);
   } catch (e) {
     if (e instanceof Unread) return { ok: false, why: e.message, kind: e instanceof OtherCoding };
     // A header whose numbers point past the file's end.

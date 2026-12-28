@@ -1,6 +1,5 @@
 // What a program gets of a Word file it has as bytes: its lines, each with its names and its pending changes, and its
 // facts.
-import { xlsxStarter } from "@agentic-office/service/core";
 import { expect, test } from "vitest";
 import { read, type Line } from "./index.ts";
 import { reading } from "./testing/calls.ts";
@@ -50,6 +49,31 @@ test("a line gives Word's own id where the file has one that names it alone, and
     ),
   );
   expect(lines.map((l) => l.para)).toEqual(["1A2B3C4D", null, null, null, null]);
+});
+
+test("a line says where its paragraph stands: its XML part, and its number among that part's paragraphs", async () => {
+  const box = (name: string): string =>
+    `<${name}><w:pict><v:shape xmlns:v="urn:schemas-microsoft-com:vml"><v:textbox><w:txbxContent>${para(run("Mind the step."))}</w:txbxContent></v:textbox></v:shape></w:pict></${name}>`;
+  const boxed = `<w:r><mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"><mc:Choice Requires="wps" xmlns:wps="http://schemas.microsoft.com/office/word/2010/wordprocessingShape">${box("w:r").slice(5, -6)}</mc:Choice>${box("mc:Fallback")}</mc:AlternateContent></w:r>`;
+  const file = word(
+    para(run("The gate is shut.")) + para(run("The step is steep.") + boxed) + table([["Berth", "Length"], ["Tern", "9 m"]]) + para(run("The beam is tarred.")),
+    { header: para(run("Heron Rowers")) + para(run("Loft rules")) },
+  );
+  const { lines } = await reading(file);
+  const at = (words: string): unknown => {
+    const l = lines.find((x) => x.text.includes(words));
+    return [l?.partName, l?.at];
+  };
+  const body = "/word/document.xml";
+  expect(at("gate")).toEqual([body, 0]);
+  expect(at("step is steep")).toEqual([body, 1]);
+  // The two paragraphs of the box come next: the one shown and the one for an older program.
+  expect(at("⟦table")).toEqual([body, 4]);
+  expect(at("Berth")).toEqual([body, 4]);
+  expect(at("Tern")).toEqual([body, 6]);
+  expect(at("beam")).toEqual([body, 8]);
+  expect(at("Heron")).toEqual(["/word/header1.xml", 0]);
+  expect(at("Loft rules")).toEqual(["/word/header1.xml", 1]);
 });
 
 test("a line's pending changes say who made them, when, and what they put in or take out", async () => {
@@ -119,8 +143,8 @@ test("what is no Word file is refused with a code, and nothing is read", async (
     const r = await read(bytes);
     return r.ok ? undefined : r.refused[0]?.code;
   };
-  expect(await code(xlsxStarter())).toBe("format_not_served");
-  expect(await code(new TextEncoder().encode("%PDF-1.7\n"))).toBe("format_not_served");
+  expect(await code(new TextEncoder().encode("The beam."))).toBe("format_not_served");
+  expect(await code(new TextEncoder().encode("{\\rtf1 The beam.}"))).toBe("format_not_served");
   expect(await code(word(para(run("The beam."))).slice(0, 900))).toBe("file_unreadable");
 });
 

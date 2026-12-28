@@ -186,4 +186,7 @@ const CHART_KEPT: { readonly [K in Of<"chart_not_editable">["why"]]: string } = 
   plots: "send only the values of series it has, with no new series and the same categories.",
   layout: "send only the values of series it has, with the same categories.",
   pie: "a pie draws one series: set that series' values, or add a column chart with deck.chart.",
+  names: "give each series a name that no other has, whatever its capitals.",
+  x: "give all its series the same x values.",
+  cells: "send only the values of its other series, with the same categories.",
 };

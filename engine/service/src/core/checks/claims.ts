@@ -10,6 +10,7 @@ import type {
 } from "@agentic-office/contracts";
 import { foldMap } from "@agentic-office/contracts/fold";
 import type { AnchorId, AnyTarget, CallId } from "@agentic-office/types";
+import { TOKENS } from "@agentic-office/contracts/marks";
 import { cutsAtom } from "../projection/span.ts";
 import { flattenControls } from "./blocks.ts";
 
@@ -68,7 +69,7 @@ function readerTexts(text: string): string[] {
   const out: string[] = [];
   let piece = "";
   let at = 0;
-  for (const m of flat.matchAll(/⟦[^⟦⟧]*⟧/gu)) {
+  for (const m of flat.matchAll(TOKENS)) {
     const shown = printed(m[0]);
     piece += flat.slice(at, m.index) + (shown ?? "");
     if (shown === null) {
@@ -87,7 +88,7 @@ function readerTexts(text: string): string[] {
 function holds(text: string, phrase: string): boolean {
   const line = folded(text);
   const p = folded(phrase);
-  const signs = [...line.matchAll(/⟦[^⟦⟧]*⟧/gu)].map((m) => ({
+  const signs = [...line.matchAll(TOKENS)].map((m) => ({
     from: m.index,
     to: m.index + m[0].length,
   }));

@@ -42,6 +42,8 @@ export interface ChartSeries {
   readonly name: ChartText | null;
   readonly categories: ChartPoints;
   readonly values: ChartPoints;
+  /** A bubble chart's sizes; absent for any other series. */
+  readonly sizes?: ChartPoints;
   /** Data labels whose text is fixed, not a value the chart draws. */
   readonly labels: readonly ChartLabel[];
   /** Each point's value drawn as its label: c:showVal on the series' c:dLbls, else its plot's. */

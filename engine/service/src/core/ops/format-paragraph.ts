@@ -33,6 +33,7 @@ import {
   type WBlock,
   type WPara,
   type WTable,
+  wVal,
 } from "../wml/index.ts";
 import { slotsInUse } from "../constructs/marked.ts";
 import { viewOf } from "../projection/view.ts";
@@ -207,6 +208,37 @@ function tableHolding(
   return tableHolding(lastBy(lastBy(b.rows, at)?.cells ?? [], at)?.blocks ?? [], at, b);
 }
 
+/**
+ * Adds to `set` what makes the space it asks for show where the paragraph's style shows none between two of its
+ * paragraphs, as a list's items (w:contextualSpacing): that is turned off, and a space on the other side, which did
+ * not show until now, is none. The space taken off takes that along. `style`: its style's properties.
+ */
+function partFromKin(n: Named, p: WPara, set: Mutable<ParaSet>, style: ParaProps): void {
+  if (style.close !== true) return;
+  const has = mergePara(style, p.para);
+  const sides = ["before", "after"] as const;
+  const kin = (step: -1 | 1): boolean => {
+    const beside = children(n, n.t.parent[p.at] ?? -1);
+    const next = beside[beside.indexOf(p.at) + step] ?? -1;
+    return next >= 0 && n.name[next] === "w:p" && styleAt(n, next) === styleAt(n, p.at);
+  };
+  const shown = { before: !kin(-1), after: !kin(1) };
+  if (has.close === true) {
+    if (!sides.some((k) => (set[k] ?? 0) > 0 && !shown[k])) return;
+    set.close = false;
+    for (const k of sides) if (set[k] === undefined && !shown[k] && (has[k] ?? 0) > 0) set[k] = 0;
+  } else if (sides.some((k) => set[k] === null) && sides.every((k) => (set[k] === undefined ? (p.para[k] ?? 0) : (set[k] ?? 0)) === 0)) {
+    set.close = null;
+    for (const k of sides) if (set[k] === undefined && p.para[k] === 0) set[k] = null;
+    // The other side keeps its space, and this one would show its style's now.
+  } else for (const k of sides) if (set[k] === null && !shown[k] && (style[k] ?? 0) > 0) set[k] = 0;
+}
+
+const styleAt = (n: Named, p: number): string | undefined => {
+  const style = child(n, child(n, p, "w:pPr"), "w:pStyle");
+  return style < 0 ? undefined : wVal(n, style);
+};
+
 /** The plan of a paragraph format on block `t`, its own properties or its style's. */
 export function resolveParagraph(
   c: Context,
@@ -234,6 +266,7 @@ export function resolveParagraph(
     const table = tableHolding(blocks, p.at);
     const now = table === null ? styled : cellParaProps(sheet, table.styleId, style);
     if (typeof set.align === "string") set.align = edgeOf(set.align, p.para.bidi ?? now.bidi);
+    partFromKin(n, p, set, now);
     if (holds(mergePara(now, p.para), set) && ownHolds(n, p, set))
       return { ok: false, reason: already(index) };
     return {

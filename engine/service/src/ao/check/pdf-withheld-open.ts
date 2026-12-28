@@ -2,7 +2,8 @@
 // the page still: the box is only drawn over them, so whoever gets the file selects and copies them. The note tells its
 // reader that they were kept back, and they were not.
 import type { PageModel } from "../../core/pdf/read/index.ts";
-import { lettersOf, pageName, type PdfRead } from "./pdf-things.ts";
+import { lettersOf } from "../../core/pdf/read/links.ts";
+import { pageName, type PdfRead } from "./pdf-things.ts";
 import { cut, listed, type Finding } from "./things.ts";
 
 const WITHHELD = /^\W{0,2}(?:withheld|redacted|exempt from (?:release|disclosure))\b/iu;

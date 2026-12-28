@@ -10,7 +10,7 @@ import type {
   RenumberedNote,
 } from "@agentic-office/contracts";
 import { ledElsewhere, newField } from "@agentic-office/contracts/marks";
-import type { AnchorId, FillPlace, OpId, StoryScope } from "@agentic-office/types";
+import type { AnchorId, FillPlace, OpId, SetField, StoryScope } from "@agentic-office/types";
 import { bindAnchors, matchedNotes } from "../../core/anchors/index.ts";
 import { byAnchor, shownStories } from "../../core/checks/index.ts";
 import { chartBlocks, chartNamed } from "../../core/constructs/chart.ts";
@@ -20,10 +20,13 @@ import { bookmarkNames } from "../../core/constructs/bookmarks.ts";
 import { fillablesIn } from "../../core/constructs/fill-place.ts";
 import { listsIn } from "../../core/constructs/older.ts";
 import { refMark } from "../../core/constructs/reference.ts";
+import { formFields, tiedField, type FormField } from "../../core/fields/find.ts";
+import { anchorsOf, fieldNamed } from "../../core/fields/resolve.ts";
 import { isMovedWhole } from "../../core/ops/table-blocks.ts";
 import { FILE_PROPERTIES, packagePart, packageParts, samePart } from "../../core/opc/index.ts";
 import { boxLinks } from "../../core/projection/box-words.ts";
 import { viewOf } from "../../core/projection/view.ts";
+import { customXmlParts } from "../../core/wml/index.ts";
 
 export function declaredConstructs(
   entries: readonly ProposalEntry[],
@@ -57,8 +60,13 @@ export function declaredConstructs(
       const part = chartNamed(state, op);
       return (part === null ? [] : chartBlocks(state, part)).map((on) => ({ kind: "control", on, key: "" }));
     }
-    if (op.op === "fill_place" && choosesEntry(state, op))
-      return [{ kind: "control", on: op.anchor, key: "" }];
+    if (op.op === "fill_place") {
+      const tied = tiedAt(state, op);
+      if (tied !== undefined) return fieldStates(state, tied);
+      if (choosesEntry(state, op)) return [{ kind: "control", on: op.anchor, key: "" }];
+    }
+    if (op.op === "review_revisions") return dataOf(state, formFields(state.doc));
+    if (op.op === "set_field") return fieldStates(state, fieldNamed(state.doc, bindAnchors(viewOf(state.doc), state.anchors), op));
     if (op.op === "add_bookmark") return [{ kind: "bookmark", on: op.anchor, key: op.name }];
     if (op.op === "set_ref") return refMarks(state);
     if (op.op === "set_custom_xml")
@@ -108,13 +116,22 @@ function refMarks(state: DocState): DeclaredConstruct[] {
   });
 }
 
-/** Whether a text's tokens (NewBlock.fields) make a form field: a new one, or a copy of an older drop-down or box. */
+/** Whether a text's tokens (NewBlock.fields) make a control: a new form field, or a copy of one the file has. */
 const makesForm = (fields: readonly string[] | undefined): boolean =>
-  (fields ?? []).some((t) => newField(t) !== null || t.startsWith("⟦field FORM"));
+  (fields ?? []).some((t) => newField(t) !== null || /^⟦(?:control|field FORM)/u.test(t));
 
 /** A control declared on each block that holds one the op's text made. */
 const formsOn = (state: DocState, on: readonly AnchorId[]): DeclaredConstruct[] =>
   copiedConstructs(state, on).filter((d) => d.kind === "control");
+
+/** The field a fill names by its place, where it is tied to data. */
+function tiedAt(state: DocState, op: FillPlace): FormField | undefined {
+  const bound = bindAnchors(viewOf(state.doc), state.anchors);
+  const at = bound.at.get(op.anchor);
+  const b = at === undefined ? undefined : bound.stories[at.story]?.story.blocks[at.block];
+  const piece = b?.source.k === "p" ? fillablesIn(b.source.para.pieces)[op.place - 1] : undefined;
+  return b === undefined || piece === undefined ? undefined : tiedField(state.doc, b.scope, piece.at);
+}
 
 /** Whether the fill chose an entry of an older drop-down, which no revision records (write-older.ts). */
 function choosesEntry(state: DocState, op: FillPlace): boolean {
@@ -123,6 +140,28 @@ function choosesEntry(state: DocState, op: FillPlace): boolean {
   const b = at === undefined ? undefined : bound.stories[at.story]?.story.blocks[at.block];
   const field = b?.source.k === "p" ? fillablesIn(b.source.para.pieces)[op.place - 1] : undefined;
   return field?.k === "field" && field.form?.k === "list";
+}
+
+/** The parts that hold the data these fields are tied to, which their values change and no revision records. */
+function dataOf(state: DocState, fields: readonly FormField[]): DeclaredConstruct[] {
+  const parts = new Set(fields.flatMap((f) => f.tie?.part ?? []));
+  return parts.size === 0 ? [] : customXmlParts(state.doc).flatMap((p) => (parts.has(p.part) ? [{ kind: "entry" as const, on: null, key: `${p.namespace} ` }] : []));
+}
+
+/**
+ * What a field's value changes that no revision records: a box ticked or an older list's entry chosen, at each paragraph
+ * that shows one, and the data it is tied to.
+ */
+function fieldStates(state: DocState, field: FormField | undefined): DeclaredConstruct[] {
+  if (field === undefined) return [];
+  const bound = bindAnchors(viewOf(state.doc), state.anchors);
+  const same = field.tie === null ? [field] : formFields(state.doc).filter((f) => f.tie?.key === field.tie?.key);
+  const states = same.filter(({ kind, sites: [site] }) => kind === "tick" || (site?.is.k === "field" && site.is.form?.k === "list"));
+  return [...dataOf(state, [field]), ...states.flatMap((f) => anchorsOf(bound, f)).flatMap((on): DeclaredConstruct[] => {
+    const at = bound.at.get(on);
+    const b = at === undefined ? undefined : bound.stories[at.story]?.story.blocks[at.block];
+    return b?.source.k === "p" ? [{ kind: "control", on, key: "" }] : [];
+  })];
 }
 
 /** A link and a control declared on each of `made` that holds one: the blocks of a copied story. */

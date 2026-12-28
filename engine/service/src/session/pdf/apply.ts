@@ -25,6 +25,7 @@ import {
   fillPdf,
   type FillApplied,
   type FillBase,
+  type FillContext,
   type FillStep,
 } from "../../core/pdf/fill/index.ts";
 import { foldedOurs, isNoteOp, wholeOf, type NoteStep } from "../../core/pdf/notes/index.ts";
@@ -127,6 +128,8 @@ export function replacedBy(
       (s) =>
         s.note.op === "edit_note" ||
         s.note.op === "remove_note" ||
+        s.note.op === "relay" ||
+        (s.note.op === "put_back" && s.note.note !== null) ||
         s.note.op === "unstamp" ||
         (s.note.op === "answer" && s.note.was !== null),
     ),
@@ -198,6 +201,7 @@ export async function applyPdf(
   ctx: ApplyContext,
   callId: CallId,
   arm: PdfViewSwitches,
+  given: Pick<FillContext, "faces" | "beside">,
 ): Promise<FormatApply<PdfDraft, "pdf">> {
   if (view.state.paged !== null) return { ok: false, reason: ONLY_WRITE, index: null };
   const base = fillBaseOf(view);
@@ -214,6 +218,7 @@ export async function applyPdf(
       view: arm,
       call: { base: call.batch.base, input: call.input },
       pdfium: view.base.pdfium,
+      ...given,
     },
     view.state.live,
     steps,

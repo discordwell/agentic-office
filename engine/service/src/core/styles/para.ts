@@ -6,6 +6,7 @@ import type { ParaSetEffect } from "@agentic-office/contracts";
 import type { ParagraphBorder } from "@agentic-office/types";
 import { attr, child, intAttr, toggleOn, type Named } from "../wml/names.ts";
 import { readBorders, type Borders } from "./borders.ts";
+import { hexOf } from "./hex.ts";
 
 export type LineRule = "auto" | "exact" | "atLeast";
 
@@ -15,6 +16,8 @@ export interface ParaProps {
   readonly after?: number;
   readonly line?: number;
   readonly lineRule?: LineRule;
+  /** w:contextualSpacing: no space between it and a paragraph of its style beside it. */
+  readonly close?: boolean;
   readonly keepNext?: boolean;
   /** w:keepLines: the paragraph's lines stay on one page. */
   readonly keepLines?: boolean;
@@ -89,6 +92,8 @@ export function readParaProps(n: Named, pPr: number): ParaProps {
     const rule = attr(n, spacing, "w", "lineRule");
     if (rule !== undefined && RULES.has(rule)) out.lineRule = rule as LineRule;
   }
+  const close = child(n, pPr, "w:contextualSpacing");
+  if (close >= 0) out.close = toggleOn(n, close);
   const keep = child(n, pPr, "w:keepNext");
   if (keep >= 0) out.keepNext = toggleOn(n, keep);
   const lines = child(n, pPr, "w:keepLines");
@@ -131,7 +136,7 @@ export const edgeOf = <T extends string>(jc: T, bidi: boolean | undefined): T | 
 
 /** A w:shd's fill, upper-case hex; auto or none is no fill: "none". A paragraph's and a cell's alike. */
 function fillOf(n: Named, shd: number): string {
-  const fill = (attr(n, shd, "w", "fill") ?? "auto").toUpperCase();
+  const fill = (hexOf(attr(n, shd, "w", "fill")) ?? "auto").toUpperCase();
   return fill === "AUTO" || attr(n, shd, "w", "val") === "nil" ? "none" : fill;
 }
 
@@ -176,13 +181,14 @@ const KINDS: Readonly<Record<string, ParagraphBorder>> = {
 /** The looks a paragraph format names that `holds` checks; null: the paragraph's own taken off (ownLeft). */
 type LookSet = Pick<
   ParaSetEffect,
-  "before" | "after" | "line" | "keepNext" | "keepLines" | "pageBreak" | "align" | "border" | "shade"
+  "before" | "after" | "line" | "close" | "keepNext" | "keepLines" | "pageBreak" | "align" | "border" | "shade"
 >;
 /** Each look a paragraph format names, by the property its own value is. */
 const OWN: { readonly [K in keyof LookSet]-?: keyof ParaProps } = {
   before: "before",
   after: "after",
   line: "line",
+  close: "close",
   keepNext: "keepNext",
   keepLines: "keepLines",
   pageBreak: "pageBreak",
@@ -225,6 +231,7 @@ export function holds(now: ParaProps, set: LookSet): boolean {
     has(set.before, countedFor(now.counted, "before").length > 0 ? -1 : (now.before ?? 0)) &&
     has(set.after, countedFor(now.counted, "after").length > 0 ? -1 : (now.after ?? 0)) &&
     has(set.line, (now.lineRule ?? "auto") === "auto" ? (now.line ?? 240) : -1) &&
+    has(set.close, now.close === true) &&
     has(set.keepNext, now.keepNext === true) &&
     has<string>(set.align, align)
   );

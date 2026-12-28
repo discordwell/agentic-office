@@ -6,7 +6,7 @@ import type { StillFault } from "../still-faults.ts";
 import { isAnother } from "./another-deck.ts";
 import { keyOf, type DeckSaid } from "./deck-said.ts";
 import { OLD, quote } from "./left-of-old.ts";
-import { MASTER_MD } from "./master-words.ts";
+import { MASTER_MD } from "@agentic-office/deck/master-words";
 import type { Work } from "./work.ts";
 
 const YEARS = /\b20\d\d\b/gu;

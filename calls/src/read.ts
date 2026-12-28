@@ -11,14 +11,19 @@ import type { ReadOptions, Refused, WordLine, WordReading } from "./types.ts";
 function given(layout: Layout, shown: readonly Laid[]): WordLine[] {
   const [pictures, charts, styles] = [picturesOn(layout), chartsOn(layout), styleOn(layout)];
   return shown.map((l) => {
-    const { line, para, part, text, pending } = l;
+    const { line, para, part, partName, at, text, numberNow, pending, comments, fields } = l;
     return {
       line,
       para,
       part,
+      partName,
+      at,
       text,
+      ...(numberNow === undefined ? {} : { numberNow }),
       style: styles.get(l) ?? null,
       pending: pending.map((p) => ({ ...p })),
+      comments: comments.map((c) => ({ ...c, answers: c.answers.map((a) => ({ ...a })) })),
+      fields: fields.map((f) => (f.choices === undefined ? { ...f } : { ...f, choices: [...f.choices] })),
       pictures: (pictures.get(l) ?? []).map((p) => ({ ...p.picture })),
       charts: (charts.get(l) ?? []).map((c) => structuredClone(c.chart)),
     };

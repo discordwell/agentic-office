@@ -11,7 +11,10 @@ import {
   type Found,
 } from "../ops/targets.ts";
 import type { Piece } from "../wml/index.ts";
-import { itemOf, type FillItem, type FillPlan } from "./fill.ts";
+import { tiedField } from "../fields/find.ts";
+import { fillField, type FieldPlan } from "../fields/resolve.ts";
+import { dateOf } from "./date.ts";
+import { dateProblem, itemOf, type FillItem, type FillPlan } from "./fill.ts";
 import { isOlder, resolveOlder, type FieldPiece } from "./older.ts";
 import { issue, namedOf } from "./words.ts";
 
@@ -31,7 +34,7 @@ export function resolveFillPlace(
   op: FillPlace,
   index: number,
   id: OpId,
-): Found<FillPlan> {
+): Found<FillPlan | FieldPlan> {
   const path = `ops[${index}]`;
   const located = locateTarget(c, op.anchor);
   if (!located.ok) return located;
@@ -56,6 +59,12 @@ export function resolveFillPlace(
     return stop !== null
       ? refuse(stop)
       : plan(resolveOlder(c, { target, n, para }, field, op.text, path), "");
+  }
+  const tied = field.props.bound ? tiedField(c.state.doc, block.scope, field.at) : undefined;
+  if (tied !== undefined) {
+    const day = tied.kind === "date" ? dateOf(op.text, { format: tied.pattern ?? "", lid: tied.lid })?.full.slice(0, 10) : undefined;
+    const bad = tied.kind === "date" && op.text !== "" ? dateProblem({ format: tied.pattern, lid: tied.lid }, op.text, path) : null;
+    return bad !== null ? refuse(bad) : fillField(c, tied, { anchor: op.anchor, value: op.text.replaceAll("↵", "\n").replaceAll("⇥", "\t"), day }, index, id);
   }
   const at = c.bound.at.get(op.anchor);
   const name = field.props.title ?? field.props.tag ?? "";

@@ -23,6 +23,8 @@ export type ChangeWhy =
   | "note"
   | "edit_note"
   | "remove_note"
+  /** A mark changed or put back as a caller asks, any of its keys, and the /Annots of the page it goes to or leaves. */
+  | "relay"
   /** A stamp: a page's /Contents and /Resources, written as direct values. */
   | "stamp"
   | "pages"

@@ -11,78 +11,21 @@ import {
   type SessionAttachments,
 } from "@agentic-office/contracts";
 import type { FolderFile, FolderStore, FolderSwitches } from "@agentic-office/contracts/folder";
-import { digest } from "@agentic-office/crypto/keyless";
-import type { ContentHash, FileId, FileVersionDoor, VersionId } from "@agentic-office/files";
+import type { FileId } from "@agentic-office/files";
 import { policyOf, SWITCHES } from "@agentic-office/host/session";
 import { newId, type Clock, type ToolActor } from "@agentic-office/ids";
-import { aoVersionOf, SideStore } from "@agentic-office/runtime/ao";
-import { attributeValues, DEFAULT_LIMITS, packageParts, revisionsIn, unreadPart, viewOf, type UnreadPart } from "@agentic-office/service/core";
+import { SideStore } from "@agentic-office/runtime/ao";
+import { attributeValues, DEFAULT_LIMITS, packageParts, revisionsIn, viewOf, type MadeLike } from "@agentic-office/service/core";
 import { folderFile, openFolderSession, renderDraft, type OpenedFolderSession, type Rendered } from "@agentic-office/service/folder";
 import { openDocSession } from "@agentic-office/service/session";
 import { regexRunner } from "@agentic-office/tools/regex";
 import type { AnchorId, AnchorMap, CallId, TurnId } from "@agentic-office/types";
+import { MemoryDoor } from "./door.ts";
 import { ENTROPY, type WordFile } from "./file.ts";
 import { layoutOf, type Layout } from "./layout.ts";
 
 /** What the folder session calls the file: a name of its format. */
 const NAME = "file.docx";
-
-interface Version {
-  readonly version: VersionId;
-  readonly bytes: Uint8Array;
-  readonly hash: ContentHash;
-}
-
-function versionOf(bytes: Uint8Array): Version {
-  const hash = digest("sha256", bytes).slice("sha256:".length) as ContentHash;
-  return { version: aoVersionOf(hash), bytes, hash };
-}
-
-/** A save whose file no program would open whole: a fault of ao's, and nothing is given back. */
-export class PartNotRead extends Error {
-  constructor({ part, detail }: UnreadPart) {
-    super(`the change would leave ${part} so that no program opens it whole (${detail})`);
-  }
-}
-
-/** The file given and the versions the call's saves write, the last of which is its head. */
-class MemoryDoor implements FileVersionDoor {
-  readonly #file: FileId;
-  readonly #versions: Version[];
-
-  constructor({ id, open }: WordFile) {
-    this.#file = id;
-    this.#versions = [{ version: aoVersionOf(open.hash), bytes: open.bytes, hash: open.hash }];
-  }
-
-  now(): Version {
-    return this.#versions.at(-1) as Version;
-  }
-
-  list(): ReturnType<FileVersionDoor["list"]> {
-    return Promise.resolve([{ file: this.#file, name: NAME, head: this.now().version }]);
-  }
-
-  head(): ReturnType<FileVersionDoor["head"]> {
-    const via = this.#versions.length === 1 ? "seed" : "tool";
-    return Promise.resolve({ version: this.now().version, via, actor: null });
-  }
-
-  read(_file: FileId, version?: VersionId): Promise<Version> {
-    const v = version === undefined ? this.now() : this.#versions.find((x) => x.version === version);
-    return v === undefined ? Promise.reject(new Error(`no version ${version}`)) : Promise.resolve(v);
-  }
-
-  commitWrite(input: Parameters<FileVersionDoor["commitWrite"]>[0]): ReturnType<FileVersionDoor["commitWrite"]> {
-    const head = this.now();
-    if (head.version !== input.baseVersion) return Promise.resolve({ staleBase: head.version });
-    const unread = unreadPart(head.bytes, input.bytes);
-    if (unread !== null) return Promise.reject(new PartNotRead(unread));
-    const next = versionOf(input.bytes);
-    this.#versions.push(next);
-    return Promise.resolve({ committed: next.version });
-  }
-}
 
 /** The files an edit brings, as a picture's, each by the name an operation has for it. */
 class Brought implements SessionAttachments {
@@ -140,6 +83,8 @@ export interface Writing {
   readonly now: Date;
   /** Nothing is written beside the edits but what they make untrue (FolderSwitches.onlyAsked). */
   readonly onlyAsked: boolean;
+  /** The file it was made like: its lists and the look of its tables are the new ones'. */
+  readonly like?: Pick<MadeLike, "lists" | "table">;
 }
 
 export interface Session {
@@ -167,7 +112,7 @@ interface Turn {
 /** Word's session over the file: the one turn of a call. */
 function openTurn(file: WordFile, writing: Omit<Writing, "onlyAsked"> & Partial<Writing>): Turn {
   const clock: Clock = { now: () => writing.now };
-  const door = new MemoryDoor(file);
+  const door = new MemoryDoor(file, NAME);
   const sidecar = new SideStore({ load: () => Promise.resolve(null), save: () => Promise.resolve() }, writing.now);
   const actor: ToolActor = { principal: "local", kind: "person", author: writing.author };
   const brought = new Brought();
@@ -177,7 +122,10 @@ function openTurn(file: WordFile, writing: Omit<Writing, "onlyAsked"> & Partial<
       sidecar,
       entropy: ENTROPY,
       clock,
-      policy: { ...policyOf(writing.tracked ? "tracked" : "direct", [], null, false, writing.author), ...(writing.onlyAsked === true ? { stylesAsDefined: true as const } : {}) },
+      policy: {
+        ...policyOf(writing.tracked ? "tracked" : "direct", writing.like?.lists ?? [], writing.like?.table ?? null, false, writing.author),
+        ...(writing.onlyAsked === true ? { stylesAsDefined: true as const } : {}),
+      },
       limits: DEFAULT_LIMITS,
       regex: regexRunner,
       calculator: NO_CALCULATOR,

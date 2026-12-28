@@ -82,6 +82,7 @@ export function planChartData(
     labelFormat: fmt,
     ground: groundOf(w, u.slide),
     program: "PowerPoint",
+    ...(w.ctx.onlyAsked === true ? {} : { clear: true as const }),
   });
   if ("why" in out) return kept(op.anchor, out);
   const clash = chartClash(w, part, "data", index, op.anchor);

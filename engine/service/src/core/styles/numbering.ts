@@ -240,19 +240,31 @@ export class ListCounter {
     }
   }
 
+  /** A counter that stands where this one does, and goes on by itself, by other definitions where they are given. */
+  copy(numbering: Numbering = this.numbering): ListCounter {
+    const c = new ListCounter(numbering, this.sheet);
+    for (const [key, counts] of this.counters) c.counters.set(key, [...counts]);
+    for (const numId of this.started) c.started.add(numId);
+    return c;
+  }
+
   /**
-   * Advances the list and returns the item's label; null when the list or a format is not computed. `lang`: the
-   * language of the paragraph's mark, for the formats whose label is words.
+   * Advances the list and returns the item's label, and the counts of its level and those above it as a reader has them;
+   * null when the list or a format is not computed. `lang`: the language of the paragraph's mark, for the formats whose
+   * label is words.
    */
-  next(numId: number, ilvl: number, lang: string | null): { readonly label: string | null } | null {
+  next(numId: number, ilvl: number, lang: string | null): { readonly label: string | null; readonly counts: readonly number[] } | null {
     const num = this.numbering.nums.get(numId);
     if (num === undefined || ilvl < 0 || ilvl > 8) return null;
     const lvl = this.levelDef(num, ilvl);
     if (lvl === undefined) return null;
     const c = this.countersOf(num, numId, ilvl);
+    // A level that no item has used yet shows its first number in this one's label, and counts on from there.
+    for (let k = 0; k < ilvl; k++) c[k] ??= this.levelDef(num, k)?.start ?? null;
     c[ilvl] = (c[ilvl] ?? lvl.start - 1) + 1;
     this.restartBelow(num, c, ilvl);
-    if (lvl.fmt === "bullet") return { label: BULLETS[lvl.text] ?? lvl.text };
+    const counts = c.slice(0, ilvl + 1).map((value, at) => value ?? this.levelDef(num, at)?.start ?? 1);
+    if (lvl.fmt === "bullet") return { label: BULLETS[lvl.text] ?? lvl.text, counts };
     let ok = true;
     const label = lvl.text.replace(/%([1-9])/g, (_, k: string) => {
       const at = Number(k) - 1;
@@ -263,6 +275,6 @@ export class ListCounter {
       if (shown === null) ok = false;
       return shown ?? "";
     });
-    return { label: ok ? label : null };
+    return { label: ok ? label : null, counts };
   }
 }

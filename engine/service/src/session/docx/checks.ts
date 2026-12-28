@@ -13,8 +13,9 @@ import type {
   ViewContext,
 } from "@agentic-office/contracts";
 import { matchText } from "@agentic-office/contracts/marks";
+import { keptWith } from "../../core/kept.ts";
 import { buildChangeCard } from "../../core/card/index.ts";
-import { boundOf, declaredComments, listedSets } from "../../core/comments/index.ts";
+import { boundOf, commentFacts, declaredComments, listedSets } from "../../core/comments/index.ts";
 import { pendingChanges } from "../../core/revisions/registry/index.ts";
 import {
   byAnchor,
@@ -89,10 +90,14 @@ export function netChanges(doc: WordView): ClaimDoc["changed"] {
  * netChanges, and the blocks among them a claim may name but need not: one whose only change is its comments, which
  * the comment names, or its computed number, which another change moved.
  */
-function netParts(doc: WordView): {
+const netParts = (doc: WordView): Net => netOf(doc.state, standing(doc), () => netAnew(doc));
+interface Net {
   readonly changed: ClaimDoc["changed"];
   readonly optional: ReadonlySet<AnchorId>;
-} {
+}
+const netOf = keptWith<Net>();
+
+function netAnew(doc: WordView): Net {
   const now = byAnchor(shownStories(doc.state.doc) ?? []);
   const base = byAnchor(shownStories(doc.base.doc) ?? []);
   const text = differences(base, now, decidedKeys(decisionsOf(doc)))
@@ -103,9 +108,11 @@ function netParts(doc: WordView): {
   const was = b === null ? new Map() : listedSets(b);
   const is = d === null ? new Map() : listedSets(d);
   const named = new Set(text.map((x) => x.anchor));
+  const [said, says] = [commentFacts(doc.base.doc), commentFacts(doc.state.doc)];
+  const reworded = new Set([...(says ?? [])].flatMap(([id, c]) => (said?.has(id) === true && said.get(id)?.text !== c.text ? [c.on] : [])));
   // A block that no longer lists a comment changed too: its thread was deleted (delete_comment).
   const commented = [...new Set([...was.keys(), ...is.keys()])]
-    .filter((a) => was.get(a) !== is.get(a) && !named.has(a))
+    .filter((a) => (was.get(a) !== is.get(a) || reworded.has(a)) && !named.has(a))
     .map((anchor) => ({ anchor, now: now.get(anchor)?.text ?? "" }));
   for (const c of commented) named.add(c.anchor);
   const formatted = [
@@ -145,13 +152,13 @@ function lookAnchors(doc: WordView): AnchorId[] {
 
 /**
  * Something to save: shown text that differs from the base, a decision, which can leave the shown text alone, or a
- * declared construct write that does (a link, a control's tag, a custom XML entry), or a table of contents updated
- * inside a content control, which shows as one block, or a style made, whose part differs.
+ * declared construct write that does (a link, a control's tag, a custom XML entry), or a table of contents updated or a
+ * field filled inside a content control, which shows as one block, or a style made, whose part differs.
  */
 export function hasChanges(doc: WordView): boolean {
   const unshown =
     declaredConstructs(doc.entries, doc.state.created, doc.state.doc).length > 0 ||
-    doc.entries.some((e) => e.state === "live" && (e.source.op === "update_toc" || e.source.op === "make_style"));
+    doc.entries.some((e) => e.state === "live" && ["update_toc", "set_field", "make_style"].includes(e.source.op));
   return (
     netChanges(doc).length > 0 ||
     decisionsOf(doc).length > 0 ||
@@ -231,9 +238,14 @@ export function judgeClaim(j: WordClaim): ClaimMismatch[] {
   });
 }
 
-export function hardChecks(doc: WordView, deps: CheckDeps): readonly CheckResult[] {
-  return checkDraft(doc.base.doc, doc.state.doc, doc.entries, checkContext(doc, deps));
-}
+const checksOf = keptWith<readonly CheckResult[]>();
+
+/** The checks of a draft as it stands, which a close asks for again after the claim did. */
+export const hardChecks = (doc: WordView, deps: CheckDeps): readonly CheckResult[] =>
+  checksOf(doc.state, standing(doc), () => checkDraft(doc.base.doc, doc.state.doc, doc.entries, checkContext(doc, deps)));
+
+/** What a draft's checks and its net changes are read from besides its state: its base, and the entries it has so far. */
+const standing = (doc: WordView): readonly unknown[] => [doc.base, doc.mode, doc.stamp, doc.entries, doc.entries.length, doc.entries.at(-1)];
 
 /** `marks`: the figures as the lines print them, each where its block holds it. */
 function card(doc: WordView, ledger: TurnLedger, marks: boolean): CheckReport["card"] {

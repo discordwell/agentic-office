@@ -52,9 +52,9 @@ export function spaced(a: PlacedChar, b: PlacedChar, all: readonly EngineChar[])
   if (besideLeft(a, b, all) && blankBetween(a, b, all)) return true;
   // PDFium ends a line where a script leaves the baseline or the words go back to it: no space.
   const script = scriptOf(a, b) || scriptOf(b, a);
-  if (step >= 1 && step <= 3 && !(script && all.slice(a.i + 1, b.i).every((c) => /^[\r\n]$/u.test(c.ch)))) {
-    for (let k = a.i + 1; k < b.i; k++) if (isSpace(all[k]?.ch ?? "x")) return true;
-    return b.from - a.to > 0.8 * Math.max(a.c.size, b.c.size);
-  }
+  const between = step >= 1 && step <= 3 ? all.slice(a.i + 1, b.i) : null;
+  if (between !== null && !between.some((c) => isSpace(c.ch))) return b.from - a.to > 0.8 * Math.max(a.c.size, b.c.size);
+  // A blank beside a letter that stands elsewhere on the line may stand there too: then the gap tells.
+  if (between?.every((c) => isSpace(c.ch)) === true && !(script && between.every((c) => /^[\r\n]$/u.test(c.ch)))) return true;
   return b.from - a.to > SPACE_GAP_EM * Math.max(a.c.size, b.c.size);
 }

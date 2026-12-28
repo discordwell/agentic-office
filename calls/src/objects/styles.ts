@@ -100,25 +100,14 @@ function* usesOf(layout: Layout): Generator<{ readonly id: string | null; readon
     }
 }
 
-/** Whether Word has a style of this name, whatever the file defines. */
-const wordsOwn = (sheet: StyleSheet, name: string): boolean =>
-  sheet.latent.exceptions.has(name.toLowerCase()) || builtinNamed(name, "paragraph") !== null || /^(?:normal|header|footer|toc (?:[1-9]|heading)|table of figures)$/iu.test(name);
-
-interface Known {
-  readonly name: string;
-  readonly look: Look;
-  readonly basedOn: string | null;
-}
-/** Every paragraph style of the file by its id, the Normal it may leave out too, and whether Word has one of that name. */
-function definedIn(layout: Layout): Map<string, Known & { readonly own: boolean }> {
+/** Every paragraph style of the file by its id, the Normal it may leave out too. */
+function definedIn(layout: Layout): Map<string, Omit<Style, "paragraphs">> {
   const { sheet: as, numbering } = sheetIn(layout);
   const sheet = lackedStyle(as, "Normal")?.sheet ?? as;
   const name = (id: string): string => displayName(sheet, id, id);
   return new Map(
     [...sheet.byId].flatMap(([id, s]) =>
-      s.type !== "paragraph"
-        ? []
-        : [[id, { name: name(id), look: lookOf({ sheet, numbering }, id), basedOn: s.basedOn === null ? null : name(s.basedOn), own: !wordsOwn(sheet, s.name ?? id) }] as const],
+      s.type !== "paragraph" ? [] : [[id, { style: name(id), basedOn: s.basedOn === null ? null : name(s.basedOn), look: lookOf({ sheet, numbering }, id) }] as const],
     ),
   );
 }
@@ -137,7 +126,7 @@ export function stylesOf(layout: Layout): Style[] {
     .sort(([, a], [, b]) => b - a)
     .flatMap(([id, paragraphs]) => {
       const d = defined.get(id);
-      return d === undefined ? [] : [{ style: d.name, paragraphs, basedOn: d.basedOn, look: d.look }];
+      return d === undefined ? [] : [{ ...d, paragraphs }];
     });
 }
 
@@ -167,63 +156,8 @@ export const unlooked = ({ text }: Laid): string =>
     .replace(/\[([^[\]]*)\]\{[^{}]*\}/gu, "$1")
     .replace(/\[([^[\]]*)\] ?/gu, (_, tag: string) => tag.split(" · ").filter((x) => PLACE.test(x)).join(" · "));
 
-const NAMES: Readonly<Record<keyof Look, string>> = {
-  font: "font",
-  size: "size",
-  bold: "bold",
-  italic: "italic",
-  color: "colour",
-  before: "space before",
-  after: "space after",
-  line: "line spacing",
-  align: "aligned",
-  left: "left indent",
-  right: "right indent",
-  first: "first line",
-  keepWithNext: "keep with next",
-  keepLines: "keep lines together",
-  pageBreakBefore: "page break before",
-  border: "border",
-  fill: "fill",
-};
 const said = (v: Look[keyof Look]): string =>
   v === null ? "none" : v === true ? "on" : v === false ? "off" : typeof v === "object" ? `${v.sides}${v.color == null ? "" : ` ${v.color}`}` : String(v);
-
-const lookWords = (was: Look, now: Look): string =>
-  (Object.keys(NAMES) as (keyof Look)[]).flatMap((k) => (said(was[k]) === said(now[k]) ? [] : [`${NAMES[k]} ${said(was[k])} → ${said(now[k])}`])).join(" · ");
-
-/** A style that differs between two files; `was` and `now` its name in each, null where it has none of it. */
-export interface StyleChange {
-  readonly was: string | null;
-  readonly now: string | null;
-  readonly what: string;
-}
-
-/**
- * The styles that look otherwise, those that lines have or that take their look of another; and the document's own ones
- * made or gone. One of Word's that comes along with the first line that has it is told by that line, unless an edit
- * asked for its look. `asked`: the names of those, in small letters.
- */
-export function stylesChanged(before: Layout, after: Layout, asked: ReadonlyMap<string, number>): readonly StyleChange[] {
-  const [old, now] = [definedIn(before), definedIn(after)];
-  const used = new Set([...usesOf(before), ...usesOf(after)].map((u) => u.id));
-  const inUse = (id: string): boolean => used.has(id) || (used.has(null) && id === (sheetOf(after).defaultParagraph ?? "Normal"));
-  const asStated = (layout: Layout, id: string): string => JSON.stringify(sheetOf(layout).byId.get(id));
-  return [...new Set([...old.keys(), ...now.keys()])].flatMap((id): StyleChange[] => {
-    const [a, b] = [old.get(id), now.get(id)];
-    if (a === undefined || b === undefined) {
-      const one = a ?? b;
-      if (one === undefined || (!one.own && !asked.has(one.name.toLowerCase()))) return [];
-      const base = [...(b === undefined ? old : now).values()].find((s) => s.name === one.basedOn);
-      const own = lookWords(base?.look ?? lookOf(sheetIn(b === undefined ? before : after), null), one.look);
-      const what = [...(base === undefined ? [] : [`based on ${base.name}`]), ...(own === "" ? [] : [own])].join(" · ");
-      return [{ was: a?.name ?? null, now: b?.name ?? null, what }];
-    }
-    const words = lookWords(a.look, b.look);
-    const told = words !== "" && (inUse(id) || asStated(before, id) !== asStated(after, id));
-    return told ? [{ was: a.name, now: b.name, what: words }] : [];
-  });
-}
 
 /** What of the look asked is other than the look there is: `read`'s own look with one thing changed asks that one. */
 function other(asked: Partial<Look>, is: Look): Partial<Look> {

@@ -5,6 +5,7 @@ export { applyRegions, tokenize, wordDiff, wordRegions, type Region } from "./di
 export { layoutOf, type Layout, type Segment } from "./layout.ts";
 export type { Numbered } from "./plan.ts";
 export { expectSpans } from "./replace.ts";
+export { longerQuote } from "./found-once.ts";
 export { freshStyles, type FreshStyle } from "./fresh-styles.ts";
 export { frameWords } from "./framed.ts";
 export { formatFactsOf } from "./format-facts.ts";

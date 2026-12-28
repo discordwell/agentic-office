@@ -23,6 +23,8 @@ export interface TableTold {
   readonly styleId: string;
   readonly widths: readonly Emu[];
   readonly heights: readonly Emu[];
+  /** Its frame's size, where that is not its columns' and rows'. */
+  readonly extent?: { readonly cx: Emu; readonly cy: Emu };
   /** The box the table was given; null for a table edited where it stands. */
   readonly box: Box | null;
   /** The top of the slide's footer zone (rows.ts). */
@@ -81,7 +83,7 @@ export function tableLines(w: DeckWork, t: TableTold): string[] {
 
 /** The table piece declared at its box, made when it is new; its said lines kept. */
 export function tableTold(w: DeckWork, t: TableTold, made: boolean): void {
-  const box = { x: t.x, y: t.y, w: sum(t.widths) as Emu, h: sum(t.heights) as Emu };
+  const box = { x: t.x, y: t.y, w: t.extent?.cx ?? (sum(t.widths) as Emu), h: t.extent?.cy ?? (sum(t.heights) as Emu) };
   const label = `table ${t.cells.length} × ${t.widths.length}`;
   if (made)
     w.facts.made.push({

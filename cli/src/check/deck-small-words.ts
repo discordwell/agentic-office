@@ -5,7 +5,7 @@ import { slidesNow, bodyWords, isNoteText, type DeckRead, type Finding } from "@
 import { brokenWord, fitSlide, packMetrics, type SlideFit } from "@agentic-office/service/core/fit";
 import { comeByClicks, effectiveRun, type DeckModel, type PieceModel, type SlideModel, type TextBody } from "@agentic-office/service/core/pml";
 import { plainText } from "@agentic-office/service/core/pieces";
-import { slideFit, type Placed } from "../deck/drawn.ts";
+import { slideFit, type Placed } from "@agentic-office/deck/drawn";
 import { once, type DeckLook } from "./parts.ts";
 import { quoted } from "./said-once.ts";
 

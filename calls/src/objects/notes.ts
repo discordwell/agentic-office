@@ -16,7 +16,7 @@ type Pictured = Extract<Asked, { k: "picture" | "new_picture" | "chart" }>;
 /** `by`: the block each edit made. `was`: a line's own in the file given. `lineNow`: the line of the file given back that a block is on. */
 export function objectNotes(
   asked: readonly Asked[],
-  by: ReadonlyMap<AnchorId, number>,
+  by: ReadonlyMap<AnchorId, readonly number[]>,
   before: Layout,
   after: Layout,
   lineNow: (anchor: AnchorId) => Laid | undefined,
@@ -24,7 +24,7 @@ export function objectNotes(
   tracked: boolean,
 ): Told[] {
   const now = (a: Pictured): PictureAt | undefined => {
-    const made = a.k !== "new_picture" ? a.of.anchor : [...by].find(([, edit]) => edit === a.edit)?.[0];
+    const made = a.k !== "new_picture" ? a.of.anchor : [...by].find(([, edits]) => edits.includes(a.edit))?.[0];
     const line = made === undefined ? undefined : lineNow(made);
     const on = line === undefined ? [] : (picturesOn(after).get(line) ?? []);
     // A row's pictures are those of its cells' paragraphs, each of which counts its own.
@@ -54,11 +54,11 @@ export function objectNotes(
 }
 
 /** The first line that an edit made. */
-const madeBy = (edit: number, by: ReadonlyMap<AnchorId, number>, lineNow: (anchor: AnchorId) => Laid | undefined): Laid | undefined =>
-  [...by].flatMap(([anchor, k]) => (k === edit ? (lineNow(anchor) ?? []) : []))[0];
+const madeBy = (edit: number, by: ReadonlyMap<AnchorId, readonly number[]>, lineNow: (anchor: AnchorId) => Laid | undefined): Laid | undefined =>
+  [...by].flatMap(([anchor, edits]) => (edits.includes(edit) ? (lineNow(anchor) ?? []) : []))[0];
 
 /** What a new list of contents does not know or show, and what a rejection of it leaves. */
-function listNotes(asked: readonly Asked[], by: ReadonlyMap<AnchorId, number>, after: Layout, lineNow: (anchor: AnchorId) => Laid | undefined, tracked: boolean): Told[] {
+function listNotes(asked: readonly Asked[], by: ReadonlyMap<AnchorId, readonly number[]>, after: Layout, lineNow: (anchor: AnchorId) => Laid | undefined, tracked: boolean): Told[] {
   return asked.flatMap((a): Told[] => {
     if (a.k !== "contents") return [];
     const at = madeBy(a.edit, by, lineNow);
@@ -89,7 +89,7 @@ function listNotes(asked: readonly Asked[], by: ReadonlyMap<AnchorId, number>, a
 const NAMED = 20;
 
 /** Of new captions with one label, that the file has others whose number is typed. */
-function captionNotes(asked: readonly Asked[], by: ReadonlyMap<AnchorId, number>, after: Layout, lineNow: (anchor: AnchorId) => Laid | undefined): Told[] {
+function captionNotes(asked: readonly Asked[], by: ReadonlyMap<AnchorId, readonly number[]>, after: Layout, lineNow: (anchor: AnchorId) => Laid | undefined): Told[] {
   const told = new Map<string, Told>();
   for (const a of asked) {
     const line = a.k === "caption" ? madeBy(a.edit, by, lineNow) : undefined;

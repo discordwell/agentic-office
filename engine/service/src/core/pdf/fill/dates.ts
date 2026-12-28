@@ -39,7 +39,8 @@ function real(y: number, m: number, d: number): DateValue | null {
   return at.getUTCMonth() === m - 1 && at.getUTCDate() === d ? { y, m, d } : null;
 }
 
-const year = (text: string): number => (text.length <= 2 ? 2000 + Number(text) : Number(text));
+/** Two figures name a year of this century up to 49, and of the last from 50 on, as Acrobat's date fields read them. */
+const year = (text: string): number => (text.length > 2 ? Number(text) : Number(text) + (Number(text) < 50 ? 2000 : 1900));
 
 function monthNamed(text: string): number {
   const t = text.toLowerCase().replace(/\.$/u, "");

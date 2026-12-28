@@ -53,7 +53,7 @@ export function rowMove(
   if (!G.rowGoes(g, r).ok) return merged(op.anchor);
   const rest = g.rows.filter((_, k) => k !== r);
   const to = (t > r ? t - 1 : t) + (op.where === "after" ? 1 : 0);
-  if (!G.rowCut({ widths: g.widths, rows: rest }, to).ok) return merged(op.to);
+  if (!G.rowCut({ ...g, rows: rest }, to).ok) return merged(op.to);
   g.rows = [...rest.slice(0, to), row, ...rest.slice(to)];
   h.changes.push(`row ${r + 1} moved ${op.where} row ${t + 1} ("${row.cells[0]?.text ?? ""}")`);
   return null;

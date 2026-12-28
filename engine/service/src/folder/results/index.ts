@@ -21,7 +21,7 @@ import {
 } from "@agentic-office/contracts/folder";
 import { foldMap } from "@agentic-office/contracts/fold";
 import { builtBody, differLine, openText, recordedAs } from "@agentic-office/contracts/results";
-import type { AnchorId, ChangeMode, DocOp } from "@agentic-office/types";
+import { COMMENT_OPS, type AnchorId, type ChangeMode, type DocOp } from "@agentic-office/types";
 import { remarked } from "../docx/note-marks.ts";
 import { STYLES_FILE, stylesText } from "../docx/diff/styles.ts";
 import { decidedFirst } from "../docx/plan/decided.ts";
@@ -171,13 +171,7 @@ function counted(changes: readonly FolderChange[]): number {
   return changes.filter((c) => editsWords(c) && !(c.c === "format" && texts.has(c.anchor))).length;
 }
 
-const COMMENTS: ReadonlySet<DocOp["op"]> = new Set([
-  "add_comment",
-  "reply_comment",
-  "resolve_comment",
-  "delete_comment",
-  "review_revisions",
-]);
+const COMMENTS: ReadonlySet<DocOp["op"]> = new Set<DocOp["op"]>([...COMMENT_OPS, "review_revisions"]);
 const NUMBERING: ReadonlySet<string> = new Set(["op", "anchor", "after", "pageNumbersFrom"]);
 
 /**
@@ -261,6 +255,7 @@ const LOOKS: ReadonlySet<ReceiptNote["note"]> = new Set([
   "table_look",
   "style_changed",
   "spacers_removed",
+  "tied_followed",
   "paragraph_emptied",
   "style_first_use",
   "fields_left",

@@ -9,11 +9,13 @@ import type {
 } from "@agentic-office/contracts";
 import { OP_FAMILIES } from "@agentic-office/contracts";
 import type { AnchorId } from "@agentic-office/types";
+import type { Beside } from "../laid/build.ts";
+import type { MachineFonts } from "../print/shelf.ts";
 import type { PdfModel } from "../read/index.ts";
 import { calculations } from "./calc.ts";
 import { storedOf } from "./expect.ts";
 import { glyphProblem, planItem, type ItemContext, type PlannedItem } from "./items.ts";
-import { textDrawing } from "./values.ts";
+import { drawingOf, textDrawing } from "./values.ts";
 import {
   refused,
   type FieldWrite,
@@ -31,6 +33,10 @@ export interface FillContext {
   readonly call: FillCall;
   /** PDFium's reading of each field at open, by full name, which readers_disagree prints. */
   readonly pdfium: ReadonlyMap<string, string> | null;
+  /** The typefaces at hand for letters that a field's own lacks; none where a value with such letters is refused. */
+  readonly faces?: MachineFonts | null;
+  /** The pictures and other files that the batch's marks name. */
+  readonly beside?: Partial<Pick<Beside, "pictures" | "files">>;
 }
 export interface ComputedWrite {
   readonly field: FieldModel;
@@ -117,20 +123,7 @@ const drawingFor = (f: FieldModel, s: Stored): FieldWrite["drawing"] => {
   if (s.k === "text")
     return f.kind === "text" || f.kind === "combo" ? textDrawing(s.text, f.format) : null;
   if (s.k === "state") return null;
-  if (f.kind === "list")
-    return {
-      kind: "rows",
-      rows: f.choices.map((c) => c.shown),
-      chosen: s.exports.flatMap((e) => {
-        const i = f.choices.findIndex((c) => c.export === e);
-        return i < 0 ? [] : [i];
-      }),
-      top: 0,
-    };
-  return {
-    kind: "text",
-    text: f.choices.find((c) => c.export === s.exports[0])?.shown ?? s.exports[0] ?? "",
-  };
+  return drawingOf(f, s.exports);
 };
 
 /** The item's write, its node's, and its sharers' writes. */
@@ -185,6 +178,7 @@ function itemContext(
     view: cx.view,
     call: cx.call,
     pdfium: cx.pdfium,
+    faces: cx.faces ?? null,
     x,
     fields,
     now: (f) => writes.get(f.anchor)?.stored ?? storedOf(f),

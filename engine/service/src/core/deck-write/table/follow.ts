@@ -23,6 +23,7 @@ interface Takeaway {
 }
 
 function takeawayOf(w: DeckWork, slide: SlideModel): Takeaway | null {
+  if (w.ctx.onlyAsked === true) return null;
   const index = slide.pieces.findIndex((p) => isTakeaway(w.state.deck, slide, p));
   const piece = slide.pieces[index];
   const place = layoutOf(w.state.deck, slide)?.placeholders.find((p) => p.idx === piece?.placeholder?.idx);

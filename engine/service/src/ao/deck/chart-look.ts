@@ -104,8 +104,8 @@ export function chartWords(doc: OpenDocument, p: PieceModel): ChartWords | null 
   return { texts, fill: groundFill(c.t), map: readColorMap(c.t, kid(c.t, c.t.root, "clrMapOvr", CHART)) };
 }
 
-/** A chart piece's look; null for any other piece, or a chart whose part does not read. */
-export function chartLookOf(doc: OpenDocument, p: PieceModel): ChartLook | null {
+/** A chart piece's look; null for any other piece, or a chart whose part does not read. `most`: the series it names colours of. */
+export function chartLookOf(doc: OpenDocument, p: PieceModel, most?: number): ChartLook | null {
   const c = chartRead(doc, p);
   if (c === null) return null;
   const { t, read } = c;
@@ -113,7 +113,7 @@ export function chartLookOf(doc: OpenDocument, p: PieceModel): ChartLook | null 
   const sizes = texts
     .map((s) => `${s.part} ${ptText(s.sz)} pt`)
     .join(" · ");
-  const colours = (chartColours(doc, p) ?? []).map((c) => (NAMED.test(c) ? c : null));
+  const colours = (chartColours(doc, p, most) ?? []).map((c) => (NAMED.test(c) ? c : null));
   const f = valueFormatsOf(t, read);
   const other = (part: string, code: string | null): string[] =>
     code === null || code === f.own ? [] : [`${part} ${code}`];

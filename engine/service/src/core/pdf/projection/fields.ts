@@ -73,7 +73,7 @@ const SPECIAL = {
   ssn: "999-99-9999",
 } as const;
 
-function formatText(f: FieldFormat): string {
+export function formatText(f: FieldFormat): string {
   switch (f.f) {
     case "number":
       return f.currency === null
@@ -242,7 +242,7 @@ export function fieldLine(
     facts: factsOf(f, byAnchor, arm, model.form?.xfa.kind === "hybrid"),
     choices: plain && buttons ? [] : f.choices,
     shown: shownValue(f, model, arm),
-    ...(f.kind === "text" && f.value.v === "text" && /[\r\n]/u.test(f.value.text) ? { text: f.value.text } : {}),
+    ...(f.kind === "text" && f.value.v === "text" && (f.flags.multiline ? /[\r\n]|\\n/u : /[\r\n]/u).test(f.value.text) ? { text: f.value.text } : {}),
     states: states ? f.choices.map((c) => c.export) : [],
     page: pageOf(f, model),
     rect: f.widgets.length === 1 ? (f.widgets[0]?.rect ?? null) : null,

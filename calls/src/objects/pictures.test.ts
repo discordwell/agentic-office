@@ -100,8 +100,7 @@ test("a picture's line taken out and put in elsewhere is moved, and a tracked mo
   expect(await texts(r.file)).toEqual([...LINES, line.text]);
   const between = [{ remove: line.line }, { after: await named(SHOWN, "Boats"), text: line.text }];
   const tracked = await changed(SHOWN, between, { tracked: true });
-  expect(tracked.changes.map((c) => [c.kind, c.edit])).toEqual([["removed", 0], ["added", 1]]);
-  expect(new Set(tracked.changes.map((c) => c.id)).size).toBe(1);
+  expect(tracked.changes.map((c) => [c.kind, c.edit])).toEqual([["moved", 1]]);
   expect(await texts(await decided(tracked.file, "reject"))).toEqual(await texts(SHOWN));
   expect(await texts(await decided(tracked.file, "accept"))).toEqual([...LINES.slice(0, 3), line.text, LINES[3]]);
 });
@@ -174,7 +173,7 @@ test("a picture moved takes the comment on it along, and a tracked move to the e
     expect(partOf(r.file, "/word/comments.xml")).toContain("Is this the old quay?");
     expect(partOf(r.file)).toContain("<w:commentReference");
     if (!tracked) continue;
-    expect([...new Set(r.changes.map((c) => c.id))]).toEqual(await pendingIn(r.file));
+    expect(r.changes.map((c) => c.pending)).toEqual(await pendingIn(r.file));
     expect(await texts(await decided(r.file, "reject"))).toEqual(await texts(file));
     expect(await texts(await decided(r.file, "accept"))).toEqual(["Two.", "End.", text]);
   }
@@ -184,9 +183,8 @@ test("a picture moved past one line is the line that moved", async () => {
   const file = word(para(run("One.")) + para(run("Two.")) + para(DRAWN(1)) + para(run("End.")));
   const { line, text } = await at(file);
   const edits = [{ remove: line }, { after: await named(file, "One."), text }];
-  expect((await changed(file, edits)).changes.map((c) => [c.kind, c.was, c.edit])).toEqual([["moved", text, 1]]);
-  const tracked = (await changed(file, edits, { tracked: true })).changes;
-  expect(tracked.map((c) => [c.kind, c.was ?? c.now, c.edit])).toEqual([["added", text, 1], ["removed", text, 0]]);
+  for (const tracked of [false, true])
+    expect((await changed(file, edits, { tracked })).changes.map((c) => [c.kind, c.was, c.edit])).toEqual([["moved", text, 1]]);
 });
 
 test("a file in the inks of print goes in, new and in the place of another, and its line says so", async () => {

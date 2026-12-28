@@ -4,7 +4,7 @@
 import { closeSync, openSync, readdirSync, readSync, type Dirent } from "node:fs";
 import { dirname, join } from "node:path";
 import { pixelSize, type DeckModel } from "@agentic-office/service/core/pml";
-import { q } from "./change.ts";
+import { q } from "@agentic-office/deck/change";
 
 const PICTURE = /\.(?:png|jpe?g|gif)$/iu;
 /** What is no picture for a slide: hidden, ao's own folders of a file, a program's packages. */

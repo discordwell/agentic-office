@@ -18,6 +18,8 @@ import type {
 
 export const A = "http://schemas.openxmlformats.org/drawingml/2006/main";
 export const CHART_EX = "http://schemas.microsoft.com/office/drawing/2014/chartex";
+/** What Word 2013 and later add to a chart: series a filter hides, labels taken from cells. */
+export const C15 = "http://schemas.microsoft.com/office/drawing/2012/chart";
 export { CHART };
 
 const TYPES: Readonly<Record<string, string>> = {
@@ -71,8 +73,8 @@ function plotWords(t: XmlTokens, el: number, local: string): string {
     .join(" ");
 }
 
-/** The text of a c:rich: its paragraphs' runs, paragraphs joined by a space. */
-function richText(t: XmlTokens, rich: number): string {
+/** The text of a c:rich: its paragraphs' runs, paragraphs joined by a space or `between`. */
+export function richText(t: XmlTokens, rich: number, between = " "): string {
   return kids(t, rich, "p", A)
     .map((p) =>
       childElements(t, p)
@@ -85,7 +87,7 @@ function richText(t: XmlTokens, rich: number): string {
         })
         .join(""),
     )
-    .join(" ");
+    .join(between);
 }
 
 /** A c:tx: rich text, a c:strRef's first cached point, or a typed c:v. */
@@ -110,7 +112,7 @@ export function textOf(t: XmlTokens, tx: number | undefined): ChartText | null {
 }
 
 /** A cache or a literal's points by c:idx, ptCount long. */
-function pointsOf(
+export function pointsOf(
   t: XmlTokens,
   cache: number | undefined,
   kind: "text" | "number",
@@ -204,6 +206,10 @@ function showsValues(t: XmlTokens, holder: number): boolean | null {
 
 function seriesOf(t: XmlTokens, plot: number, at: number): ChartSeries[] {
   const all = showsValues(t, plot) ?? false;
+  const sizesOf = (s: number): Pick<ChartSeries, "sizes"> => {
+    const el = kid(t, s, "bubbleSize", CHART);
+    return el === undefined ? {} : { sizes: dataOf(t, el) };
+  };
   return kids(t, plot, "ser", CHART).map((s) => ({
     plot: at,
     el: s,
@@ -212,6 +218,7 @@ function seriesOf(t: XmlTokens, plot: number, at: number): ChartSeries[] {
     values: dataOf(t, kid(t, s, "val", CHART) ?? kid(t, s, "yVal", CHART)),
     labels: labelsOf(t, s),
     showsValues: showsValues(t, s) ?? all,
+    ...sizesOf(s),
   }));
 }
 

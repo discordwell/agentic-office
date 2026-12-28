@@ -1,6 +1,7 @@
 // A table's grid written back into its frame: the a:tbl's grid and rows as the batch left them, its own a:tblPr and
-// extensions kept as written, and the frame's p:xfrm extent set to the sum of the columns and rows, and its offset
-// to a new left edge when one is given, as one replacement of the whole p:graphicFrame.
+// extensions kept as written, and the frame's p:xfrm extent, and its offset to a new left edge when one is given, as one
+// replacement of the whole p:graphicFrame.
+import type { Emu } from "@agentic-office/types";
 import type { PieceModel } from "../../pml/index.ts";
 import { A, descendants, kid, P } from "../../pml/xml.ts";
 import { elementRange, tokenText } from "../../xml/access.ts";
@@ -30,11 +31,25 @@ function withHeader(tblPr: string, a: string, header: boolean): string {
   );
 }
 
-/** The frame with the grid written into it: its a:tbl's grid and rows, and its p:xfrm's extent. */
+const sum = (xs: readonly number[]): number => xs.reduce((s, x) => s + x, 0);
+
+/**
+ * How wide and high the frame is with columns and rows of these sizes: as much more or less than it was as they are, since
+ * a program may give it another size than their sum; their sum where the table was sized (`isSized`).
+ */
+export function extentOf(piece: PieceModel, widths: readonly number[], heights: readonly number[], isSized: boolean): { readonly cx: Emu; readonly cy: Emu } {
+  const [cx, cy] = [widths, heights].map((xs) => sum(xs.map(Math.round))) as [number, number];
+  const was = piece.xfrm;
+  if (isSized || was === null || piece.table === null) return { cx: cx as Emu, cy: cy as Emu };
+  return { cx: (was.cx + cx - sum(piece.table.cols)) as Emu, cy: (was.cy + cy - sum(piece.table.rows.map((r) => r.h))) as Emu };
+}
+
+/** The frame with the grid written into it: its a:tbl's grid and rows, and its p:xfrm's extent, their sum unless `extent` gives it. */
 export function frameOf(
   h: Grown,
   heights: readonly number[],
   x: number | null = null,
+  extent: { readonly cx: Emu; readonly cy: Emu } | null = null,
 ): { readonly xml: string; readonly from: number; readonly to: number } {
   const { t, a } = h;
   const frame = h.piece.src.token;
@@ -55,7 +70,7 @@ export function frameOf(
     )
     .join("");
   const pr = h.header == null ? raw(tblPr) : withHeader(raw(tblPr), a, h.header);
-  const body = `${tokenText(t, tbl)}${pr}<${a}tblGrid>${w.map((x) => `<${a}gridCol w="${x}"/>`).join("")}</${a}tblGrid>${rows}${raw(extLst)}</${a}tbl>`;
+  const body = `${tokenText(t, tbl)}${pr}<${a}tblGrid>${w.map((x, i) => (h.grid.cols[i] ? `<${a}gridCol w="${x}">${h.grid.cols[i]}</${a}gridCol>` : `<${a}gridCol w="${x}"/>`)).join("")}</${a}tblGrid>${rows}${raw(extLst)}</${a}tbl>`;
   const xfrm = kid(t, frame, "xfrm", P);
   const ext = xfrm === undefined ? undefined : kid(t, xfrm, "ext", A);
   const splices = [{ ...shifted(elementRange(t, tbl), span.from), text: body }];
@@ -66,8 +81,7 @@ export function frameOf(
       text: `<${a}off x="${Math.round(x)}" y="${h.piece.xfrm?.y ?? h.piece.box.y}"/>`,
     });
   if (ext !== undefined) {
-    const cy = h.grid.rows.reduce((s, row, r) => s + Math.round(heights[r] ?? row.h), 0);
-    const cx = w.reduce((s, x) => s + x, 0);
+    const { cx, cy } = extent ?? { cx: sum(w), cy: sum(h.grid.rows.map((row, r) => Math.round(heights[r] ?? row.h))) };
     splices.push({
       ...shifted(elementRange(t, ext), span.from),
       text: `<${a}ext cx="${cx}" cy="${cy}"/>`,

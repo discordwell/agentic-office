@@ -100,6 +100,8 @@ export interface TextBlock extends BlockBase {
   /** The match text: the accepted view, as stored, with ⇥, ↵ and ⟦…⟧ atoms. */
   readonly text: string;
   readonly inline: readonly InlineToken[];
+  /** The mark of the note it is the first paragraph of, "⟦fn 2⟧", where its text does not hold it. */
+  readonly opens?: string;
   /** The marks its paragraph style gives. Set when the line shows marks (DocArmSwitches.lineMarks). */
   readonly styleMarks?: readonly Mark[];
   /** The style's display name. For a paragraph in a cell, its table's style: search prints it "[Table Grid cell]". */
@@ -178,6 +180,8 @@ export interface OpaqueBlock extends BlockBase {
   readonly plain?: readonly number[];
   /** The changes pending inside it, where the folder lists them under its line. */
   readonly pending?: readonly PendingChange[];
+  /** The comments on it, where it stands in a paragraph without words, and those inside a block content control. */
+  readonly comments?: readonly ProjectedComment[];
 }
 export interface SectionMark extends BlockBase {
   readonly kind: "section_mark";
@@ -419,6 +423,7 @@ export const OpaqueBlockSchema: Schema<OpaqueBlock> = z.strictObject({
   words: opt(z.array(z.string())),
   plain: opt(z.array(z.number().int().min(0))),
   pending: opt(z.array(PendingChangeSchema)),
+  comments: opt(z.array(ProjectedCommentSchema)),
 });
 export const SectionMarkSchema: Schema<SectionMark> = z.strictObject({
   ...blockBase,

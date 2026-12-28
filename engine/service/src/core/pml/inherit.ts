@@ -164,6 +164,22 @@ function runLevels(deck: DeckModel, slide: SlideModel, at: TextAt, paragraph: nu
   return { levels: [...headOf(c.tail.body, c.p, props), ...c.tail.tail], tail: c.tail };
 }
 
+/** What run `run` of the paragraph draws of each property that it or a level above it states; null for no paragraph. */
+export function drawnRun(
+  deck: DeckModel,
+  slide: SlideModel,
+  at: TextAt,
+  paragraph: number,
+  run: number,
+): { readonly props: RunProps; readonly theme: ThemeModel; readonly map: Chain["map"] } | null {
+  return onceForSlide(deck, slide, keyOf(at, "drawn", paragraph, run), () => {
+    const l = runLevels(deck, slide, at, paragraph, run);
+    if (l === null) return null;
+    const stated = [...l.levels, APPLICATION].map((x) => x.run ?? x.para?.defRun ?? {});
+    return { props: Object.assign({}, ...stated.reverse()) as RunProps, theme: l.tail.theme, map: l.tail.map };
+  });
+}
+
 /** The colour run `run` of the paragraph shows, as the file writes it, its modifiers with it; null where there is none. */
 export function writtenColor(
   deck: DeckModel,

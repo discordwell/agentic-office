@@ -47,7 +47,13 @@ function pieceListed(p: Piece): Listed {
   return { text: p.k === "text" ? p.text : p.k === "tab" ? "⇥" : "↵", left: [] };
 }
 
+const READ = new WeakMap<readonly Piece[], Listed>();
+
 export function listedIn(pieces: readonly Piece[]): Listed {
+  const hit = READ.get(pieces);
+  if (hit !== undefined) return hit;
   const all = pieces.map(pieceListed);
-  return { text: all.map((x) => x.text).join(""), left: [...new Set(all.flatMap((x) => x.left))] };
+  const listed = { text: all.map((x) => x.text).join(""), left: [...new Set(all.flatMap((x) => x.left))] };
+  READ.set(pieces, listed);
+  return listed;
 }

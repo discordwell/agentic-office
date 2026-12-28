@@ -16,6 +16,7 @@ export type DocOp =
   | ReplyComment
   | ResolveComment
   | DeleteComment
+  | RewordComment
   | SetStyle
   | MakeStyle
   | SetList
@@ -24,6 +25,7 @@ export type DocOp =
   | SetTable
   | FillSlot
   | FillPlace
+  | SetField
   | InsertNote
   | SetLink
   | SetControl
@@ -42,7 +44,14 @@ export type DocOp =
 /** The format writes (doc.format), each recorded as a formatting revision in tracked mode. */
 export type FormatOp = SetStyle | SetList | FormatRuns | SetParagraph;
 /** The comment writes. Comments are not revisions: no tracked change records them. */
-export type CommentOp = AddComment | ReplyComment | ResolveComment | DeleteComment;
+export type CommentOp = AddComment | ReplyComment | ResolveComment | DeleteComment | RewordComment;
+export const COMMENT_OPS: ReadonlySet<DocOp["op"]> = new Set<CommentOp["op"]>([
+  "add_comment",
+  "reply_comment",
+  "resolve_comment",
+  "delete_comment",
+  "reword_comment",
+]);
 
 /** Words in one block, named as replace_text names them: the block, then the text it holds there. */
 export interface SpanRef {
@@ -65,6 +74,8 @@ export interface ReplaceText extends SpanRef {
    * tokens, each a new equation of its linear form.
    */
   readonly fields?: readonly string[];
+  /** What `replace` has in ⟦ ⟧ as words, which look like an object's token and name none. */
+  readonly words?: readonly string[];
 }
 /** Offsets from..to of a new text written with exactly these marks, as its line shows them. */
 export interface MarkSpan {
@@ -270,7 +281,7 @@ export interface AddComment extends SpanRef {
 }
 /**
  * `comment`: words of one comment of the thread, matched after folding. `anchor`: the block the thread is listed under.
- * `key`: a comment of the thread by its key, which names it where several threads there hold those words.
+ * `key`: a comment of the thread by its key, which names it whatever its words.
  */
 export interface ReplyComment {
   readonly op: "reply_comment";
@@ -286,14 +297,26 @@ export interface ResolveComment {
   readonly comment: string;
   readonly occurrence?: number;
   readonly key?: CommentKey;
+  /** The thread, which is resolved, is open again. */
+  readonly reopen?: true;
 }
-/** Deletes the thread `comment` names as a resolve does, its replies with it. */
+/**
+ * Deletes the thread `comment` names as a resolve does, its replies with it. With the `key` of a reply, that reply
+ * alone goes, and what was replied to it.
+ */
 export interface DeleteComment {
   readonly op: "delete_comment";
   readonly anchor: AnchorId;
   readonly comment: string;
   readonly occurrence?: number;
   readonly key?: CommentKey;
+}
+/** Other words for the comment or reply `key` names, which keeps its author, its date, its place and its thread. */
+export interface RewordComment {
+  readonly op: "reword_comment";
+  readonly anchor: AnchorId;
+  readonly key: CommentKey;
+  readonly text: string;
 }
 /** A paragraph style the document defines, named by its id or by the name the projection shows. */
 export interface SetStyle {
@@ -557,6 +580,21 @@ export interface FillPlace {
   readonly anchor: AnchorId;
   readonly place: number;
   readonly text: string;
+}
+/**
+ * Gives a field of a form its value, wherever it stands: in a paragraph, a cell, a text box in each of its forms, or
+ * round several paragraphs. `anchor`: the block whose line shows it, `field`: its own name in the file (FormField.raw),
+ * `nth`: which of the block's fields of that name, from 1. Words are as the field shows them, a line for each paragraph
+ * and line ("" empties it, and it shows its hint again), and `day` the day they name, "2027-03-02", in a date's field; a
+ * box is ticked or cleared, which is no revision, as Word tracks no tick, and neither is an older list's choice.
+ */
+export interface SetField {
+  readonly op: "set_field";
+  readonly anchor: AnchorId;
+  readonly field: string;
+  readonly nth?: number;
+  readonly value: string | boolean;
+  readonly day?: string;
 }
 /** A note reference after the words, and a new note that holds the blocks. */
 export interface InsertNote extends SpanRef {

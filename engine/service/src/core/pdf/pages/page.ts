@@ -14,7 +14,7 @@ import {
 } from "../objects/index.ts";
 import { resolve, type PageNode } from "../read/index.ts";
 import type { Copier } from "./copy.ts";
-import { destOf, destPage } from "./outline.ts";
+import { destOf, destPage } from "../read/destinations.ts";
 
 /** What a page brought: the notes, links and widgets it kept, and the links it left. */
 export interface PageCount {

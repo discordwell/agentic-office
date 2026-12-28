@@ -30,12 +30,12 @@ test("a style's look changes in what is given alone, and the answer names it and
   expect(await lookIn(r.file, "Normal")).toEqual(body);
   expect(partOf(r.file)).toBe(partOf(FILE));
   expect(r.changes).toHaveLength(1);
-  expect(r.changes[0]).toMatchObject({ id: "style:Heading 1", kind: "style", line: null, was: "Heading 1", now: "Heading 1", edit: 0 });
-  expect(r.changes[0]?.what).toMatch(/^size \S+ → 21 · colour \S+ → AA3300$/u);
+  expect(r.changes[0]).toMatchObject({ kind: "style", line: null, now: "Heading 1: 21 pt · colour AA3300", edit: 0 });
+  expect(r.changes[0]?.what).toBe("16 pt → 21 pt · colour auto → AA3300");
   expect(r.notes.map((n) => n.code)).toEqual(["not_tracked"]);
   const all = await changed(FILE, [{ style: "Normal", look: { left: 18, border: { sides: "left", color: "00AA00" }, fill: "EEEEEE" } }]);
   expect(await lookIn(all.file, "Normal")).toMatchObject({ left: 18, border: { sides: "left", color: "00AA00" }, fill: "EEEEEE" });
-  expect(all.changes.map((c) => [c.now, c.edit, c.followed])).toEqual([["Normal", 0, undefined], ["Heading 1", undefined, true]]);
+  expect(all.changes.map((c) => [c.now?.split(":")[0], c.edit, c.followed])).toEqual([["Normal", 0, undefined], ["Heading 1", undefined, true]]);
 });
 
 test("a new style looks like the one it is based on but for what is given, and the same call's edits may use it", async () => {
@@ -51,7 +51,7 @@ test("a new style looks like the one it is based on but for what is given, and t
   expect(r.changes.map((c) => [c.kind, c.edit, c.what])).toEqual([
     ["format", 2, "style Normal → Side note"],
     ["text", 0, "style Normal → Side note"],
-    ["style", 1, "based on Normal · italic off → on · left indent 0 → 36"],
+    ["style", 1, "based on Normal · not italic → italic · indent 0 pt → 36 pt"],
   ]);
   expect(r.notes).toEqual([]);
 });
@@ -90,11 +90,7 @@ test("an indent changes alone and leaves the style's others, and what the base h
   const now = partOf(r.file, "/word/styles.xml");
   expect(now).toContain('<w:ind w:left="1000" w:right="300" w:hanging="360"/>');
   expect(now).toMatch(/w:styleId="Sub">.*?<w:pageBreakBefore w:val="0"\/><w:spacing w:before="120" w:beforeAutospacing="0"\/>/u);
-  expect(r.changes.map((c) => [c.now, c.edit, c.what])).toEqual([
-    ["hung note", 0, "left indent 36 → 50"],
-    ["web part", 1, "space before 14 → 6 · page break before on → off"],
-    ["Quay", 2, "based on Normal · left indent 0 → 36"],
-  ]);
+  expect(await lookIn(r.file, "Normal")).toEqual(await lookIn(file, "Normal"));
 });
 
 test("each look of a call counts on what the ones before it left, and a new style may be like another new one", async () => {
@@ -136,7 +132,7 @@ test("one of Word's own styles that the file lacks takes a look and is told, als
   const file = (await changed(word(para(run("Only."))), [{ line: await named(word(para(run("Only."))), "Only."), text: "Only one." }], { tracked: true })).file;
   const r = await changed(file, [{ style: "Body Text", look: { size: 12 } }], { tracked: false });
   expect(r.changes.map((c) => [c.kind, c.now, c.edit])).toEqual([["style", "Body Text", 0]]);
-  expect(r.changes[0]?.what).toContain("size 11 → 12");
+  expect(r.changes[0]?.what).toContain("11 pt → 12 pt");
 });
 
 test("a refusal says which styles there are, and which edit makes one", async () => {

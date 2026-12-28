@@ -2,10 +2,9 @@
 // author's pending change in the block, untouched or holding the batch's edit.
 import type { DocState } from "@agentic-office/contracts";
 import type { DocOp, RevisionKey, ToolActor } from "@agentic-office/types";
+import { tokensIn } from "@agentic-office/contracts/marks";
 import type { Shown } from "../../core/checks/index.ts";
 import { newRevisions, revisionsOf } from "../../core/revisions/registry/index.ts";
-
-const ATOM = /⟦[^⟦⟧]*⟧/gu;
 
 /** Other authors' changes the batch wrote inside: one a new revision nests in, or one split around ours. */
 export function holdingOf(before: DocState, after: DocState): Set<RevisionKey> {
@@ -25,7 +24,7 @@ export function kept(
   actor: ToolActor,
   holding: ReadonlySet<RevisionKey>,
 ): string[] {
-  const atoms = (op.expect.match(ATOM) ?? []).map(
+  const atoms = tokensIn(op.expect).map(
     (a) => `${a} ${op.replace.includes(a) ? "in place" : "deleted"}`,
   );
   const others = (block?.pending ?? []).filter((p) => p.author !== actor.author);

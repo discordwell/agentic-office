@@ -10,11 +10,12 @@ import type {
 } from "@agentic-office/contracts";
 import type { AnchorId, CommentKey, ToolActor } from "@agentic-office/types";
 import type { BoundStory } from "../anchors/bind.ts";
+import { keptWith } from "../kept.ts";
 import { styleMarksOf } from "../marks/index.ts";
 import { moveParts, paneChanges } from "../revisions/registry/index.ts";
 import { wordsDigest, type CommentInfo, type WDoc } from "../wml/index.ts";
 import { struckRanges } from "../comments/visible.ts";
-import type { LeftOutRow, ViewText } from "./model.ts";
+import { commentsListed, type LeftOutRow, type ViewBody, type ViewText } from "./model.ts";
 import type { RawPending } from "./present.ts";
 import { editabilityOf, shutBox } from "./policy.ts";
 import { present } from "./present.ts";
@@ -61,8 +62,8 @@ const asideOf = (wdoc: WDoc, c: CommentInfo): Pick<ProjectedComment, "aside"> =>
  * A thread on deleted words quotes those words, and says whether Word shows it (comments/visible.ts): a range that
  * takes in a kept word beside them for Word's sake quotes the deleted words alone, as the agent's comment line did.
  */
-function commentsOf(wdoc: WDoc, body: ViewText): ProjectedComment[] {
-  return body.comments.map((c) => {
+function commentsOf(wdoc: WDoc, body: ViewBody): ProjectedComment[] {
+  return commentsListed(body).map((c) => {
     const info = wdoc.comments.get(c.id);
     const parent = info?.replyTo ?? null;
     const struck = parent === null ? struckRanges(wdoc).get(c.id) : undefined;
@@ -138,6 +139,8 @@ function anchorAt(bs: BoundStory, i: number): AnchorId {
   return a;
 }
 
+const textBlock = keptWith<TextBlock>();
+
 /** `parts`: what the document's policy protects (policy.ts). `marks`: the line shows marks (lineMarks). */
 export function textBlockOf(
   bs: BoundStory,
@@ -151,27 +154,34 @@ export function textBlockOf(
   if (b === undefined || b.body.k !== "text") throw new RangeError(`block ${i} is not text`);
   const body = b.body;
   const para = b.source.k === "p" ? b.source.para : null;
-  return {
-    anchor: anchorAt(bs, i),
+  const anchor = anchorAt(bs, i);
+  const editable = editabilityOf(b.editable, b.scope, parts);
+  const styleMarks = marks ? styleMarksOf(wdoc.sheet, para) : null;
+  const table = body.cell === null ? null : anchorAt(bs, body.cell.table);
+  const made = (): TextBlock => ({
+    anchor,
     scope: b.scope,
     ordinal: b.ordinal,
     place: b.place,
-    editable: editabilityOf(b.editable, b.scope, parts),
+    editable,
     kind: b.kind === "heading" || b.kind === "list_item" ? b.kind : "paragraph",
     text: body.text,
     inline: body.inline,
-    ...(marks ? { styleMarks: styleMarksOf(wdoc.sheet, para) } : {}),
+    ...(body.opens === undefined ? {} : { opens: body.opens }),
+    ...(styleMarks === null ? {} : { styleMarks }),
     style: body.style,
     headingLevel: body.headingLevel,
     list: body.list,
     inCell:
-      body.cell === null
-        ? null
-        : { table: anchorAt(bs, body.cell.table), row: body.cell.row, column: body.cell.column },
+      body.cell === null || table === null ? null : { table, row: body.cell.row, column: body.cell.column },
     facts: body.facts,
     pending: pendingOf(body, viewer, wdoc),
     comments: commentsOf(wdoc, body),
-  };
+  });
+  // Changes and comments say what stands elsewhere in the file too.
+  if (body.pending.length > 0 || body.comments.length > 0) return made();
+  const why = editable.edit ? null : editable.why;
+  return textBlock(body, [anchor, b.scope, b.ordinal, b.place.under, b.place.nth, editable.edit, why, b.kind, styleMarks, table], made);
 }
 
 export function projectedBlock(
@@ -241,6 +251,7 @@ export function projectedBlock(
         ...(body.alt === undefined ? {} : { alt: body.alt }),
         ...(body.words === undefined ? {} : { words: body.words }),
         ...(body.plain === undefined || shutBox(bs.story, parts) ? {} : { plain: body.plain }),
+        ...(body.comments === undefined ? {} : { comments: commentsOf(wdoc, body) }),
       };
     case "section_mark":
       return { ...base, kind: "section_mark", facts: body.facts };
