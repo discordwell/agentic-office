@@ -2,7 +2,7 @@
 // of each <r> run; a phonetic run (<rPh>) is reading aid, not value, and stays only in the bytes. ST_Xstring's _xHHHH_
 // escapes are decoded, so _x000D_ reads as a carriage return and _x005F_ as an underscore.
 import type { PartName } from "@agentic-office/types";
-import { childElements, localName, tagName, textContent } from "../xml/access.ts";
+import { childElements, elementRange, localName, tagName, textContent } from "../xml/access.ts";
 import type { XmlTokens } from "../xml/tokenize.ts";
 import type { SharedStrings } from "./model.ts";
 import { attr, int, isEl, kids } from "./xml.ts";
@@ -37,15 +37,20 @@ export function stringItem(
   return { text: decodeXstring(text), rich };
 }
 
+function sourceOf(t: XmlTokens, el: number): string {
+  const { from, to } = elementRange(t, el);
+  return t.source.slice(from, to);
+}
+
 class Strings implements SharedStrings {
   readonly part: PartName | null;
   readonly count: number | null;
   readonly unique: number;
   readonly #texts: readonly string[];
-  readonly #rich: ReadonlySet<number>;
+  readonly #rich: ReadonlyMap<number, string>;
   #index: Map<string, number> | null = null;
 
-  constructor(part: PartName | null, count: number | null, texts: string[], rich: Set<number>) {
+  constructor(part: PartName | null, count: number | null, texts: string[], rich: Map<number, string>) {
     this.part = part;
     this.count = count;
     this.unique = texts.length;
@@ -71,18 +76,22 @@ class Strings implements SharedStrings {
   isRich(i: number): boolean {
     return this.#rich.has(i);
   }
+
+  runs(i: number): string | undefined {
+    return this.#rich.get(i);
+  }
 }
 
-export const NO_STRINGS: SharedStrings = new Strings(null, null, [], new Set());
+export const NO_STRINGS: SharedStrings = new Strings(null, null, [], new Map());
 
 export function readSharedStrings(t: XmlTokens, part: PartName): SharedStrings | string {
   if (!isEl(t, t.root, "sst"))
     return `${part}: the root is <${localName(tagName(t, t.root))}>, not <sst>`;
   const texts: string[] = [];
-  const rich = new Set<number>();
+  const rich = new Map<number, string>();
   for (const si of kids(t, t.root, "si")) {
     const item = stringItem(t, si);
-    if (item.rich) rich.add(texts.length);
+    if (item.rich) rich.set(texts.length, sourceOf(t, si));
     texts.push(item.text);
   }
   return new Strings(part, int(attr(t, t.root, "count")), texts, rich);

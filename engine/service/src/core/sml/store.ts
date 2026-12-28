@@ -279,7 +279,7 @@ const groupsIn = (c: Columns): readonly number[] =>
 const apart = (a: SharedStrings, b: SharedStrings): ReadonlySet<number> =>
   once(a, "apart", [b], () => {
     const out = new Set<number>();
-    for (let i = 0; i < Math.max(a.unique, b.unique); i++) if (a.text(i) !== b.text(i) || a.isRich(i) !== b.isRich(i)) out.add(i);
+    for (let i = 0; i < Math.max(a.unique, b.unique); i++) if (a.text(i) !== b.text(i) || a.runs(i) !== b.runs(i)) out.add(i);
     return out;
   });
 
@@ -410,6 +410,10 @@ function isSameRow(p: PieceCells, k: number, q: PieceCells, m: number): boolean 
   for (let n = from; n < to; n++) {
     const si = a.formulas.get(n)?.si;
     if (si != null && !sameMaster(p.around, q.around, si)) return false;
+    // The runs of a text in the cell itself are not kept: two such cells may look otherwise.
+    const kind = a.kinds[n] ?? 0;
+    if ((kind & RICH) !== 0) return false;
+    if ((kind & HOLDS_BITS) === HOLDS.shared && p.around.strings.runs(a.values[n] ?? -1) !== q.around.strings.runs(b.values[n + by] ?? -1)) return false;
   }
   if (p.around.spans.length === 0 && q.around.spans.length === 0) return true;
   for (let n = from; n < to; n++) if (p.cell(n).role !== q.cell(n + by).role) return false;

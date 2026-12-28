@@ -331,6 +331,8 @@ export interface SharedStrings {
   text(i: number): string | undefined;
   indexOf(s: string): number | undefined;
   isRich(i: number): boolean;
+  /** A rich item as the file has it, whose runs say more than its text; undefined for a plain one. */
+  runs(i: number): string | undefined;
 }
 
 /** The table's name, or the range: "Lines!A4:F212". */
