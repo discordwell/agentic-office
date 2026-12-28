@@ -31,6 +31,8 @@ export interface BatchInput {
   readonly model: WorkbookModel;
   /** Every cell the batch set. */
   readonly set: readonly CellAt[];
+  /** Those of them whose formula may fill several cells or one: one that fills just its own is a plain formula. */
+  readonly untold?: readonly CellAt[];
   /** Every formula a shift or a sheet rename rewrote. */
   readonly rewritten: readonly CellAt[];
   /**
@@ -212,11 +214,19 @@ function respilled(x: Context, c: CellModel): Decided[] | null {
 function decideAll(x: Context, affected: readonly CellAt[]): Map<string, Decided> {
   const out = new Map<string, Decided>();
   const put = (cell: CellModel, decision: ValueDecision | "keep"): void => {
-    if (decision !== "keep") out.set(keyOf(cell.at), { cell, decision });
+    // A cell that one answer leaves another may lie over now.
+    if (decision !== "keep" && !(decision.kind === "gone" && out.has(keyOf(cell.at)))) out.set(keyOf(cell.at), { cell, decision });
   };
+  const untold = new Set((x.input.untold ?? []).map(keyOf));
   for (const at of affected) {
     const c = sheetOf(x.input.model, at.sheet)?.cells.get(at.row, at.col);
     if (c === undefined) continue;
+    const to = untold.has(keyOf(at)) ? x.outcome.spills?.get(keyOf(at)) : undefined;
+    if (to !== undefined && to.top === to.bottom && to.left === to.right) {
+      const d = formulaDecision(x, c);
+      put(c, d === "keep" ? d : d.kind === "write" ? { ...d, over: null } : d);
+      continue;
+    }
     if (c.role === "data_table_member") {
       if (c.cached !== null)
         put(c, { kind: "blank", why: "engine_lacks", detail: "IronCalc computes no data table" });

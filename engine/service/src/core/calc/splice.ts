@@ -24,6 +24,7 @@ const T_ATTR = /\s+t\s*=\s*("[^"]*"|'[^']*')/u;
 const LAID_OVER = /(<(?:[\w.-]+:)?f\b[^>]*?\sref\s*=\s*)(?:"[^"]*"|'[^']*')/u;
 const OF_SEVERAL = /<(?:[\w.-]+:)?f\b[^>]*>/u;
 const LAID = /\s(?:t|ref|aca)\s*=\s*(?:"[^"]*"|'[^']*')/gu;
+const MARK = /\scm\s*=\s*(?:"[^"]*"|'[^']*')/u;
 const FLAG = /\s+fullCalcOnLoad\s*=\s*("[^"]*"|'[^']*')/u;
 
 /** The <c> element with its value replaced: <v> after <f>, as CT_Cell orders them, and t as the value's kind needs; a function that a program did not know and wrote in small letters by its own name. */
@@ -74,7 +75,7 @@ export function valueEdits(
       // One the part does not hold yet lies under a formula's answer.
       const element = src === null ? `<${prefix}c r="${columnLetters(c.at.col)}${c.at.row}"${c.xf === 0 ? "" : ` s="${c.xf}"`}/>` : text.slice(src.start, src.end);
       const written = rewriteCell(element, value);
-      return { at: c.at, src, text: over === undefined ? written : over === null ? written.replace(OF_SEVERAL, (f) => f.replaceAll(LAID, "")) : written.replace(LAID_OVER, (_, before: string) => `${before}"${formatA1(over, null)}"`) };
+      return { at: c.at, src, text: over === undefined ? written : over === null ? written.replace(START, (c) => c.replace(MARK, "")).replace(OF_SEVERAL, (f) => f.replaceAll(LAID, "")) : written.replace(LAID_OVER, (_, before: string) => `${before}"${formatA1(over, null)}"`) };
     });
     edits.push({ part, text: spliceXml(text, placeCells(read.xml.tokens, placed)) });
   }

@@ -16,8 +16,8 @@ export type CellContent =
   | { readonly kind: "text"; readonly s: string }
   | { readonly kind: "bool"; readonly b: boolean }
   | { readonly kind: "error"; readonly e: ErrorValue }
-  /** `spills`: its answer fills as many cells as it needs; `mark`: the cm that says so in the workbook (dynamic-mark.ts). */
-  | { readonly kind: "formula"; readonly stored: string; readonly array?: boolean; readonly spills?: true; readonly mark?: number };
+  /** `spills`: its answer fills as many cells as it needs, "maybe" where that is told once it is worked out; `mark`: the cm that says so in the workbook (dynamic-mark.ts). */
+  | { readonly kind: "formula"; readonly stored: string; readonly array?: boolean; readonly spills?: true | "maybe"; readonly mark?: number };
 
 /** Where a text value goes: a shared string's index, or an inline string. */
 export type TextSlot =

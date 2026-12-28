@@ -21,8 +21,8 @@ import type { TextRead } from "./reading-pass.ts";
 import type { ReadAs } from "./text-reading.ts";
 
 export type ValueDecision =
-  /** `over`: the cells its answer lies over now, where they are others than the file says. */
-  | { readonly kind: "write"; readonly value: CellValue; readonly volatile: boolean; readonly over?: Area }
+  /** `over`: the cells its answer lies over now, where they are others than the file says; null for a plain formula. */
+  | { readonly kind: "write"; readonly value: CellValue; readonly volatile: boolean; readonly over?: Area | null }
   /** A cell that a formula's answer lay over and does no more. */
   | { readonly kind: "gone" }
   | { readonly kind: "blank"; readonly why: NotComputedWhy | "circular"; readonly detail: string };

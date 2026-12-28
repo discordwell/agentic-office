@@ -72,9 +72,9 @@ export function writeCells(
   strings: StringTable,
 ): PartEdit[] {
   const bySheet = new Map<SheetKey, CellChange[]>();
-  const mark = changes.some((c) => c.content?.kind === "formula" && c.content.spills === true) ? dynamicMark(doc) : null;
+  const mark = changes.some((c) => c.content?.kind === "formula" && c.content.spills !== undefined) ? dynamicMark(doc) : null;
   const marked = (c: CellChange): CellChange =>
-    mark !== null && c.content?.kind === "formula" && c.content.spills === true ? { ...c, content: { ...c.content, mark: mark.cm } } : c;
+    mark !== null && c.content?.kind === "formula" && c.content.spills !== undefined ? { ...c, content: { ...c.content, mark: mark.cm } } : c;
   // Appended in place: a copy of the list for each change is quadratic in the batch's cells.
   for (const c of mark === null ? changes : changes.map(marked)) {
     const list = bySheet.get(c.at.sheet);

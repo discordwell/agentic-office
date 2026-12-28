@@ -78,6 +78,7 @@ export async function settle(
     doc: after.doc,
     model: after.model,
     set: writes.filter((w) => w.content !== undefined).map((w) => w.at),
+    untold: writes.flatMap((w) => (w.content?.kind === "formula" && w.content.spills === "maybe" ? [w.at] : [])),
     rewritten: [...rewritten, ...named, ...missing],
     named,
     ...(moved === null ? {} : { moved: { ...moved, doc: before.doc, model: before.model } }),

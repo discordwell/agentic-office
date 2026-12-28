@@ -2,8 +2,9 @@
 // does, A2:A9*2 gives one a row.
 import type { CellAt } from "@agentic-office/types";
 import { severalOf } from "../calc/lift-engine.ts";
+import { childrenOf } from "../calc/sources.ts";
 import { Places } from "../calc/sources.ts";
-import { expressionOf, type Token, type Tokens } from "../formula/index.ts";
+import { expressionOf, functionName, type FormulaNode, type Token, type Tokens } from "../formula/index.ts";
 import type { WorkbookModel } from "../sml/index.ts";
 
 /** `many`: whether a token names more than one cell; one whose cells the workbook does not have yet cannot be told. */
@@ -15,4 +16,23 @@ export function givesOneValue(t: Tokens, model: WorkbookModel, at: CellAt, many:
     (k, i) => many(k) && places.source({ kind: "leaf", from: i, to: i + 1 }, t, at) === null,
   );
   return !unknown && severalOf(root, { t, array: true, source: (n) => places.source(n, t, at) }, true) === null;
+}
+
+/** Functions that give one of their arguments as it is. */
+const GIVES: ReadonlySet<string> = new Set(["IF", "IFS", "IFERROR", "IFNA", "CHOOSE", "SWITCH"]);
+
+/** Whether an expression gives the cells that a text or numbers name, or an answer lies over, E2#: only values tell how many. */
+function refersByValue(n: FormulaNode): boolean {
+  if (n.kind !== "call") return (n.kind === "postfix" && n.op === "#") || childrenOf(n).some(refersByValue);
+  const fn = functionName(n.name);
+  return fn === "INDIRECT" || (fn === "OFFSET" && n.args.length > 3) || (GIVES.has(fn) && n.args.some((a) => a !== null && refersByValue(a)));
+}
+
+/** Whether a formula's answer fills several cells; "maybe" where only the values it reads tell. */
+export function fillsSeveral(t: Tokens, model: WorkbookModel, at: CellAt): boolean | "maybe" {
+  const root = expressionOf(t);
+  if (root === null) return false;
+  const places = new Places(model);
+  if (severalOf(root, { t, array: true, source: (n) => places.source(n, t, at) }, true) !== null) return true;
+  return refersByValue(root) ? "maybe" : false;
 }

@@ -1,5 +1,6 @@
 // Every address names the draft the batch applies to, whatever the items before it do, so the draft a batch makes
 // does not depend on the order its items were sent in. All or none: any refusal returns before a byte is kept.
+import { formulaCells } from "../../core/calc/index.ts";
 import { folded, type Folded } from "../../core/sheet-ops/fold.ts";
 import type {
   RefusalReason,
@@ -256,6 +257,10 @@ export async function composeBatch(
   );
 }
 
+/** The formulas whose answer found something in its way, which a change of any cell may have taken out of it. */
+const inTheWay = (model: WorkbookModel): CellAt[] =>
+  formulaCells(model).flatMap((c) => (c.formula?.storage === "dynamic_array" && c.cached?.kind === "error" && c.cached.e === "#SPILL!" ? [c.at] : []));
+
 /** Phase 7: one recalculation of everything the batch reached, then the effect the guard verifies. */
 async function settled(
   draft: SheetDraft,
@@ -286,7 +291,7 @@ async function settled(
   const named = [...headings.seeds, ...[...anew].flatMap((name) => tableReaders(tabled.book.model, name))];
   const trusted = askedAt(ctx.trusted, (at) => cellBefore(at, changes));
   const through = (cells: readonly CellAt[]): CellAt[] => cells.flatMap((at) => cellThrough(at, changes) ?? []);
-  const reached = [...re.all, ...joins.seeds, ...tabs.seeds, ...through(ph.fold?.anchors ?? [])];
+  const reached = [...re.all, ...joins.seeds, ...tabs.seeds, ...through(ph.fold?.cells ?? []), ...inTheWay(tabled.book.model)];
   const sheetsOf = (m: WorkbookModel): string => JSON.stringify(m.sheets.map((x) => [x.key, x.name]));
   const moved = later || sheetsOf(draft.model) !== sheetsOf(tabled.book.model) ? { placed: [...re.placed, ...tabs.placed], was: (at: CellAt) => cellBefore(at, changes) } : null;
   const s = await settle({ ...ctx, trusted }, draft, tabled.book, writes, { rewritten: reached, named, moved, cleared: through(ph.fold?.cells ?? []) });

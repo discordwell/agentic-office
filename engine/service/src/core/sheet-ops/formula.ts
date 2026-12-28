@@ -23,7 +23,7 @@ import type { DefinedName, SheetModel, WorkbookModel } from "../sml/index.ts";
 import { miscounted } from "./argument-counts.ts";
 import { pastLimit } from "./formula-limits.ts";
 import { lookupsOf } from "./lookup-shape.ts";
-import { givesOneValue } from "./one-value.ts";
+import { fillsSeveral, givesOneValue } from "./one-value.ts";
 import { Tables, type TablesComing } from "./own-table.ts";
 import { tableReferences } from "./table-refs.ts";
 import { takenAsOne } from "./taken-as-one.ts";
@@ -35,8 +35,8 @@ export type CheckedFormula =
       readonly stored: string;
       /** Whether Excel gives its value only where it is entered as an array formula, over its one cell. */
       readonly array: boolean;
-      /** Whether its answer fills several cells. */
-      readonly spills: boolean;
+      /** Whether its answer fills several cells; "maybe" where only the values it reads tell. */
+      readonly spills: boolean | "maybe";
       readonly notes: readonly SheetReceiptNote[];
     }
   | { readonly ok: false; readonly reason: RefusalReason };
@@ -358,17 +358,21 @@ export function checkFormula(
     ok: false,
     reason: { code: "formula_invalid", at: address, formula, position: k.start + 1, problem },
   });
-  if (lookups.refused !== null) return invalid(lookups.refused.at, lookups.refused.problem);
+  if (lookups.refused !== null && !(maySpill && lookups.refused.problem === "lookup_of_several_values")) return invalid(lookups.refused.at, lookups.refused.problem);
   const wrong = argumentsWrong(t.tokens, address, formula);
   if (wrong !== null) return { ok: false, reason: wrong };
   const range = takenAsOne(t.tokens, many, lookups.calls);
   const spills = spillingCall(t.tokens, lookups.calls);
   const array = range !== null || spills !== null || lookups.array;
-  const several = array && !givesOneValue(t.tokens, model, at, many);
-  if (several && !maySpill) {
+  if (maySpill) {
+    const spills = fillsSeveral(t.tokens, model, at);
+    notes.push(...tableReferences(t.tokens, model, host, address));
+    return { ok: true, stored: storedFormula(t.tokens.text), array, spills, notes };
+  }
+  if (array && !givesOneValue(t.tokens, model, at, many)) {
     if (range !== null && spills === null) return invalid(range, "implicit_intersection");
     return { ok: false, reason: { code: "unsupported_in_v1", capability: "dynamic_array_write", anchor: null, at: address } };
   }
   notes.push(...tableReferences(t.tokens, model, host, address));
-  return { ok: true, stored: storedFormula(t.tokens.text), array, spills: several, notes };
+  return { ok: true, stored: storedFormula(t.tokens.text), array, spills: false, notes };
 }

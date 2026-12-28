@@ -587,3 +587,27 @@ test("another workbook handed in is remembered as it is now, and the formulas th
   // The next call knows them with no workbook handed in.
   expect(await valuesOf((await changed(made.file, [{ cell: "Fees!A1", value: 20 }])).file)).toMatchObject({ "Fees!B1": 80 });
 });
+
+test("a function of one value over several gives one for each, in as many cells", async () => {
+  const file = book([{ name: "Fees", rows: [[3, 1, 100], [1, 2, 200], [2, 3, 300]] }]);
+  const values = async (formula: string): Promise<unknown[]> => (await changed(file, [{ cell: "Fees!H1", formula }])).changes.map((c) => [c.cells, c.holds[0]?.value, c.empty?.code].filter((x) => x !== undefined));
+  expect(await values("=MOD(B1:B3,2)")).toEqual([["H1", 1], ["H2", 0], ["H3", 1]]);
+  expect(await values("=VLOOKUP(A1:A3,B1:C3,2,FALSE)")).toEqual([["H1", 300], ["H2", 100], ["H3", 200]]);
+  expect(await values('=INDIRECT("B1:B"&A3)')).toEqual([["H1", 1], ["H2", 2]]);
+  expect(await values("=INDEX(B1:C3,2,0)")).toEqual([["H1", 2], ["I1", 200]]);
+  expect(await values("={1,2}")).toEqual([["H1", 1], ["I1", 2]]);
+  expect(await values("=SORT(A1:A3,,-1)")).toEqual([["H1", 3], ["H2", 2], ["H3", 1]]);
+  // One of a single cell is a plain formula.
+  const one = await changed(file, [{ cell: "Fees!H1", formula: '=INDIRECT("B"&A3)' }]);
+  expect(partsOf(one.file).get("/xl/worksheets/sheet1.xml")).toContain('<c r="H1"><f>INDIRECT("B"&amp;A3)</f><v>2</v></c>');
+});
+
+test("a formula of several cells grows in a sum of its own, reads another one of the same call, and comes back once nothing is in its way", async () => {
+  const file = book([{ name: "Fees", rows: [[2]] }]);
+  const made = await changed(file, [{ cell: "Fees!B1", formula: "=SEQUENCE(A1)*10" }, { cell: "Fees!C1", formula: "=B1#+1" }]);
+  const grown = await changed(made.file, [{ cell: "Fees!A1", value: 3 }]);
+  expect(await valuesOf(grown.file)).toMatchObject({ "Fees!B3": 30, "Fees!C1": 11, "Fees!C3": 31 });
+  const stopped = await changed(grown.file, [{ cell: "Fees!B2", value: "x" }]);
+  expect(await valuesOf(stopped.file)).toMatchObject({ "Fees!B1": { error: "#SPILL!" }, "Fees!B2": "x" });
+  expect(await valuesOf((await changed(stopped.file, [{ remove: "Fees!B2" }])).file)).toMatchObject({ "Fees!B2": 20, "Fees!C2": 21 });
+});
