@@ -15,6 +15,8 @@ export interface Onto {
   readonly lines: SheetMap | null;
   /** Whether a cell of it stands on a line that comes over as a new one. */
   readonly isNew: (row: number, col: number) => boolean;
+  /** The change by which `theirs` put in the row or the column of a cell, by itemOf; null for one it did not, or that is not to come over. */
+  readonly newLine: (row: number, col: number) => string | null;
   /** What `now` did to the same sheet; null for a sheet that `theirs` put in. */
   readonly meanwhile: { readonly s: SheetDiff; readonly did: ThingsDiff } | null;
   /** The sheet of the file made. */

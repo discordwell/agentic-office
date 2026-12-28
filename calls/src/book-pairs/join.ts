@@ -1,6 +1,6 @@
 // join for workbooks: what somebody made of a file, put onto another version of it.
 import { savePackage, unreadPart } from "@agentic-office/service/core";
-import { joinBooks as joined, type JoinClash, type JoinMade, type LeftOut, type Spot, type ThingClash } from "@agentic-office/service/core/book-join";
+import { joinBooks as joined, type JoinClash, type LeftOut, type Spot, type ThingClash } from "@agentic-office/service/core/book-join";
 import { diffBooks, thingsOf } from "@agentic-office/service/core/book-pairs";
 import type { WorkbookModel } from "@agentic-office/service/core/sml";
 import { unknownIds } from "../change-id.ts";
@@ -8,6 +8,7 @@ import { macroNotes, signatureNotes } from "../kept.ts";
 import type { JoinOptions, Note, Refused, Versions } from "../types.ts";
 import { changesOf, movedOf, toldOf } from "./changes.ts";
 import { notesOf, unsaidNotes } from "./compare.ts";
+import { unanswered } from "./counted.ts";
 import { bookReady, written } from "../book/open.ts";
 import { calculator } from "../book/calculator.ts";
 import { addressOf, cellLine, colsText, orderLine, rowLine, rowsText } from "./lines.ts";
@@ -68,15 +69,6 @@ function leftOut(theirs: WorkbookModel, l: LeftOut, change: BookChange | undefin
   return { code: "not_brought", line, said: `${line ?? "A change"} did not come over: ${WHY[code] ?? `the file does not take it (${code})`}. \`differs\` has it.` };
 }
 
-/** The words that the file made lacks though nobody took them out, and that no clash and no note tells either. */
-function untold({ lost, clashes, left }: JoinMade, changeOf: (item: string) => BookChange | undefined, texts: (c: JoinClash) => (string | null)[]): string[] {
-  if (lost.length === 0 || clashes.some((c) => c.of === "sheet")) return [];
-  const told = [...clashes.flatMap((c) => (c.of === "thing" ? [] : texts(c))), ...left.flatMap((l) => { const c = changeOf(l.item); return [c?.was ?? null, c?.now ?? null]; })].join("\n");
-  // A number stands in a line as its cell shows it.
-  const isTold = (sign: string): boolean => told !== "" && (!sign.startsWith("t") || (sign.slice(1).match(/[\p{L}\p{N}]+/gu) ?? []).every((w) => told.includes(w)));
-  return lost.filter((sign) => !isTold(sign)).map((sign) => sign.slice(1));
-}
-
 export async function joinWorkbooks({ base, theirs, now }: Versions, { prefer = "now", only, date = new Date() }: JoinOptions): Promise<BookJoined | Refused> {
   const first = await bookReady(base);
   const [second, third] = [await bookReady(theirs, first), await bookReady(now, first)];
@@ -95,20 +87,26 @@ export async function joinWorkbooks({ base, theirs, now }: Versions, { prefer = 
     now: n,
     prefer,
     wants: (item) => wanted === null || wanted.has(item),
+    isAll: wanted === null,
     reckoning: { calculator: calculator(), deadlineMs: DEADLINE_MS, today: date.toISOString().slice(0, 10) },
   });
-  const lost = only === undefined ? untold(made, changeOf, (c) => [textAt(b.model, c.base, c.of), textAt(t.model, c.theirs, c.of), textAt(n.model, c.now, c.of)]) : [];
-  if (lost.length > 0) return { ok: false, refused: [{ edit: null, code: "words_lost", said: `The file made would lack ${lost.slice(0, 3).map((w) => `"${w}"`).join(", ")}, which nobody took out: \`now\` is as it was. This is a fault of ao.` }] };
+  const { model } = made.book;
+  const d = diffBooks(n.model, model);
+  const [changes, moved] = [changesOf(d), movedOf(d)];
+  const isWanted = (item: string): boolean => wanted === null || wanted.has(item);
+  const texts = [
+    ...made.clashes.flatMap((c) => { const its = changeOf(c.item); return [its?.was ?? null, its?.now ?? null, ...(c.of === "thing" ? [] : [textAt(b.model, c.base, c.of), textAt(t.model, c.theirs, c.of), textAt(n.model, c.now, c.of)])]; }),
+    ...made.left.flatMap((l) => { const its = changeOf(l.item); return [its?.was ?? null, its?.now ?? null]; }),
+  ];
+  const fault = unanswered({ made, model, did: told.filter((x) => isWanted(x.item)).map((x) => x.change), done: changes, told: texts });
+  if (fault !== null) return { ok: false, refused: [fault] };
   const file = made.book.doc === n.doc ? now : savePackage(made.book.doc);
   if (file !== now) {
     const unread = unreadPart(now, file, made.book.doc);
     if (unread !== null) throw new Error(`the join would leave ${unread.part} so that no program opens it whole (${unread.detail})`);
     written(file, made.book, third.file);
   }
-  const { model } = made.book;
-  const d = diffBooks(n.model, model);
   const byNow = new Map(made.clashes.some((c) => c.of === "thing") ? toldOf(made.meanwhile).map((x) => [x.item, x.change]) : []);
-  const [changes, moved] = [changesOf(d), movedOf(d)];
   return {
     ok: true,
     format: "workbook",

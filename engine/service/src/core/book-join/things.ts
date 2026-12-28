@@ -125,6 +125,7 @@ class ThingsJoin {
       did: this.#did.sheets.get(t) ?? NOTHING,
       lines: t.map,
       isNew: (row, col) => rows.fresh.has(row) || cols.fresh.has(col),
+      newLine: (row, col) => [t.map.rows.from(row) === null ? itemOf.added(t, "rows", row) : "", t.map.cols.from(col) === null ? itemOf.added(t, "cols", col) : ""].find((x) => x !== "" && wants(x)) ?? null,
       meanwhile: { s: n, did: this.#meanwhile.sheets.get(n) ?? NOTHING },
       key: n.now.key,
       routes,
@@ -132,7 +133,7 @@ class ThingsJoin {
     }));
     const news = [...added].flatMap(([its, key]): Onto[] => {
       const sheet = theirs.model.sheets.find((s) => s.key === its);
-      return sheet === undefined ? [] : [{ sheet, did: NOTHING, lines: null, isNew: () => true, meanwhile: null, key, routes, item: () => null }];
+      return sheet === undefined ? [] : [{ sheet, did: NOTHING, lines: null, isNew: () => true, newLine: () => null, meanwhile: null, key, routes, item: () => null }];
     });
     return [...kept, ...news];
   }

@@ -120,3 +120,13 @@ test("a sheet is not taken out from under a name, a footer or a shape that someb
     expect((await lines(r.file)).some((l) => l.includes("Berths 2028"))).toBe(true);
   }
 });
+
+test("a comment on a column that both sides put in comes over, and two of them are a clash", async () => {
+  const column: BookEdit = { into: "Hires", text: "insert 1 column before C" };
+  const noted = async (words: string): Promise<Uint8Array> => saved([{ cell: "Hires!C4", comment: words }], await saved([column], BASE));
+  const r = await joined(BASE, await noted("Quill"), await saved([column], BASE));
+  expect(await lines(r.file)).toContain("  note on C4 by Ann Teal: Quill");
+  expect((await joined(BASE, await noted("Quill"), r.file)).changes).toEqual([]);
+  const both = await joined(BASE, await noted("Quill"), await noted("Reed"));
+  expect([both.clashes.length, (await lines(both.file)).filter((l) => l.includes("note"))]).toEqual([1, ["  note on C4 by Ann Teal: Reed"]]);
+});

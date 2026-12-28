@@ -28,7 +28,7 @@ export interface CommentWork {
   readonly puts: Put[];
 }
 
-type Clashed = (item: string, its: string, over: readonly { readonly top: number; readonly left: number; readonly bottom: number; readonly right: number }[]) => "now" | "theirs";
+type Clashed = (item: string, its: string | null, over: readonly { readonly top: number; readonly left: number; readonly bottom: number; readonly right: number }[]) => "now" | "theirs";
 
 const words = (notes: readonly Note[]): string => notes.map((n) => n.text.replace(/\s+/gu, " ").trim()).join("\n");
 const cellOf = (n: readonly Note[]): { readonly row: number; readonly col: number } | undefined => n[0]?.at;
@@ -48,6 +48,8 @@ export function commentsOf(o: Onto, book: HolderBook, clashed: Clashed): Comment
     const has = on(to.row, to.col);
     if (words(has) === words(notes)) return;
     if (its !== null && clashed(item, its, [{ top: to.row, bottom: to.row, left: to.col, right: to.col }]) === "now") return;
+    // One on a line that both sides put in, where the other wrote another.
+    if (its === null && has.length > 0 && item.startsWith("added ") && clashed(item, null, [{ top: to.row, bottom: to.row, left: to.col, right: to.col }]) === "now") return;
     // A cell has one: another's own that stands there without a change of its own is what the change was made to.
     if (has.length > 0) work.gone.push(to);
     work.puts.push({ notes, from: o.sheet, ...to });
@@ -81,7 +83,9 @@ export function commentsOf(o: Onto, book: HolderBook, clashed: Clashed): Comment
   const told = new Set(o.did.notes.flatMap((n) => n.now));
   for (const notes of Map.groupBy(o.sheet.notes, (n) => `${n.at.row},${n.at.col}`).values()) {
     const cell = cellOf(notes);
-    if (cell !== undefined && !told.has(notes[0] as Note) && o.isNew(cell.row, cell.col)) put(notes, "", null);
+    if (cell === undefined || told.has(notes[0] as Note)) continue;
+    const line = o.newLine(cell.row, cell.col);
+    if (line !== null || o.isNew(cell.row, cell.col)) put(notes, line ?? "", null);
   }
   return work;
 }

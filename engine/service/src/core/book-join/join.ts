@@ -21,7 +21,7 @@ import { areasBefore, filledFormula, grown, grownBefore, growthsOf, ledFormula, 
 import { Looks } from "./ink.ts";
 import { mergeLines, type LineAsk, type MergedLines } from "./lines.ts";
 import type { FrameWhy } from "./frames.ts";
-import { lostIn } from "./lost.ts";
+import { lostIn, strayIn } from "./lost.ts";
 import { Runs } from "./runs.ts";
 import { draggedColumns, freeTableName, renamedTable } from "./tables.ts";
 import { joinThings } from "./things.ts";
@@ -73,6 +73,8 @@ export interface JoinAsk {
   readonly prefer: "now" | "theirs";
   /** Whether a change of `theirs` is to come over, by itemOf. */
   readonly wants: (item: string) => boolean;
+  /** Whether all of them are. */
+  readonly isAll: boolean;
   readonly reckoning: Reckoning | null;
 }
 export interface JoinMade {
@@ -81,6 +83,8 @@ export interface JoinMade {
   readonly left: readonly LeftOut[];
   /** Values that a side has and neither took out, and that stand nowhere in the file made (lost.ts): a fault, but where a clash tells them. */
   readonly lost: readonly string[];
+  /** Values that `theirs` typed and that stand in another row than there, likewise. */
+  readonly strays: readonly string[];
   /** What `theirs` did, as it was found. */
   readonly did: BookDiff;
   /** What `now` did. */
@@ -118,10 +122,13 @@ export async function joinBooks(ask: JoinAsk): Promise<JoinMade> {
       const j = new Joiner({ ...ask, wants: (item) => ask.wants(item) && !skipped.has(item) }, did, meanwhile);
       const made = j.made();
       const told = { clashes: j.clashes, left: [...left, ...j.left], did, meanwhile };
-      if (made === ask.now) return { ...told, book: made, lost: [] };
+      if (made === ask.now) return { ...told, book: made, lost: [], strays: [] };
       const book = charted(await valued(made, ask.now, ask.theirs, ask.base, ask.reckoning), ask.now);
-      const { words, texts } = lostIn({ base: ask.base.model, theirs: ask.theirs.model, now: ask.now.model, made: book.model });
-      return { ...told, book: texts ? withoutOldTexts(book, ask.now) : book, lost: words };
+      const typed = did.sheetsKept.map((s) => ({ s, at: typedIn(s, undefined, ask.wants).map((w) => w.at) }));
+      const signs = typed.flatMap(({ s, at }) => at.flatMap(({ row, col }) => { const c = s.now.cells.get(row, col); return c === undefined || c.formula !== null ? [] : [signOf(c)]; }));
+      const { words, texts } = lostIn({ base: ask.base.model, theirs: ask.theirs.model, now: ask.now.model, made: book.model }, ask.isAll ? null : signs);
+      const strays = typed.flatMap(({ s, at }) => strayIn(s.now, at, book.model)).filter((w) => !words.includes(w));
+      return { ...told, book: texts ? withoutOldTexts(book, ask.now) : book, lost: words, strays };
     } catch (error) {
       if (!(error instanceof Stop) || skipped.has(error.left.item)) throw error;
       left.push(error.left);
@@ -330,7 +337,7 @@ class Joiner {
       goneLast: removed.filter((k) => isLastGone(t, k)),
       goneLastNow: (isRow ? n.rowsRemoved : n.colsRemoved).filter((k) => isLastGone(n, k)),
       wantsOrder: (r) => wants(itemOf.order(t, axis, t.sorts[axis].find((s) => s.first <= r.first && s.last >= r.last) ?? r)),
-      backNow: (isRow ? n.rowsRemoved : n.colsRemoved).filter((k) => n.map[axis].to(k) !== null && byTheirs.has(k)),
+      backNow: (isRow ? n.rowsRemoved : n.colsRemoved).filter((k) => n.map[axis].to(k) !== null && byTheirs.has(k) && !isRemoved.has(k)),
       typedNow: (k) => byNow.has(k),
       typedTheirs: (k) => byTheirs.has(k),
       alike: (a, b) => lineWord(t, a, isRow, n) === lineWord(n, b, isRow, t),
