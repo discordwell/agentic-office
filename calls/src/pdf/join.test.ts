@@ -25,13 +25,12 @@ const BASE = pdf([
 async function joined(files: Parameters<typeof join>[0], more: Partial<JoinOptions> = {}): Promise<PdfJoined> {
   const r = await join(files, { author: "Ann Teal", date: NOW, ...more });
   if (!r.ok || r.format !== "pdf") throw new Error(JSON.stringify(r));
-  // What it says came over, and what an open `theirs` still has to change, is what stands in the files; of words that
-  // were kept out it says nothing.
-  const kept = r.notes.some((n) => n.code === "kept_out");
+  // What it says came over, and what an open `theirs` still has to change, is what stands in the files; words that are
+  // black in `now`, or that were kept out, it does not say.
   for (const [from, told] of [[files.now, r.changes], [files.theirs, r.differs]] as const) {
     const between = await compare(from, r.file);
-    if (kept) expect(between.ok && between.changes.map((c) => c.id)).toEqual(told.map((c) => c.id));
-    else expect(between.ok && between.changes).toEqual(told);
+    expect(between.ok && between.changes.map((c) => c.id)).toEqual(told.map((c) => c.id));
+    if (!allSaid(r).includes("\u2026")) expect(between.ok && between.changes).toEqual(told);
   }
   return r;
 }
@@ -194,6 +193,29 @@ test("a long line that went black does not come back: worded otherwise, quoted, 
   expect(await everywhere(r)).not.toMatch(secret);
 });
 
+test("a paper saved over its black copy takes nothing out that is not black, and brings what it says otherwise in the same lines", async () => {
+  const lines = ["The hall was full.", "Karl Wren came to the kitchen in 2019.", "The tables come from the school.", "The ovens are cleaned on Fridays.", "Tea is at four."];
+  const page = (all: readonly string[]): Uint8Array => pdf([{ text: all.map((words, k) => ({ at: [40, 50 + 14 * k] as const, words })) }]);
+  const paper = page(lines);
+  // The black parts one printed text into three.
+  const black = await changed(paper, [{ blackOut: "Karl Wren" }]);
+  expect([(await texts(paper)).length, (await texts(black.file)).length]).toEqual([1, 3]);
+  const [there, back] = [await compare(paper, black.file), await compare(black.file, paper)];
+  expect(there.ok && back.ok && [there.changes.length, there.changes.map((c) => c.id)]).toEqual([1, back.ok && back.changes.map((c) => c.id)]);
+  for (const base of [black.file, paper]) {
+    const r = await joined({ base, theirs: paper, now: black.file }, { prefer: "theirs" });
+    expect([r.file === black.file, r.changes, r.clashes, r.notes.map((n) => n.code)]).toEqual([true, [], [], base === paper ? [] : ["kept_out"]]);
+  }
+  const line = part(await reading(paper), "words")[0];
+  const reworded = (await changed(paper, [{ line: line?.line ?? "", text: line?.text.replace("Fridays", "Mondays").replace("full", "empty") ?? "" }])).file;
+  for (const base of [black.file, paper]) {
+    const r = await joined({ base, theirs: reworded, now: black.file });
+    // Beside the name nobody can tell what is of the same stretch as it, where the black came first.
+    expect((await texts(r.file)).join(" | ")).toBe(`The hall was ${base === paper ? "empty" : "full"}. | came to the kitchen in 2019. | The tables come from the school. The ovens are cleaned on Mondays. Tea is at four.`);
+    expect([r.clashes, r.notes.map((n) => n.said.split(" of `")[0]), /Wren/u.test(await everywhere(r))]).toEqual([[], base === paper ? [] : ["A stretch of a printed line on page 1"], false]);
+  }
+});
+
 test("words are kept out however they are spelt or parted, and a harmless value is not, whatever its other choices are", async () => {
   const list = "/Subtype /Widget /FT /Ch /Ff 131072 /T (payer) /Opt [(Karl Wren) (Ida Quill)] /DA (/Helv 11 Tf 0 g) /F 4";
   const base = pdf([{ text: [{ at: [72, 90], words: "Mooring licence" }], on: [{ box: [72, 100, 200, 16], keys: list }] }]);
@@ -262,11 +284,14 @@ test("the version that a file was made from is told by its bytes, or by what is 
 });
 
 test("a word that would be lost without anybody hearing of it is counted, and the join refused with a list of such", () => {
-  const put = (now: string, was: string | null = null): { part: "words"; was: string | null; now: string } => ({ part: "words", was, now });
+  const put = (now: string | null, was: string | null = null): { part: "words"; was: string | null; now: string | null; held: null; holds: null } => ({ part: "words", was, now, held: null, holds: null });
   const did = [put("The boat is moored at the south berth.", "The boat is moored at the north berth."), put("Two keys")];
   const [moored] = did;
-  const lost = (mine: typeof did, told: string[] = [], barred: string[] = []): unknown => unanswered({ did, mine, made: moored === undefined ? [] : [moored], told }, { says: (w) => new Telling(barred).all(w) });
+  const lost = (mine: typeof did, told: string[] = [], barred: string[] = []): unknown => unanswered({ did, mine, made: moored === undefined ? [] : [moored], told, stood: [] }, { says: (w) => new Telling(barred).all(w) });
   expect(lost([])).toMatchObject({ edit: null, code: "words_lost", said: expect.stringContaining('would not have "Two", "keys", which'), words: ["Two", "keys"] });
   expect([lost([put("Two keys")]), lost([], ["Two keys"])]).toEqual([null, null]);
   expect(lost([], [], ["Keys"])).toMatchObject({ said: expect.not.stringContaining("keys"), words: ["Two"] });
+  // Nor does a word of `now` go that nobody took out.
+  const gone = (stood: string[]): unknown => unanswered({ did: [put("Two keys", "Two old keys")], mine: [], made: [put("Two keys", "Two old keys"), put(null, "Tea at four")], told: [], stood }, { says: () => false });
+  expect(gone([])).toMatchObject({ code: "words_lost", said: expect.stringContaining("which `now` has"), words: ["Tea", "at", "four"] });
 });

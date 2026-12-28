@@ -7,7 +7,8 @@ import type { JoinOptions, Note, Refusal, Refused, Versions } from "../types.ts"
 import { Barred } from "./barred.ts";
 import { between, comparePdf, isAnother, statesOf, type State } from "./between.ts";
 import { changePdf } from "./change.ts";
-import type { Pair } from "./compare.ts";
+import { bare as letters, over, partsOf, type Pair } from "./compare.ts";
+import { besideBlack, harmless, spread } from "./stretches.ts";
 import { unanswered } from "./counted.ts";
 import { refuse } from "./said.ts";
 import type { PagesPaired } from "./same-pages.ts";
@@ -58,11 +59,13 @@ export async function joinPdf(files: Versions, options: JoinOptions): Promise<Pd
     const whole = (page: number): boolean => !mine.pages.was.includes(did.pages.was[page - 1] ?? -1);
     for (const d of chosen) {
       const { was, is } = d;
-      const out = is !== null && (whole(is.page) ? await barred.page(is.page) : is.part !== "pages" && barred.line(was, is));
+      // A printed line that `now` has too comes over stretch by stretch.
+      const out = is !== null && (whole(is.page) ? await barred.page(is.page) : is.part !== "pages" && !(is.part === "words" && was !== null) && barred.line(was, is));
       if (out) kept.push(d.change);
       else come.push(d);
     }
     onto.put(come);
+    kept.push(...onto.kept);
   }
   const make = async (): ReturnType<typeof changePdf> => {
     const run = (edits: readonly PdfEdit[]): ReturnType<typeof changePdf> => changePdf(files.now, edits, { author, now: date, allOrNothing: false });
@@ -83,8 +86,9 @@ export async function joinPdf(files: Versions, options: JoinOptions): Promise<Pd
   const differs = await comparePdf(files.theirs, made.file);
   if (!differs.ok) return differs;
   const not = [...made.refused.map((x) => ({ did: onto.doing[x.edit ?? -1]?.did ?? null, said: x.said })), ...onto.left];
+  const stood = onto.clashes.map((c) => c.now);
   const told = [...onto.clashes.map((c) => c.theirs), ...not.map((n) => n.did?.now ?? null), ...kept.map((c) => c.now)];
-  const lost = other !== null ? null : unanswered({ did: chosen.map((d) => d.change).filter((c) => !onto.follow.has(c)), mine: mine.found.map((f) => f.change), made: made.changes, told }, barred);
+  const lost = other !== null ? null : unanswered({ did: chosen.map((d) => d.change).filter((c) => !onto.follow.has(c)), mine: mine.found.map((f) => f.change), made: made.changes, told, stood }, barred);
   if (lost !== null) return { ok: false, refused: [lost] };
   // Whoever reads the answer is often the one who is not to see the words that were kept out: no text of it has them.
   const bare = (text: string | null): string | null => (text === null ? null : barred.bare(text));
@@ -99,7 +103,7 @@ export async function joinPdf(files: Versions, options: JoinOptions): Promise<Pd
     notes: [
       ...(other === null ? [] : [{ code: "another_paper", line: null, said: `\`${other}\` is another paper than \`base\`, so that nothing of \`theirs\` came over.` }]),
       ...unknownIds(unknown),
-      ...kept.filter((c) => c.part === "pages" || !kept.some((p) => p.part === "pages" && p.page === c.page)).map((c): Note => ({ code: "kept_out", line: null, said: `${c.part === "pages" ? `Page ${c.page}` : `${KEPT[c.part]} on page ${c.page}`} of \`theirs\` did not come over: it says words that \`never\` names or that are blacked out in \`now\`.` })),
+      ...kept.filter((c) => c.part === "pages" || !kept.some((p) => p.part === "pages" && p.page === c.page)).map((c): Note => ({ code: "kept_out", line: null, said: `${c.part === "pages" ? `Page ${c.page}` : `${onto.cut.has(c) ? "A stretch of a printed line" : KEPT[c.part]} on page ${c.page}`} of \`theirs\` did not come over: it says words that \`never\` names or that are blacked out in \`now\`.` })),
       ...[
         ...not.map((n): Note => ({ code: "not_joined", line: null, said: `${n.did === null ? "A change" : `"${(bare(n.did.now ?? n.did.was) ?? "").slice(0, 80)}" (${n.did.kind})`} of \`theirs\` did not come over. ${n.said}` })),
         ...made.notes.filter((n) => n.code !== "nothing_to_change"),
@@ -116,6 +120,9 @@ class Onto {
   readonly clashes: Clashed[] = [];
   /** Sums that the form works out by itself, from what comes over. */
   readonly follow: Set<PdfChange> = new Set();
+  /** Printed lines that are to stay out, and those of which only a stretch is. */
+  readonly kept: PdfChange[] = [];
+  readonly cut = new Set<PdfChange>();
   /** What does not come over, and why. */
   readonly left: { readonly did: PdfChange; readonly said: string }[] = [];
   private readonly theirs: State;
@@ -131,7 +138,7 @@ class Onto {
   private readonly marked = new Set<Did>();
   constructor(states: { readonly theirs: State; readonly now: State }, bytes: Uint8Array, did: PagesPaired, mine: PagesPaired, all: readonly Pair[], prefer: Side, barred: Barred) {
     [this.theirs, this.now, this.bytes, this.did, this.mine, this.all, this.prefer, this.barred] = [states.theirs, states.now, bytes, did, mine, all, prefer, barred];
-    this.here = new Map(all.flatMap(([w, n]) => (w === null ? [] : [[w, n] as const])));
+    this.here = new Map(all.flatMap(([w, n]) => (w === null ? [] : (w.part === "words" ? partsOf(w) : [w]).map((p) => [p, n] as const))));
   }
 
   /** What is not to be done after all; it is no clash then either. */
@@ -284,20 +291,35 @@ class Onto {
 
   private words(d: Did): void {
     const [was, is] = [d.was as PdfWords | null, d.is as PdfWords | null];
-    const here = was === null ? undefined : (this.here.get(was) as PdfWords | null | undefined);
-    if (is === null) {
-      if (here == null) return;
-      if (here.text !== was?.text) return void this.clash(d, here, "now");
-      return this.do(d, { remove: here.line });
-    }
-    if (was !== null && here != null) {
-      if (is.text === was.text || is.text === here.text) return;
-      if (here.text === was.text) return this.do(d, { line: here.line, text: is.text });
-      const { text, stands } = joinedWords(was.text, is.text, here.text, this.prefer);
+    const lines = was === null ? [] : this.standing(was);
+    const [first] = lines;
+    if (was !== null && first !== undefined) {
+      const mine = lines.map((l) => l.text).join(" ");
+      const here = { ...first, text: mine };
+      if (is === null) {
+        if (mine !== was.text) return void this.clash(d, here, "now");
+        for (const l of lines) this.do(d, { remove: l.line });
+        return;
+      }
+      const onto = (theirs: string): ReturnType<typeof joinedWords> => {
+        if (mine === was.text) return { text: theirs, stands: null };
+        const beside = this.barred.cuts(was) ? besideBlack(was.text, theirs, mine) : null;
+        return beside === null ? joinedWords(was.text, theirs, mine, this.prefer) : { text: beside.text, stands: beside.met ? "now" : null };
+      };
+      const theirs = harmless(was.text, is.text, (t) => this.barred.adds(onto(t).text, mine));
+      if (theirs !== is.text) this.kept.push(d.change);
+      if (theirs !== is.text && theirs !== was.text) this.cut.add(d.change);
+      if (theirs === was.text || theirs === mine) return;
+      const { text, stands } = onto(theirs);
       if (stands !== null) this.clash(d, here, stands);
-      return text === here.text ? undefined : this.do(d, { line: here.line, text });
+      for (const [i, t] of spread(lines.map((l) => l.text), text).entries()) {
+        const line = lines[i]?.line ?? "";
+        if (t !== lines[i]?.text) this.do(d, t === "" ? { remove: line } : { line, text: t });
+      }
+      return;
     }
-    if (was !== null && is.text === was.text) return;
+    if (is === null || (was !== null && is.text === was.text)) return;
+    if (was !== null && this.barred.line(was, is)) return void this.kept.push(d.change);
     if (was !== null) this.clash(d, null, "theirs");
     const page = this.pageHere(is.page);
     if (page === null) return void this.left.push({ did: d.change, said: "The page it stands on is not in `now`" });
@@ -305,6 +327,18 @@ class Onto {
     // Where it stood, as large as it was; or else under the line it stood under.
     const after = this.over(is, page);
     this.do(d, { after, text: `${this.placeOf(is)}${is.text}` }, { after, text: is.text });
+  }
+
+  /** The lines of `now` that a printed line of `base` is there; none where it is gone. */
+  private standing(was: PdfWords): PdfWords[] {
+    return [...new Set(partsOf(was).flatMap((p) => {
+      const n = this.here.get(p);
+      if (n !== undefined) return n?.part === "words" ? partsOf(n) : [];
+      // It is read together with others there, or as several.
+      const page = this.pageHere(p.page);
+      const on = this.now.lines.filter((l): l is PdfWords => l.part === "words" && l.page === page && over(l.box, p.box) >= 0.5);
+      return letters(on.map((l) => l.text).join("")).includes(letters(p.text)) ? on : [];
+    }))];
   }
 
   /** Where a printed line of `theirs` stands and how large it is, as a new line says it. */

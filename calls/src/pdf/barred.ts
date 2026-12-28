@@ -70,9 +70,20 @@ export class Barred {
     return this.words.all(text);
   }
 
+  /** Whether a text has any of the words that another has not. */
+  adds(text: string, to: string): boolean {
+    const had = this.words.those(to);
+    return this.words.those(text).some((w) => !had.includes(w));
+  }
+
   /** A text with "\u2026" for the words. */
   bare(text: string): string {
     return this.words.without(text);
+  }
+
+  /** Whether a line of `base` is black in `now`, or a part of it. */
+  cuts(was: PdfLine): boolean {
+    return this.black.base.under(was) > 0;
   }
 
   /** What a field holds, the same way. */
@@ -135,12 +146,17 @@ class Covered {
 
   /** Whether half of a line or more is under the black. */
   covers(l: PdfLine): boolean {
+    return this.under(l) >= 0.5;
+  }
+
+  /** How much of a line is, from 0 to 1. */
+  under(l: PdfLine): number {
     const [page, areas] = [this.state.read.model.pages[l.page - 1], this.areas.get(l.page - 1) ?? []];
-    if (page === undefined || areas.length === 0 || l.box === null) return false;
+    if (page === undefined || areas.length === 0 || l.box === null) return 0;
     const size = ([x0, y0, x1, y1]: Area): number => Math.max(0, x1 - x0) * Math.max(0, y1 - y0);
     const own = (l.part === "words" ? l.boxes : [l.box]).map((b) => userBox(page, rectOf(b)));
-    const under = own.flatMap((b) => areas.map((a) => size([Math.max(a[0], b[0]), Math.max(a[1], b[1]), Math.min(a[2], b[2]), Math.min(a[3], b[3])])));
-    return under.reduce((n, x) => n + x, 0) >= own.reduce((n, b) => n + size(b), 0) / 2;
+    const under = own.map((b) => Math.max(...areas.map((a) => size([Math.max(a[0], b[0]), Math.max(a[1], b[1]), Math.min(a[2], b[2]), Math.min(a[3], b[3])]))));
+    return under.reduce((n, x) => n + x, 0) / Math.max(0.01, own.reduce((n, b) => n + size(b), 0));
   }
 
   /** What the fields and the marks under it held. */

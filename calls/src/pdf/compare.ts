@@ -8,6 +8,14 @@ import type { PdfChange, PdfField, PdfHeld, PdfLine, PdfMark, PdfPage, PdfRunnin
 /** A line of the old file and the one of the new file that it is now; null for one put in or taken out. */
 export type Pair = readonly [was: PdfLine | null, now: PdfLine | null];
 
+/** What is left of a printed line beside black that was drawn in it: one line as it was, read as several now. */
+interface Parted extends PdfWords {
+  readonly parts: readonly PdfWords[];
+}
+const joined = (parts: readonly [PdfWords, ...PdfWords[]]): Parted => ({ ...parts[0], text: parts.map((p) => p.text).join(" "), parts });
+/** The lines that a printed line of a pair is made of; itself where it is one. */
+export const partsOf = (l: PdfWords): readonly PdfWords[] => ("parts" in l ? (l as Parted).parts : [l]);
+
 /** The second of two alike told apart. */
 function counted<T>(items: readonly T[], key: (t: T) => string): Map<string, T> {
   const seen = new Map<string, number>();
@@ -33,7 +41,7 @@ const partOf = <P extends PdfLine["part"]>(lines: readonly PdfLine[], part: P): 
   lines.filter((l): l is Extract<PdfLine, { part: P }> => l.part === part);
 
 /** How much of the smaller of two boxes lies in the other, from 0 to 1. */
-function over(a: Box, b: Box): number {
+export function over(a: Box, b: Box): number {
   const side = (i: 0 | 1): number => Math.max(0, Math.min(a[i] + a[i + 2 as 2 | 3], b[i] + b[i + 2 as 2 | 3]) - Math.max(a[i], b[i]));
   return (side(0) * side(1)) / Math.max(0.01, Math.min(a[2] * a[3], b[2] * b[3]));
 }
@@ -42,29 +50,36 @@ function over(a: Box, b: Box): number {
 const words = (l: PdfWords): string => l.text.replace(/^# /u, "");
 
 /** Words without what parts them as lines, rows or cells. */
-const bare = (text: string): string => text.replace(/ [|\u00b7] |\s+/gu, "");
+export const bare = (text: string): string => text.replace(/ [|\u00b7] |\s+/gu, "");
 
-/** Whether a text is another one with some of its letters gone. */
+/** Whether a text is another one with some of its letters gone, or has most of its words from it. */
 function leaves(all: string, some: string): boolean {
   let k = 0;
-  for (const ch of all) if (ch === some[k]) k++;
-  return k === some.length;
+  const [from, left] = [bare(all), bare(some)];
+  for (const ch of from) if (ch === left[k]) k++;
+  const [had, has] = [new Set(all.split(/\s+/u)), some.split(/\s+/u)];
+  return k === left.length || has.filter((w) => had.has(w)).length >= has.length / 2;
 }
 
-/** The words of one page in two states: a line is the one that says the same, or else the one that stood in its place. */
-function wordsOf(was: readonly PdfWords[], now: readonly PdfWords[], black: readonly Box[]): Pair[] {
+/**
+ * The words of one page in two states: a line is the one that says the same, or else the one that stood in its place.
+ * `black`: where the new state alone is black, and `bared` where the old one alone was.
+ */
+function wordsOf(was: readonly PdfWords[], now: readonly PdfWords[], black: readonly Box[], bared: readonly Box[]): Pair[] {
   // What is left of a line beside the black in it is one line, however far apart its words stand now.
   const cut = was.filter((w) => black.some((b) => over(w.box, b) > 0.1) && !now.some((n) => words(n) === words(w)));
   if (cut.length > 0) {
     const rest = new Set(now);
     const left = cut.map((w): Pair => {
-      const parts = now.filter((n) => rest.has(n) && over(n.box, w.box) >= 0.5 && leaves(bare(words(w)), bare(words(n))));
+      const parts = now.filter((n) => rest.has(n) && over(n.box, w.box) >= 0.5 && leaves(words(w), words(n)));
       for (const p of parts) rest.delete(p);
-      const [first] = parts;
-      return [w, first === undefined ? null : { ...first, text: parts.map((p) => p.text).join(" ") }];
+      const [first, ...more] = parts;
+      return [w, first === undefined ? null : more.length === 0 ? first : joined([first, ...more])];
     });
-    return [...left, ...wordsOf(was.filter((w) => !cut.includes(w)), now.filter((n) => rest.has(n)), [])];
+    return [...left, ...wordsOf(was.filter((w) => !cut.includes(w)), now.filter((n) => rest.has(n)), [], bared)];
   }
+  // The same the other way round.
+  if (bared.length > 0) return wordsOf(now, was, bared, []).map(([n, w]): Pair => [w, n]);
   const pairs = byKey(was, now, words);
   const gone = pairs.flatMap(([w, n]) => (n === null && w?.part === "words" ? [w] : []));
   const instead = new Map<PdfLine, PdfWords>();
@@ -130,14 +145,14 @@ function marksOf(was: readonly PdfMark[], now: readonly PdfMark[], pages: PagesP
 }
 
 /** The words of a page in two states, held against each other as they lie on it before it is turned either way. */
-function upright(was: readonly PdfWords[], now: readonly PdfWords[], black: readonly Box[], from: PdfPage | undefined, to: PdfPage | undefined): Pair[] {
-  if (from?.turn === to?.turn) return wordsOf(was, now, black);
+function upright(was: readonly PdfWords[], now: readonly PdfWords[], { black, bared }: Readonly<Record<"black" | "bared", readonly Box[]>>, from: PdfPage | undefined, to: PdfPage | undefined): Pair[] {
+  if (from?.turn === to?.turn) return wordsOf(was, now, black, bared);
   const laid = (lines: readonly PdfWords[], page: PdfPage | undefined): PdfWords[] => lines.map((l) => ({ ...l, box: unturned(l.box, page) }));
   const shown = (l: PdfLine | null, lines: readonly PdfWords[]): PdfLine | null => {
-    const own = lines.find((x) => x.line === l?.line);
-    return l === null || own === undefined ? null : l.text === own.text ? own : { ...own, text: l.text };
+    const [first, ...more] = l?.part !== "words" ? [] : partsOf(l).flatMap((p) => lines.find((x) => x.line === p.line) ?? []);
+    return first === undefined ? null : more.length === 0 ? first : joined([first, ...more]);
   };
-  return wordsOf(laid(was, from), laid(now, to), black.map((b) => unturned(b, to))).map(([w, n]): Pair => [shown(w, was), shown(n, now)]);
+  return wordsOf(laid(was, from), laid(now, to), black.map((b) => unturned(b, to)), bared.map((b) => unturned(b, from))).map(([w, n]): Pair => [shown(w, was), shown(n, now)]);
 }
 
 /**
@@ -173,7 +188,7 @@ export function pairsOf(was: readonly PdfLine[], now: readonly PdfLine[], pages:
   return [
     ...pages.was.flatMap((i, j) => {
       const [olds, news] = [oldWords.get(i ?? -1) ?? [], newWords.get(j) ?? []];
-      if (!pages.alike.has(j)) return i === null ? [] : upright(olds, news, pages.black?.get(j) ?? [], oldPages[i], newPages[j]);
+      if (!pages.alike.has(j)) return i === null ? [] : upright(olds, news, { black: pages.black?.get(j) ?? [], bared: pages.bared?.get(j) ?? [] }, oldPages[i], newPages[j]);
       return standing(olds, news, oldPages[i ?? -1], newPages[j]);
     }),
     ...byKey(partOf(was, "fields"), partOf(now, "fields"), (l) => l.field),
