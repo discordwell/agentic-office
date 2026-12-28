@@ -2,7 +2,7 @@
 // A value that only the program which wrote the file spells its own way is the same: the 15th digit of a figure, a line
 // end, a result of no letters stored as none.
 import type { SheetKey } from "@agentic-office/types";
-import { formatKind, type CellModel, type CellValue, type SheetModel, type WorkbookModel } from "../sml/index.ts";
+import { formatKind, rowsNotIn, type CellModel, type CellValue, type SheetModel, type WorkbookModel } from "../sml/index.ts";
 import { filledAlike, FormulaReader, isDataTable, readsOwnRow, type BookMaps, type Sameness } from "./formulas.ts";
 import type { Reordered } from "./line-map.ts";
 import { sortsOf } from "./order.ts";
@@ -193,7 +193,7 @@ class SheetReader {
     // Where nothing moved in the whole book, a row read as the same one in both says the same.
     const isStill = this.#still && rows.same && cols.same;
     const isSame = (r: number): boolean => { const own = isStill ? a.same(r) : undefined; return own !== undefined && own === b.same(r); };
-    for (const r of b.rowNumbers()) {
+    for (const r of isStill ? rowsNotIn(b, a) : b.rowNumbers()) {
       if (isSame(r)) continue;
       const was = rows.from(r);
       const list = b.row(r);
@@ -231,7 +231,7 @@ class SheetReader {
       }
       cells.push(...found.sort((x, y) => x.is.col - y.is.col));
     }
-    for (const r of a.rowNumbers()) {
+    for (const r of isStill ? rowsNotIn(a, b) : a.rowNumbers()) {
       if (isSame(r)) continue;
       const is = rows.to(r);
       if (!shows(a, r) && a.row(r).some(fills) && (is === null || (!shows(b, is) && !b.row(is).some(fills)))) rowsRemoved.push(r);

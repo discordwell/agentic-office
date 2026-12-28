@@ -9,7 +9,7 @@ import type { HolderBook } from "../refs/index.ts";
 import { chainDrop } from "../sheet-write/index.ts";
 import { replaceParts, withoutParts } from "../opc/index.ts";
 import type { CellModel, SheetModel, WorkbookModel } from "../sml/index.ts";
-import { readWorkbook } from "../sml/index.ts";
+import { readWorkbook, rowsNotIn } from "../sml/index.ts";
 
 /** Works out what the values of neither side tell; `today` is the day of TODAY, "2027-04-03". */
 export interface Reckoning {
@@ -76,7 +76,7 @@ function alikeByFormula(made: WorkbookModel, others: readonly WorkbookModel[]): 
 /** The formulas that were written otherwise, though they read what they read, and lost the value they had. */
 const unvalued = (d: BookDiff): CellAt[] =>
   d.sheetsKept.flatMap((s) =>
-    s.now.cells.rowNumbers().flatMap((r) => (s.now.cells.same(r) === s.old.cells.same(r) ? [] : s.now.cells.row(r).flatMap((c) => (c.formula !== null && c.cached === null && before(d, c.at)?.cached != null ? [c.at] : [])))),
+    rowsNotIn(s.now.cells, s.old.cells).flatMap((r) => (s.now.cells.same(r) === s.old.cells.same(r) ? [] : s.now.cells.row(r).flatMap((c) => (c.formula !== null && c.cached === null && before(d, c.at)?.cached != null ? [c.at] : [])))),
   );
 
 export interface Valued {

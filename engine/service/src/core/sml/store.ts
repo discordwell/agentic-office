@@ -363,6 +363,12 @@ export function colsHeld(cells: CellStore, first: number, last: number): readonl
   return right === 0 ? null : [left, right];
 }
 
+/** The rows of the cells, but for those in a piece that the other store has too: these are the same in both. */
+export function rowsNotIn(cells: CellStore, other: CellStore): readonly number[] {
+  const has = new Set(other.parts);
+  return cells.parts.flatMap((p) => (has.has(p) ? [] : p.rowNumbers()));
+}
+
 /** What `make` makes of each piece of the cells, named `what`: kept with the piece while each of `beside` is the same. */
 export const eachPart = <T>(cells: CellStore, what: string, beside: readonly unknown[], make: (part: CellRows) => T): T[] =>
   cells.parts.map((p) => once(p, what, beside, () => make(p)));
