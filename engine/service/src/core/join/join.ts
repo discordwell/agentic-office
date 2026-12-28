@@ -41,8 +41,8 @@ function readsOf(files: readonly JoinFile[], like: JoinFile | null): Read[] {
     const plain = leads ? plainPackage(doc) : null;
     if (plain?.ok === false) return no(`cannot be joined: ${plain.refusal.detail}`);
     const whole = plain === null ? doc : plain.doc;
-    const { doc: cut, title } = lessOwn({ ...file, doc: whole });
-    const read = readFile({ ...file, doc: cut });
+    const { doc: cut, title, gone } = lessOwn({ ...file, doc: whole });
+    const read = readFile({ ...file, doc: cut }, gone);
     return typeof read === "string" ? no(`cannot be joined: ${read}`) : { name, read, title };
   };
   return [...(like === null ? [] : [of(like, true)]), ...files.map((f, k) => of(f, like === null && k === 0))];

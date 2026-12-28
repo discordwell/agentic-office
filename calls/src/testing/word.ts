@@ -21,7 +21,7 @@ const PAGE =
 const DIR = "/word";
 
 function opened(bytes: Uint8Array): OpenDocument {
-  const r = openPackage(bytes, DEFAULT_LIMITS);
+  const r = openPackage(bytes, DEFAULT_LIMITS, ["wordprocessing", "spreadsheet", "presentation"]);
   if (!r.ok) throw new Error(r.refusal.detail);
   return r.doc;
 }

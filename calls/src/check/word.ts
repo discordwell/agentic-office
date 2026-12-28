@@ -1,15 +1,36 @@
 // What a Word file still holds that a person would want to know before it leaves the house: changes nobody has decided,
 // comments, places nobody has filled in, words that do not show, and what any Office file holds beside (office.ts).
-import { attr, atomsIn, isBare, mainDocumentPart, namedPart, paragraphsOf, placesOf, readDocument, related, relationshipsOf, type Atom, type Named, type Piece, type WBlock, type WPara } from "@agentic-office/service/core";
+import {
+  attr,
+  atomsIn,
+  child,
+  isBare,
+  mainDocumentPart,
+  namedPart,
+  numbered as countable,
+  paragraphsOf,
+  placesOf,
+  readDocument,
+  related,
+  relationshipsOf,
+  savePackage,
+  textContent,
+  toggleOn,
+  type Atom,
+  type Named,
+  type Piece,
+  type WBlock,
+  type WPara,
+} from "@agentic-office/service/core";
 import type { StoryScope } from "@agentic-office/types";
-import type { WordFile } from "../file.ts";
+import { openedFile, type WordFile } from "../file.ts";
 import type { Laid } from "../layout.ts";
 import { linesOf } from "../session.ts";
-import { counted, leftHeld, nameHeld, pathsHeld, pathsOnce, propertiesHeld, short, type LineAt } from "./office.ts";
+import { counted, insideHeld, leftHeld, nameHeld, pathsHeld, pathsOnce, propertiesHeld, short, type LineAt } from "./office.ts";
 import type { Held, PlaceKind } from "./types.ts";
 
 /** All but a table's grid as it was (w:tblGridChange), which names nobody and shows nobody anything. */
-const CHANGES = /^w:(?:ins|del|moveFrom|moveTo|cellIns|cellDel|cellMerge|numberingChange|\w+PrChange)$/u;
+const CHANGES = /^w:(?:ins|del|moveFrom|moveTo|cellIns|cellDel|cellMerge|numberingChange|\w+PrChange|customXml(?:Ins|Del|MoveFrom|MoveTo)RangeStart)$/u;
 const isWords = (scope: StoryScope): boolean => scope !== "cmt";
 const wordsOf = (atoms: readonly Atom[]): string => atoms.flatMap((a) => (a.kind === "text" ? [a.text] : [])).join("");
 const elements = (n: Named, of: (name: string) => boolean): number[] => Array.from({ length: n.t.count }, (_, i) => i).filter((i) => of(n.name[i] ?? ""));
@@ -72,11 +93,13 @@ function commentsHeld(file: WordFile, stories: readonly Story[], lineOf: LineOf)
   const answers = Map.groupBy([...comments.values()].filter((c) => c.replyTo !== null), (c) => c.replyTo);
   return [...comments.values()].flatMap((c): Held[] => {
     if (c.replyTo !== null && comments.has(c.replyTo)) return [];
-    const text = said === undefined ? "" : c.blocks.map((b) => wordsOf(atomsIn(said, b.at))).join("\n");
-    const count = answers.get(c.id)?.length ?? 0;
+    const wordsIn = (x: typeof c): string => (said === undefined ? "" : x.blocks.map((b) => wordsOf(atomsIn(said, b.at))).join("\n"));
+    const text = wordsIn(c);
+    const own = (answers.get(c.id) ?? []).map((a) => ({ author: a.author, date: a.date, text: wordsIn(a) }));
+    const count = own.length;
     const line = on.get(c.id);
     const more = count === 0 ? "" : `, with ${counted(count, "answer")}`;
-    return [{ kind: "comment", author: c.author, date: c.date, text, settled: c.resolved, answers: count, count: 1, lines: line === undefined ? [] : [line], said: `A comment by ${c.author === "" ? "nobody named" : c.author} is ${c.resolved ? "settled" : "open"}${more}: "${short(text)}".` }];
+    return [{ kind: "comment", author: c.author, date: c.date, text, settled: c.resolved, answers: own, count: 1, lines: line === undefined ? [] : [line], said: `A comment by ${c.author === "" ? "nobody named" : c.author} is ${c.resolved ? "settled" : "open"}${more}: "${short(text)}".` }];
   });
 }
 
@@ -119,45 +142,76 @@ function placesHeld(stories: readonly Story[], lineOf: LineOf): Held[] {
 const paragraphsIn = (blocks: readonly WBlock[]): WPara[] =>
   blocks.flatMap((b) => (b.k === "p" ? [b, ...paragraphsIn(b.pieces.flatMap(boxesIn))] : b.k === "tbl" ? b.rows.flatMap((r) => r.cells.flatMap((c) => paragraphsIn(c.blocks))) : paragraphsIn(b.blocks)));
 const boxesIn = (p: Piece): readonly WBlock[] => (p.k === "object" ? p.inner : p.k === "link" || p.k === "control" ? p.children.flatMap(boxesIn) : []);
-/** The runs of a paragraph that hold words and do not show, as Word hides them, with those words. */
-function hiddenIn(p: WPara): { readonly run: number; readonly el: number; readonly text: string }[] {
-  const of = (x: Piece): { run: number; el: number; text: string }[] => {
-    if (x.k === "text") return x.props.vanish === true && !x.revs.some((r) => r.kind === "del" || r.kind === "moveFrom") ? [{ run: x.run, el: x.el, text: x.text }] : [];
-    return x.k === "link" || x.k === "control" ? x.children.flatMap(of) : x.k === "field" ? x.result.flatMap(of) : [];
-  };
-  return p.pieces.flatMap(of);
+const goes = (revs: readonly { readonly kind: string }[]): boolean => revs.some((r) => r.kind === "del" || r.kind === "moveFrom");
+/** What stands in a run and does not show, as Word hides it: words, a note's mark, or a picture or a box with its words. */
+export interface Hidden {
+  readonly run: number;
+  readonly el: number;
+  readonly what: "words" | "note" | "shape";
+  readonly text: string;
+  /** The note that the mark is of: "fn 3". */
+  readonly note?: string;
 }
+const textIn = (blocks: readonly WBlock[]): string => paragraphsIn(blocks).map((p) => p.pieces.flatMap((x) => (x.k === "text" ? [x.text] : [])).join("")).join(" ");
 
-/** The hidden words of all these blocks, those in their cells and boxes too. */
-export const hiddenRuns = (blocks: readonly WBlock[]): ReturnType<typeof hiddenIn> =>
-  paragraphsIn(blocks).flatMap((p) => {
-    const own = hiddenIn(p);
-    return own.some((h) => h.text.trim() !== "") ? own : [];
+function hiddenIn(p: WPara): Hidden[] {
+  const of = (x: Piece): Hidden[] => {
+    if (x.k === "link" || x.k === "control") return x.children.flatMap(of);
+    if (x.k === "field") return x.result.flatMap(of);
+    if ((x.k !== "text" && x.k !== "object") || x.props.vanish !== true || goes(x.revs)) return [];
+    if (x.k === "text") return [{ run: x.run, el: x.el, what: "words", text: x.text }];
+    if (x.note !== null) return x.note.own ? [] : [{ run: x.run, el: x.el, what: "note", text: "", note: `${x.note.kind} ${x.note.id}` }];
+    return x.alt === null && x.inner.length === 0 ? [] : [{ run: x.run, el: x.el, what: "shape", text: textIn(x.inner) || x.alt || x.label }];
+  };
+  const own = p.pieces.flatMap(of);
+  return own.some((h) => h.what !== "words" || h.text.trim() !== "") ? own : [];
+}
+/** All that does not show in these blocks, those in their cells and boxes too. */
+export const hiddenRuns = (blocks: readonly WBlock[]): Hidden[] => paragraphsIn(blocks).flatMap(hiddenIn);
+
+/** The rows of tables that do not show. */
+export const hiddenRows = (n: Named): number[] =>
+  elements(n, (name) => name === "w:hidden").flatMap((i) => {
+    const row = n.t.parent[n.t.parent[i] ?? -1] ?? -1;
+    return n.name[row] === "w:tr" && toggleOn(n, i) ? [row] : [];
+  });
+/** The equations all of whose signs are hidden, by their m:oMath. */
+export const hiddenEquations = (n: Named): number[] =>
+  elements(n, (name) => name === "m:oMath").filter((eq) => {
+    const runs = elements(n, (name) => name === "m:r").filter((r) => r > eq && r < (n.t.pair[eq] ?? eq));
+    const hides = (r: number): boolean => {
+      const mark = child(n, child(n, r, "w:rPr"), "w:vanish");
+      return mark >= 0 && toggleOn(n, mark);
+    };
+    return runs.length > 0 && runs.every(hides);
   });
 
-function hiddenHeld(stories: readonly Story[], lineOf: LineOf): Held[] {
+function hiddenHeld(stories: readonly Story[], notes: (key: string) => string, lineOf: LineOf): Held[] {
   return stories.flatMap(({ scope, n, blocks }): Held[] => {
     const lined = (el: number): string[] => [lineOf(scope, el) ?? ""].filter((l) => l !== "");
+    const hidden = (what: "words" | "rows" | "shape", text: string, el: number, said: string): Held => ({ kind: "hidden", what, text, count: 1, lines: lined(el), said: `${said}${text.trim() === "" ? "" : `: "${short(text)}"`}.` });
     const words = paragraphsIn(blocks).flatMap((p): Held[] => {
-      const text = hiddenIn(p).map((h) => h.text).join("");
-      return text.trim() === "" ? [] : [{ kind: "hidden", what: "words", text, count: 1, lines: lined(p.at), said: `These words are hidden: "${short(text)}".` }];
+      const own = hiddenIn(p);
+      const text = own.flatMap((h) => (h.what === "words" ? [h.text] : [])).join("");
+      return [
+        ...(text.trim() === "" ? [] : [hidden("words", text, p.at, "These words are hidden")]),
+        ...own.flatMap((h) => (h.what === "note" ? [hidden("words", notes(h.note ?? ""), p.at, "A note is hidden")] : h.what === "shape" ? [hidden("shape", h.text, p.at, "A picture or box is hidden")] : [])),
+      ];
     });
-    const rows = elements(n, (name) => name === "w:hidden")
-      .map((i) => n.t.parent[n.t.parent[i] ?? -1] ?? -1)
-      .filter((row) => n.name[row] === "w:tr")
-      .map((row): Held => {
-        const text = wordsOf(atomsIn(n, row));
-        return { kind: "hidden", what: "rows", text, count: 1, lines: lined(row), said: `A row of a table is hidden: "${short(text)}".` };
-      });
     const shapes = elements(n, (name) => name === "wp:docPr")
       .filter((i) => /^(?:1|true)$/u.test(attr(n, i, "", "hidden") ?? ""))
-      .map((i): Held => {
-        const text = attr(n, i, "", "descr") || attr(n, i, "", "name") || "";
-        return { kind: "hidden", what: "shape", text, count: 1, lines: lined(i), said: `A picture or shape is hidden${text === "" ? "" : `: "${short(text)}"`}.` };
-      });
-    return [...words, ...rows, ...shapes];
+      .map((i) => hidden("shape", attr(n, i, "", "descr") || attr(n, i, "", "name") || "", i, "A picture or shape is hidden"));
+    return [
+      ...words,
+      ...hiddenRows(n).map((row) => hidden("rows", wordsOf(atomsIn(n, row)), row, "A row of a table is hidden")),
+      ...hiddenEquations(n).map((eq) => hidden("words", textContent(n.t, eq), eq, "An equation is hidden")),
+      ...shapes,
+    ];
   });
 }
+
+/** The mail addresses and accounts that parts of the file are open to for changes, where it is locked. */
+const editorsOf = (stories: readonly Story[]): string[] => [...new Set(stories.flatMap(({ n }) => elements(n, (name) => name === "w:permStart").flatMap((i) => attr(n, i, "w", "ed") ?? [])))];
 
 /** The variables that a macro or a template keeps in the file. */
 function variablesHeld(settings: Named | null): Held[] {
@@ -188,7 +242,16 @@ function peopleOf({ doc }: WordFile): string[] {
 }
 const relatedTo = (doc: WordFile["doc"], kind: "people" | "settings"): Named | null => namedPart(doc, related(relationshipsOf(doc, mainDocumentPart(doc)), kind));
 
-export async function wordHolds(file: WordFile): Promise<Held[]> {
+/** The file with a number of its own for each tracked change: its lines and their names are the same, and each change is counted. */
+function counting(file: WordFile): WordFile {
+  const doc = countable(file.doc);
+  if (doc === file.doc) return file;
+  const opened = openedFile(savePackage(doc));
+  return opened.ok ? opened.file : file;
+}
+
+export async function wordHolds(given: WordFile): Promise<Held[]> {
+  const file = counting(given);
   const { lines } = await linesOf(file);
   const all: Story[] = readDocument(file.doc).stories.map((s) => ({ scope: s.scope, n: s.named, blocks: s.blocks }));
   const stories = all.filter((s) => isWords(s.scope));
@@ -208,19 +271,27 @@ export async function wordHolds(file: WordFile): Promise<Held[]> {
   };
   const changes = changesHeld(lines, all);
   const comments = commentsHeld(file, all, lineOf);
-  const known = new Set([...changes, ...comments].flatMap((h) => ("author" in h ? [h.author] : [])));
+  const known = new Set([...changes, ...comments].flatMap((h) => ("author" in h ? [h.author, ...("answers" in h ? h.answers.map((a) => a.author) : [])] : [])));
+  const notes = (key: string): string => {
+    const [scope, id] = key.split(" ");
+    const n = all.find((s) => s.scope === scope)?.n;
+    const el = n === undefined ? undefined : elements(n, (name) => /^w:(?:foot|end)note$/u.test(name)).find((i) => attr(n, i, "w", "id") === id);
+    return n === undefined || el === undefined ? "" : wordsOf(atomsIn(n, el)).trim();
+  };
   return [
     ...changes,
     ...comments,
     ...placesHeld(stories, lineOf),
-    ...hiddenHeld(stories, lineOf),
+    ...hiddenHeld(stories, notes, lineOf),
     ...propertiesHeld(file.doc),
     ...variablesHeld(relatedTo(file.doc, "settings")),
     ...peopleOf(file)
       .filter((name) => !known.has(name))
       .map((name) => nameHeld(name, "person", "in its list of people who commented or changed something")),
+    ...editorsOf(stories).map((name) => nameHeld(name, "person", "as one who may change a part of it")),
     ...pathsHeld(file.doc, lineAt),
     ...codesHeld(stories, lineOf),
+    ...insideHeld(file.doc, lineAt),
     ...leftHeld(file.doc, lineAt),
   ];
 }

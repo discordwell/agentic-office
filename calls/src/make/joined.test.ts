@@ -1,10 +1,10 @@
 // make, Word files joined: in their order, each as it looks or all in one look, a title line left out, a part that goes
 // on where the one before ends, one set of heads, and what is said of each part.
-import { DEFAULT_LIMITS, openPackage, replaceParts, savePackage, unreadPart } from "@agentic-office/service/core";
+import { DEFAULT_LIMITS, openPackage, PartPlan, relationshipsOf, replaceParts, savePackage, unreadPart } from "@agentic-office/service/core";
 import type { PartName } from "@agentic-office/types";
 import { expect, test } from "vitest";
 import { make, read, type MadeJoined, type WordJoined } from "../index.ts";
-import { field, HEADING, para, partOf, run, word } from "../testing/word.ts";
+import { field, HEADING, ITEM, marked, noteMark, para, partOf, run, word } from "../testing/word.ts";
 
 const NOW = new Date("2027-03-02T09:00:00Z");
 const TITLE = '<w:pStyle w:val="Title"/>';
@@ -16,6 +16,17 @@ function withStyle(file: Uint8Array, xml: string): Uint8Array {
   if (!r.ok) throw new Error(r.refusal.detail);
   const styles = "/word/styles.xml" as PartName;
   const made = replaceParts(r.doc, [{ part: styles, text: partOf(file, styles).replace("</w:styles>", `${xml}</w:styles>`) }]);
+  if (!made.ok) throw new Error(made.refusal.detail);
+  return savePackage(made.doc);
+}
+/** The file without its part of this kind. */
+function without(file: Uint8Array, kind: string): Uint8Array {
+  const r = openPackage(file, DEFAULT_LIMITS);
+  if (!r.ok) throw new Error(r.refusal.detail);
+  const plan = new PartPlan(r.doc);
+  const main = "/word/document.xml" as PartName;
+  for (const x of relationshipsOf(r.doc, main)) if (x.type.endsWith(`/${kind}`)) plan.unrelate(main, x.id);
+  const made = plan.build();
   if (!made.ok) throw new Error(made.refusal.detail);
   return savePackage(made.doc);
 }
@@ -86,4 +97,20 @@ test("a style based on itself, as some programs write one, is joined as one that
   const round = withStyle(word(para(run("Round and round"), { props: '<w:pStyle w:val="Loop"/>' })), '<w:style w:type="paragraph" w:styleId="Loop"><w:name w:val="Loop"/><w:basedOn w:val="Loop"/><w:rPr><w:b/></w:rPr></w:style>');
   const made = await joined([{ file: RULES, name: "Rules" }, { file: round, name: "Round" }]);
   expect(await texts(made.file)).toContain("[Loop] Round and round");
+});
+
+test("a title line takes its note along, and a field that shows the title keeps its words", async () => {
+  const file = word(para(marked("Top", 3, run("Hire of boats")) + noteMark(1), { props: TITLE }) + para(run("See ") + field("REF Top", "Hire of boats") + noteMark(2)), { footnotes: { 1: "Of the title.", 2: "Of the text." } });
+  const made = await joined([{ file, name: "Hire", title: false }]);
+  expect(await texts(made.file)).toEqual(["See Hire of boats[^1]"]);
+  expect(partOf(made.file, "/word/footnotes.xml")).not.toContain("Of the title");
+});
+
+test("lists come into a file that has none, and two parts keep a style of one name each with its own look", async () => {
+  const bare = without(word(para(run("Letter"))), "numbering");
+  const odd = (colour: string): Uint8Array => withStyle(word(para(run(colour), { props: '<w:pStyle w:val="Mine"/>' })), `<w:style w:type="paragraph" w:styleId="Mine"><w:name w:val="Mine"/><w:rPr><w:color w:val="${colour}"/></w:rPr></w:style>`);
+  const made = await joined([{ file: bare, name: "Letter" }, { file: word(para(run("Tar the hull"), { props: ITEM })), name: "Work" }]);
+  expect(await texts(made.file)).toContainEqual(expect.stringMatching(/⟨1[.)]⟩ Tar the hull/u));
+  const both = await joined([{ file: odd("FF0000"), name: "Red" }, { file: odd("00FF00"), name: "Green" }], { like: word("") });
+  expect(partOf(both.file, "/word/styles.xml")).toMatch(/FF0000[\s\S]*00FF00/u);
 });

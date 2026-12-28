@@ -105,7 +105,7 @@ export interface PdfBundle extends AskBase {
 
 export interface NewColumn {
   readonly heading: string;
-  /** Excel's own notation: "#,##0.00", "d mmm yyyy". Left out, a day has the short form and a number shows as it is. */
+  /** Excel's own notation: "#,##0.00", "d mmm yyyy". Left out, a day has the short form of its reader's country and a number shows as it is. */
   readonly format?: string;
   /** In characters, as Excel counts them. Left out, what stands in the column fits. */
   readonly width?: number;
@@ -113,6 +113,7 @@ export interface NewColumn {
 
 export interface NewSheet {
   readonly name: string;
+  /** Left out, rows given by their headings name them, in the order these come; other rows have none. */
   readonly columns?: readonly (string | NewColumn)[];
   readonly rows: readonly BookRow[];
 }
@@ -123,12 +124,10 @@ export interface BookNew extends AskBase {
   readonly sheets: readonly NewSheet[];
 }
 
-/** A new deck: with the masters, layouts and size of another one and none of its slides, or plain. */
+/** A new deck: with the masters, layouts and size of another one and none of its slides, or plain, with one empty title slide. */
 export interface DeckNew extends AskBase {
   readonly as: "deck";
   readonly like?: Uint8Array;
-  /** Its slides, in the notation of `read`'s lines. */
-  readonly text?: string;
 }
 
 export type NewKind = "docx" | "xlsx" | "pptx";
