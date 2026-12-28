@@ -118,6 +118,22 @@ test("a parted line follows what the other side did to its look, and what comes 
   expect(await props(grey)).toEqual([`${rule}${CENTRE}`, `${rule}${CENTRE}`]);
 });
 
+test("where both sides part and join the same lines, no word stands twice, none is lost unsaid, and a bookmark goes with its words", async () => {
+  const [near, far] = ["The tar is kept outside ", "tomorrow. "] as const;
+  const file = (...some: readonly string[]): Uint8Array => word(first + some.join("") + last);
+  const at = async (base: Uint8Array, theirs: Uint8Array, now: Uint8Array): Promise<[string[], unknown[]]> => {
+    const r = await join({ base, theirs, now }, { author: "Ann Teal", now: NOW, tracked: false });
+    if (!r.ok) throw new Error(JSON.stringify(r.refused));
+    return [seen(r.file).slice(1, -1), r.clashes.map((c) => c.theirs)];
+  };
+  const lines = file(line(2, run(near + far)), line(3, run(GATE)));
+  expect(await at(lines, file(line(5, run(near)), line(2, run(far)), line(3, run(GATE))), file(line(2, run(near + far + GATE))))).toEqual([[near, far + GATE], []]);
+  expect(await at(lines, file(line(2, run(near + far + GATE))), file(line(3, run(near + far + GATE))))).toEqual([[near + far + GATE], []]);
+  expect(await at(file(line(2, run("Paint boats before winter"))), file(line(2, run("Paint boats ")), line(3, run("before early winter"))), file(line(2, run("Paint sheds before winter"))))).toEqual([["Paint sheds before winter"], ["Paint boats \nbefore early winter"]]);
+  const held = marked("Gate", 7, run(GATE));
+  expect(await at(file(line(2, run(TAR)), line(3, held)), file(line(2, run(TAR) + held)), file(line(2, run(TAR)), line(4, run("Nobody else has a key.")), line(3, held)))).toEqual([[`${TAR}[${GATE}]`, "Nobody else has a key."], []]);
+});
+
 test("a section stands though the line that theirs ends it in does not come over, as now joined the lines round that", async () => {
   const [base, theirs, now] = [
     first + line(3, run(GATE), LAND) + last,
@@ -171,6 +187,18 @@ test("a formula alone in a line stays when the end of that line, struck, is acce
   const [now, theirs] = [word(first + line(2, formula("a+b")) + line(3, formula("c-d")) + last), word(first + line(2, formula("a+b") + formula("c-d")) + last)];
   const { file } = await joined(now, theirs, true);
   expect([seen(await decided(file, "accept")), seen(await decided(file, "reject"))]).toEqual([seen(theirs), seen(now)]);
+});
+
+test("a reference is struck from its beginning to its end, though Word's spelling mark parts what it shows", async () => {
+  const [begin, code, middle, end] = ["begin", "", "separate", "end"].map((type) => `<w:r>${type === "" ? "<w:instrText> REF Tar \\\\r \\\\h </w:instrText>" : `<w:fldChar w:fldCharType="${type}"/>`}</w:r>`) as [string, string, string, string];
+  const shows = (shown: string): string => begin + code + middle + shown + end;
+  const [plain, marks] = [shows(run("(i)")), shows(run("(") + '<w:proofErr w:type="spellStart"/>' + run("i") + '<w:proofErr w:type="spellEnd"/>' + run(")"))];
+  const out = `<w:del w:id="7" w:author="Bea" w:date="2026-01-02T03:04:00Z">${plain.replace("w:instrText> REF Tar \\\\r \\\\h </w:instrText", "w:delInstrText> REF Tar \\\\r \\\\h </w:delInstrText").replaceAll("w:t>", "w:delText>").replaceAll("<w:t ", "<w:delText ")}</w:del>`;
+  const [base, theirs, now] = [plain, out, marks].map((field) => word(first + line(2, run("See ") + field + run(".")) + last)) as [Uint8Array, Uint8Array, Uint8Array];
+  const r = await join({ base, theirs, now }, { author: "Ann Teal", now: NOW, tracked: false });
+  if (!r.ok) throw new Error(JSON.stringify(r.refused));
+  expect(partOf(await decided(r.file, "accept"))).not.toContain("w:fldChar");
+  expect(partOf(r.file).replace(/<w:del .*?<\/w:del>/gsu, "")).not.toContain("w:fldChar");
 });
 
 test("a line that theirs made has the look that theirs gives it, whatever now did to the line it came out of", async () => {
