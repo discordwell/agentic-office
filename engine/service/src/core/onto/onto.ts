@@ -281,6 +281,7 @@ export function putOnto(asked: OntoAsk): Onto {
       else if (name !== "" && (y === undefined) !== (z === undefined)) blocks.lostNote(x, y, z);
     }
     if (part.scope.base === "body") {
+      blocks.keepSections();
       const [x, y, z] = [b, t, n].map((s) => sectionProps(s.named).at(-1));
       if (x !== undefined && y !== undefined && z !== undefined) {
         const now = blocks.section(x, y, z, ask.pages);

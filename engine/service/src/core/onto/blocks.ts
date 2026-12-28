@@ -216,7 +216,30 @@ export class Blocks {
   /** The end of a section that a line of `theirs`, or one of `now`, has in the file; null for none. */
   #endOf(side: "theirs" | "now", el: number): string | null {
     const c = this.#closings.find((x) => x.goes === side && x[side]?.el === el);
-    return c === undefined ? null : this.#pagesOf(c);
+    if (c === undefined) return null;
+    this.#placed.add(c);
+    return this.#pagesOf(c);
+  }
+  readonly #placed = new Set<Closing>();
+  /** By the end of a section that left its line of `now` for one of `theirs`, how it comes back there. */
+  readonly #backs = new Map<Closing, (sect: string) => void>();
+  /** A line of `now` loses the end of its section to one of `theirs`. */
+  #leaves(z: number, back: (sect: string) => void): void {
+    const c = this.#closings.find((x) => x.goes === "theirs" && x.now?.el === z);
+    if (c !== undefined) this.#backs.set(c, back);
+  }
+  /** No section goes without a word: one whose line of `theirs` did not come into the file stays where `now` has it. */
+  keepSections(): void {
+    for (const [c, back] of this.#backs) {
+      if (this.#placed.has(c) || c.theirs === null) continue;
+      back(this.#pagesOf(c));
+      this.clashes.push({ base: c.base?.el ?? null, theirs: c.theirs.el, now: c.now?.el ?? null, stands: "now" });
+    }
+  }
+  /** Writes a splice that was made anew. */
+  #instead(was: XmlSplice, text: string): void {
+    const k = this.splices.indexOf(was);
+    if (k >= 0) this.splices[k] = { ...was, text };
   }
   /** The lines without words that end a section and are otherwise than in the other file, or not there. */
   readonly #blank: Touched;
@@ -670,7 +693,9 @@ export class Blocks {
         const text = this.#withEnds(gT, gN, lines);
         if (m.xml !== null || text !== n.n.t.source.slice(from, to)) {
           this.renumbers = true;
-          this.splices.push({ from, to, text });
+          const splice = { from, to, text };
+          this.splices.push(splice);
+          for (const el of gN) this.#leaves(el, (sect) => this.#instead(splice, this.#withEnds(gT, gN, lines, [el, sect])));
         }
       }
       for (const p of gB) {
@@ -822,12 +847,12 @@ export class Blocks {
     });
   }
 
-  /** The lines of a group with the ends of sections in them. */
-  #withEnds(gT: readonly number[], gN: readonly number[], lines: readonly MergedLine[]): string {
+  /** The lines of a group with the ends of sections in them; `back`: one that a line of `now` keeps after all. */
+  #withEnds(gT: readonly number[], gN: readonly number[], lines: readonly MergedLine[], back: readonly [line: number, sect: string] | null = null): string {
     const at = new Map<number, string>();
     for (const [side, some] of [["now", gN], ["theirs", gT]] as const)
       for (const el of some) {
-        const xml = this.#endOf(side, el);
+        const xml = side === "now" && back?.[0] === el ? back[1] : this.#endOf(side, el);
         if (xml === null) continue;
         // Two ends in one line: the one before it ends the lines before it.
         let k = lines.findLastIndex((l) => l[side].includes(el));
@@ -1254,7 +1279,9 @@ export class Blocks {
     // Its number and its style, and whether a pending change strikes it: a struck item counts no more.
     const numbered = (x: string): string => `${(/<w:(?:numPr>.*?<\/w:numPr>|pStyle\b[^>]*>)/gsu.exec(x) ?? []).join("")} ${MARKED.exec(x)?.[1] ?? ""}`;
     if (old.includes("<w:bookmarkStart") || numbered(old) !== numbered(xml)) this.renumbers = true;
-    this.splices.push({ ...elementRange(n.n.t, z), text: xml });
+    const splice = { ...elementRange(n.n.t, z), text: xml };
+    this.splices.push(splice);
+    this.#leaves(z, (sect) => this.#instead(splice, withSection(xml, sect)));
   }
 
   /** An element whose three versions differ whole or not at all. */
