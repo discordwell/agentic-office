@@ -1091,14 +1091,23 @@ const made = await make({
 if (!made.ok) throw new Error(made.refused[0].said);
 
 made.filled; // [{ name: "Client", place: "typed", mark: "[Client]", count: 3, shows: "Ann Teal" }, …]
-made.open; // [{ name: "Berth", place: "merge", mark: "«Berth»", count: 1 }]
+made.open; // [{ name: "Berth", place: "merge", mark: "«Berth»", count: 1, sure: true }]
 ```
 
 A place is a content control or an older form field, by its title or tag, a merge field, or a mark typed as words:
 `[Client]`, `«Client»`, `<<Client>>`, `{{Client}}`, `{Client}`. Every place of a name gets the value in its own look. A
 list repeats the table row, the paragraph or the repeating section that holds the names of its columns. A day and a number
 take the place's own pattern, else the form of the document's language. A value that a place does not take, as a word
-that is no choice of its list, refuses the call and says which.
+that is no choice of its list, refuses the call and says which. What nobody gave a value for is in `open`. Words between
+« and », as «The sum», may be a place or a quotation: `sure` is false for them, here and in `check`.
+
+```js
+const values = {
+  Firm: null, // its line goes too, where nothing else stands on it, and so does a clause; "" leaves the line empty
+  Day: ["3 March", "10 March"], // the first place of the name and the second
+  Bills: { columns: ["Invoice", "Left"], rows: [] }, // the row with «Invoice» and «Left» goes
+};
+```
 
 Word files are joined in an order, and a new one is made in the look of another:
 
@@ -1115,12 +1124,17 @@ const bundle = await make({
 });
 bundle.parts[1]; // { name: "Fees", from: "b66hmv", to: "k2wd9f", title: "Fees 2027" }
 
-await make({ as: "word", like: await readFile("house.docx"), text: "# Notice\nThe slip is shut on Monday." });
+await make({ as: "word", like: await readFile("house.docx"), text: "# Notice\nThe slip is shut on Monday.[^1]\n[^1]: For the crane." });
 ```
 
 `title: false` leaves the title line of a part behind, and `newPage: false` lets it go on where the part before it ends,
-under that one's heads. What does not come along, as macros or a protection, stands in `notes`. A new file has the styles,
-paper and heads of `like` and none of its words; with no `like` it is plain, on the paper of its language.
+under that one's heads. With `pageNumbers: "through"`, and in a part that goes on so, captions count on as well, and the
+references to them follow. What does not come along, as macros or a protection, stands in `notes`.
+
+A new file has the styles, paper and heads of `like` and none of its words; with no `like` it is plain, on the paper of its
+language. Its `text` is in the notation of `read`: `[^1]` and a line `[^1]: …` make a footnote, `[^e1]` an endnote,
+`Table ⟦field SEQ: "1"⟧: Fees` a caption, `⟦field REF: "Table 1"⟧` a reference to it, and `[Client]` a place to fill in
+later. `⟦field TOC⟧` is a list of contents: a heading "Contents" over it, in any language of the usual ones, is its title.
 
 A copy to send has none of what its reader is not meant to get:
 
@@ -1136,7 +1150,8 @@ all the same. Of a workbook the hidden sheets, rows and columns go, but for thos
 are in `left`. Of a deck the hidden slides, boxes beside a slide and the speaker's notes go; of a PDF the notes on its
 pages and the earlier states of the file.
 
-PDFs are bound into one, with a list of them in front, each line of it a link, and a number on each page:
+PDFs are bound into one, with a bookmark for each and, where asked for, a list of them in front, each line of it a link,
+and a number on each page:
 
 ```js
 const bound = await make({
@@ -1194,7 +1209,7 @@ In a refusal `edit` is the place, from 0, of what stands in the way: in `parts`,
 ```js
 const seen = await check(made.file);
 for (const h of seen.holds) console.log(h.kind, h.said);
-// open_place "Berth", a merge field, is not filled in.
+// open_place "Berth", a merge field, is still open.
 // name The file names Karl Wren as its author.
 ```
 

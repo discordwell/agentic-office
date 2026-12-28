@@ -21,6 +21,11 @@ test("papers stand one after another, with the pages asked for in their order", 
   expect([made.pages, made.papers]).toEqual([3, [{ name: "Fees", page: 1, pages: 1 }, { name: "Rules", page: 2, pages: 2 }]]);
 });
 
+test("each paper has a bookmark over its own without a list too, in any letters, and one without a name has none", async () => {
+  const made = await bound({ papers: [{ file: RULES, name: "Правила" }, { file: FEES, name: "Fees", pages: [1, 1] }, { file: FEES, name: "" }] });
+  expect(await bookmarksSeen(made.file)).toEqual([{ title: "Правила", page: 1, under: [{ title: "Gate", page: 1, under: [] }] }, { title: "Fees", page: 3, under: [] }]);
+});
+
 test("a list in front names each paper and its page, a line of it leads there, and so does a bookmark over the paper's own", async () => {
   const made = await bound({ papers: [{ file: RULES, name: "House rules" }, { file: FEES, name: "Fees" }], contents: { title: "Papers" }, author: "Ann Teal" });
   const [list] = await pagesSeen(made.file);

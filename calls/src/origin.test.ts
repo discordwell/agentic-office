@@ -92,3 +92,11 @@ test("how a program writes an empty paragraph, a sum's last digits or a value th
 test("what is no file is refused", async () => {
   expect(await origin(one, [null as unknown as Uint8Array])).toMatchObject({ ok: false, refused: [{ code: "file_unread" }] });
 });
+
+test("of two versions in which a line only stands elsewhere it is the one that has the lines in the order of the file", async () => {
+  const moved = lines("The gate is shut at dusk.", "The tar is kept outside.", "The loft is swept daily.");
+  for (const [version, index] of [[two, 0], [moved, 1]] as const) {
+    const back = elsewhere((await changed(version, [{ after: await named(version, "gate"), text: "The oars are oiled." }])).file);
+    expect(await origin(back, [two, moved])).toMatchObject({ index, sure: true, alike: [index] });
+  }
+});

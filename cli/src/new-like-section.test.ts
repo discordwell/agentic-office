@@ -1,5 +1,5 @@
-// A new Word file made like another has that file's last section's page set-up, header and footer: also a header the
-// section takes from the one before it, and where that set-up holds a tracked change, whose author does not go along.
+// A new Word file made like another has the page set-up, header and footer of the section that file begins with, but for a
+// cover: also a header the section takes from the one before it, and where that set-up holds a tracked change, whose author does not go along.
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterEach, expect, it } from "vitest";
@@ -31,12 +31,12 @@ const linesOf = (file: string): string[] =>
     .split("\n")
     .flatMap((l) => /^\{\w+\} (\[.*)$/u.exec(l)?.[1] ?? []);
 
-it("shows the header the last section takes from the first, and its own footer", async () => {
+it("shows the header that what a cover covers takes from it, and its own footer", async () => {
   const made = await madeLike(
     [
       p("The cover."),
       `<w:p><w:pPr><w:sectPr>${ref("head", "header")}${ref("low", "footer")}${page(11906, 16838)}</w:sectPr></w:pPr></w:p>`,
-      p("The survey."),
+      p("The survey was made by two people, who counted the birds from the first boat to the last."),
       `<w:sectPr>${ref("foot", "footer")}${page(16838, 11906)}</w:sectPr>`,
     ].join(""),
     [
@@ -50,6 +50,22 @@ it("shows the header the last section takes from the first, and its own footer",
     "[section 1 · header] Bird office",
     "[section 1 · footer] Sheet of counts",
   ]);
+});
+
+it("shows the page of the letter, and not that of the schedule at its end", async () => {
+  const made = await madeLike(
+    [
+      p("Dear Mrs Teal"),
+      p("Thank you for your time on the telephone last Tuesday."),
+      `<w:p><w:pPr><w:sectPr>${ref("head", "header")}${page(11906, 16838)}</w:sectPr></w:pPr></w:p>`,
+      p("Schedule: ledges we compared, with the birds on each of them in every month of the year, and who counted them."),
+      `<w:sectPr>${ref("low", "header")}${page(16838, 11906)}</w:sectPr>`,
+    ].join(""),
+    [story("head", "header", "Bird office"), story("low", "header", "Schedule")],
+  );
+  expect(made.exit, made.text).toBe(0);
+  expect(linesOf(made.file)).toEqual(["[section 1 · header] Bird office"]);
+  expect(mainXml(made.file)).toContain('<w:pgSz w:w="11906" w:h="16838"/>');
 });
 
 it("is made from a file whose last section has a tracked change of its set-up, with the set-up as it reads now", async () => {

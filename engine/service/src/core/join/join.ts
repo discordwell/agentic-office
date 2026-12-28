@@ -4,6 +4,7 @@
 // where another file has the name (ids.ts, styles.ts, lists.ts); a field shows what it showed (fields.ts). Given a file
 // whose look they take (--like), its package takes them all, and a style it names is its own for every file.
 import { savePackage } from "../opc/index.ts";
+import { countedOn } from "./counts-on.ts";
 import { readFile, type FileRead, type JoinFile } from "./file.ts";
 import { lessOwn } from "./goes-on.ts";
 import { Incoming } from "./incoming.ts";
@@ -22,6 +23,10 @@ export type JoinOutcome =
       readonly ok: true;
       readonly bytes: Uint8Array;
       readonly sections: readonly number[];
+      /** The captions that count on from one file into the next and show the numbers of their own file still, by the names of their fields. */
+      readonly uncounted: readonly string[];
+      /** Captions count on, and a list of them shows the numbers that they had. */
+      readonly captionsListed: boolean;
       readonly styles: readonly string[];
       /** The title line of each file that was to go in without one; null where it began with none, or keeps it. */
       readonly titles: readonly (string | null)[];
@@ -67,5 +72,6 @@ export function joinDocuments(files: readonly JoinFile[], like: JoinFile | null 
     const f = come[file];
     return f === undefined ? [] : staysOf({ ...f, doc }, f === first).map((what) => ({ file, what }));
   });
-  return { ok: true, bytes: savePackage(made.doc), sections, styles: j.styles.brought, titles: (like === null ? all : all.slice(1)).map((r) => r.title), behind };
+  const { doc, left, listed } = j.goOn.size === 0 ? { doc: made.doc, left: [], listed: false } : countedOn(files[0]?.doc ?? made.doc, made.doc, j.goOn);
+  return { ok: true, bytes: savePackage(doc), uncounted: left, captionsListed: listed, sections, styles: j.styles.brought, titles: (like === null ? all : all.slice(1)).map((r) => r.title), behind };
 }

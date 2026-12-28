@@ -219,3 +219,27 @@ test("a new comment on words that the other side wrote anew has its marks in the
     expect(at).toEqual(at.toSorted((x, y) => x - y));
   }
 });
+
+test("a line that one side struck, pending, is struck with the comment on it that the other side put there meanwhile", async () => {
+  const text = "The fee is 500 a month.";
+  const struck = '<w:del w:id="9" w:author="Lena" w:date="2027-03-02T09:00:00Z"><w:r><w:delText>The fee is 500 a month.</w:delText></w:r></w:del>';
+  const end = run("The term is a year.");
+  const now = word(para(commented(1, run(text))) + para(end), { comments: { 1: "Is it?" } });
+  const r = await joined({ base: word(para(run(text)) + para(end)), theirs: word(para(struck) + para(end)), now }, { prefer: "theirs" });
+  expect(r.clashes).toEqual([]);
+  expect([...partOf(r.file).matchAll(/<w:delText[^>]*>([^<]*)</gu)].map((m) => m[1]).join("")).toBe(text);
+  expect((await linesOf(await decided(r.file, "reject"))).map((l) => [l.text, l.comments.map((c) => c.on)])).toEqual([[text, [text]], ["The term is a year.", []]]);
+});
+
+test("a cell is the same one whether or not a control stands round it in one of the files", async () => {
+  const plain = word(table([["Lead", "Enter the result"], ["Tin", "None"]]));
+  const typed = (file: Uint8Array): Uint8Array => edited(file, "/word/document.xml", (xml) => xml.replace("Enter the result", "Enter the result: none"));
+  const boxed = edited(plain, "/word/document.xml", (xml) => xml.replace(/<w:tc>(?:(?!<\/w:tc>).)*Enter the result.*?<\/w:tc>/su, (cell) => `<w:sdt><w:sdtPr><w:id w:val="7"/><w:text/></w:sdtPr><w:sdtContent>${cell}</w:sdtContent></w:sdt>`));
+  for (const [base, now] of [[plain, boxed], [boxed, plain], [boxed, boxed]] as const) {
+    const { file, clashes } = await joined({ base, theirs: typed(base), now });
+    expect(partOf(file).match(/<w:tc>/gu)).toHaveLength(4);
+    expect(partOf(file).split("<w:sdt>")).toHaveLength(now === boxed ? 2 : 1);
+    expect(partOf(file).replace(/<[^>]*>/gu, "")).toContain("Enter the result: none");
+    expect(clashes).toEqual([]);
+  }
+});

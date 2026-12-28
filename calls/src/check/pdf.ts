@@ -60,7 +60,7 @@ function fieldsHeld(doc: ObjectDoc): Held[] {
     const empty = value === null || (value.t === "str" && value.v.length === 0) || (value.t === "array" && value.v.length === 0);
     const on = [...new Set(f.widgets.flatMap((w) => pageOf.get(w) ?? []))];
     if (!empty || on.length === 0) return [];
-    return [{ kind: "open_place", name: f.fullName, place: "field", mark: "", count: 1, lines: [], pages: on, said: `The field "${f.fullName}" on page ${on.join(", ")} is ${f.type === "Sig" ? "not signed" : "empty"}.` }];
+    return [{ kind: "open_place", name: f.fullName, place: "field", mark: "", sure: true, count: 1, lines: [], pages: on, said: `The field "${f.fullName}" on page ${on.join(", ")} is ${f.type === "Sig" ? "not signed" : "empty"}.` }];
   });
 }
 

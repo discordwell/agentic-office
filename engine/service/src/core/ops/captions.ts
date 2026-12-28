@@ -155,6 +155,9 @@ function bodySeries(state: DocState): ReadonlyMap<string, readonly Numbered[]> {
   return out;
 }
 
+/** Whether each caption of a series, in small letters, shows the number that its place gives it; false for a series that is not counted here. */
+export const isInStep = (state: DocState, series: string): boolean => bodySeries(state).get(series)?.every(isRight) ?? false;
+
 const isRight = (x: Numbered): boolean => x.want === "" || shown(x.f.result).trim() === x.want;
 
 export interface Recounted {
