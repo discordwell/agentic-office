@@ -2,7 +2,7 @@
 // themselves, then the rows and columns, then the cells. Whatever cannot be done is left out and told, and the rest is
 // done without it.
 import type { RefusalReason } from "@agentic-office/contracts";
-import type { CellAt, OpId, SheetKey, XfIndex } from "@agentic-office/types";
+import { MAX_COLS, MAX_ROWS, type CellAt, type OpId, type SheetKey, type XfIndex } from "@agentic-office/types";
 import { diffBooks, itemOf, namesOf, sameResult, signOf, type AxisMap, type BookDiff, type CellDiff, type SheetDiff } from "../book-pairs/index.ts";
 import { lookOf } from "../book-pairs/looks.ts";
 import type { HolderBook } from "../refs/index.ts";
@@ -204,7 +204,8 @@ class Joiner {
     const isRow = axis === "rows";
     const [added, removed] = isRow ? [t.rowsAdded, t.rowsRemoved] : [t.colsAdded, t.colsRemoved];
     const [isAdded, isRemoved] = [new Set(added), new Set(removed)];
-    const [end, filled] = [(s: SheetModel) => (isRow ? s.used?.bottom : s.used?.right) ?? 0, (s: SheetModel) => filledIn(s, isRow)];
+    const most = isRow ? MAX_ROWS : MAX_COLS;
+    const [end, filled] = [(s: SheetModel) => Math.min(most, (isRow ? s.used?.bottom : s.used?.right) ?? 0), (s: SheetModel) => filledIn(s, isRow)];
     const [fillsTheirs, fillsNow] = [filled(t.now), filled(n.now)];
     const touched = (d: SheetDiff): ReadonlySet<number> => new Set(d.cells.filter((c) => !c.followed).map((c) => (isRow ? c.was.row : c.was.col)));
     const [byTheirs, byNow] = [touched(t), touched(n)];
