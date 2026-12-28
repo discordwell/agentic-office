@@ -1,4 +1,4 @@
-// A small Word file of some lines of a long one: whole paragraphs, rows, tables and controls, as they look and read there.
+// A small Word file of some lines of a long one: whole paragraphs, tables and controls, as they look and read there.
 // Their markup stays as it is, and so do the ids by which it names a list, a note, a comment, a picture or a link, so that
 // a block of the cut can stand for the one in the long file. The parts that serve the whole file keep what the lines reach.
 import type { OpenDocument, PackageRefusal } from "@agentic-office/contracts";

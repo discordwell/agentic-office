@@ -473,8 +473,8 @@ The file need not be open for that: of a contract of 700 pages that was not read
 a second, and one of a file held open a twentieth.
 
 The lines look and read there as in the long file: with their styles, fonts, pictures, notes, comments and tracked changes,
-a list going on at its number, each on the paper of its section. A row comes in its table, a table whole, a note with the
-line its mark is on, and a line of a header or footer in that header or footer. The markup of each paragraph stays as it
+a list going on at its number, each on the paper of its section. A row brings its whole table, a note the line its mark
+is on, and a line of a header or footer in that header or footer. The markup of each paragraph stays as it
 is, and so do the ids in it. `places` is plain data that says where each stands: the number of its first paragraph in the
 long file (`at`) and in the cut (`cutAt`), and how many it has. What the cut needs beside them, such as a paragraph that
 ends a section, is in no place. Where a cut leaves out items of a list between two that it has, those after the gap are

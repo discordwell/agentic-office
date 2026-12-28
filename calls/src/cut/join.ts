@@ -1,7 +1,7 @@
 // join with a cut: what somebody made of a small file goes onto the whole file it was cut from. The three small files, the
 // cut, what was made of it, and the same lines of the whole file as it is now, are joined as any three; what that changed
 // is written into the whole file (core/cut/paste.ts), of which nothing else is looked at.
-import { cutSteps, foundIn, pasteCut, type PlaceIn, type Standing } from "@agentic-office/service/core";
+import { cutSteps, foundIn, pasteCut, type Standing } from "@agentic-office/service/core";
 import { giveWay, inTurns } from "@agentic-office/contracts/turns";
 import type { PartName } from "@agentic-office/types";
 import { holdFile, openedFile, type WordFile } from "../file.ts";
@@ -87,13 +87,10 @@ export async function joinCut({ base, theirs, now }: CutVersions, options: JoinO
   const made = pasteCut(long.file.doc, was.file.doc, here.stands, is.file.doc);
   if (!made.ok) {
     if (made.why === "places") return refusal("places_unread", "`base.places` does not say where the lines of `base.file` stand in `now`: give both as `cut` or an earlier `join` gave them.");
-    if (made.why === "columns") return refusal("table_in_part", "The cut has some rows of a table, and `theirs` gave them other columns, which the rows it does not have would lack: cut the whole table and join that.");
+    if (made.why === "words") return refusal("not_joined", "Words of the lines would be lost on their way into the whole file, or stand there twice, so nothing was written. That is a fault of ao.");
     return refusal("not_joined", `The lines could not be written into the whole file: ${made.why.detail}. That is a fault of ao.`);
   }
   const { hash } = holdFile(made.bytes, made.doc);
   const signed = signatureNotes(long.file.doc, "`now`");
-  // A table of which the cut had some rows does not go or come with them.
-  const parted = (some: readonly PlaceIn[], text: string | null, partName: string | null, at: number | null): boolean => text?.includes("⟦table") === true && some.some((t) => t.part === partName && t.at === at);
-  const changes = r.changes.filter((c) => (c.kind === "removed" ? !parted(made.parted.went, c.was, c.oldPartName, c.oldAt) : c.kind !== "added" || !parted(made.parted.came, c.now, c.partName, c.at)));
-  return { ...as(made.bytes, hash, r.file, made.stands, signed), changes };
+  return as(made.bytes, hash, r.file, made.stands, signed);
 }

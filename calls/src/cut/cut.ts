@@ -52,8 +52,8 @@ function isLineAt(x: unknown): x is LineAt {
 
 /**
  * A small, whole .docx of these lines, by the names `read` gives them or by where they stand: they look and read as in the
- * long file, and keep their numbers, notes, comments, tracked changes, pictures and paper. A row comes with its table round
- * it, a table with its rows, and a note with the lines its mark is on.
+ * long file, and keep their numbers, notes, comments, tracked changes, pictures and paper. A row comes with its whole table,
+ * and a note with the lines its mark is on.
  */
 export async function cut(file: Uint8Array, lines: readonly (string | LineAt)[], options: CallOptions = {}): Promise<Cut | Refused> {
   return called(options, [file, lines], cutLines);
