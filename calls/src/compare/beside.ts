@@ -70,8 +70,12 @@ interface OfStyle {
   readonly name: string;
   readonly change: SaidChange;
 }
-const styledIn = ({ doc }: Layout): ReadonlySet<string> =>
-  new Set(viewOf(doc).stories.flatMap((s) => s.blocks.flatMap((b) => (b.body.k === "text" || b.body.k === "table" ? [b.body.style] : []))));
+/** The names of the styles that the paragraphs and tables of a file have, those in cells too. */
+function styledIn({ doc }: Layout): ReadonlySet<string> {
+  const { stories, wdoc } = viewOf(doc);
+  const nameOf = (id: string | null): string => paragraphStyleName(wdoc.sheet, id);
+  return new Set(stories.flatMap((s) => s.blocks.flatMap((b) => (b.source.k === "p" ? [nameOf(b.source.para.styleId)] : b.body.k === "table" ? [b.body.style] : []))));
+}
 
 /** The styles of `styles` that text of either file has. */
 function styleChanges(before: Layout, after: Layout, styles: StyleTurns): OfStyle[] {

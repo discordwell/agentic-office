@@ -5,7 +5,7 @@ import { DEFAULTS, keyOf, pairLines, turnsOf, turnsSaid, type Item, type Look, t
 import { lineBefore, orderOf, toldChanges, type SaidChange } from "../changes.ts";
 import { commentChanges, commentPairs } from "../comments.ts";
 import { openedFile } from "../file.ts";
-import { placed, type Laid, type Layout } from "../layout.ts";
+import { placed, unsectioned, type Laid, type Layout } from "../layout.ts";
 import { lastPageRevisions, newRevisions } from "../revisions.ts";
 import { drawnOtherwise } from "../objects/drawn.ts";
 import { linesOf } from "../session.ts";
@@ -59,6 +59,15 @@ function pairsIn(before: Layout, after: Layout, known: readonly (readonly [strin
       const [i, j] = [atX?.get(x), atY?.get(y)];
       return i === undefined || j === undefined ? [] : [[i, j] as const];
     });
+    // A header for some pages that says what the one for all pages does is no other place of that.
+    const free = new Set(part === "header" || part === "footer" ? ys : []);
+    for (const x of free.size === 0 || known.length > 0 ? [] : xs) {
+      const same = [...free].filter((u) => unsectioned(u.line.text) === unsectioned(x.line.text));
+      const y = same.find((u) => u.line.partName === x.line.partName) ?? same[0];
+      if (y === undefined) continue;
+      free.delete(y);
+      told.push([x.at, y.at]);
+    }
     const p = pairLines(xs.map(itemOf(wereA, apart)), ys.map(itemOf(wereB, apart)), told);
     for (const [i, j] of p.of) {
       const [x, y] = [xs[i]?.line, ys[j]?.line];

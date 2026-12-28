@@ -7,7 +7,7 @@ import { withIds } from "./change-id.ts";
 import { commentChanges, type AskedOf } from "./comments.ts";
 import { lastPageChange, PAGE, stylesBeside, styleTurns } from "./compare/beside.ts";
 import type { Decided, Written } from "./edits.ts";
-import { idOf, placed, type Laid, type Layout } from "./layout.ts";
+import { idOf, placed, unsectioned, type Laid, type Layout } from "./layout.ts";
 import { drawnOtherwise } from "./objects/drawn.ts";
 import { movedLines } from "./objects/moved.ts";
 import { pageEdits, pagesChanged } from "./objects/pages.ts";
@@ -79,7 +79,7 @@ export function changesOf({ before, after, entries, lineNow, receipts, contents,
   // A section that names another header or footer now, which says the same there, shows the line it showed.
   for (const l of after.lines) {
     if (was.has(l) || (l.part !== "header" && l.part !== "footer")) continue;
-    const old = before.lines.find((x) => x.part === l.part && x.text === l.text && !nowOf.has(x));
+    const old = before.lines.find((x) => x.part === l.part && unsectioned(x.text) === unsectioned(l.text) && !nowOf.has(x));
     if (old === undefined) continue;
     was.set(l, old);
     nowOf.set(old, l);
@@ -111,7 +111,7 @@ export function changesOf({ before, after, entries, lineNow, receipts, contents,
   const page = (l: Laid): string => l.text.replace(/⟦.*$/u, "");
   for (const [now, old] of was) {
     const ofPlace = now.part === "header" || now.part === "footer" || (now.kind === "table" && typed.pages.size > 0);
-    if (ofPlace ? old.text !== now.text : now.kind === "section_mark" && page(old) !== page(now)) touch(now, true, undefined);
+    if (ofPlace ? unsectioned(old.text) !== unsectioned(now.text) : now.kind === "section_mark" && page(old) !== page(now)) touch(now, true, undefined);
   }
   // The last section's page stands on no line.
   const paged = pagesChanged(before, after, was);

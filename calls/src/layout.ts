@@ -249,6 +249,9 @@ export const placed = (l: Laid, old: Laid | undefined): Placed => ({
   oldAt: old?.at ?? null,
 });
 
+/** A line's text without the numbers of the sections that show it, a header's or footer's: they change as sections come and go. */
+export const unsectioned = (text: string): string => text.replace(/^\[sections? \d+(?:, \d+)* · /u, "[");
+
 /** Whether `l` stands in what `of` shows: a table's row, a row's nested table. */
 export const within = (l: Laid, of: Laid): boolean =>
   l !== of && l.scope === of.scope && l.path.length > of.path.length && of.path.every((k, i) => l.path[i] === k);
