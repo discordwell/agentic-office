@@ -10,7 +10,7 @@ import type { FieldCopy } from "../../ops/field-copy.ts";
 import { readRevision } from "../read/shape.ts";
 import { newRuns, shown } from "./new-runs.ts";
 import type { Revision, WPara } from "../../wml/index.ts";
-import { child, children, type Named } from "../../wml/index.ts";
+import { attr, child, children, type Named } from "../../wml/index.ts";
 import { elementRange, tagName, TOKEN, tokenText, type XmlSplice } from "../../xml/index.ts";
 import { breakMarkup, firstHalf, halvesOf, parentAt } from "./breaks.ts";
 import type { RevisionIds } from "./ids.ts";
@@ -259,6 +259,42 @@ function workFor(e: ParagraphEdit, plan: Plan, run: number): RunWork {
   return work;
 }
 
+const WORD = /[\p{L}\p{N}]/u;
+const RANGE_ENDS: Readonly<Record<string, string>> = {
+  "w:commentRangeEnd": "w:commentRangeStart",
+  "w:bookmarkEnd": "w:bookmarkStart",
+};
+
+/**
+ * Beside which of the words `gone` the new text goes where a comment or bookmark ends among them and keeps no word of
+ * its own: what somebody marked then stands on what takes its place, and its marks stay where they are, on the same
+ * words once the change is rejected. Behind the last one in the range; but before the first of them, so that they stay
+ * one stretch, where the range starts with it and most of them stand outside. Null where no such range ends there.
+ */
+function besideInRange(e: ParagraphEdit, gone: readonly Shown[], r: Region): Placement | null {
+  const n = e.n;
+  const [first, last] = [gone[0], gone.at(-1)?.leaf.run ?? 0];
+  for (let end = first?.leaf.run ?? last; end < last; end++) {
+    const opening = RANGE_ENDS[n.name[end] ?? ""];
+    if (opening === undefined) continue;
+    const id = attr(n, end, "w", "id");
+    let start = end;
+    while (start > e.para.at && (n.name[start] !== opening || attr(n, start, "w", "id") !== id)) start--;
+    if (start === e.para.at) continue;
+    const inside = (s: Shown): boolean => s.leaf.run > start && s.leaf.run < end;
+    const at = gone.findLast(inside);
+    if (first === undefined || at === undefined) continue;
+    if (e.layout.segments.some((s) => s.k === "text" && inside(s) && WORD.test(keptOf(e, s)))) continue;
+    const from = Math.max(r.from, first.from);
+    return inside(first) && 2 * (at.to - from) < r.to - from ? inRun(e, first, from, "before") : inRun(e, at, at.to, "after");
+  }
+  return null;
+}
+
+/** What the regions leave of a text. */
+const keptOf = (e: ParagraphEdit, s: TextSeg): string =>
+  Array.from({ length: s.text.length }, (_, i) => (e.regions.some((r) => r.from <= s.from + i && s.from + i < r.to) ? "" : s.text.charAt(i))).join("");
+
 function planRegion(
   e: ParagraphEdit,
   w: W,
@@ -289,17 +325,12 @@ function planRegion(
   const last = gone.at(-1);
   const lastAtom = atoms.at(-1);
   const chosen: Placement =
-    last !== undefined && (lastAtom === undefined || last.to >= lastAtom.to)
-      ? {
-          k: "run",
-          run: last.leaf.run,
-          at: Math.min(r.to, last.to),
-          side: "after",
-          join: joins(last.leaf.revs, e.own),
-        }
+    besideInRange(e, gone, r) ??
+    (last !== undefined && (lastAtom === undefined || last.to >= lastAtom.to)
+      ? inRun(e, last, Math.min(r.to, last.to), "after")
       : lastAtom !== undefined
         ? afterAtom(e, lastAtom)
-        : placeAt(e, r.from);
+        : placeAt(e, r.from));
   const { place, split } = outsideForeign(e, chosen);
   const source = gone[0]?.leaf.run ?? (place.k === "run" ? place.run : nearestTextRun(e, r.from));
   if (split !== null && r.text.includes(PARAGRAPH_BREAK))

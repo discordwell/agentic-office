@@ -130,7 +130,7 @@ export {
   type InlineRead,
   type Unclosed,
 } from "./parse.ts";
-export { atomText, escapeAll, renderMarked, type FaceOf } from "./render.ts";
+export { atomText, escapeAll, plain, renderMarked, type FaceOf } from "./render.ts";
 export {
   atomEnd,
   atomKindOfToken,

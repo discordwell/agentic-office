@@ -71,7 +71,7 @@ const BEFORE_NUMPR = new Set([
  * run's: the way its words run is theirs, not a look.
  */
 const KEPT_BY_CLEAR = new Set(["w:pStyle", "w:numPr", "w:bidi"]);
-const KEPT_OF_RUN = new Set(["w:rStyle", "w:rtl"]);
+export const KEPT_OF_RUN: ReadonlySet<string> = new Set(["w:rStyle", "w:rtl"]);
 
 /** `items` with a w:contextualSpacing at its schema place when `on` and they have none. */
 function withContextual(

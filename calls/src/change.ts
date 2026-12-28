@@ -1,4 +1,4 @@
-// change: edits by line made in a Word file by the save the command makes, and what each of them changed.
+// changeWord: edits by line made in a Word file by the save the command makes, and what each of them changed.
 import type { FolderProblem } from "@agentic-office/contracts/folder";
 import { headerLinesPlaced, tracksChanges } from "@agentic-office/service/ao";
 import type { AnchorId, CallId } from "@agentic-office/types";
@@ -10,7 +10,7 @@ import { layoutOf, type Laid, type Layout } from "./layout.ts";
 import { notesOf, type Told } from "./notes.ts";
 import { faultSaid, problemSaid } from "./said.ts";
 import { openSession, PartNotRead, READING, type Session, type Writing } from "./session.ts";
-import type { Change, Changed, ChangeOptions, Edit, Note, Refusal, Refused } from "./types.ts";
+import type { ChangeOptions, Edit, Note, Refusal, Refused, WordChange, WordChanged } from "./types.ts";
 import { untrackedNotes } from "./untracked.ts";
 
 const CALL = "change" as CallId;
@@ -23,7 +23,7 @@ interface Opened {
 }
 interface Made {
   readonly file: Uint8Array;
-  readonly changes: readonly Change[];
+  readonly changes: readonly WordChange[];
   readonly notes: readonly Told[];
 }
 type Outcome =
@@ -31,7 +31,7 @@ type Outcome =
   /** `beside`: the edits of the lines that one is of (edits.ts). */
   | (Refused & { readonly beside?: Written["beside"] });
 
-export async function change(file: Uint8Array, edits: readonly Edit[], options: ChangeOptions): Promise<Changed | Refused> {
+export async function changeWord(file: Uint8Array, edits: readonly Edit[], options: ChangeOptions): Promise<WordChanged | Refused> {
   const unread = callUnread(edits, options);
   if (unread !== null) return { ok: false, refused: [unread] };
   const { author, allOrNothing = true, onlyAsked = true, now = new Date() } = options;
@@ -61,14 +61,14 @@ export async function change(file: Uint8Array, edits: readonly Edit[], options: 
     if (outcome.ok) {
       const { file: bytes, changes, notes } = outcome.made;
       const broken = isSigned(given.doc) && bytes !== file ? [SIGNATURE_BROKEN] : [];
-      return { ok: true, file: bytes, changes, notes: [...noted(left, changes, notes), ...broken], refused: told() };
+      return { ok: true, format: "word", file: bytes, changes, notes: [...noted(left, changes, notes), ...broken], refused: told() };
     }
     refused.push(...(await blamed(outcome, left, tried)));
     if (allOrNothing) return { ok: false, refused: told() };
     const not = new Set(refused.map((r) => r.edit));
     left = left.filter(([k]) => !not.has(k));
   }
-  return { ok: true, file, changes: [], notes: [], refused: told() };
+  return { ok: true, format: "word", file, changes: [], notes: [], refused: told() };
 }
 
 const SIGNATURE_BROKEN: Note = {
@@ -136,7 +136,7 @@ async function blamed(outcome: Extract<Outcome, { ok: false }>, edits: Numbered,
 }
 
 /** The notes for the caller. An edit that left its line as it was has one, with why where the save says it. */
-function noted(edits: Numbered, changes: readonly Change[], notes: readonly Told[]): Note[] {
+function noted(edits: Numbered, changes: readonly WordChange[], notes: readonly Told[]): Note[] {
   const idle = new Set(edits.map(([k]) => k).filter((k) => !changes.some((c) => c.edit === k)));
   const why = Map.groupBy(notes, (n) => (n.edit !== undefined && idle.has(n.edit) ? n.edit : null));
   return [
@@ -184,6 +184,7 @@ async function saved(file: Uint8Array, { s, before }: Opened, asked: Written, wr
     said: report.lines,
     written: asked,
     tracked: writing.tracked,
+    author: writing.author,
   });
   const notes = [
     ...notesOf({ report, base, wrote, before, written: asked, lineNow }),
@@ -197,7 +198,7 @@ const LISTED = /^(?:\[[^\]]*\] )?#{1,9} |⟦field SEQ/u;
 const CONTENTS = /⟦(?:field TOC|table of contents)/u;
 
 /** A table of contents that stays as it was beside a heading that changed. */
-function contentsLeft(before: Layout, changes: readonly Change[]): Note[] {
+function contentsLeft(before: Layout, changes: readonly WordChange[]): Note[] {
   const line = before.lines.find((l) => CONTENTS.test(l.text));
   if (line === undefined || !changes.some((c) => LISTED.test(c.was ?? "") || LISTED.test(c.now ?? ""))) return [];
   const said =

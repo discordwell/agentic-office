@@ -28,7 +28,7 @@ const numberIn = (label: string | null): string | null =>
 
 function letteredIn(text: readonly InlineToken[]): Lettered | null {
   const [first, ...rest] = text;
-  if (first?.t !== "text") return null;
+  if (first?.t !== "text" || first.signs === true) return null;
   const word = /^\S+/u.exec(first.text)?.[0] ?? "";
   const m = WORD.exec(word);
   const after = first.text.slice(word.length);

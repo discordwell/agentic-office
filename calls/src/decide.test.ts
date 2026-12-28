@@ -2,7 +2,7 @@
 import { expect, test } from "vitest";
 import type { Edit } from "./index.ts";
 import { changed, decided, linesOf, named, texts } from "./testing/calls.ts";
-import { field, ITEM, link, marked, para, partOf, run, table, tracked, word } from "./testing/word.ts";
+import { commented, field, ITEM, link, marked, noteMark, para, partOf, run, table, tracked, word } from "./testing/word.ts";
 
 const BY_TOVE = 'w:author="Tove Berg" w:date="2027-03-02T09:00:00Z"';
 const links = { rId20: "https://alder.example/rules" };
@@ -115,4 +115,27 @@ test("a tracked removal of a form's paragraph is on the control's line, with an 
   expect(changes[0]?.revisions).not.toEqual([]);
   expect(await texts((await changed(now, [{ reject: changes[0]?.id ?? "" }])).file)).toEqual(await texts(file));
   expect(partOf(now)).toContain("<w:delText");
+});
+
+test("words put into a colleague's insertion have ids of their own alone, though that insertion is cut in two", async () => {
+  const theirs = tracked("ins", 11, "the rules by the gate").replace("2027-03-02", "2027-02-26");
+  const file = word(para(run("See ") + theirs + run(" first.")) + para(run("The gate is shut.")));
+  const r = await changed(file, [{ line: await named(file, "See"), text: "See the oars by the gate first." }], { tracked: true });
+  const [change] = r.changes;
+  expect(await texts((await changed(r.file, [{ reject: change?.id ?? "" }])).file)).toEqual(await texts(file));
+  const [line] = await linesOf(r.file);
+  const kept = line?.pending.filter((p) => p.author === "Tove Berg").flatMap((p) => p.id.split("+")) ?? [];
+  expect(kept.length).toBeGreaterThan(1);
+  expect(change?.revisions.filter((id) => kept.includes(`${id}`))).toEqual([]);
+});
+
+test("every change of a tracked call can be rejected by its id, a footnote's that goes with its line too", async () => {
+  const file = word(para(run("Oars are kept dry") + commented(3, run(" in the loft") + noteMark(5)) + run(" all year.")) + para(run("The gate is shut.")), {
+    comments: { 3: "Which loft?" },
+    footnotes: { 5: "The one by the slip." },
+  });
+  const r = await changed(file, [{ remove: await named(file, "Oars") }], { tracked: true });
+  expect(r.changes.length).toBe(2);
+  const back = await changed(r.file, r.changes.map((c) => ({ reject: c.id })));
+  expect(await texts(back.file)).toEqual(await texts(file));
 });

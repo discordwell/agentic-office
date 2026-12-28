@@ -300,6 +300,19 @@ const inOfficeNames = (slots: readonly Slot[], meter: WorkMeter): readonly Slot[
     return xml === s.part.xml ? s : { ...s, part: { ...s.part, xml } };
   });
 
+/** What these bytes are by the list of their parts' types, nothing else of them read; null for none of the three kinds. */
+export function kindOfBytes(bytes: Uint8Array, limits: OpenLimits): PackageKind | null {
+  const meter = workMeter();
+  const zip = readZip(bytes, limits, meter);
+  const listed = zip.ok ? zip.archive.entries.find((e) => partKey(e.name) === partKey(CONTENT_TYPES_PART)) : undefined;
+  if (listed === undefined) return null;
+  const xml = decodeEntry(listed, CONTENT_TYPES_PART, limits, meter, readPart);
+  const types = xml.ok ? parseContentTypes(xml.xml.tokens) : xml;
+  if (!types.ok) return null;
+  const { named, defaults } = types.types;
+  return [...named.values(), ...defaults.values()].map((type) => kindOfMain(type.toLowerCase())).find((kind) => kind !== null) ?? null;
+}
+
 export function assemble(
   given: readonly Slot[],
   types: ContentTypes,

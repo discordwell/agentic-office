@@ -1,6 +1,6 @@
 // Comments and replies whose range holds struck-out words alone: Word's usual view does not show them
-// (core/comments/visible.ts). Those the change left so: a new one, one whose thread got a new reply, and one whose range
-// held living words in the file as it was.
+// (core/comments/visible.ts). Those the change left so: a new one, and one whose thread got a new reply. One that stood
+// before on words the change strikes stays on them, as Word leaves it: its marks are its author's.
 import type { OpenDocument } from "@agentic-office/contracts";
 import { rootOf } from "../../core/comments/threads.ts";
 import { struckRanges } from "../../core/comments/visible.ts";
@@ -10,11 +10,9 @@ import { readDocument, type CommentInfo, type WDoc } from "../../core/wml/index.
 export interface HiddenComment {
   /** The w:ids of the comment and of its replies. */
   readonly ids: readonly string[];
-  /** The words of the one that is new, else of the first. */
+  /** The words of the one that is new. */
   readonly words: string;
   readonly reply: boolean;
-  /** It stood before the change, on words that it struck out. */
-  readonly stood: boolean;
 }
 
 /** A comment as another program keeps it that numbers them anew. */
@@ -27,15 +25,12 @@ export function hiddenComments(was: OpenDocument, now: OpenDocument): HiddenComm
   const unseen = (id: string): boolean => struck.get(id)?.kept === null && struck.get(id)?.moved === false;
   if (![...doc.comments.keys()].some(unseen)) return [];
   const old = readDocument(was);
-  const before = struckRanges(old);
-  const had = new Map([...old.comments.values()].map((c) => [same(old, c), before.get(c.id)?.kept === null]));
+  const had = new Set([...old.comments.values()].map((c) => same(old, c)));
   return [...Map.groupBy(doc.comments.values(), (c) => rootOf(doc, c.id)).values()].flatMap((thread) => {
     // Word shows a thread where any one of its ranges has a living word.
     const hidden = thread.filter((c) => unseen(c.id));
     if (hidden.length < thread.length) return [];
     const fresh = thread.findLast((c) => !had.has(same(doc, c)));
-    if (fresh === undefined && (thread[0]?.resolved === true || thread.every((c) => had.get(same(doc, c)) === true))) return [];
-    const told = fresh ?? thread[0];
-    return told === undefined ? [] : [{ ids: thread.map((c) => c.id), words: commentText(doc, told.id), reply: told.replyTo !== null, stood: fresh === undefined }];
+    return fresh === undefined ? [] : [{ ids: thread.map((c) => c.id), words: commentText(doc, fresh.id), reply: fresh.replyTo !== null }];
   });
 }

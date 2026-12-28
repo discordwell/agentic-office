@@ -279,7 +279,7 @@ function lookalikesKept(notes: readonly FolderNote[]): string[] {
 
 /**
  * Each existing comment the save left on deleted words only, on a line of its own: Word shows it once the change is
- * decided. A save lets the range take in the kept word beside them (core/comments/widen.ts), so these had none to take.
+ * decided. A save moves no comment's range, so that a rejection gives back the words it was on.
  */
 const unshownLines = (unshown: readonly Unshown[]): string[] =>
   unshown.map((u) => {

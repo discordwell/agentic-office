@@ -144,10 +144,7 @@ export async function openSession(bytes: Uint8Array, writing: Writing): Promise<
       sidecar,
       entropy: ENTROPY,
       clock,
-      policy: {
-        ...policyOf(writing.tracked ? "tracked" : "direct", [], null, false, writing.author),
-        ...(writing.onlyAsked ? { rangesStay: true as const } : {}),
-      },
+      policy: policyOf(writing.tracked ? "tracked" : "direct", [], null, false, writing.author),
       limits: DEFAULT_LIMITS,
       regex: regexRunner,
       calculator: NO_CALCULATOR,

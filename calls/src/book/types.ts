@@ -1,0 +1,171 @@
+// What `read` and `change` give and take of a workbook: its lines, its cells as data, edits by line and by address, and
+// what each edit changed.
+//
+// An address is Excel's own: "Hires!B7", "Hires!A2:D9", "Hires!5:5" for a row, "Hires!C:C" for a column, with the
+// sheet's name in quotes or without, and with none at all where the workbook has one sheet.
+
+import type { ChangeBase, ChangedBase, LineBase, LineEdit, ReadingBase, Reason } from "../types.ts";
+
+/**
+ * What a line is: a sheet's place in the book and how it prints, cells, their looks and widths, a rule of colours or
+ * of what may be typed, a chart, or a defined name or a table. The names are read only.
+ */
+export type BookPart = "sheets" | "cells" | "looks" | "rules" | "charts" | "names";
+
+/**
+ * What a cell holds. A day is `{ date: "2027-04-03" }`, with its time `{ date: "2027-04-03T14:30:00" }`; an empty cell
+ * is null. A string is words, whatever they look like: "0042", "3 April" and "=A1" stay as they are.
+ */
+export type CellValue = number | string | boolean | null | { readonly date: string } | { readonly error: string };
+
+/** A note on a cell, or one comment of its thread, the first one first. */
+export interface BookComment {
+  readonly author: string;
+  /** "2027-04-03T09:00:00Z"; "" for a note, which has no date. */
+  readonly date: string;
+  readonly text: string;
+}
+
+export interface BookCell {
+  readonly sheet: string;
+  /** "B7". */
+  readonly cell: string;
+  /** For a formula, what it came to when the file was last worked out. */
+  readonly value: CellValue;
+  /** What a reader sees in it: "27.50 €", "3 Apr 2027". */
+  readonly shown: string;
+  /** "=SUM(B2:B6)"; null for a cell with none. */
+  readonly formula: string | null;
+  readonly comments: readonly BookComment[];
+}
+
+/**
+ * A row of a list, a cell, a formula filled along cells, a comment or a link; and of the other parts a line each.
+ * `line` is its address where it is of cells: "Hires!5:5", "Hires!B7", "Hires!E2:E5". Any other begins with what it is:
+ * "note:Hires!A3", "looks:Hires!A1:E1", "charts:Hires!1", "names:Rate". A sheet's own line is its name, "Hires".
+ */
+export interface BookLine extends LineBase {
+  readonly part: BookPart;
+  /**
+   * As ao's folder writes it: "3 | Gig 4 | 2027-04-04 | 3 | 27 | →" for a row, "E7: =SUM(E2:E5) → 205.5" for a cell,
+   * "A1:E1: bold" for a look.
+   */
+  readonly text: string;
+  readonly sheet: string | null;
+  /** The cells it is about, "A3:E3" or "E7"; null for a sheet, a name or a sheet's widths and heights. */
+  readonly cells: string | null;
+}
+
+export interface BookSheet {
+  readonly name: string;
+  readonly state: "shown" | "hidden" | "very hidden";
+  /** From its first cell with something in it to its last, "A1:E7"; null for an empty one or a chart's own sheet. */
+  readonly cells: string | null;
+  /** The first cell that scrolls, "A2" where the first row stays in view. */
+  readonly frozen: string | null;
+  /** Protect Sheet is on. `free`: the cells its owner left open, which `change` writes; it refuses the others. */
+  readonly protected: { readonly password: boolean; readonly free: readonly string[] } | null;
+  /** What ao says of the sheet beside its cells: a column too narrow for its figures, a table, a filter. */
+  readonly said: readonly string[];
+}
+
+/** Rows under headings, whether Excel holds them as a table or not. */
+export interface BookList {
+  readonly sheet: string;
+  /** Its heading row and its rows, without a total under them. */
+  readonly cells: string;
+  /** Its name, where it is an Excel table. */
+  readonly table: string | null;
+  /** `formula`: that of the column's first row, where the whole column has it: `change` fills it in new rows. */
+  readonly headings: readonly { readonly column: string; readonly text: string; readonly formula: string | null }[];
+  /** The row of its headings, and of its total, as they are numbered in the sheet; null for none. */
+  readonly header: number | null;
+  readonly total: number | null;
+}
+
+export interface BookFacts {
+  readonly macros: boolean;
+  /** The file carries a digital signature, which any change breaks. */
+  readonly signed: boolean;
+  /** Protect Workbook is on: no sheet can be added, renamed, moved or taken out. */
+  readonly locked: boolean;
+  /** The other workbooks its formulas read, as the file names them. */
+  readonly links: readonly string[];
+  /** Its pivot tables, each with the cells it counts, or null where they are not in this workbook. */
+  readonly pivots: readonly {
+    readonly name: string;
+    readonly sheet: string;
+    readonly cells: string;
+    readonly counts: string | null;
+  }[];
+  /** What `change` refuses in this workbook, with the reason; `cells` as an address, or null for all of it. */
+  readonly refuses: readonly (Reason & { readonly cells: string | null })[];
+}
+
+export interface BookReading extends ReadingBase {
+  readonly format: "workbook";
+  readonly lines: readonly BookLine[];
+  /** Every sheet and list, whatever part was asked for. */
+  readonly sheets: readonly BookSheet[];
+  readonly lists: readonly BookList[];
+  /** The cells of the lines given that hold something or have a comment, row by row. */
+  readonly cells: readonly BookCell[];
+  readonly facts: BookFacts;
+}
+
+/** A row for a list: values by its headings, or in the order of its columns. A column with a formula fills itself. */
+export type BookRow = Readonly<Record<string, CellValue>> | readonly CellValue[];
+
+export type BookEdit =
+  /**
+   * `line` and `after` take a line's name, and `remove` that or an address: a cell or a range is emptied, whole rows,
+   * "Hires!5:7", or columns, "Hires!C:C", are taken out, and "Hires" is the sheet.
+   */
+  | LineEdit
+  /**
+   * Lines of `text` put into a sheet, wherever their addresses say: "B9: 12", "+ | …", "insert 2 rows after 14",
+   * "sort by Fee, largest first". With `part`, lines of its looks, rules or charts.
+   */
+  | { readonly into: string; readonly text: string; readonly part?: "cells" | "looks" | "rules" | "charts" }
+  | { readonly cell: string; readonly value: CellValue }
+  | { readonly cell: string; readonly formula: string }
+  /** A comment on the cell in place of the one it has; null takes that out. */
+  | { readonly cell: string; readonly comment: string | null }
+  /** One array for each row of the range. */
+  | { readonly cells: string; readonly values: readonly (readonly CellValue[])[] }
+  /** The formula of the first cell, filled over the others as Excel fills it. */
+  | { readonly cells: string; readonly formula: string }
+  /**
+   * Rows at the end of a list, above its total. `into`: an Excel table's name, a sheet that holds one list, or an
+   * address in the list.
+   */
+  | { readonly rows: readonly BookRow[]; readonly into: string }
+  /** New rows under one row of the sheet, "Hires!5:5". */
+  | { readonly rows: readonly BookRow[]; readonly after: string }
+  /** A new sheet, last where `after` names none. `copyOf`: with all that sheet has; `empty`: without its typed figures. */
+  | { readonly addSheet: string; readonly after?: string; readonly copyOf?: string; readonly empty?: boolean }
+  | { readonly renameSheet: string; readonly to: string };
+
+/**
+ * One cell with another value or formula, whole rows, columns or a sheet put in, taken out or moved, or one line of
+ * another part. Cells that only stand elsewhere since rows were put in or taken out above them are no change.
+ */
+export interface BookChange extends ChangeBase {
+  /** "format": the same value, shown another way. */
+  readonly kind: "text" | "added" | "removed" | "moved" | "format";
+  readonly part: BookPart;
+  readonly line: string;
+  readonly sheet: string | null;
+  /** "E7", "6:6", "C:C"; for what was taken out, as the file given has it. Null for a sheet or a name. */
+  readonly cells: string | null;
+  /** What those cells held in the file given, and what they hold in the file given back. */
+  readonly held: readonly BookCell[];
+  readonly holds: readonly BookCell[];
+  /** The cell's formula has no value in the file given back, and why. Excel works it out as it opens the file. */
+  readonly empty?: Reason;
+}
+
+export interface BookChanged extends ChangedBase {
+  readonly format: "workbook";
+  readonly changes: readonly BookChange[];
+}

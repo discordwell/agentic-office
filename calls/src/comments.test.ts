@@ -16,12 +16,12 @@ const berth = word(
 );
 const edit = async (text: string): Promise<Edit[]> => [{ line: await named(berth, "Rent"), text }];
 
-test("a comment on words that a tracked edit takes out comes back with them when that is rejected", async () => {
-  for (const text of ["Nobody pays any more.", "Rent is due in advance.", "Rent is due yearly in advance."]) {
+test("a comment on words that a tracked edit takes out is on them alone when that is rejected", async () => {
+  for (const text of ["Nobody pays any more.", "Rent is due in advance.", "Rent is due yearly in advance.", "Rent was paid yearly at once."]) {
     const { file } = await changed(berth, await edit(text), { tracked: true });
     const rejected = await decided(file, "reject");
     expect(await texts(rejected)).toEqual(await texts(berth));
-    expect(commentOn(rejected)).toContain("monthly");
+    expect(commentOn(rejected)).toBe("monthly");
     expect(commentOn(await decided(file, "accept"))).not.toBeNull();
   }
 });

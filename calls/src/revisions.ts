@@ -55,7 +55,8 @@ const ofMark = (n: Named, i: number): boolean => {
 /**
  * The w:id of each revision the save wrote, by the line of the new file it is on, or by the line of the old one that it
  * took out. `was`: the line of the old file each line of the new one was; `gone`: the old file's lines that are no more;
- * `tracked`: the edits are tracked, so words written over in a change that was pending are that change's.
+ * `tracked`: the edits are tracked, so words written over in a change that was pending are that change's; `author`: of
+ * the edits. A colleague's insertion that new words cut in two has a new id on its second half, and stays the colleague's.
  */
 export function newRevisions(
   before: Layout,
@@ -63,6 +64,7 @@ export function newRevisions(
   was: ReadonlyMap<Laid, Laid>,
   gone: readonly Laid[],
   tracked: boolean,
+  author: string,
 ): Map<Laid, number[]> {
   const out = new Map<Laid, number[]>();
   const put = (line: Laid, ids: readonly string[]): void => {
@@ -71,7 +73,7 @@ export function newRevisions(
   const old = storiesOf(before.doc);
   const had = new Set([...old.values()].flatMap(idsIn));
   for (const [scope, n] of storiesOf(after.doc)) {
-    const mine = new Set(idsIn(n).filter((id) => !had.has(id)));
+    const mine = new Set(n.name.flatMap((_, i) => (had.has(idAt(n, i)) || (attr(n, i, "w", "author") ?? author) !== author ? [] : idAt(n, i) || [])));
     if (mine.size === 0) continue;
     const lines = after.lines.filter((l) => l.scope === scope);
     // An object that floats has a line beside that of the paragraph it stands in, whose words the revisions are of.
@@ -135,7 +137,9 @@ export function newRevisions(
     if (note === undefined || n === undefined || all.has(l)) continue;
     const el = [l.el, ...up(n, l.el)].find((at) => n.name[at] === note.note) ?? -1;
     const ids = [...stories.values()].flatMap((x) => struckMark(x, note.mark, attr(n, el, "w", "id") ?? "").filter((id) => !had.has(id)));
-    if (ids.length > 0) all.set(l, [...new Set(ids.map(Number))]);
+    // Its mark goes with the words round it, which one decision decides.
+    const together = after.lines.flatMap((x) => x.pending.map((p) => p.id.split("+"))).filter((x) => x.some((id) => ids.includes(id)));
+    if (ids.length > 0) all.set(l, [...new Set([...ids, ...together.flat()].map(Number))].sort((a, b) => a - b));
   }
   return all;
 }
