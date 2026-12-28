@@ -161,4 +161,14 @@ describe("blocks and sheets in a join of workbooks", () => {
     const r = await joined(summed(FEES), summed([["Ann", 25], ...FEES.slice(1)]), summed([["Di", 7], ...FEES]));
     expect(await formulasOf(r.file, "Sum")).toEqual(["A1 =SUM(S!B2:B40) 102"]);
   });
+
+  it("a sum on another sheet counts a row put in above the last one while the other side takes that one out", async () => {
+    const summed = (fees: readonly Fee[]): Uint8Array => book({ S: [["Boat", "Fee"], ...fees], Sum: [[{ f: `SUM(S!B2:B${fees.length + 1})`, v: sum(fees) }]] });
+    const [fewer, more] = [summed(FEES.slice(0, 2)), summed([...FEES.slice(0, 2), ["Punt", 100], ...FEES.slice(2)])];
+    for (const [theirs, now] of [[fewer, more], [more, fewer]] as const) {
+      const r = await joined(summed(FEES), theirs, now);
+      const [said] = await formulasOf(r.file, "Sum");
+      expect(said).toMatch(/^A1 =SUM\(S!B2:B[45]\) 150$/u);
+    }
+  });
 });

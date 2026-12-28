@@ -17,7 +17,7 @@ import { deleteStep, renameStep } from "../sheet-ops/tabs/index.ts";
 import { addSheetEdits, blankOrphanStrings, StringTable, writeCells, type CellChange, type CellContent } from "../sheet-write/index.ts";
 import type { CellModel, SheetModel, TableModel } from "../sml/index.ts";
 import { isOneSheet, lineWord, tellingWord } from "./alike.ts";
-import { areasBefore, filledFormula, grown, grownBefore, growthsOf, ledFormula, linesBy, united, type Growth, type Led, type Lines, type Route, type Routes } from "./formulas.ts";
+import { areasBefore, filledFormula, grown, grownBefore, growthsOf, ledFormula, linesBy, trimmed, united, type Growth, type Led, type Lines, type Route, type Routes } from "./formulas.ts";
 import { Looks } from "./ink.ts";
 import { mergeLines, type LineAsk, type MergedLines } from "./lines.ts";
 import type { FrameWhy } from "./frames.ts";
@@ -638,10 +638,9 @@ class Joiner {
   ): void {
     const meanwhile = new Map([...n.cells.filter(isDone), ...firstIn(n, n.colsAdded), ...emptiedIn(n)].map((c) => [`${c.was.row},${c.was.col}`, c]));
     const dressed = lookPairs(this.#did);
-    // An area that lost lines in `theirs` has those that stand after all.
-    const areKept = this.#trios.some((x) => x.kept.rows.size + x.kept.cols.size > 0);
     for (const c of changes) {
-      if (c.grew === "shorter" && areKept) continue;
+      // An area that lost lines at its end loses them here as well, once it has those of both sides (#formulas).
+      if (c.grew === "shorter") continue;
       const item = c.item ?? itemOf.cell(t, c);
       if (!(this.#ask.wants(item) || this.#ask.wants(itemOf.within(item, c.was.col)) || (c.grew !== null && this.#bringsLines())) || rows.fresh.has(c.is.row) || cols.fresh.has(c.is.col)) continue;
       const at = place(c);
@@ -703,7 +702,7 @@ class Joiner {
     const isMoved = (m: MergedLines): boolean => m.deletes.length + m.orders.length + m.inserts.length + m.fresh.size > 0;
     const isMovedNow = (s: SheetDiff): boolean => !s.map.rows.same || !s.map.cols.same || s.rowsAdded.length > 0;
     const isGone = this.#ask.now.model.sheets.length > 0 && this.#did.sheetsRemoved.some((s) => this.#ask.wants(itemOf.sheetRemoved(s)));
-    if (!isGone && !this.#trios.some((x) => isMoved(x.rows) || isMoved(x.cols) || (isMovedNow(x.n) && x.t.cells.some(isDone)))) return;
+    if (!isGone && !this.#trios.some((x) => isMoved(x.rows) || isMoved(x.cols) || (isMovedNow(x.n) && x.t.cells.some(isDone)) || x.t.cells.some((c) => c.grew === "shorter"))) return;
     const [theirs, now, base] = [this.#routes("theirs"), this.#routes("now"), this.#routes("base")];
     const led = (c: CellModel | undefined, routes: Routes) => (c?.formula == null ? null : ledFormula(c.formula.stored, c.at.sheet, routes));
     const growthsIn = (side: "t" | "n", routes: Routes): Growth[] =>
@@ -715,6 +714,22 @@ class Joiner {
     const overBoth = (stored: string, on: SheetKey, growths: readonly Growth[]): string => {
       const f = ledFormula(stored, on, here);
       return f === null ? stored : grown(f, growths, true);
+    };
+    // The last lines that `theirs` took out, where they stood, but those that stand after all.
+    const gone = new Map(this.#trios.map(({ t, n, rows, cols, kept }) => {
+      const of = (axis: "rows" | "cols", removed: readonly number[], m: MergedLines): ReadonlySet<number> =>
+        new Set(removed.filter((k) => !kept[axis].has(k) && this.#ask.wants(itemOf.removed(t, axis, k))).flatMap((k) => { const at = n.map[axis].to(k); return at === null ? [] : (m.ofNow(at) ?? []); }));
+      return [n.now.key, { rows: of("rows", t.rowsRemoved, rows), cols: of("cols", t.colsRemoved, cols) }] as const;
+    }));
+    /** A formula over what both sides have, less the lines at its end that are gone. */
+    const shortened = (stored: string, on: SheetKey): string => {
+      const f = ledFormula(stored, on, here);
+      if (f === null) return stored;
+      return trimmed(f, (a, axis, line) => {
+        const cells = model.sheets.find((s) => s.key === a.sheet)?.cells;
+        const across = axis === "rows" ? range(a.left, a.right).map((k) => cells?.get(line, k)) : range(a.top, a.bottom).map((k) => cells?.get(k, line));
+        return gone.get(a.sheet)?.[axis].has(line) === true && !across.some(holds);
+      });
     };
     const writes: CellChange[] = [];
     for (const { t, n, rows, cols } of this.#trios) {
@@ -761,7 +776,7 @@ class Joiner {
           else if (isRepeated) {
             const goesOn = filledFormula(c.formula.stored, t.now.key, r, row, theirs);
             settle(row, col, goesOn === null ? null : overBoth(goesOn, sheet.key, byNow));
-          } else if (mine !== null && other !== null && (own === undefined || own.grew !== null) && (changed === undefined || changed.grew !== null)) settle(row, col, united(mine, other) ?? mine.text);
+          } else if (mine !== null && other !== null && (own === undefined || own.grew !== null) && (changed === undefined || changed.grew !== null)) settle(row, col, own?.grew === "shorter" ? shortened(united(mine, other) ?? mine.text, sheet.key) : (united(mine, other) ?? mine.text));
           // What both wrote anew was settled as a clash, or stands as the one side has it.
           else if (changed !== undefined && changed.grew === null && its?.formula?.relative !== c.formula.relative) continue;
           else {
