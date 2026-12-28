@@ -127,7 +127,7 @@ test("a paragraph with more letters than a call takes arguments is written", asy
 });
 
 test("headings and lines that are a number alone stay words, in a new file and in new lines of an open one", async () => {
-  const lines = ["Terms", "# Part 1", "The slip is shut.", "# Part 2", "# Part 3", "1.1", "1.2", "Signed"];
+  const lines = ["Terms", "# Part 1", "The slip is shut.", "# Part 2", "# Part 3 Fees", "1.1", "1.2", "Signed"];
   const { file } = await made({ language: "en-GB", text: lines.join("\n") });
   expect(await texts(file)).toEqual(lines);
   const first = await read(file);

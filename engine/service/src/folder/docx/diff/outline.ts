@@ -242,9 +242,7 @@ export function readOutlines(seq: Seq, read: Outlined, out: Sink): void {
     for (; isNew(seq.entries[k]); k++) {
       const line = seq.entries[k]?.line as BlockLine;
       const lead = headingTagged(line) ? null : leadOf(line.text);
-      // "# Part 2" and nothing after it: a list would take the number and leave a line with no words.
-      const alone = lead?.rest.length === 0 && line.marker?.m !== "item";
-      if (lead !== null && !alone && labelPrefix(lead.clause.prefix, own)) marked.push({ k, ...lead });
+      if (lead !== null && labelPrefix(lead.clause.prefix, own)) marked.push({ k, ...lead });
     }
     // Lines of one prefix in a row are one outline; another prefix starts the next.
     const groups: Marked[][] = [];
@@ -252,6 +250,8 @@ export function readOutlines(seq: Seq, read: Outlined, out: Sink): void {
       if (groups.at(-1)?.[0]?.clause.prefix === m.clause.prefix) groups.at(-1)?.push(m);
       else groups.push([m]);
     for (const group of groups) {
+      // "# Part 2" and nothing after it: a list would take the number and leave a line with no words.
+      if (group.some((m) => m.rest.length === 0 && (seq.entries[m.k]?.line as BlockLine).marker?.m !== "item")) continue;
       const g = numbersOf(seq, group, from, taken);
       const head = g[0];
       const p = head === undefined ? null : placed(head, nearest(seq, head.k, from, taken));
