@@ -4,7 +4,7 @@
 // its end mark: PowerPoint and LibreOffice draw it so, over the shape's list style.
 import type { ColorValue, FontRef } from "@agentic-office/contracts";
 import type { Emu, PartName } from "@agentic-office/types";
-import { childElements, localName, tagName, textContent } from "../xml/access.ts";
+import { childElements, localName, tagName } from "../xml/access.ts";
 import type { XmlTokens } from "../xml/tokenize.ts";
 import { firstColor } from "./color.ts";
 import type {
@@ -19,7 +19,7 @@ import type {
   Spacing,
   TextBody,
 } from "./model.ts";
-import { A, A14, attr, bool, int, isEl, kid, MC, R, nsAttr, spanOf } from "./xml.ts";
+import { A, A14, attr, bool, int, isEl, kid, MC, R, nsAttr, spanOf, wordsIn } from "./xml.ts";
 
 const ALIGN: ReadonlySet<string> = new Set(["l", "ctr", "r", "just", "dist"]);
 const ANCHOR: ReadonlySet<string> = new Set(["t", "ctr", "b", "just", "dist"]);
@@ -240,14 +240,14 @@ function runsOf(t: XmlTokens, part: PartName, el: number, def?: RunProps): RunMo
     if (isEl(t, c, "r", A)) {
       const text = kid(t, c, "t", A);
       const props = propsOf(c);
-      out.push({ kind: "text", text: text === undefined ? "" : textContent(t, text), props, src });
+      out.push({ kind: "text", text: text === undefined ? "" : wordsIn(t, text), props, src });
     } else if (isEl(t, c, "br", A)) out.push({ kind: "break", props: propsOf(c), src });
     else if (isEl(t, c, "fld", A)) {
       const text = kid(t, c, "t", A);
       out.push({
         kind: "field",
         type: attr(t, c, "type") ?? "",
-        text: text === undefined ? "" : textContent(t, text),
+        text: text === undefined ? "" : wordsIn(t, text),
         props: propsOf(c),
         src,
       });

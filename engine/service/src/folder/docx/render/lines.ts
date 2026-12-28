@@ -19,6 +19,7 @@ import type { CellForm, LineFaces } from "@agentic-office/contracts/folder";
 import { MERGED_ABOVE } from "../parse/cell.ts";
 import { readContent, readPlaced, sameRow } from "../parse/line.ts";
 import { altLabel, leastEscaped, minimalEscapes, remembering, renderMarked, type FaceOf } from "@agentic-office/contracts/marks";
+import { keptWith } from "../../../core/kept.ts";
 import { cutMore } from "./escape.ts";
 import { ownWords, spanOf } from "./faces.ts";
 import type { SectionLines } from "./sections.ts";
@@ -101,6 +102,14 @@ export function cellForm(b: TextBlock, ctx: LineContext): CellForm | null {
   };
   return Object.keys(form).length === 0 ? null : form;
 }
+
+const markedBy = keptWith<string>();
+/** A text block's words as its line, or its row's, prints them. */
+function markedWords(b: TextBlock, ctx: LineContext): string {
+  const styleMarks = ctx.styleMarks.get(b.anchor) ?? NO_MARKS;
+  return markedBy(b.inline, [styleMarks, ctx.faces?.get(b.anchor)], () => renderMarked(b.inline, styleMarks, spanFor(ctx, b.anchor)));
+}
+const NO_MARKS: readonly Mark[] = [];
 
 /** What a text's face prints in a span on its line, where the folder shows faces. */
 const spanFor = (ctx: LineContext, anchor: AnchorId): FaceOf | undefined => {
@@ -185,7 +194,7 @@ export function blockContent(
     markerText(b),
     label === null || label === "" ? null : `⟨${label}⟩`,
   ].filter((p): p is string => p !== null);
-  const text = renderMarked(b.inline, ctx.styleMarks.get(b.anchor) ?? [], spanFor(ctx, b.anchor));
+  const text = markedWords(b, ctx);
   return (lead === null ? escapedBlock : escapedPlaced)([...pieces, text].join(" "));
 }
 
@@ -246,8 +255,7 @@ function placeOf(
   const parts = anchors.flatMap((a): (readonly [AnchorId, string])[] => {
     const b = ctx.byAnchor.get(a);
     if (b === undefined) return [];
-    if ("text" in b)
-      return [[a, renderMarked(b.inline, ctx.styleMarks.get(a) ?? [], spanFor(ctx, a))]];
+    if ("text" in b) return [[a, markedWords(b, ctx)]];
     if (b.kind === "table") return [[a, ctx.nested?.has(a) === true ? TABLE_HERE : tableWords(b, true)]];
     return b.kind === "opaque" ? [[a, opaqueWords(b)]] : [];
   });

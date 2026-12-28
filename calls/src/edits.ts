@@ -3,7 +3,8 @@
 // of the files comes from is kept, since a save answers by line.
 import type { FolderFile, LineAt } from "@agentic-office/contracts/folder";
 import { UNDER, within, type Laid, type Layout } from "./layout.ts";
-import type { Refusal } from "./types.ts";
+import type { FindEdit, Part, Refusal } from "./types.ts";
+import { overlap, replacedBy, textWith, type Replaced } from "./words.ts";
 
 /** A tracked change of the file by the line it is under and its place among that line's. */
 interface Under {
@@ -22,9 +23,11 @@ export interface Written {
   readonly decided: readonly Decided[];
   /** The edit that gives a line of the file its words, or takes it out. */
   readonly named: ReadonlyMap<Laid, number>;
-  /** The lines that go, with what they show; `moved`: those that an edit puts in elsewhere as they were. */
-  readonly gone: ReadonlySet<Laid>;
+  /** The lines the edits take out, with what they show; `moved`: those of them that one puts in elsewhere as they were. */
+  readonly removed: ReadonlySet<Laid>;
   readonly moved: ReadonlySet<Laid>;
+  /** Where several edits by words change one line: all of them, by the first. */
+  readonly together: ReadonlyMap<number, readonly number[]>;
   /** The edit a line of `files` comes from. */
   editAt(at: LineAt): number | undefined;
   /** The edit whose new line holds this text. */
@@ -35,6 +38,7 @@ export interface Written {
 
 type Asked =
   | { readonly k: "words" | "after"; readonly name: string; readonly text: string }
+  | ({ readonly k: "find" } & FindEdit)
   | { readonly k: "remove"; readonly name: string }
   | { readonly k: "accept" | "reject"; readonly name: string };
 interface New {
@@ -59,10 +63,12 @@ const isRow = (text: string): boolean => /^\s*(?:\[[^\]]*\] )?\|/u.test(text);
 function askedBy(edit: unknown): Asked | null {
   if (typeof edit !== "object" || edit === null) return null;
   const e = edit as Readonly<Record<string, unknown>>;
-  const holds = (...keys: string[]): boolean =>
-    Object.keys(e).length === keys.length && keys.every((key) => typeof e[key] === "string");
+  const given = Object.keys(e).filter((key) => e[key] !== undefined);
+  const holds = (...keys: string[]): boolean => given.length === keys.length && keys.every((key) => typeof e[key] === "string");
   if (holds("line", "text")) return { k: "words", name: String(e["line"]), text: String(e["text"]) };
   if (holds("after", "text")) return { k: "after", name: String(e["after"]), text: String(e["text"]) };
+  if (holds("find", "text") || holds("find", "text", "part"))
+    return { k: "find", find: String(e["find"]), text: String(e["text"]), ...(e["part"] === undefined ? {} : { part: e["part"] as Part }) };
   for (const k of ["remove", "accept", "reject"] as const) if (holds(k)) return { k, name: String(e[k]) };
   return null;
 }
@@ -88,11 +94,20 @@ export function written(files: readonly FolderFile[], layout: Layout, edits: rea
   };
   const decided: Decided[] = [];
   const goneBy = new Map<Laid, number>();
+  const byWords = new Map<Laid, Replaced[]>();
   edits.forEach(([edit, given]) => {
     const refuse = (code: string, said: string): void => void refused.push({ edit, code, said });
     const e = askedBy(given);
     if (e === null)
-      return refuse("edit_unread", "An edit is one of { line, text }, { after, text }, { remove }, { accept } and { reject }, each a string.");
+      return refuse("edit_unread", "An edit is one of { line, text }, { after, text }, { find, text }, { remove }, { accept }, { reject }, { comment, text, on, nth }, { answer, text }, { settle }, { reopen }, { reword, text } and { field, value }.");
+    if (e.k === "find") {
+      const r = replacedBy(layout, edit, e);
+      if ("code" in r) return void refused.push({ edit, ...r });
+      const { line } = r.hit.passage;
+      const had = byWords.get(line) ?? [];
+      if (had.some((x) => overlap(x, r))) return refuse("words_named_twice", `Another edit changes the words "${e.find}" already.`);
+      return void byWords.set(line, [...had, r]);
+    }
     if (e.k === "accept" || e.k === "reject") {
       const some = changesOf(e.name);
       if (some.length === 0) return refuse("change_unknown", `The file has no pending change ${e.name}.`);
@@ -105,7 +120,7 @@ export function written(files: readonly FolderFile[], layout: Layout, edits: rea
     const l = byName.get(e.name);
     if (l === undefined) return refuse("line_unknown", `The file has no line ${e.name}.`);
     if (e.k === "remove") {
-      if (at(l).own !== undefined) return refuse("line_named_twice", `Another edit changes the line ${e.name} already.`);
+      if (at(l).own !== undefined) return void refused.push(namedTwice(edit, l));
       at(l).own = { edit, words: null };
       return void goneBy.set(l, edit);
     }
@@ -118,7 +133,7 @@ export function written(files: readonly FolderFile[], layout: Layout, edits: rea
     if (e.k === "after" && l.kind === "row" && !isRow(texts[0] ?? "") && !endsTable(lines, l))
       return refuse("between_rows", betweenRows(l));
     if (e.k === "words") {
-      if (at(l).own !== undefined) return refuse("line_named_twice", `Another edit changes the line ${e.name} already.`);
+      if (at(l).own !== undefined) return void refused.push(namedTwice(edit, l));
       const words = texts.shift() ?? "";
       at(l).own = { edit, words: placed(l, words) };
     }
@@ -126,7 +141,17 @@ export function written(files: readonly FolderFile[], layout: Layout, edits: rea
     const into = l.kind === "table" && isRow(texts[0] ?? "") ? at(l).next : at(l).last;
     into.push(...texts.map((text) => ({ edit, text })));
   });
-  return laidOut(files, layout, on, decided, goneBy, refused);
+  const together = new Map<number, readonly number[]>();
+  for (const [l, all] of byWords) {
+    // One whose words are the line's already changes nothing, and a note says so.
+    const some = all.filter((r) => r.regions.length > 0);
+    const [first] = some;
+    if (first === undefined) continue;
+    if (at(l).own !== undefined) refused.push(...some.map(({ edit }) => namedTwice(edit, l)));
+    else at(l).own = { edit: first.edit, words: textWith(l, some) };
+    if (some.length > 1) together.set(first.edit, some.map((r) => r.edit));
+  }
+  return laidOut(files, layout, on, decided, goneBy, together, refused);
 }
 
 /** The words of a line with the place its tag says, which no text of it changes: a [ ] typed before them says its look alone. */
@@ -157,6 +182,7 @@ function laidOut(
   on: ReadonlyMap<Laid, OnLine>,
   decided: readonly Decided[],
   goneBy: ReadonlyMap<Laid, number>,
+  together: ReadonlyMap<number, readonly number[]>,
   refused: Refusal[],
 ): Written {
   const named = new Map([...on].flatMap(([l, { own }]) => (own === undefined ? [] : [[l, own.edit] as const])));
@@ -196,7 +222,7 @@ function laidOut(
     const base = f.text.split("\n");
     const out: { readonly text: string; readonly edit?: number }[] = [];
     const mine = lines.filter((l) => l.file === f.path);
-    const starts = new Map(mine.map((l) => [l.at, l] as const));
+    const starts = new Map(mine.map((l) => [l.fileLine, l] as const));
     const last = new Map<Laid, New[]>();
     for (const l of mine) {
       const news = on.get(l)?.last ?? [];
@@ -239,7 +265,7 @@ function laidOut(
   }
   const groups = new Map<Laid, Set<number>>();
   const share = (l: Laid, edit: number): void => void groups.set(l, (groups.get(l) ?? new Set()).add(edit));
-  for (const [l, edit] of named) share(l, edit);
+  for (const [l, edit] of named) for (const one of together.get(edit) ?? [edit]) share(l, one);
   for (const [l, { next, last }] of on) for (const { edit } of [...next, ...last]) share(l, edit);
   for (const { line, edit } of decided) share(line, edit);
   const fresh = new Map([...on.values()].flatMap(({ next, last }) => [...next, ...last].map((n) => [n.text, n.edit] as const)));
@@ -248,8 +274,9 @@ function laidOut(
     refused,
     decided: kept,
     named,
-    gone,
+    removed: gone,
     moved,
+    together,
     editAt: ({ file, line }) => from.get(file)?.[line - 1],
     editNew: (text) => fresh.get(text),
     beside: (edit) => {
@@ -262,6 +289,11 @@ function laidOut(
 const movesWith = (l: Laid, on: Laid): string =>
   `The object of the line ${l.line} floats beside the words of the line ${on.line} and goes where they go: take out both lines and put both in, those words first.`;
 
+const namedTwice = (edit: number, l: Laid): Refusal => ({
+  edit,
+  code: "line_named_twice",
+  said: `Another edit changes the line ${l.line} already.`,
+});
 export const goneToo = (edit: number, l: Laid): Refusal => ({
   edit,
   code: "line_removed",

@@ -8,7 +8,7 @@ import type { SheetModel, WorkbookModel } from "@agentic-office/service/core/sml
 import { mapped, type SheetEdit } from "@agentic-office/service/ao/xlsx";
 import { formatA1, parseA1, type Area, type CellAt } from "@agentic-office/types";
 import { rangesSaid, spans } from "./refused-once.ts";
-import type { Sent } from "./send.ts";
+import type { Sent } from "@agentic-office/service/folder/xlsx";
 
 /** Readers named one by one, or formulas alike; past this many the rest are counted. */
 const NAMED = 3;

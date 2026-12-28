@@ -17,19 +17,19 @@ export interface Cap {
 /** The most lines a body file holds, so one Read returns the whole file. */
 export const FILE_LINES = 300;
 
-const sizeOf = (units: readonly Unit[]): { readonly chars: number; readonly lines: number } => {
-  let chars = 0;
-  let lines = 0;
-  for (const u of units)
-    for (const l of u.lines) {
-      chars += Array.from(l).length + 1;
-      lines += 1;
-    }
-  return { chars, lines };
-};
+const CHARS = new WeakMap<Unit, number>();
+/** The characters of a unit's lines, the newlines included. */
+function charsOf(u: Unit): number {
+  const had = CHARS.get(u);
+  if (had !== undefined) return had;
+  let chars = u.lines.length;
+  for (const l of u.lines) for (const _ of l) chars++;
+  CHARS.set(u, chars);
+  return chars;
+}
 const fits = (units: readonly Unit[], cap: Cap): boolean => {
-  const s = sizeOf(units);
-  return s.chars <= cap.chars && s.lines <= cap.lines;
+  const sum = (of: (u: Unit) => number): number => units.reduce((n, u) => n + of(u), 0);
+  return sum((u) => u.lines.length) <= cap.lines && (cap.chars === Number.POSITIVE_INFINITY || sum(charsOf) <= cap.chars);
 };
 
 /** Units cut before each heading of `level`: what comes before the first is the first part. */

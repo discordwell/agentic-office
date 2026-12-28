@@ -1,6 +1,6 @@
 // What a program gives and gets of a PDF. What is in one has a place and not only an order: each line stands on a page, in
 // a box, and carries its data; and the edits say where a person clicked, dragged or typed.
-import type { Box, ChangeBase, ChangedBase, LineBase, ReadingBase } from "../types.ts";
+import type { Box, ChangeBase, ChangedBase, ClashBase, ComparedBase, JoinedBase, LineBase, ReadingBase } from "../types.ts";
 
 /** A place in points from the top left corner of the page as a viewer shows it, turned as the file turns it. */
 export type Point = readonly [x: number, y: number];
@@ -296,4 +296,23 @@ export interface PdfChanged extends ChangedBase {
    * be found there. "as_given": nothing changed.
    */
   readonly written: "whole" | "added" | "as_given";
+}
+
+export interface PdfCompared extends ComparedBase {
+  readonly format: "pdf";
+  readonly changes: readonly PdfChange[];
+}
+
+export interface PdfClash extends ClashBase {
+  readonly part: PdfPart | null;
+  /** In the file given back. */
+  readonly page: number | null;
+  readonly field: string | null;
+}
+
+export interface PdfJoined extends JoinedBase {
+  readonly format: "pdf";
+  readonly changes: readonly PdfChange[];
+  readonly clashes: readonly PdfClash[];
+  readonly differs: readonly PdfChange[];
 }

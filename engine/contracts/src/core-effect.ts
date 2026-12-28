@@ -153,11 +153,12 @@ export interface ConstructEffect {
 }
 /**
  * One comment write. `on`: the block the thread is listed under. `id`: the comment's w:id, the thread's first for a
- * resolve or a delete. `block`: a new comment's comments-story paragraph. `gone`: a delete's, whose anchors retire.
+ * resolve or a reopening, and the first of what goes for a delete. `block`: the comments-story paragraph of a new or a
+ * reworded comment. `gone`: those a delete or a rewording takes, whose anchors retire.
  */
 export interface CommentEffect {
   readonly op: OpId;
-  readonly action: "add" | "reply" | "resolve" | "delete";
+  readonly action: "add" | "reply" | "resolve" | "reopen" | "reword" | "delete";
   readonly on: AnchorId;
   readonly id: string;
   readonly block: AnchorId | null;

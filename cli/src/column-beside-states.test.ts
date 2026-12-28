@@ -10,7 +10,7 @@ import { bookFile } from "./testing/books.ts";
 import { editBody, removeCopies, reopenedLines } from "./testing/files.ts";
 import { SAVES } from "./testing/lists.ts";
 import { wordFile } from "./testing/word.ts";
-import { modelOf } from "./xlsx/layout.ts";
+import { modelOf } from "@agentic-office/service/folder/xlsx";
 
 afterEach(removeCopies);
 

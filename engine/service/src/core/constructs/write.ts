@@ -11,6 +11,7 @@ import { elementRange } from "../xml/index.ts";
 import type { EntryPlan } from "./entry.ts";
 import type { ConstructState } from "./host.ts";
 import type { ConstructPlan } from "./resolve.ts";
+import { finishFields, writeField } from "../fields/write.ts";
 import { writeAlt } from "./write-alt.ts";
 import { writeBookmark } from "./write-bookmark.ts";
 import { writeEntries } from "./write-entries.ts";
@@ -68,6 +69,7 @@ export function writeConstructs(
     else if (plan.k === "bookmark") writeBookmark(s, plan, plan.index);
     else if (plan.k === "note") writeNote(s, plan);
     else if (plan.k === "fill") writeFill(s, plan);
+    else if (plan.k === "field") writeField(s, plan);
     else if (plan.k === "check") writeCheck(s, plan);
     else if (plan.k === "alt") writeAlt(s, plan);
     else if (plan.k === "picture") writePicture(s, plan);
@@ -79,6 +81,7 @@ export function writeConstructs(
     else if (plan.k !== "style") entries.push(plan);
     perOp.set(plan.op, host.ids.keys.slice(before));
   }
+  finishFields(s, plans);
   finishLinks(s);
   finishRuns(s);
   finishNotes(s);

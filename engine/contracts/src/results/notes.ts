@@ -274,6 +274,10 @@ export function noteText(n: ReceiptNote): string {
       return `note: notes renumbered: ${n.notes.map((x) => `⟦${x.kind} ${x.was}⟧ is now ⟦${x.kind} ${x.now}⟧`).join(", ")}`;
     case "item_renumbered":
       return `note: the next item {${n.anchor}} now reads "${n.label}"`;
+    case "tied_followed": {
+      const others = n.anchors.length === 0 ? "" : `, and so ${n.anchors.length === 1 ? "is the field" : "are the fields"} tied to it in ${n.anchors.map((a) => `{${a}}`).join(", ")}`;
+      return `note: ${n.name} is changed with the field${others}`;
+    }
     case "paragraph_emptied":
       return `note: {${n.anchor}} was emptied, not deleted: its text was deleted and its paragraph stays, because a cell, note, header, footer or body always holds one paragraph`;
     case "claim_cells_unchecked":

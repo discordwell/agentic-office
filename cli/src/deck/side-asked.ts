@@ -1,8 +1,8 @@
 // The side a line of the save sets a piece's words to, `right-aligned`, was asked for: where the deck's others like the
 // piece stand on another, its written line says so, and no ⚑ still to answer does. The folder keeps the ⚑ on the piece.
-import { setOf } from "./own-looks.ts";
-import type { SlideSaid } from "./bands.ts";
-import type { Change } from "./change.ts";
+import { setOf } from "@agentic-office/deck/own-looks";
+import type { SlideSaid } from "@agentic-office/deck/bands";
+import type { Change } from "@agentic-office/deck/change";
 
 const SIDES: Readonly<Record<string, string>> = { "left-aligned": "left", centred: "center", "right-aligned": "right", justified: "justify" };
 const FLAG = new RegExp(`\\{([a-z0-9]+)\\}[^⚑]*⚑ (${Object.keys(SIDES).join("|")}) (where the deck's .+?)(?: \\(delete this line to put it back\\))?$`, "u");

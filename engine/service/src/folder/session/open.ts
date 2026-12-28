@@ -10,13 +10,14 @@ import type {
 } from "@agentic-office/contracts";
 import type {
   EditSeen,
+  FolderBaseBlock,
   FolderSession,
   FolderStore,
   FolderSwitches,
   SaveReport,
   SaveResult,
 } from "@agentic-office/contracts/folder";
-import type { AnchorId, CallId, FileId } from "@agentic-office/types";
+import type { AnchorId, CallId, CommentKey, FileId } from "@agentic-office/types";
 import { listedUnder } from "../docx/render/attach.ts";
 import type { Layout } from "../docx/render/index.ts";
 import { renderSave, saveReport } from "../results/index.ts";
@@ -36,6 +37,12 @@ export interface OpenedFolderSession extends FolderSession {
   reports(): readonly SaveReport[];
   /** The pending changes the ↳ lines under a document's line list, in their order. */
   pendingUnder(anchor: AnchorId): readonly PendingChange[];
+  /** A block of a document as its last save left it, and a row's cells' paragraphs; undefined where it is no more. */
+  blockOf(anchor: AnchorId): FolderBaseBlock | undefined;
+  /** The block that lists a comment, by its own key; undefined where the comment is no more. */
+  listing(comment: CommentKey): AnchorId | undefined;
+  /** The documents read anew, after a write through the document's session and not the folder's. */
+  relaid(): Promise<void>;
 }
 
 const OTHER_FORMATS = /\.(xlsx|pptx|pdf)$/iu;
@@ -165,6 +172,15 @@ export async function openFolderSession(
         const block = base.blocks.get(anchor)?.block;
         return block === undefined ? [] : listedUnder(base)(block);
       }),
+    blockOf: (anchor) => st.docs.map(({ base }) => base.blocks.get(anchor)).find((b) => b !== undefined),
+    relaid: () =>
+      serial(async () => {
+        for (const d of st.docs) renderedAs(d, await renderDraft(doc, d.file, switches, () => st.call(), d.base));
+      }),
+    listing: (comment) => {
+      const lists = ({ block: b }: FolderBaseBlock): boolean => "comments" in b && b.comments?.some((c) => (c.own ?? c.key) === comment) === true;
+      return st.docs.flatMap(({ base }) => [...base.blocks.values()]).find(lists)?.block.anchor;
+    },
     text: (_result, budget) => {
       const [first = "", ...rest] = st.last
         .map((f) => renderSave(f, budget))

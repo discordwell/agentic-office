@@ -138,6 +138,7 @@ export {
   bracketEnd,
   breaksOf,
   ESCAPABLE,
+  LABEL_HEAD,
   linksIn,
   NBSP,
   PARAGRAPH_BREAK,
@@ -147,3 +148,4 @@ export {
   type Scanned,
   type Tag,
 } from "./scan.ts";
+export { TOKEN_SOURCE, TOKENS, tokensIn } from "./tokens.ts";

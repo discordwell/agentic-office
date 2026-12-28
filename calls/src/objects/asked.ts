@@ -145,7 +145,7 @@ const TOKENS = /⟦picture\b[^⟦⟧]*⟧/gu;
 const shown = (text: string): string => (withoutAlt(text).match(TOKENS) ?? []).join();
 
 /** Why a picture cannot be changed beside what the edits of text make of its line; null where they leave it its place. */
-function lineChanged(edit: number, line: Laid, texts: Numbered, { gone, moved, decided }: Written): Refusal | null {
+function lineChanged(edit: number, line: Laid, texts: Numbered, { removed: gone, moved, decided }: Written): Refusal | null {
   const later = "Change the picture in a call after this one, on the file given back.";
   if (moved.has(line)) return { edit, code: "line_moved", said: `Another edit moves the line ${line.line}. ${later}` };
   if (gone.has(line)) return goneToo(edit, line);
@@ -174,7 +174,7 @@ export function objectsAsked(
     const beside =
       value.k === "picture" || value.k === "chart"
         ? lineChanged(edit, value.of.line, texts, written)
-        : value.k === "section" && written.gone.has(value.before)
+        : value.k === "section" && written.removed.has(value.before)
           ? { ...goneToo(edit, value.before), said: `Another edit takes the line ${value.before.line} out: name the line that the section starts with then.` }
           : null;
     if (beside !== null) refused.push(beside);

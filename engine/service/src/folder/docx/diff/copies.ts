@@ -12,6 +12,7 @@ import {
   newField,
   parseEquation,
   refShown,
+  tokensIn,
 } from "@agentic-office/contracts/marks";
 
 export interface Makes {
@@ -59,7 +60,7 @@ export function copiesOf(
 
 /** The tokens of a match text the save makes, each once. */
 export const madeIn = (copies: Makes, text: string): string[] =>
-  [...new Set(text.match(/⟦[^⟦⟧]*⟧/gu) ?? [])].filter((t) => copies.has(t));
+  [...new Set(tokensIn(text))].filter((t) => copies.has(t));
 
 /** A page field as a line may type it: its name in any case, with or without its "N". */
 const TYPED = /^⟦field (page|numpages)(?:: "(\d{1,6})")?⟧$/iu;

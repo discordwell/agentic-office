@@ -9,19 +9,9 @@
 import { readFileSync } from "node:fs";
 import type { AnchorId, CallId, VersionId } from "@agentic-office/types";
 import { pagesUncheckedText } from "@agentic-office/contracts/results";
-import {
-  contentsBefore,
-  contentsNamed,
-  contentsUnpaged,
-  updateContents,
-  type ContentsBefore,
-  type ContentsNamed,
-  type ContentsOutcome,
-  type Unchecked,
-} from "@agentic-office/service/ao";
+import { and, contentsBefore, type ContentsBefore, contentsNamed, type ContentsNamed, type ContentsOutcome, contentsUnpaged, type Unchecked, updateContents } from "@agentic-office/service/ao";
 import { openTurn } from "@agentic-office/host/session";
 import { readHost, readUndos, writeUndos, type Paths } from "@agentic-office/host/state";
-import { and } from "./and.ts";
 import { marginLines, marginLinesIn } from "./drawn-words.ts";
 import { laidOut, laysOutAs, type LaidPages } from "./laid-pages.ts";
 import type { laidOutAgain } from "./layout.ts";

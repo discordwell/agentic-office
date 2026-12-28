@@ -1,6 +1,6 @@
 // The pages of a file's sections against those of the file before, each by the line that ends its section, and what
 // stands out of a page's text that did not before.
-import { wideTables, viewOf } from "@agentic-office/service/core";
+import { pagesLook, sectionProps, turnsOf, turnsSaid, viewOf, wideTables, type Look } from "@agentic-office/service/core";
 import type { AnchorId } from "@agentic-office/types";
 import { sectionsOf } from "../file.ts";
 import type { Laid, Layout } from "../layout.ts";
@@ -26,46 +26,24 @@ export const sectionAt = (layout: Layout, line: Laid): number => {
   return at < 0 ? sectionsOf(layout).length - 1 : at;
 };
 
-const START: Readonly<Record<Section["start"], string>> = {
-  nextPage: "on the next page",
-  continuous: "on the same page",
-  evenPage: "on an even page",
-  oddPage: "on an odd page",
-  nextColumn: "in the next column",
-};
-const size = (s: Section): string => `${rounded(s.width)} × ${rounded(s.height)} pt`;
-const numbers = (s: Section): string => (s.numbersFrom === null ? "going on" : `from ${s.numbersFrom}`);
-
-/** What differs between two pages, in words; null for nothing. */
-function pageWords(was: Section, now: Section): string | null {
-  const differs = (name: string, a: string, b: string): string[] => (a === b ? [] : [`${name} ${a} → ${b}`]);
-  const margins = (["top", "right", "bottom", "left"] as const).flatMap((k) =>
-    differs(`${k} margin`, `${rounded(was.margins[k])}`, `${rounded(now.margins[k])} pt`.replace(/ pt$/u, "")).map((x) => `${x} pt`),
-  );
-  const all = [
-    ...differs("page", size(was), size(now)),
-    ...margins,
-    ...differs("columns", String(was.columns), String(now.columns)),
-    ...differs("page numbers", numbers(was), numbers(now)),
-    ...differs("starts", START[was.start], START[now.start]),
-  ];
-  return all.length === 0 ? null : all.join(" · ");
-}
-
-/** The lines whose sections have another page, each with what changed. `was`: a line's own in the file before. */
+/** The lines of the breaks whose sections have another page, each with what changed. `was`: a line's own in the file before. */
 export function pagesChanged(before: Layout, after: Layout, was: ReadonlyMap<Laid, Laid>): ReadonlyMap<Laid, string> {
-  const [old, now] = [sectionsOf(before), sectionsOf(after)];
+  const looks = ({ doc }: Layout): (k: number) => Look | null => {
+    const { wdoc } = viewOf(doc);
+    const story = wdoc.stories.find((s) => s.scope === "body");
+    const sects = story === undefined ? [] : sectionProps(story.named);
+    return (k) => (story === undefined || sects[k] === undefined ? null : pagesLook({ doc, wdoc, story }, sects[k]));
+  };
+  const [old, now] = [looks(before), looks(after)];
   const [oldEnds, ends] = [endsOf(before), endsOf(after)];
-  const out = new Map<Laid, string>();
-  ends.forEach((end, k) => {
-    // The last section is the last one's; any other is that whose break it ends with, and a new break ends a new one.
-    if (end === undefined) return;
-    const at = k === ends.length - 1 ? old.length - 1 : oldEnds.slice(0, -1).indexOf(was.get(end));
-    const [a, b] = [old[at], now[k]];
-    const what = a === undefined || b === undefined ? null : pageWords(a, b);
-    if (what !== null) out.set(end, what);
-  });
-  return out;
+  return new Map(
+    ends.slice(0, -1).flatMap((end, k) => {
+      const at = end === undefined ? -1 : oldEnds.slice(0, -1).indexOf(was.get(end));
+      const [a, b] = [old(at), now(k)];
+      const what = a === null || b === null ? "" : turnsSaid(turnsOf(a, b));
+      return end === undefined || what === "" ? [] : [[end, what] as const];
+    }),
+  );
 }
 
 /** The edit that gave a section its page, by the line that ends it. `typed`: the block by which each named its section. */

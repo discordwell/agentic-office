@@ -27,9 +27,11 @@ export { blockReader, collect, readBlocks } from "./blocks.ts";
 export { fieldName, FieldReader, unendedFields } from "./fields.ts";
 export type { FormField } from "./form-field.ts";
 export { holderOf } from "./held.ts";
+export { firstRead, isCopy } from "./known.ts";
 export { outermost } from "./objects.ts";
 export { linkCodes, linkCodeTarget, retargetedCode } from "./link-field.ts";
-export { attr, child, children, nameElements, otherForm, relTypeIs, wVal, type Named } from "./names.ts";
+export { attr, child, children, nameElements, otherForm, placesAmong, placesOf, relTypeIs, wVal, type Named } from "./names.ts";
+export { tally } from "./tally.ts";
 export { namedPart, related } from "./stories.ts";
 export { hasFormFields, protectionOf, withProtection, type Protection } from "./protection.ts";
 export {

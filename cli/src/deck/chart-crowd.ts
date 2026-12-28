@@ -1,8 +1,8 @@
 // The charts a save gave value labels that print over each other in their boxes, at 8 points too: each with the box that
 // gives them room, unless the save itself gave it that much.
 import { crowdedChart } from "@agentic-office/service/core/deck-write";
-import type { Layout } from "./folder.ts";
-import type { Sent } from "./send.ts";
+import type { Layout } from "@agentic-office/deck/folder";
+import type { Sent } from "@agentic-office/deck/send";
 
 /** Where a piece's line stands in the layout, with its size in inches; null for a piece it does not hold. */
 function lineOf(layout: Layout, anchor: string): { readonly at: string; readonly w: number; readonly h: number } | null {

@@ -2,7 +2,7 @@
 // its look words, marks and objects taken off; a picture's alt text its line shows; and what no line shows, a shape's
 // alt text, a chart's words and the properties the folder leaves out (unseen.ts).
 import type { OpenDocument } from "@agentic-office/contracts";
-import { altOf, captionLead } from "@agentic-office/contracts/marks";
+import { altOf, captionLead, TOKEN_SOURCE } from "@agentic-office/contracts/marks";
 import { isPropertiesLine, readProperties, WORDS } from "../../folder/docx/render/properties.ts";
 import { packageParts } from "../../core/index.ts";
 import { decodeAttribute } from "../../core/xml/index.ts";
@@ -13,7 +13,7 @@ const LINE = /^\{([0-9a-z]{6})\}(\+?) ?(.*)$/u;
 /** A look's words before a line's or a cell's text, not a link's or a run's words. */
 const LOOKS = /^(?:\[(?!\^)[^\]\n]*\](?![({]) ?)+/u;
 const RUN = /\[([^\]\n]*)\](?:\{[^}\n]*\}|\([^)\s]*\))/gu;
-const OBJECT = /⟦[^⟧]*⟧|\[\^e?[0-9N]+\]:?/gu;
+const OBJECT = new RegExp(`${TOKEN_SOURCE}|\\[\\^e?[0-9N]+\\]:?`, "gu");
 const MARKS = /\*+|~~|<\/?(?:u|sup|sub)>/gu;
 /** An escaped sign, kept out of the way of the marks' patterns by a character no text has. */
 const ESCAPED = /\\([^\s\p{L}\p{N}])/gu;

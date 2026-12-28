@@ -22,7 +22,7 @@ import { goneLine, lookLine, lostLine, nowAt, type Folders } from "./lines-now.t
 import { signerOf } from "./notes-signed.ts";
 import { blocksOnce, readsText, type Blocks } from "./reads-columns.ts";
 import { likeWhy, type NotWritten } from "./refused-once.ts";
-import type { Sent } from "./send.ts";
+import type { Sent } from "@agentic-office/service/folder/xlsx";
 import { toldOnce } from "./told-once.ts";
 
 /** Lines written that the receipt names one by one; past this many it counts the rest. */

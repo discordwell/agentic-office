@@ -3,6 +3,7 @@ packages:
   - "calls"
   - "cli"
   - "engine/contracts"
+  - "engine/deck"
   - "engine/runtime"
   - "engine/service"
   - "engine/testing"

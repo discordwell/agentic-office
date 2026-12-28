@@ -4,17 +4,20 @@
 // whether a tab stands before the number too, as where the numbers end at one place under each other. A table whose
 // entries write a number in a form of their own, "1" for the heading "1. Rent" or "Schedule 1" for "Schedule 1: Rent",
 // goes on in it.
+import { remembering } from "@agentic-office/contracts/marks";
 import type { ContentsHeld } from "@agentic-office/types";
+import { TOKENS } from "@agentic-office/contracts/marks";
 import type { OldEntry } from "./fields.ts";
 
 /** An entry's words as they compare: a field's shown text, no other object, a tab or a break a space. */
-export const words = (text: string): string =>
+export const words: (text: string) => string = remembering((text) =>
   text
     .replace(/⟦field [^⟦⟧]*?: "([^⟦⟧]*)"⟧/gu, "$1")
-    .replace(/⟦[^⟧]*⟧/gu, "")
+    .replace(TOKENS, "")
     .replace(/[⇥↵\t\n]/gu, " ")
     .replace(/\s+/gu, " ")
-    .trim();
+    .trim(),
+);
 
 /** What stands before an entry's words with any figure as 0, and any letter or roman number alone as A or a. */
 const form = (lead: string): string =>

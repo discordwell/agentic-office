@@ -55,6 +55,9 @@ function saidOf(n: FolderNote): string | null {
     case "style_line_back":
     case "own_line_kept":
     case "margin_style":
+    // That a line moved is a change of its own.
+    case "anchor_restored":
+    case "moved_as_delete_insert":
       return null;
     // A caption's new number is a change of its line.
     case "renumbered":
@@ -75,8 +78,8 @@ function saidOf(n: FolderNote): string | null {
   }
 }
 
-/** A new style's look and a style's own change are styles.md's to set, which no edit writes. */
-const LOOKS_UNSAID: ReadonlySet<ReceiptNote["note"]> = new Set(["style_first_use", "style_changed", "spacers_removed"]);
+/** A new style's look and a style's own change are styles.md's to set, which no edit writes; `changes` has what followed. */
+const LOOKS_UNSAID: ReadonlySet<ReceiptNote["note"]> = new Set(["tied_followed", "style_first_use", "style_changed", "spacers_removed"]);
 
 /** What stays though its line was left out: such a note is on the line as the folder was laid out. */
 const STAYED: ReadonlySet<FolderNote["note"]> = new Set(["apart_kept", "table_line_back", "last_kept"]);

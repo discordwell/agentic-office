@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 import { relationshipsPartOf } from "@agentic-office/service/core";
 import type { Box } from "@agentic-office/types";
 import { afterAll, describe, expect, test } from "vitest";
-import { freePlace } from "./deck/free-place.ts";
+import { freePlace } from "@agentic-office/deck/free-place";
 import { ao, edit, pieceAdded, slidePath } from "./testing/deck-folder.ts";
 import { partsRewritten } from "./testing/decks.ts";
 import { copied, removeCopies, written } from "./testing/files.ts";

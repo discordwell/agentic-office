@@ -10,6 +10,7 @@ import type {
   TextBlock,
 } from "@agentic-office/contracts";
 import type { AnchorId } from "@agentic-office/types";
+import { TOKENS } from "@agentic-office/contracts/marks";
 import { isNameStyle, isPlaceStyle } from "../../../core/styles/place-styles.ts";
 import { endAttach, fixedAttach, rowAttach, rowKeys, textAttach } from "./attach.ts";
 import { ownWords } from "./faces.ts";
@@ -134,7 +135,7 @@ export function enclosed(
 function headingOf(b: TextBlock): Unit["heading"] {
   if (b.kind !== "heading") return null;
   const label = b.list?.label ?? null;
-  const words = b.text.replace(/⟦[^⟧]*⟧/gu, "").trim();
+  const words = b.text.replace(TOKENS, "").trim();
   return {
     level: b.headingLevel ?? 1,
     title: label === null ? b.text : `${label} ${b.text}`,

@@ -109,6 +109,7 @@ export function movedLine(
             exact: text.exact,
             ...(text.marks === undefined ? {} : { marks: text.marks }),
             ...(text.fields === undefined ? {} : { fields: text.fields }),
+            ...(text.words === undefined ? {} : { words: text.words }),
           },
         ]),
     ...[...(look === null ? [] : [look]), ...edits.changes].flatMap((c) =>

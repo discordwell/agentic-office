@@ -19,8 +19,10 @@ export function commentWords(base: FolderBase, op: CommentOp): string {
     case "reply_comment":
       return `reply to "${op.comment}": ${op.text}`;
     case "resolve_comment":
-      return `thread "${op.comment}" resolved`;
+      return `thread "${op.comment}" ${op.reopen === true ? "open again" : "resolved"}`;
     case "delete_comment":
       return `thread "${op.comment}" deleted, with its replies`;
+    case "reword_comment":
+      return `comment reworded: ${op.text}`;
   }
 }

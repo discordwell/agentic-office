@@ -25,9 +25,11 @@ import {
   tagOf,
   withoutFaces,
 } from "../docx/diff/index.ts";
-import { readsAs, shownFields, tokensMatchText } from "@agentic-office/contracts/marks";
+import { readsAs, shownFields, TOKEN_SOURCE, tokensMatchText } from "@agentic-office/contracts/marks";
+import { keptWith } from "../../core/kept.ts";
 import { showsEmpty } from "../docx/diff/empty-line.ts";
 import { leaves } from "../docx/diff/leaves.ts";
+import { untyped as isLine } from "../docx/diff/line.ts";
 import { wordless } from "../docx/diff/mark-look.ts";
 import { END_LINE } from "../docx/parse/line.ts";
 import { markerDefaults } from "../docx/render/body.ts";
@@ -112,7 +114,7 @@ function asRefs(text: string, words: readonly string[]): string {
   const any = [...words]
     .sort((a, b) => b.length - a.length)
     .map((w) => w.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&"));
-  return text.replace(new RegExp(`⟦[^⟦⟧]*⟧|${any.join("|")}`, "gu"), (m) => (m.startsWith("⟦") ? m : REFERENCE));
+  return text.replace(new RegExp(`${TOKEN_SOURCE}|${any.join("|")}`, "gu"), (m) => (m.startsWith("⟦") ? m : REFERENCE));
 }
 
 /**
@@ -211,6 +213,15 @@ function tagDiffers(wrote: BlockShown, now: BlockShown, style: Styles): string |
   return itemLevel(wrote) === itemLevel(now) ? null : KIND;
 }
 
+const notesOn = keptWith<boolean>();
+/** Whether a line's words are compared as they stand: they name no note and no reference a side reads its own way. */
+function namesNoNote(l: Exclude<Shown, { kind: "fixed" }>, { wrote, now }: NoteSides): boolean {
+  if ((wrote.named ?? []).length > 0 || (now.named ?? []).length > 0) return false;
+  const words = l.kind === "row" ? l.cells : l.text;
+  const holds = (ts: readonly InlineToken[]): boolean => ts.some((t) => (t.t === "link" ? holds(t.children) : t.t === "atom" && t.atom === "note_ref"));
+  return !notesOn(words, [], () => (l.kind === "row" ? l.cells.flat().some(holds) : holds(l.text)));
+}
+
 /** What differs between the agent's line and the rendering's, or null. `style`: the block's style, now and before. */
 function differs(
   wrote: Shown,
@@ -221,6 +232,8 @@ function differs(
 ): string | null {
   if (wrote.kind !== now.kind)
     return `a ${now.kind} line where the folder has a ${wrote.kind} line`;
+  // A line that reads as the very objects the agent's does, in a style that is as it was, is the agent's line.
+  if (wrote.kind !== "fixed" && style.now === style.was && isLine(wrote, now) && namesNoNote(wrote, notes)) return null;
   if (wrote.kind === "fixed" && now.kind === "fixed") return fixedDiffers(wrote, now, was);
   if (wrote.kind === "row" && now.kind === "row")
     return readsAs(cellsOf(wrote, notes.wrote), cellsOf(now, notes.now))

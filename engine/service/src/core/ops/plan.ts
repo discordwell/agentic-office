@@ -2,7 +2,7 @@
 // Operations are resolved against the draft the batch applies to, not one after another, so each names what the
 // model read; two that touch one span, or a block one deletes and another edits, are refused with batch_overlap.
 import { DOC_MAX_OPS, opIssues, type ApplyContext, type RefusalReason } from "@agentic-office/contracts";
-import type { AnchorId, DocOp, OpId } from "@agentic-office/types";
+import { COMMENT_OPS, type AnchorId, type DocOp, type OpId } from "@agentic-office/types";
 import { resolveComment, type CommentPlan } from "../comments/resolve.ts";
 import { resolveContents, type ContentsPlan } from "./contents.ts";
 import {
@@ -57,6 +57,7 @@ function overlapping(a: Stretch, b: Stretch): boolean {
 function constructTouches(p: ConstructPlan): AnchorId[] {
   if (p.k === "wrap" || p.k === "note" || p.k === "bookmark") return [p.words.target.anchor];
   if (p.k === "fill") return p.items.map((i) => i.target.anchor);
+  if (p.k === "field") return p.filled.flatMap((f) => f.items.map((i) => i.target.anchor));
   return p.k === "entry" || p.k === "properties" || p.k === "style" ? [] : [p.target.anchor];
 }
 
@@ -66,6 +67,7 @@ const CONSTRUCTS: { readonly [K in ConstructPlan["k"]]: true } = {
   bookmark: true,
   note: true,
   fill: true,
+  field: true,
   entry: true,
   check: true,
   alt: true,
@@ -215,13 +217,6 @@ function formatOverlap(plans: readonly Plan[]): RefusalReason | null {
   return null;
 }
 
-const COMMENT_OPS = new Set<DocOp["op"]>([
-  "add_comment",
-  "reply_comment",
-  "resolve_comment",
-  "delete_comment",
-]);
-
 /** Whether an operation writes a list of the headings or captions, new or brought up to date. */
 const lists = ({ op }: Numbered): boolean => op.op === "update_toc" || (op.op === "insert_blocks" && op.blocks.some((b) => b.contents !== undefined));
 
@@ -290,6 +285,7 @@ function resolveWrite(
     case "reply_comment":
     case "resolve_comment":
     case "delete_comment":
+    case "reword_comment":
       return resolveComment(c, op, index, id);
     case "set_style":
     case "set_list":
@@ -300,6 +296,7 @@ function resolveWrite(
       return resolveTableFormat(c, op, index, id);
     case "fill_slot":
     case "fill_place":
+    case "set_field":
     case "insert_note":
     case "set_link":
     case "set_control":

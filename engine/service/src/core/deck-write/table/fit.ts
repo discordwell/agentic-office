@@ -45,6 +45,24 @@ export interface Sized {
   readonly approximate: boolean;
 }
 
+/**
+ * The table with its rows and columns as they are, for one that nobody asked to size (DocPolicy.onlyAsked): a new row is as tall as
+ * the one it was put beside, or as its text needs; a new column as wide as the one beside it, and the others narrower,
+ * each in its part, only where the table would else run further to the right than it did and than it stands from the left.
+ */
+export function asPut(w: DeckWork, s: Omit<Sizing, "fit">, drawn: Drawn): Sized {
+  const { grid, piece } = s;
+  const was = sum(piece.table?.cols ?? []);
+  const total = sum(grid.widths);
+  const most = Math.max(piece.box.x + was, w.state.deck.size.cx - piece.box.x) - piece.box.x;
+  const part = total > was && total > most ? Math.max(was, most) / total : 1;
+  const widths = grid.widths.map((x) => Math.round(x * part) as Emu);
+  grid.widths = [...widths];
+  const need = rowHeights(drawn, widths, 0, w.ctx.fonts);
+  const heights = grid.rows.map((r, i) => Math.round(r.origin === null ? Math.max(r.h, need[i] ?? 0) : r.h) as Emu);
+  return { widths, heights, x: null, said: "", narrow: false, approximate: false };
+}
+
 /** The table's own sizes as its grid holds them: a change that resizes nothing (a header row marked). */
 export const asDrawn = (g: Grid): Sized => ({
   widths: g.widths.map((x) => Math.round(x) as Emu),

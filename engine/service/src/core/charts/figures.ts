@@ -104,6 +104,8 @@ export interface FiguresIn {
    * formula among its figures gives way to them (writtenBook). Absent: both are refused.
    */
   readonly over?: true;
+  /** The names of the categories go to the low end where a value first goes below zero, as a bar runs over them there. */
+  readonly clear?: true;
 }
 export interface FiguresOut {
   readonly splices: readonly XmlSplice[];
@@ -223,5 +225,5 @@ export function figuresWritten(x: FiguresIn): FiguresOut | NotWritten {
   const splices = dataSplices(tokens, read, dataOut(x, at.refs), paletteOf(doc, part, tokens), ground);
   if (typeof splices === "string") return kept("plots", splices);
   const fewer = read.series.some((_, i) => figures.series.every((s) => s.from !== i));
-  return { splices: [...splices, ...namesClear(tokens, read, figures)], then: read.plots.length > 1 && fewer ? withoutEmpty : null, book: at.book };
+  return { splices: [...splices, ...(x.clear === true ? namesClear(tokens, read, figures) : [])], then: read.plots.length > 1 && fewer ? withoutEmpty : null, book: at.book };
 }

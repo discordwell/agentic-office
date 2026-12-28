@@ -1,5 +1,5 @@
 // What a workbook handed to LibreOffice holds, for the tests that see it through a stand-in soffice.
-import { modelOf } from "../xlsx/layout.ts";
+import { modelOf } from "@agentic-office/service/folder/xlsx";
 
 /** Each cell of the first sheet handed over that holds a formula or a value: "=" and its formula, else its value. */
 export function handed(bytes: Uint8Array | undefined): Readonly<Record<string, string>> {

@@ -4,7 +4,9 @@
 // change, on the operation that reached its block, so the save writes the rest and says what to decide.
 import type { DocState, OpEffect, RefusalReason } from "@agentic-office/contracts";
 import { ownStamp, type OpId, type TurnStamp } from "@agentic-office/types";
+import { mainDocumentPart, relationshipsOf } from "../opc/index.ts";
 import { registryOf, revisionsOf, stillAs } from "../revisions/registry/index.ts";
+import { related } from "../wml/index.ts";
 
 /**
  * The refusal of a write whose result `next` changed another author's pending change of `base`, or null; `index`: the
@@ -17,7 +19,9 @@ export function foreignTaken(
   effect: OpEffect,
   ops: readonly { readonly id: OpId }[],
 ): { readonly reason: RefusalReason; readonly index: number | null } | null {
-  const theirs = revisionsOf(base.doc).entries.filter((r) => !ownStamp(stamp, r.author, r.date));
+  // One in a comment's own words goes with the comment, which is nobody's to decide.
+  const said = related(relationshipsOf(base.doc, mainDocumentPart(base.doc)), "comments");
+  const theirs = revisionsOf(base.doc).entries.filter((r) => r.part !== said && !ownStamp(stamp, r.author, r.date));
   if (theirs.length === 0) return null;
   const [was, now] = [revisionsOf(base.doc), revisionsOf(next.doc)];
   const taken = theirs.find((r) => !stillAs(r, was, now, stamp));

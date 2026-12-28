@@ -61,7 +61,7 @@ test("the headers and footers that one call asks for do not stand in each other'
   const first = [{ head: "header", pages: "first", text: "Cover" }, { head: "footer", pages: "first", text: "Cover foot" }] as const;
   const r = await changed(both, first);
   expect([await shown(r.file, "header", "first"), await shown(r.file, "footer", "first")]).toEqual([["Cover"], ["Cover foot"]]);
-  expect(r.changes.map((c) => [c.kind, c.edit])).toEqual([["added", 0], ["added", 1]]);
+  expect(r.changes.map((c) => [c.kind, c.edit])).toEqual([["added", 0], ["added", 1], ["pages", undefined]]);
   const each = [1, 2, 3].map((section): Edit => ({ head: "header", section, text: `Part ${section}` })).slice(1);
   for (const edits of [each, each.toReversed()]) expect(await shown((await changed(THREE, edits)).file, "header")).toEqual(["Harbour rules", "Part 2", "Part 3"]);
   expect((await refused(PLAIN, [first[0], first[0]])).refused.map((x) => [x.edit, x.code])).toEqual([[1, "head_named_twice"]]);
@@ -98,7 +98,7 @@ test("a section's page changes alone, and the change says from what to what; tra
     expect(now.map((s) => s.width)).toEqual(was.map((s, k) => (k === section - 1 ? 792 : s.width)));
     expect(now[section - 1]).toMatchObject({ height: 612, columns: 2, margins: { left: 36 } });
     expect(r.changes.map((c) => [c.kind, c.edit, c.revisions.length])).toEqual([["pages", 0, 1]]);
-    expect(r.changes[0]?.what).toMatch(/^page 595\.3 × 841\.9 pt → 792 × 612 pt · left margin 72 → 36 pt · columns 1 → 2$/u);
+    expect(r.changes[0]?.what).toMatch(/^paper 595 × 842 pt → 792 × 612 pt · left margin 72 pt → 36 pt · columns 1 → 2/u);
     expect((await sections(await decided(r.file, "reject"))).map((s) => s.width)).toEqual(was.map((s) => s.width));
     expect((await sections(await decided(r.file, "accept"))).map((s) => s.width)).toEqual(now.map((s) => s.width));
   }
@@ -118,7 +118,7 @@ test("the page of the last section and words after its last line are two changes
   const edits = [{ section: 3, page: { columns: 2 } }, { after: await named(THREE, "Three."), text: "More." }];
   for (const tracked of [false, true]) {
     const r = await changed(THREE, edits, { tracked });
-    expect(r.changes.map((c) => [c.kind, c.now, c.edit, c.revisions.length > 0])).toEqual([["added", "More.", 1, tracked], ["pages", "More.", 0, tracked]]);
+    expect(r.changes.map((c) => [c.kind, c.line === null, c.edit, c.revisions.length > 0])).toEqual([["added", false, 1, tracked], ["pages", true, 0, tracked]]);
     expect(r.notes).toEqual([]);
   }
   expect((await refused(THREE, [edits[0], edits[0]] as Edit[])).refused.map((x) => [x.edit, x.code])).toEqual([[1, "page_named_twice"]]);
@@ -132,7 +132,7 @@ test("how a section starts, and a new section after a cover, can be rejected one
     { header: para(run("Harbour cover")) },
   );
   const r = await changed(file, [{ before: await named(file, "Annex."), section: { orientation: "landscape" } }], { tracked: true });
-  const ids = r.changes.flatMap((c) => (c.revisions.length > 0 ? [c.id] : []));
+  const ids = r.changes.flatMap((c) => c.pending ?? []);
   expect(ids).toHaveLength(2);
   for (const order of [ids, ids.toReversed()]) {
     let back = r.file;

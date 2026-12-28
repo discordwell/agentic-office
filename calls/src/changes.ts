@@ -3,14 +3,17 @@
 import type { Applied } from "@agentic-office/contracts";
 import type { ChangeLine, LineAt } from "@agentic-office/contracts/folder";
 import type { AnchorId, AnchorMap } from "@agentic-office/types";
+import { withIds } from "./change-id.ts";
+import { commentChanges, type AskedOf } from "./comments.ts";
+import { lastPageChange, PAGE, stylesBeside, styleTurns } from "./compare/beside.ts";
 import type { Decided, Written } from "./edits.ts";
-import { idOf, type Laid, type Layout } from "./layout.ts";
+import { idOf, placed, type Laid, type Layout } from "./layout.ts";
 import { drawnOtherwise } from "./objects/drawn.ts";
 import { movedLines } from "./objects/moved.ts";
 import { pageEdits, pagesChanged } from "./objects/pages.ts";
-import { restyled, stylesChanged, unlooked } from "./objects/styles.ts";
+import { restyled, unlooked } from "./objects/styles.ts";
 import type { Wrote } from "./objects/write.ts";
-import { newRevisions, sameMarkup, sectionRevisions } from "./revisions.ts";
+import { lastPageRevisions, newRevisions, pendingBefore, sameMarkup } from "./revisions.ts";
 import type { WordChange } from "./types.ts";
 
 export interface Saved {
@@ -25,13 +28,24 @@ export interface Saved {
   /** The lines of tables of contents brought to the headings. */
   readonly contents: readonly Laid[];
   readonly said: readonly ChangeLine[];
-  readonly written: Written;
+  /** The lines' edits; null where there are none. */
+  readonly written: Written | null;
   /** What the typed edits made or changed, each with its edit. */
   readonly typed: Pick<Wrote, "by" | "pages" | "styles" | "wrote">;
+  /** What the edits asked of comments. */
+  readonly asked: AskedOf;
+  /** The lines whose fields the edits gave values, each with the first edit that did. */
+  readonly lines: ReadonlyMap<Laid, number>;
   /** The edits are tracked. */
   readonly tracked: boolean;
   readonly author: string;
 }
+
+/** A change before it is given its id. */
+export type SaidChange = Omit<WordChange, "id" | "pending">;
+/** The changes between two files as a caller gets them. */
+export const toldChanges = (changes: readonly SaidChange[]): WordChange[] =>
+  withIds(changes).map((c) => ({ ...c, pending: c.revisions.length === 0 ? null : idOf(c.revisions) }));
 
 /** The lines whose text says how their paragraphs look beside their styles; another such text of the same markup is a style's change. */
 const PARAGRAPHS: ReadonlySet<string> = new Set(["paragraph", "heading", "list_item", "row"]);
@@ -47,8 +61,8 @@ function placesOf(said: readonly ChangeLine[]): Map<AnchorId, LineAt> {
 }
 
 /** The changes, and the edits that made one: a line moved has two, which takes it out and which puts it in. */
-export function changesOf({ before, after, entries, lineNow, receipts, contents, said, written, typed, tracked, author }: Saved): {
-  readonly changes: readonly WordChange[];
+export function changesOf({ before, after, entries, lineNow, receipts, contents, said, written, typed, asked, lines, tracked, author }: Saved): {
+  readonly changes: readonly SaidChange[];
   readonly made: ReadonlySet<number>;
   /** Each line of the file given back that the file given had, by its line there. */
   readonly was: ReadonlyMap<Laid, Laid>;
@@ -70,17 +84,8 @@ export function changesOf({ before, after, entries, lineNow, receipts, contents,
     was.set(l, old);
     nowOf.set(old, l);
   }
-  // Without tracking, a line taken out and put in elsewhere as it was is that line, moved.
-  const again = new Map(tracked ? [] : before.lines.flatMap((l) => (nowOf.has(l) || l.text === "" ? [] : [[l.text, l] as const])));
   const moved = new Set<Laid>();
-  for (const l of again.size === 0 ? [] : after.lines) {
-    const old = was.has(l) ? undefined : again.get(l.text);
-    if (old === undefined || nowOf.has(old) || old.scope !== l.scope) continue;
-    was.set(l, old);
-    nowOf.set(old, l);
-    moved.add(l);
-  }
-  for (const l of movedLines(before, after, was, (old) => written.named.has(old))) moved.add(l);
+  for (const l of movedLines(before, after, was, (old) => written?.named.has(old) === true)) moved.add(l);
   /** Each line changed, by its line in the new file or, gone, in the old, and what the receipts say of it. */
   const touched = new Map<Laid, { words: boolean; at: LineAt | undefined }>();
   const places = placesOf(said);
@@ -98,16 +103,18 @@ export function changesOf({ before, after, entries, lineNow, receipts, contents,
   // A link's new address changes neither the words nor the look that a receipt compares.
   for (const c of said) if (c.k === "op" && c.anchor !== null) touch(lineNow(c.anchor), false, c.at);
   for (const l of [...contents, ...moved]) touch(l, true, undefined);
+  // A field in a text box or a control that is one line: no receipt tells of what is inside one.
+  for (const l of lines.keys()) touch(nowOf.get(l) ?? l, true, undefined);
   // Which sections show a header, and whose a section shows, stands on their lines, and no receipt names them for it.
-  // A table drawn narrower to stay on a page that is narrower now is as silent.
-  for (const [now, old] of was)
-    if (old.text !== now.text && (now.part === "header" || now.part === "footer" || now.kind === "section_mark" || (now.kind === "table" && typed.pages.size > 0)))
-      touch(now, true, undefined);
-  // The last section ends with a line that no break shows, whose own words may be others too: its page is a change apart.
-  const pages = pagesChanged(before, after, was);
-  const last = after.end?.line;
-  const lastPage = last === undefined ? undefined : pages.get(last);
-  const paged = new Map([...pages].filter(([l]) => l !== last));
+  // A table drawn narrower to stay on a page that is narrower now is as silent. How the section after a break starts is
+  // that section's to tell.
+  const page = (l: Laid): string => l.text.replace(/⟦.*$/u, "");
+  for (const [now, old] of was) {
+    const ofPlace = now.part === "header" || now.part === "footer" || (now.kind === "table" && typed.pages.size > 0);
+    if (ofPlace ? old.text !== now.text : now.kind === "section_mark" && page(old) !== page(now)) touch(now, true, undefined);
+  }
+  // The last section's page stands on no line.
+  const paged = pagesChanged(before, after, was);
   const styled = restyled(before, after, was);
   const beside = new Map([...was].flatMap(([now, old]) => {
     const what = [styled.get(now) ?? null, drawnOtherwise(before, old, after, now), paged.get(now) ?? null].filter((x) => x !== null);
@@ -118,6 +125,7 @@ export function changesOf({ before, after, entries, lineNow, receipts, contents,
   /** Whether the line changed in nothing but the page of the section it ends. */
   const pageAlone = (l: Laid, old: Laid | undefined): boolean =>
     paged.has(l) && old !== undefined && beside.get(l) === paged.get(l) && (l.kind === "section_mark" || old.text === l.text);
+  const last = after.end?.line;
   const ofPages = pageEdits(after, typed.pages, lineNow);
   const byPage = new Map([...ofPages].filter(([l]) => l !== last));
   const byTyped = new Map([...typed.by].flatMap(([a, edit]) => {
@@ -127,107 +135,78 @@ export function changesOf({ before, after, entries, lineNow, receipts, contents,
   const gone = before.lines.filter((l) => !nowOf.has(l));
   for (const l of gone) touch(l, true, undefined);
   for (const l of after.lines) if (!was.has(l)) touch(l, true, undefined);
-  const revisions = newRevisions(before, after, was, gone, tracked, author);
-  const ofPage = sectionRevisions(after);
-  const [ofLast = [], ofLine = []] = last === undefined ? [] : [true, false].map((of) => (revisions.get(last) ?? []).filter((id) => ofPage.has(id) === of));
-  if (last !== undefined && ofLast.length > 0) {
-    if (ofLine.length > 0) revisions.set(last, ofLine);
-    else revisions.delete(last);
-  }
+  const revisions = newRevisions(before, after, was, gone, tracked, pendingBefore(before, after, author));
+  const ofLast = lastPageRevisions(after, revisions);
   for (const l of [...after.lines, ...gone]) if (revisions.has(l)) touch(l, false, undefined);
   const order = orderOf(before, after, nowOf);
-  const made = (c: Omit<WordChange, "id">): WordChange => ({ id: changeId(c), ...c });
+  const comments = commentChanges(before, after, { nowOf, asked, isSame: (x, y) => x.text === y.text });
   /** Every edit that had a part in a line that changed, though its change names one. */
   const had = new Set<number>();
   const all = [...order]
-    .flatMap((l): WordChange[] => {
+    .flatMap((l): SaidChange[] => {
       const isGone = gone.includes(l);
       const old = isGone ? l : was.get(l);
       const now = isGone ? null : l;
       const place = {
-        part: l.part,
-        line: l.line,
-        para: l.para,
-        oldLine: old?.line ?? null,
-        oldPara: old?.para ?? null,
+        ...placed(l, old),
         ...(old === undefined || moved.has(l) ? { after: lineBefore(after, l) } : {}),
         was: old?.text ?? null,
         now: now?.text ?? null,
       };
-      const decisions = old === undefined ? [] : written.decided.filter((d) => d.line === old);
+      const decisions = old === undefined || written === null ? [] : written.decided.filter((d) => d.line === old);
       const t = touched.get(l);
-      const at = t?.at === undefined ? undefined : written.editAt(t.at);
+      const at = t?.at === undefined ? undefined : written?.editAt(t.at);
       // A new note's line is written with the line its mark is on, which is all the save says of it.
-      const note = old === undefined ? written.editNew(l.text) : undefined;
-      const put = moved.has(l) ? written.editNew(l.text) : undefined;
-      const edits = [put, old === undefined ? undefined : written.named.get(old), byTyped.get(l), byPage.get(l), at, note].filter((x) => x !== undefined);
+      const note = old === undefined ? written?.editNew(l.text) : undefined;
+      const put = moved.has(l) ? written?.editNew(l.text) : undefined;
+      const edits = [put, old === undefined ? undefined : written?.named.get(old), byTyped.get(l), byPage.get(l), at, note, old === undefined ? undefined : lines.get(old)].filter((x) => x !== undefined);
       const [edit] = edits;
+      const together = edit === undefined ? undefined : written?.together.get(edit);
       // A decision beside a line, or in its table, names it too where it leaves it as it was.
       const still =
         !moved.has(l) && !beside.has(l) && old !== undefined && now !== null && !revisions.has(l) &&
         (old.text === l.text || (PARAGRAPHS.has(l.kind) && unlooked(old) === unlooked(l))) && sameMarkup(before, old, after, l);
-      const own =
+      const own: SaidChange[] =
         t === undefined || still || decisions.some((d) => edit === undefined || edit === d.edit)
           ? []
           : [
-              made({
+              {
                 kind: isGone ? "removed" : old === undefined ? "added" : moved.has(l) ? "moved" : pageAlone(l, old) ? "pages" : t.words && old.text !== l.text ? "text" : "format",
                 ...place,
                 revisions: revisions.get(l) ?? [],
                 ...(beside.has(l) ? { what: beside.get(l) ?? "" } : {}),
                 ...(edit === undefined ? { followed: true as const } : { edit }),
-              }),
+                ...(together === undefined ? {} : { edits: together }),
+              },
             ];
       if (own.length > 0) for (const x of edits) had.add(x);
-      return [...own, ...Map.groupBy(decisions, (d) => d.edit).values().map((of) => decision(of, place, made))];
+      return [...own, ...Map.groupBy(decisions, (d) => d.edit).values().map((of) => decision(of, place)), ...(comments.get(l) ?? [])];
     });
-  const ended = before.end?.line;
-  const byLast = last === undefined ? undefined : ofPages.get(last);
-  const page = last === undefined || (lastPage === undefined && ofLast.length === 0) ? [] : [
-    made({
-      kind: "pages",
-      part: last.part,
-      line: last.line,
-      para: last.para,
-      oldLine: ended?.line ?? null,
-      oldPara: ended?.para ?? null,
-      was: ended?.text ?? null,
-      now: last.text,
-      revisions: ofLast,
-      ...(lastPage === undefined ? {} : { what: lastPage }),
-      ...(byLast === undefined ? { followed: true as const } : { edit: byLast }),
-    }),
+  const by = (edit: number | undefined): Pick<SaidChange, "edit" | "followed"> => (edit === undefined ? { followed: true } : { edit });
+  const lastPage = lastPageChange(before, after);
+  const ofNoLine = [
+    ...(lastPage === null && ofLast.length === 0 ? [] : [{ ...(lastPage ?? PAGE), revisions: ofLast, ...by(last === undefined ? undefined : ofPages.get(last)) }]),
+    ...stylesBeside(before, after, styleTurns(before, after), true).map(({ name, change }) => ({ ...change, ...by(typed.styles.get(name.toLowerCase())) })),
   ];
-  const styles = stylesChanged(before, after, typed.styles).map((s): WordChange => {
-    const edit = typed.styles.get((s.now ?? s.was ?? "").toLowerCase());
-    const none = { part: null, line: null, para: null, oldLine: null, oldPara: null, revisions: [] };
-    return { id: `style:${s.now ?? s.was}`, kind: "style", ...none, ...s, ...(edit === undefined ? { followed: true as const } : { edit }) };
-  });
-  const took = [...moved].flatMap((l) => written.named.get(was.get(l) as Laid) ?? []);
-  return { changes: [...all, ...page, ...styles], made: new Set([...all.flatMap((c) => c.edit ?? []), ...had, ...typed.wrote, ...took]), was };
-}
-
-/** A change's id: its revisions, or the names of its line in both files, the same whichever file is the older. */
-export function changeId({ kind, revisions, line, oldLine, now }: Omit<WordChange, "id">): string {
-  if (revisions.length > 0) return idOf(revisions);
-  return `${kind === "pages" ? "pages:" : ""}${[oldLine, now === null ? null : line].flatMap((name) => name ?? []).sort().join(".")}`;
+  const took = [...moved].flatMap((l) => written?.named.get(was.get(l) as Laid) ?? []);
+  return { changes: [...all, ...ofNoLine], made: new Set([...all.flatMap((c) => c.edit ?? []), ...had, ...typed.wrote, ...took]), was };
 }
 
 /** The line that stands before one in its part. */
-function lineBefore({ lines }: Layout, l: Laid): string | null {
+export function lineBefore({ lines }: Layout, l: Laid): string | null {
   const before = lines[lines.indexOf(l) - 1];
   return before?.part === l.part ? before.line : null;
 }
 
 /** What one edit decides on a line. */
-function decision(of: readonly Decided[], place: Omit<WordChange, "id" | "kind" | "revisions">, made: (c: Omit<WordChange, "id">) => WordChange): WordChange {
+function decision(of: readonly Decided[], place: Omit<SaidChange, "kind" | "revisions">): SaidChange {
   const revisions = of.flatMap((d) => (d.line.pending[d.nth]?.id ?? "").split("+").map(Number)).sort((a, b) => a - b);
   const [first] = of;
-  return made({ kind: first?.choice === "reject" ? "rejected" : "accepted", ...place, revisions, edit: first?.edit ?? 0 });
+  return { kind: first?.choice === "reject" ? "rejected" : "accepted", ...place, revisions, edit: first?.edit ?? 0 };
 }
 
 /** The new file's lines in their order, each line that is gone after the one it followed. */
-function orderOf(before: Layout, after: Layout, nowOf: ReadonlyMap<Laid, Laid>): Laid[] {
+export function orderOf(before: Layout, after: Layout, nowOf: ReadonlyMap<Laid, Laid>): Laid[] {
   const follow = new Map<Laid | null, Laid[]>();
   let last: Laid | null = null;
   for (const l of before.lines) {

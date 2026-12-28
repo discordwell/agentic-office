@@ -12,6 +12,7 @@ import {
   rootOf,
   struckMarks,
   threadOf,
+  withReplies,
 } from "../comments/threads.ts";
 
 /**
@@ -45,19 +46,21 @@ function expected(
   const on = listedUnder(before);
   for (const id of loose) on.delete(id);
   const done = new Map([...wdoc.comments.values()].map((c) => [c.id, c.resolved]));
-  const resolving = new Set(effect.comments.filter((c) => c.action === "resolve").map((c) => c.id));
+  const settled = (c: OpEffect["comments"][number]): boolean => c.action === "resolve" || c.action === "reopen";
+  const resolving = new Map(effect.comments.filter(settled).map((c) => [c.id, c.action === "resolve"]));
   for (const c of effect.comments) {
-    if (c.action === "resolve") {
-      for (const x of threadOf(wdoc, c.id)) done.set(x.id, true);
+    if (c.action === "reword") continue;
+    if (settled(c)) {
+      for (const x of threadOf(wdoc, c.id)) done.set(x.id, c.action === "resolve");
       continue;
     }
     if (c.action === "delete") {
-      for (const x of threadOf(wdoc, c.id)) on.delete(x.id);
+      for (const x of withReplies(wdoc, c.id)) on.delete(x.id);
       continue;
     }
     on.set(c.id, c.on);
     const root = c.action === "reply" ? rootOf(after.view.wdoc, c.id) : c.id;
-    const resolved = wdoc.comments.get(root)?.resolved === true || resolving.has(root);
+    const resolved = resolving.get(root) ?? wdoc.comments.get(root)?.resolved === true;
     done.set(c.id, c.action === "reply" && resolved);
   }
   const out = new Map<AnchorId, string[]>();

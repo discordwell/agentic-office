@@ -65,9 +65,12 @@ export function moveRange(
   return `<${w.el(`move${side}Range${edge}`)}${w.attrs(own)}/>`;
 }
 
-const ENDS = new Set(["w:moveFromRangeEnd", "w:moveToRangeEnd"]);
+const ENDS = new Set(["w:moveFromRangeEnd", "w:moveToRangeEnd", "w:commentRangeEnd"]);
 
-/** The offset after block `el`, and after the ends of the move ranges that end with it: what goes there did not move. */
+/**
+ * The offset after block `el`, and after the ends of the move and comment ranges that end with it: what goes there did
+ * not move, and nobody spoke of it.
+ */
 export function afterMoved(n: Named, el: number): number {
   const beside = children(n, n.t.parent[el] ?? -1);
   let last = beside.indexOf(el);
