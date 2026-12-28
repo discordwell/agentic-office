@@ -4,11 +4,15 @@
 import type { PlacedPicture } from "../ops/new-picture.ts";
 import type { Plan } from "../ops/plan.ts";
 import type { InsertPlan } from "../ops/insert.ts";
+import { altLabel } from "@agentic-office/contracts/marks";
+import { pictureLabel } from "../ops/new-picture.ts";
 import { shownText } from "../projection/box-words.ts";
+import { atomToken } from "../projection/coverage.ts";
 import { withStyleSize } from "../wml/frames.ts";
 import type { Named } from "../wml/index.ts";
 import { attributesOf, elementRange, escapeAttribute, namespaceOf, type XmlSplice } from "../xml/index.ts";
 import type { ConstructState } from "./host.ts";
+import { pictureAtoms } from "./write-alt.ts";
 import { relateMedia } from "./media.ts";
 import type { PicturePlan } from "./picture.ts";
 import { markupAt } from "./xml.ts";
@@ -138,6 +142,12 @@ export function writePicture(s: ConstructState, plan: PicturePlan): void {
   const { n, splices } = s.host.part(plan.target.story.story.part);
   const after = `${plan.width} × ${plan.height}${plan.image === null ? "" : ", another picture"}`;
   splices.push(...sizeSplices(n, plan), ...imageSplices(s, n, plan));
-  s.region(plan.target.anchor, plan.op, shownText(plan.target.block.body), null);
+  // Another file may have print colours, which the line says, or none where the old one had.
+  const { picture, para, nth } = plan;
+  const token = (label: string): string => atomToken(`${label}, ${altLabel(picture.alt)}`);
+  const now = plan.image === null ? picture.label : pictureLabel(picture.label.replace(/, print colours .*$/u, ""), plan.image);
+  const seg = para === null || now === picture.label ? undefined : pictureAtoms(para, s.host.wdoc, n)[nth - 1];
+  const region = seg === undefined ? null : { from: seg.from, to: seg.to, text: token(now) };
+  s.region(plan.target.anchor, plan.op, shownText(plan.target.block.body), region);
   s.declare({ op: plan.op, kind: "control", on: plan.target.anchor, key: "", before: `${plan.frame.width} × ${plan.frame.height}`, after });
 }

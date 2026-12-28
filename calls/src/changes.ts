@@ -26,7 +26,7 @@ export interface Saved {
   readonly said: readonly ChangeLine[];
   readonly written: Written;
   /** What the typed edits made or changed, each with its edit. */
-  readonly typed: Pick<Wrote, "by" | "pages">;
+  readonly typed: Pick<Wrote, "by" | "pages" | "wrote">;
   /** The edits are tracked. */
   readonly tracked: boolean;
   readonly author: string;
@@ -150,7 +150,7 @@ export function changesOf({ before, after, entries, lineNow, receipts, contents,
       return [...own, ...Map.groupBy(decisions, (d) => d.edit).values().map((of) => decision(of, place, made))];
     });
   const took = [...moved].flatMap((l) => written.named.get(was.get(l) as Laid) ?? []);
-  return { changes: all, made: new Set([...all.flatMap((c) => c.edit ?? []), ...typed.by.values(), ...typed.pages.values(), ...took]), was };
+  return { changes: all, made: new Set([...all.flatMap((c) => c.edit ?? []), ...typed.wrote, ...took]), was };
 }
 
 /** A change's id: its revisions, or the names of its line in both files, the same whichever file is the older. */

@@ -21,12 +21,12 @@ export function png(w: number, h: number, shade = 128): Uint8Array {
   return new Uint8Array(Buffer.concat([signature, chunk("IHDR", head), chunk("IDAT", deflateSync(rows)), chunk("IEND", Buffer.alloc(0))]));
 }
 
-/** A grey TIFF with its samples as they are, at 144 dots to an inch. */
-export function tiff(w: number, h: number): Uint8Array {
+/** A TIFF of one colour with its samples as they are, at 144 dots to an inch; grey, or in the four inks of print. */
+export function tiff(w: number, h: number, inks = false): Uint8Array {
   const tags: readonly (readonly [number, number, number])[] = [
-    [256, 4, w], [257, 4, h], [258, 3, 8], [259, 3, 1], [262, 3, 1], [273, 4, 200], [277, 3, 1], [278, 4, h], [279, 4, w * h], [282, 5, 184], [283, 5, 184], [296, 3, 2],
+    [256, 4, w], [257, 4, h], [258, 3, 8], [259, 3, 1], [262, 3, inks ? 5 : 1], [273, 4, 200], [277, 3, inks ? 4 : 1], [278, 4, h], [279, 4, w * h * (inks ? 4 : 1)], [282, 5, 184], [283, 5, 184], [296, 3, 2],
   ];
-  const b = Buffer.alloc(200 + w * h, 90);
+  const b = Buffer.alloc(200 + w * h * (inks ? 4 : 1), 90);
   b.write("II*\0", 0, "latin1");
   b.writeUInt32LE(8, 4);
   b.writeUInt16LE(tags.length, 8);

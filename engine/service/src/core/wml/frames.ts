@@ -3,7 +3,7 @@
 // shape has a style (ECMA-376 Part 1 20.4.2.7, Part 4 19.1.2.19).
 import { attributesOf, decodeAttribute } from "../xml/index.ts";
 import { attr, child, children, type Named } from "./names.ts";
-import { descendant, vmlShape } from "./objects.ts";
+import { descendant, vmlFrame } from "./objects.ts";
 
 interface Sized {
   /** In points; 0 where the file states none. */
@@ -70,7 +70,7 @@ function drawing(n: Named, el: number): DrawingFrame | null {
 }
 
 function vml(n: Named, el: number): VmlFrame | null {
-  const shape = vmlShape(n, el);
+  const shape = vmlFrame(n, el);
   if (shape < 0) return null;
   const held = attributesOf(n.t, shape).find((a) => a.name === "style");
   const style = held === undefined ? "" : decodeAttribute(held.raw);

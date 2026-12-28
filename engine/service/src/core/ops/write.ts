@@ -144,6 +144,7 @@ function writeInsert(
       afterAnchor: plan.afterAnchor,
       text: b.text,
       ...firstIn,
+      ...(plan.afterAnchor === null && plan.into == null && plan.target.block.scope !== "body" ? { story: plan.target.block.scope } : {}),
       ...(b.section === undefined ? {} : { kind: "section_mark" as const }),
     });
     return anchor;

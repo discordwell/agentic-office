@@ -17,6 +17,8 @@ export interface Places {
   after(line: Laid, edit: number): Beside;
   /** Whether the draft still has the line's block. */
   standing(line: Laid): boolean;
+  /** The lines taken out whose paragraphs stay, empty, as the last of their part. */
+  readonly emptied: ReadonlySet<AnchorId>;
 }
 
 /** The line whose block stands for `l` in the text round it: a row's table. */
@@ -50,5 +52,6 @@ export function placesOf({ lines }: Layout, texts: Numbered, written: Written, s
     const next = lines.slice(at + 1).find((l) => l.scope === line.scope && standing(l));
     return next === undefined ? { where: "after", anchor: line.line } : { where: "before", anchor: next.line };
   };
-  return { after, standing };
+  const emptied = new Set(said.flatMap((c) => (c.k === "deleted" && c.emptied === true ? [c.anchor] : [])));
+  return { after, standing, emptied };
 }

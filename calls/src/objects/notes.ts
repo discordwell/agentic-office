@@ -7,6 +7,8 @@ import type { Asked } from "./asked.ts";
 import { outgrown } from "./pages.ts";
 import { picturesOn, type PictureAt } from "./pictures.ts";
 
+type Pictured = Extract<Asked, { k: "picture" | "new_picture" }>;
+
 /** `by`: the block each edit made. `was`: a line's own in the file given. `lineNow`: the line of the file given back that a block is on. */
 export function objectNotes(
   asked: readonly Asked[],
@@ -17,14 +19,12 @@ export function objectNotes(
   was: ReadonlyMap<Laid, Laid>,
   tracked: boolean,
 ): Told[] {
-  const now = (a: Asked): PictureAt | undefined => {
-    const made = [...by].findLast(([, edit]) => edit === a.edit)?.[0];
+  const now = (a: Pictured): PictureAt | undefined => {
+    const made = a.k === "picture" ? a.of.anchor : [...by].find(([, edit]) => edit === a.edit)?.[0];
     const line = made === undefined ? undefined : lineNow(made);
     const on = line === undefined ? [] : (picturesOn(after).get(line) ?? []);
-    if (a.k !== "picture") return on[0];
     // A row's pictures are those of its cells' paragraphs, each of which counts its own.
-    const own = [...on].filter((p) => p.nth === a.of.nth);
-    return own[(picturesOn(before).get(a.of.line) ?? []).filter((p) => p.nth === a.of.nth).indexOf(a.of)];
+    return a.k === "picture" ? on[(picturesOn(before).get(a.of.line) ?? []).indexOf(a.of)] : on[0];
   };
   const pictures = asked.flatMap((a): Told[] => {
     if (a.k !== "picture" && a.k !== "new_picture") return [];
@@ -32,8 +32,10 @@ export function objectNotes(
     if (p === undefined) return [];
     const { width, height } = p.picture;
     const line = p.line.line;
-    const less = a.width !== undefined && width < a.width - 0.5;
-    const fitted = `The picture is ${width} × ${height} pt and not ${a.width} pt wide: the text there has no more room.`;
+    const high = a.k === "picture" ? a.height : undefined;
+    const less = (a.width !== undefined && width < a.width - 0.5) || (high !== undefined && height < high - 0.5);
+    const asks = [a.width === undefined ? [] : [`${a.width} pt wide`], high === undefined ? [] : [`${high} pt high`]].flat().join(" and ");
+    const fitted = `The picture is ${width} × ${height} pt and not ${asks}: the text there has no more room.`;
     const drawn = a.k === "picture" && tracked && (a.bytes !== null || a.width !== undefined || a.height !== undefined);
     return [
       ...(less ? [{ code: "picture_fitted", line, said: fitted, edit: a.edit }] : []),

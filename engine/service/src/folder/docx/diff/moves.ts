@@ -209,6 +209,7 @@ export function checkSpine(view: BaseView, seq: Seq, out: Sink): void {
   const fixed = (k: number): boolean => {
     const e = seq.entries[k];
     const b = e?.base?.block;
+    if (e?.base !== null && e?.base !== undefined && (view.went?.size ?? 0) > 0) return view.went?.has(e.base.anchor) !== true;
     if (b === undefined || !("text" in b) || b.inCell !== null || e?.line.kind !== "block")
       return false;
     const holds = b.scope === "body" && (breaks.get(b.ordinal) ?? -1) > k;

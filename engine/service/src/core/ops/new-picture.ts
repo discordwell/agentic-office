@@ -4,6 +4,7 @@
 // with no first-line indent, no number, and no line of a fixed height, which would cut it off.
 import { altLabel } from "@agentic-office/contracts/marks";
 import type { FileId, NewPicture, PartName } from "@agentic-office/types";
+import { printColours, printWords } from "../pdf/pictures/index.ts";
 import { pictureFile, type PictureFile } from "../pictures/file.ts";
 import { atomToken } from "../projection/coverage.ts";
 import { propsOf } from "../revisions/write/blocks.ts";
@@ -134,7 +135,8 @@ function lookAt(c: Context, part: PartName, n: Named, spot: PictureSpot): Pick<N
   const text = (p: WPara): boolean =>
     p.outlineLvl === null && [...allPieces([p])].some((x) => x.k === "text" && x.text.trim() !== "");
   const plain = (id: string | null): boolean => id === null || id === sheet.defaultParagraph || /body|text/iu.test(id);
-  const own = nearest(all.filter((p) => plain(p.styleId) && text(p)), at)?.styleId ?? sheet.defaultParagraph;
+  const near = nearest(all.filter((p) => plain(p.styleId) && text(p)), at);
+  const own = near?.styleId ?? sheet.defaultParagraph;
   const usual = usualLook(c.wdoc, part, own, inCell, { at, after: spot.where === "after", kind: "plain" });
   const props = styleParaProps(sheet, own);
   const w = wAt(n.t, at);
@@ -145,7 +147,9 @@ function lookAt(c: Context, part: PartName, n: Named, spot: PictureSpot): Pick<N
   const kept = (had ?? `<${w.el("spacing")}/>`).replace(/ [\w.-]+:line(?:Rule)?=(?:"[^"]*"|'[^']*')/gu, "");
   const room = exact ? `${kept.slice(0, -2)}${auto}/>` : (had ?? "");
   const first = (props.first ?? 0) === 0 ? "" : `<${w.el("ind")}${w.attrs({ firstLine: "0" })}/>`;
-  const pPr = `${room}${first}${usual.pPr.replace(spacing, "").replace(ind, "")}`;
+  // Where the text round it runs from right to left, so does its line, which then starts at the right.
+  const bidi = near?.para.bidi === true && props.bidi !== true ? `<${w.el("bidi")}/>` : "";
+  const pPr = `${bidi}${room}${first}${usual.pPr.replace(spacing, "").replace(ind, "")}`;
   return { like: null, style: own === sheet.defaultParagraph ? null : own, look: { ...usual, pPr } };
 }
 
@@ -156,6 +160,12 @@ export interface PictureSpot {
   readonly k: number;
   readonly at: number;
   readonly inCell: boolean;
+}
+
+/** A picture's label with the print colours its file has, as the reader has them (wml/stories.ts). */
+export function pictureLabel(name: string, image: Pick<Image, "bytes">): string {
+  const inks = printColours(image.bytes);
+  return inks === null ? name : `${name}, ${printWords(inks)}`;
 }
 
 /** The new paragraph that holds the picture `asked`. */
@@ -179,7 +189,7 @@ export function newPicture(
   const alt = asked.alt.trim();
   const name = `Picture ${id}`;
   return found({
-    text: atomToken(`picture "${name}", ${altLabel(alt)}`),
+    text: atomToken(`${pictureLabel(`picture "${name}"`, image.value)}, ${altLabel(alt)}`),
     likeAnchor: null,
     ...lookAt(c, part, n, spot),
     picture: { image: image.value, svg, alt, ...size, id, name },

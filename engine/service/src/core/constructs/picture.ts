@@ -9,8 +9,8 @@ import { found, notEditable, refuse, type Context, type Found, type Target } fro
 import { shutBox } from "../projection/policy.ts";
 import { unsafeShape } from "../revisions/read/refusal.ts";
 import { frameOf, imageIdOf, type Frame } from "../wml/frames.ts";
-import type { Named } from "../wml/index.ts";
-import { picturesOf } from "./alt.ts";
+import type { Named, WPara } from "../wml/index.ts";
+import { picturesOf, type PicturePiece } from "./alt.ts";
 import { issue, namedOf } from "./words.ts";
 
 export interface PicturePlan {
@@ -19,6 +19,10 @@ export interface PicturePlan {
   readonly op: OpId;
   readonly notes: readonly ReceiptNote[];
   readonly target: Target;
+  /** As AltPlan's. */
+  readonly para: WPara | null;
+  readonly picture: PicturePiece;
+  readonly nth: number;
   readonly frame: Frame;
   /** The size it takes, in points. */
   readonly width: number;
@@ -70,5 +74,6 @@ export function resolvePicture(c: Context, op: SetPicture, index: number, id: Op
   const size = { width: width * less, height: height * less };
   if (file === null && Math.abs(size.width - frame.width) < 0.05 && Math.abs(size.height - frame.height) < 0.05)
     return refuse({ code: "no_change", index, why: "same_text" });
-  return found({ k: "picture", index, op: id, notes: [], target, frame, ...size, image: file, svg });
+  const para = block.source.k === "p" ? block.source.para : null;
+  return found({ k: "picture", index, op: id, notes: [], target, para, picture, nth: op.picture, frame, ...size, image: file, svg });
 }

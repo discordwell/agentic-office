@@ -55,7 +55,7 @@ export async function changeWord(file: Uint8Array, edits: readonly Edit[], optio
     const { s, before }: Opened = at;
     const texts = some.filter(([, e]) => !isObject(e));
     const asked = written(s.store.files(), before, texts);
-    const objects = objectsAsked(before, some.filter(([, e]) => isObject(e)), asked.gone);
+    const objects = objectsAsked(before, some.filter(([, e]) => isObject(e)), texts, asked);
     const refused = [...asked.refused, ...objects.refused];
     if (refused.length > 0) return { ok: false, refused };
     at = null;
@@ -174,6 +174,7 @@ const NO_TEXTS: TextsSaved = { ok: true, receipts: [], report: { changes: 0, lin
 
 /** The text edits saved on the session's draft, or why they are not. */
 async function textsSaved({ s, before }: Opened, asked: Written): Promise<TextsSaved | Extract<Outcome, { ok: false }>> {
+  for (const l of asked.moved) s.went.add(l.line);
   const result = await s.folder.save({ outcome: "edited" }, CALL);
   const [report] = s.folder.reports();
   if (report === undefined) throw new Error("the save gave no report");
@@ -262,7 +263,10 @@ function refusedBy(problems: readonly FolderProblem[], asked: Written, before: L
     const byOld = old === undefined ? undefined : asked.named.get(old);
     const byNew = p.at === null ? undefined : asked.editAt(p.at);
     const edit = (p.wrote === null ? (byOld ?? byNew) : (byNew ?? byOld)) ?? null;
-    const said = problemSaid(p, [...asked.named].flatMap(([l, by]) => (by === edit ? [l] : [])), before.lines);
+    // A line that was moved is named by the edit that takes it out, and its problem is of the one that puts it in.
+    const about = /^\{([0-9a-z]{6})\}/u.exec(p.said)?.[1];
+    const lines = before.lines.filter((l) => asked.named.get(l) === edit || (l.line === about && asked.moved.has(l)));
+    const said = problemSaid(p, lines, before.lines);
     out.set(`${edit} ${said}`, { edit, code: p.code === "core" ? (p.reason?.code ?? p.code) : p.code, said });
   }
   return [...out.values()];

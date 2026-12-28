@@ -1,7 +1,9 @@
 // The typed edits of a call read: each with what of the file it names found, or why it cannot be made. A caller may be in
 // no typed language, so every value is looked at here and nowhere after.
 import { pictureFile, type NoPicture } from "@agentic-office/service/core";
-import { betweenRows, endsTable, goneToo } from "../edits.ts";
+import { withoutAlt } from "@agentic-office/contracts/marks";
+import type { Numbered } from "../change.ts";
+import { betweenRows, endsTable, goneToo, type Written } from "../edits.ts";
 import type { Laid, Layout } from "../layout.ts";
 import type { Refusal } from "../types.ts";
 import { pagesAsked, type AskedPages } from "./asked-pages.ts";
@@ -118,18 +120,35 @@ function pictureAsked(edit: number, e: Given, layout: Layout): Read<Asked> {
   return typeof picture === "string" ? changedPicture(edit, e, picture, layout) : fresh !== null ? newPicture(edit, e, fresh, layout) : no("edit_unread", FORMS);
 }
 
-/** `gone`: the lines another edit takes out. The edits read, in their order; two that ask one thing of one picture are not both made. */
+const TOKENS = /⟦picture\b[^⟦⟧]*⟧/gu;
+/** The pictures a text shows, in its order, whatever it says of their alt text. */
+const shown = (text: string): string => (withoutAlt(text).match(TOKENS) ?? []).join();
+
+/** Why a picture cannot be changed beside what the edits of text make of its line; null where they leave it its place. */
+function lineChanged(edit: number, line: Laid, texts: Numbered, { gone, moved, decided }: Written): Refusal | null {
+  const later = "Change the picture in a call after this one, on the file given back.";
+  if (moved.has(line)) return { edit, code: "line_moved", said: `Another edit moves the line ${line.line}. ${later}` };
+  if (gone.has(line)) return goneToo(edit, line);
+  if (decided.some((d) => d.line === line)) return { edit, code: "line_changed", said: `Another edit decides a tracked change of the line ${line.line}. ${later}` };
+  const words = texts.map(([, e]) => record(e)).find((e) => e?.["line"] === line.line)?.["text"];
+  if (typeof words !== "string" || shown(words) === shown(line.text)) return null;
+  return { edit, code: "line_changed", said: `Another edit gives the line ${line.line} other pictures, or its own in another order. ${later}` };
+}
+
+/** `texts`, `written`: the call's edits of text, and what they make. The edits read, in their order; two that ask one thing of one picture are not both made. */
 export function objectsAsked(
   layout: Layout,
-  edits: readonly (readonly [number, unknown])[],
-  gone: ReadonlySet<Laid>,
+  edits: Numbered,
+  texts: Numbered,
+  written: Written,
 ): { readonly asked: readonly Asked[]; readonly refused: readonly Refusal[] } {
   const [asked, refused]: [Asked[], Refusal[]] = [[], []];
   for (const [edit, given] of edits) {
     const e = record(given) ?? {};
     const r = e["picture"] === undefined ? pagesAsked(edit, e, layout) : pictureAsked(edit, e, layout);
+    const beside = r.ok && r.value.k === "picture" ? lineChanged(edit, r.value.of.line, texts, written) : null;
     if (!r.ok) refused.push({ edit, code: r.code, said: r.said });
-    else if (r.value.k === "picture" && gone.has(r.value.of.line)) refused.push(goneToo(edit, r.value.of.line));
+    else if (beside !== null) refused.push(beside);
     else if (r.value.k === "picture" && asked.some((x) => x.k === "picture" && r.value.k === "picture" && x.of === r.value.of))
       refused.push({ edit, code: "picture_named_twice", said: `Another edit changes the picture ${r.value.of.picture.id} already: ask all of one picture in one edit.` });
     else asked.push(r.value);
