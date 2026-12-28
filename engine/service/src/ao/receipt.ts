@@ -174,7 +174,7 @@ function facesKept(notes: readonly FolderNote[]): string[] {
  */
 function noteText(n: ReceiptNote, lineOf: LineOfAnchor, wasOf: LineOfAnchor): string | null {
   if (n.note === "paragraph_emptied")
-    return `note: {${n.anchor}} was emptied, not deleted: it ends its part of the document, which always ends with a paragraph`;
+    return `note: {${n.anchor}} was emptied, not deleted: ${n.between === true ? "it keeps two tables apart, which Word would join into one" : "it ends its part of the document, which always ends with a paragraph"}`;
   if (n.note === "ref_doubt") return null;
   if (n.note === "thread_moved") {
     const at = lineOf(n.anchor);

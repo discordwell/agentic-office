@@ -50,6 +50,8 @@ const IN_A_CALL: readonly (readonly [RegExp, string])[] = [
   [/\bthis same save\b/gu, "this call"],
   [/(, and in a later call [^:;.]*?) in a later call\b/gu, "$1"],
   [/\b(?:the|The) save\b/gu, "ao"],
+  [/^\{(\w+)\} was moved(?:: it is now after [^.]*)?\. A call cannot move this line, since (.*): put it back [^,:]*, (?:and|or) (.*)$/gu, "The line $1 cannot be moved, since $2: $3"],
+  [/, which a (?:new line|row written anew) cannot hold: save the move in a call with `tracked: false`/gu, ", which no tracked move can hold: move it with `tracked: false`"],
 ];
 
 /** A sentence of ao's words. */

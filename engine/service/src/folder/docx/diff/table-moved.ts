@@ -114,8 +114,10 @@ function spotOf(
     }
     return undefined;
   };
-  const above = near(first - 1, -1);
-  const e = above ?? near(end, 1);
+  // Nothing goes beside an object that is a block of its own, as a table of contents: what is below it takes it.
+  const [over, below] = [near(first - 1, -1), near(end, 1)];
+  const above = over?.base?.block.kind === "opaque" && below?.base != null && "text" in below.base.block ? undefined : over;
+  const e = above ?? below;
   if (e === undefined) return null;
   const where = above === undefined ? "before" : "after";
   if (e.base === null) return { after: null, before: null, beside: { at: e.line.at, where } };

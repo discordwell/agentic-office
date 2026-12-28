@@ -22,7 +22,7 @@ export function hiddenComments(was: OpenDocument, now: OpenDocument): HiddenComm
   const doc = readDocument(now);
   const struck = struckRanges(doc);
   // One on words a pending move took goes with them when the move is accepted.
-  const unseen = (id: string): boolean => struck.get(id)?.kept === null && struck.get(id)?.moved === false;
+  const unseen = (id: string): boolean => struck.get(id)?.kept === null && struck.get(id)?.moved === null;
   if (![...doc.comments.keys()].some(unseen)) return [];
   const old = readDocument(was);
   const had = new Set([...old.comments.values()].map((c) => same(old, c)));

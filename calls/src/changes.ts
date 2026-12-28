@@ -6,6 +6,7 @@ import type { AnchorId, AnchorMap } from "@agentic-office/types";
 import { commentChanges, type AskedOf } from "./comments.ts";
 import type { Decided, Written } from "./edits.ts";
 import { idOf, type Laid, type Layout } from "./layout.ts";
+import { movesTold } from "./moves.ts";
 import { newRevisions, sameMarkup } from "./revisions.ts";
 import type { WordChange } from "./types.ts";
 
@@ -76,11 +77,13 @@ export function changesOf({ before, after, entries, lineNow, receipts, contents,
   for (const l of after.lines) if (!was.has(l)) touch(l, true, undefined);
   const revisions = newRevisions(before, after, was, gone, tracked, author);
   for (const l of [...after.lines, ...gone]) if (revisions.has(l)) touch(l, false, undefined);
+  // A line that reads otherwise is told whatever the receipts name, as a joined row that a column left. Its number in a
+  // list is a note's to tell, a table's rows are lines themselves, and the names of a cell's paragraphs are no words.
+  for (const [now, old] of was) if (!touched.has(now) && worded(now.text) !== worded(old.text)) touch(now, true, undefined);
   const order = orderOf(before, after, nowOf);
   const comments = commentChanges(before, after, nowOf, asked);
-  const made = (c: Omit<WordChange, "id">): WordChange => ({ id: changeId(c), ...c });
-  return [...order]
-    .flatMap((l): WordChange[] => {
+  const all = [...order]
+    .flatMap((l): Omit<WordChange, "id">[] => {
       const isGone = gone.includes(l);
       const old = isGone ? l : was.get(l);
       const now = isGone ? null : l;
@@ -102,20 +105,21 @@ export function changesOf({ before, after, entries, lineNow, receipts, contents,
       const edit = (old === undefined ? undefined : written?.named.get(old)) ?? at ?? note ?? (old === undefined ? undefined : lines.get(old));
       // A decision beside a line, or in its table, names it too where it leaves it as it was.
       const still = old !== undefined && now !== null && old.text === l.text && !revisions.has(l) && sameMarkup(before, old, after, l);
-      const own =
+      const own: Omit<WordChange, "id">[] =
         t === undefined || still || decisions.some((d) => edit === undefined || edit === d.edit)
           ? []
           : [
-              made({
+              {
                 kind: isGone ? "removed" : old === undefined ? "added" : t.words && old.text !== l.text ? "text" : "format",
                 ...place,
                 revisions: revisions.get(l) ?? [],
                 ...(edit === undefined ? { followed: true as const } : { edit }),
-              }),
+              },
             ];
-      const decided = Map.groupBy(decisions, (d) => d.edit).values().map((of) => made(decision(of, place)));
-      return [...own, ...decided, ...(comments.get(l) ?? []).map(made)];
+      const decided = Map.groupBy(decisions, (d) => d.edit).values().map((of) => decision(of, place));
+      return [...own, ...decided, ...(comments.get(l) ?? [])];
     });
+  return movesTold(all, written?.moved ?? new Map(), before, after, nowOf).map((c) => ({ id: changeId(c), ...c }));
 }
 
 /** A change's id: its revisions, or the names of its line in both files, the same whichever file is the older. */
@@ -126,8 +130,10 @@ export function changeId({ revisions, line, oldLine, now, kind, comment }: Omit<
   return [oldLine, now === null ? null : line].flatMap((name) => name ?? []).sort().join(".");
 }
 
+const worded = (text: string): string => text.replace(/⟨\S*\d\S*⟩ |\{[0-9a-z]{6}\}|⟦table · \d+ rows?/gu, "");
+
 /** The line that stands before one in its part. */
-function lineBefore({ lines }: Layout, l: Laid): string | null {
+export function lineBefore({ lines }: Layout, l: Laid): string | null {
   const before = lines[lines.indexOf(l) - 1];
   return before?.part === l.part ? before.line : null;
 }

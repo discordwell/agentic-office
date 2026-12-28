@@ -31,13 +31,18 @@ function propsOf(n: Named, el: number, name: string): string {
 }
 
 /** `t` as a tracked insertion, in the namespace of element `at`, which it goes beside. */
-export function tableCopy(
-  n: Named,
-  t: WTable,
-  at: number,
-  ids: RevisionIds,
-  stamp: TurnStamp,
-): TableCopy {
+export function tableCopy(n: Named, t: WTable, at: number, ids: RevisionIds, stamp: TurnStamp): TableCopy {
+  const { table, kept } = copier(n, at, ids, stamp);
+  return { xml: table(t), kept };
+}
+
+/** A row's copy, as a table's own rows are copied, for a place in the same table. */
+export function rowCopy(n: Named, r: WRow, at: number, ids: RevisionIds, stamp: TurnStamp): TableCopy {
+  const { row, kept } = copier(n, at, ids, stamp);
+  return { xml: row(r), kept };
+}
+
+function copier(n: Named, at: number, ids: RevisionIds, stamp: TurnStamp) {
   const w = wAt(n.t, at);
   const kept = new Set<number>();
   const paragraph = (p: number, mark: string | undefined): string => {
@@ -67,5 +72,5 @@ export function tableCopy(
     const head = `${propsOf(n, x.at, "w:tblPr")}${propsOf(n, x.at, "w:tblGrid")}`;
     return `<${w.el("tbl")}>${head}${x.rows.map(row).join("")}</${w.el("tbl")}>`;
   };
-  return { xml: table(t), kept };
+  return { table, row, kept };
 }

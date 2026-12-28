@@ -50,6 +50,7 @@ import { writeTableDrops } from "./table-drops.ts";
 import { writeTableRowsChange } from "./table-rows-change.ts";
 import { writeTableFormat, writeTableInsert } from "./table-write.ts";
 import { writeSpans } from "./table-spans.ts";
+import { writeRowMove } from "./row-move.ts";
 import { writeTableMove } from "./table-move.ts";
 import { writeFormats } from "./write-format.ts";
 import { movesOf } from "./whole-moves.ts";
@@ -317,6 +318,7 @@ function writeEach(
       } else if (plan.k === "rows" || plan.k === "columns" || plan.k === "table")
         writeTableInsert(w, wdoc, plan);
       else if (plan.k === "tablemove") writeTableMove(w, wdoc, plan);
+      else if (plan.k === "rowmove") writeRowMove(w, wdoc, plan);
       else if (plan.k === "tablefmt") {
         writeTableFormat(w, wdoc, plan);
         writeSpans(w, wdoc, plan);

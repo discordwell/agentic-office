@@ -122,8 +122,10 @@ async function blamed(outcome: Extract<Outcome, { ok: false }>, edits: Numbered,
   };
   const named = outcome.refused.filter((r) => r.edit !== null);
   if (named.length === 0) {
-    const [edit] = await lastOf(edits, []);
-    return [{ edit, code: "check_failed", said: faultSaid(null) }];
+    const [edit, all] = await lastOf(edits, outcome.refused);
+    // A move that no save can write as it stands is one of the lines it passes, and what stops those is on them.
+    const why = all.find((r) => r.code === "moved");
+    return [why === undefined ? { edit, code: "check_failed", said: faultSaid(null) } : { ...why, edit, said: `${why.said} It stands between the line to move and its new place.` }];
   }
   const out = new Map<number | null, Refusal>();
   // A check of what the save would write can fail for one edit and name the lines of others.
@@ -219,8 +221,13 @@ async function saved(file: Uint8Array, { s, before }: Opened, asked: Written | n
     ...done.notes.map(({ code, anchor, said }): Told => ({ code, line: lineNow(anchor)?.line ?? null, said })),
     ...untrackedNotes(lines?.report.lines ?? [], before, after, lineNow),
   ];
-  return { ok: true, made: { file: last, changes, notes: [...notes, ...(writing.onlyAsked ? contentsLeft(before, changes) : [])], did: done.did } };
+  const did = new Set([...done.did, ...lineEdits(asked, changes)]);
+  return { ok: true, made: { file: last, changes, notes: [...notes, ...(writing.onlyAsked ? contentsLeft(before, changes) : [])], did } };
 }
+
+/** The edits of the words of a line that another edit moved, whose one change names the move. */
+const lineEdits = (asked: Written | null, changes: readonly WordChange[]): number[] =>
+  [...(asked?.moved ?? [])].flatMap(([l, move]) => (changes.some((c) => c.edit === move) ? (asked?.named.get(l) ?? []) : []));
 
 /** Whether a line is a heading, or holds a caption's number. */
 const LISTED = /^(?:\[[^\]]*\] )?#{1,9} |⟦field SEQ/u;

@@ -13,6 +13,7 @@ import { problem } from "./problems.ts";
 import { isNested } from "./nested.ts";
 import type { Entry, Seq, Sink } from "./seq.ts";
 import { moreThanWords } from "./rows-leave.ts";
+import { rowSpot } from "./row-moved.ts";
 import { notWritten, rowsAside } from "./rows-order.ts";
 import { spineOf } from "./spine.ts";
 import { movedTables } from "./table-moved.ts";
@@ -132,7 +133,8 @@ function unmoved(view: BaseView, seq: Seq, k: number, e: Entry, b: BaseEntry): U
     const more = notWritten(view, e);
     if (more.length === 0) return heldByReject(view, seq, b);
     const why = `it holds ${more.join(" and ")}, which a row written anew cannot hold`;
-    return { why, or: "and move the rows around it instead", instead: null };
+    const or = view.tracked === true ? "or save the move in a save without --track" : "and move the rows around it instead";
+    return { why, or, instead: null };
   }
   // A row that goes to another table, or a new one, is a new row there.
   if (b.block.kind === "row" && e.line.kind === "row" && !isNested(e)) {
@@ -205,16 +207,25 @@ export function checkSpine(view: BaseView, seq: Seq, out: Sink): void {
     ),
   );
   // A line that cannot move, such as one that holds a note mark, which no new line can hold, or the section break under
-  // it, which no save moves: the spine keeps it if it can, and the lines around it move.
+  // it, which no save moves, or a table of contents: the spine keeps it if it can, and the lines around it move.
+  const stays = (k: number): boolean => {
+    const b = seq.entries[k]?.base?.block;
+    if (b?.kind === "opaque") return view.base.standsOn?.has(b.anchor) !== true;
+    if (b?.kind === "section_mark") return true;
+    return b !== undefined && "text" in b && b.scope === "body" && (breaks.get(b.ordinal) ?? -1) > k;
+  };
   const fixed = (k: number): boolean => {
     const e = seq.entries[k];
     const b = e?.base?.block;
+    if (stays(k)) return true;
     if (b === undefined || !("text" in b) || b.inCell !== null || e?.line.kind !== "block")
       return false;
-    const holds = b.scope === "body" && (breaks.get(b.ordinal) ?? -1) > k;
-    return holds || rebuildable(view, e) !== null;
+    return rebuildable(view, e) !== null;
   };
-  const spine = new Set(spineOf(pairs, fixed).map(([, k]) => k));
+  // One that goes as it stands gives way to one that no save moves.
+  const kept = spineOf(pairs, fixed);
+  const on = new Set(kept.map(([, k]) => k));
+  const spine = new Set((pairs.some(([, k]) => stays(k) && !on.has(k)) ? spineOf(pairs, stays) : kept).map(([, k]) => k));
   const tables = movedTables(view, seq, spine);
   seq.entries.forEach((e, k) => {
     if (e.base === null || e.refused || spine.has(k) || e.relocated !== undefined) return;
@@ -234,6 +245,11 @@ export function checkSpine(view: BaseView, seq: Seq, out: Sink): void {
       return;
     }
     const b = e.base;
+    const spot = rowStays(seq, k, b) ? rowSpot(view, seq, spine, k) : null;
+    if (spot !== null) {
+      e.rowTo = spot;
+      return;
+    }
     const no = unmoved(view, seq, k, e, b);
     if (no === null) {
       goes(seq, e, b, out);

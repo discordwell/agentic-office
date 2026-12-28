@@ -103,6 +103,8 @@ function refusalFor(
     // letterhead's lock leaves the words of its text boxes open, as to an edit (constructs/box.ts).
     if (b === null || (e.kind === "section_format" && !protectedSection(e, parts))) continue;
     if (isTextBox(b.block.body) && !shutBox(b.story, parts)) continue;
+    // A paragraph struck whole after a section break is told of on the break's line, which it does not change.
+    if (b.block.kind === "section_mark" && !parts.includes("section_properties")) continue;
     const editable = editabilityOf(b.block.editable, b.block.scope, parts);
     const why = editable.edit ? null : editable.why;
     if (why === "read_only_scope")

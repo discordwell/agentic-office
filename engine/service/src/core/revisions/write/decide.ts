@@ -5,7 +5,7 @@
 import type { ReviewDecision } from "@agentic-office/contracts";
 import type { Named } from "../../wml/index.ts";
 import { attr, children } from "../../wml/index.ts";
-import { elementRange, TOKEN, type XmlSplice } from "../../xml/index.ts";
+import { elementRange, TOKEN, tokenText, type XmlSplice } from "../../xml/index.ts";
 import type { Found } from "../registry/walk.ts";
 import { carriedWith, type MoveHalf } from "./moves.ts";
 import { holder, outermost, type Range } from "./taken.ts";
@@ -302,12 +302,17 @@ function carryMarks(n: Named, targets: readonly Target[], out: PartDecision): Se
   const accepted = targets.filter((t) => t.choice === "accept");
   const names = new Set(accepted.flatMap((t) => t.found.moveName ?? []));
   const gone = new Set<number>();
+  const leaves = new Set(accepted.flatMap(({ found: f }) => (f.placement.k === "mark" && f.name === "w:moveFrom" ? [f.para] : [])));
   for (const name of names) {
     const [from, to] = ["w:moveFrom", "w:moveTo"].map((side) => halves(accepted, name, side));
     if (from === undefined || from.length !== to?.length) continue;
     from.forEach((f, k) => {
-      const c = carriedWith(n, f, to[k] ?? f);
+      const at = to[k] ?? f;
+      const c = carriedWith(n, f, at);
       out.splices.push(...c.splices);
+      // The paragraph is still the one that Word named, where its new place has no name of its own.
+      if (leaves.has(f.p) && /^<[\w:]+>$/u.test(tokenText(n.t, at.p)) && n.t.kind[f.p] !== TOKEN.empty)
+        out.splices.push({ from: n.t.start[at.p] ?? 0, to: n.t.start[at.p + 1] ?? 0, text: tokenText(n.t, f.p) });
       for (const el of c.gone) gone.add(el);
     });
   }

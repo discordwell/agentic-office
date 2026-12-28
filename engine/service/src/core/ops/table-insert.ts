@@ -13,6 +13,7 @@ import type { Definition } from "../styles/define.ts";
 import { lookOf } from "./table-look.ts";
 import { lined } from "./table-lined.ts";
 import { isMovedWhole, tableBlockProblem } from "./table-blocks.ts";
+import { resolveRowMove, rowPlace, type RowMovePlan } from "./row-move.ts";
 import { resolveTableMove, type TableMovePlan } from "./table-move.ts";
 import { tableSpot, type TableSpot } from "./table-spot.ts";
 import { fitsOnPage } from "./table-keep.ts";
@@ -76,7 +77,7 @@ export interface TablePlan extends Base, TableSpot {
   /** A built-in table style it names, added untracked. */
   readonly defines?: readonly Definition[];
 }
-export type TableInsertPlan = RowsPlan | ColumnsPlan | TablePlan | TableMovePlan;
+export type TableInsertPlan = RowsPlan | ColumnsPlan | TablePlan | TableMovePlan | RowMovePlan;
 
 const issue = (path: string, problem: string, expected: string): RefusalReason => ({
   code: "invalid_input",
@@ -187,15 +188,7 @@ function resolveRows(
       ...(b.heights?.[0] === undefined ? {} : { height: b.heights[0] }),
     });
   }
-  const shown = shownRows(tt.value.grid);
-  const at = shown.findIndex((r) => r.w === anchorRow.w);
-  const prior = shown[at - 1]?.anchor ?? null;
-  const place: Place =
-    op.where === "after"
-      ? { after: t.anchor, into: null }
-      : prior === null
-        ? { after: null, into: tt.value.grid.anchor }
-        : { after: prior, into: null };
+  const place = rowPlace(tt.value, anchorRow, op.where);
   return found({
     k: "rows",
     index,
@@ -369,7 +362,7 @@ export function resolveTableInsert(
   t: Target,
 ): Found<TableInsertPlan> {
   const kind = t.block.kind;
-  if (kind === "row") return resolveRows(c, op, index, id, t);
+  if (kind === "row") return (op.blocks.some(isMovedWhole) ? resolveRowMove : resolveRows)(c, op, index, id, t);
   if (kind === "cell") return resolveColumns(c, op, index, id, t);
   const resolve = op.blocks.some(isMovedWhole) ? resolveTableMove : resolveTable;
   if (t.block.source.k === "p" || t.block.source.k === "tbl") return resolve(c, op, index, id, t);

@@ -5,6 +5,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
 import { bodyLines, editBody, removeCopies } from "./testing/files.ts";
+import { decided } from "./testing/word-links.ts";
 import { mainXml, wordFile } from "./testing/word.ts";
 
 afterEach(removeCopies);
@@ -20,8 +21,9 @@ const table = (rows: readonly (readonly string[])[]): string =>
     .join("")}</w:tbl>`;
 
 /** The body's blocks in order: "T" for a table and its rows' first words, "P" for a paragraph and its words. */
-function blocks(file: string): string[] {
-  const body = /<w:body>([\s\S]*)<\/w:body>/u.exec(mainXml(file))?.[1] ?? "";
+const blocks = (file: string): string[] => blocksIn(mainXml(file));
+function blocksIn(xml: string): string[] {
+  const body = /<w:body>([\s\S]*)<\/w:body>/u.exec(xml)?.[1] ?? "";
   const words = (x: string): string =>
     [...x.matchAll(/<w:(?:t|delText)(?: [^>]*)?>([^<]*)</gu)].map((m) => m[1]).join("");
   return [...body.matchAll(/<w:tbl>[\s\S]*?<\/w:tbl>|<w:p(?:\/>|[ >][\s\S]*?<\/w:p>)/gu)].map((m) =>
@@ -127,6 +129,18 @@ describe("two tables in a row", () => {
       "T RakeShed / SeedsTin",
     ]);
   });
+
+  for (const track of [false, true])
+    it(`all the lines between two tables taken out leave an empty paragraph between them${track ? ", tracked" : ""}`, async () => {
+      const file = wordFile("Allotment rota.docx", [table([["Rake", "Shed"]]), p("Bring gloves."), p("And twine."), table([["Seeds", "Tin"]]), p("Thank you.")].join(""));
+      await runAo(["open", file, ...(track ? ["--track"] : [])], {});
+      editBody(file, (ls) => ls.filter((l) => !/gloves|twine/u.test(l)));
+      const saved = await runAo(["save", file], {});
+      expect(saved.exit, saved.text).toBe(0);
+      expect(saved.text).toContain("it keeps two tables apart, which Word would join into one");
+      const now = track ? decided(file, "accept") : mainXml(file);
+      expect(blocksIn(now)).toEqual(["T RakeShed", "P ", "T SeedsTin", "P Thank you."]);
+    });
 
   for (const track of [false, true])
     it(`lines moved into a new table above another table leave a paragraph between the two${track ? ", tracked" : ""}`, async () => {

@@ -38,6 +38,8 @@ export interface DeleteTarget {
   readonly text: string;
   /** The paragraph ends its container. The batch may give it a successor (plan.ts), or it is emptied. */
   readonly last: LastParagraph | null;
+  /** The paragraph stands right above a table, with nothing but paragraphs up to another one (betweenOf). */
+  readonly between?: BetweenTables;
   /** A block content control's other paragraphs, which go with it (drop.ts). */
   readonly more?: readonly WPara[];
   /** A deleted section break's header and footer references, for the next section (drop.ts). */
@@ -54,6 +56,12 @@ export interface LastParagraph {
   readonly unlisted: FormatPlan | null;
   /** What deleting it with a successor would refuse: the note's own mark, which emptying keeps. */
   readonly kept: RefusalReason | null;
+}
+/** The paragraphs between two tables, which Word joins into one table where they touch, by their tokens. */
+export interface BetweenTables {
+  readonly run: readonly number[];
+  readonly tables: readonly [number, number];
+  readonly empty: LastParagraph;
 }
 export interface DeletePlan {
   readonly k: "delete";
@@ -83,13 +91,42 @@ function lastOf(
   if (n === undefined) return null;
   const parent = n.t.parent[para.at] ?? -1;
   const after = children(n, parent).filter((x) => x > para.at && n.name[x] === "w:p");
-  if (after.length > 0) return null;
+  return after.length > 0 ? null : emptying(c, t, para, op, kept, n, false);
+}
+
+/** The paragraphs above a table, `para` the last, up to another table; undefined where something else stands there. */
+function betweenOf(
+  c: Context,
+  t: Target,
+  para: WPara,
+  op: { readonly index: number; readonly id: OpId },
+): BetweenTables | undefined {
+  const n = c.wdoc.stories.find((s) => s.scope === t.block.scope)?.named;
+  if (n === undefined) return undefined;
+  const beside = children(n, n.t.parent[para.at] ?? -1).filter((x) => BLOCKS.has(n.name[x] ?? ""));
+  const at = beside.indexOf(para.at);
+  const above = beside.findLastIndex((x, k) => k < at && n.name[x] !== "w:p");
+  const tables = [beside[above] ?? -1, beside[at + 1] ?? -1] as const;
+  if (tables.some((x) => n.name[x] !== "w:tbl")) return undefined;
+  return { run: beside.slice(above + 1, at + 1), tables, empty: emptying(c, t, para, op, null, n, true) };
+}
+
+/** The edits that leave a paragraph without its words, where one must stand. */
+function emptying(
+  c: Context,
+  t: Target,
+  para: WPara,
+  op: { readonly index: number; readonly id: OpId },
+  kept: RefusalReason | null,
+  n: Named,
+  between: boolean,
+): LastParagraph {
   const text = blockText(t.block);
   const mark = noteMark(para);
   const shown = mark === undefined ? "" : present([mark], c.wdoc).text;
   const from = text.startsWith(shown) ? shown.length : 0;
   const rest = text.slice(from);
-  const emptied = { note: "paragraph_emptied", anchor: t.anchor } as const;
+  const emptied = { note: "paragraph_emptied", anchor: t.anchor, ...(between ? { between: true as const } : {}) } as const;
   const unlisted = unlistedOf(c, t, para, op, n, text.slice(0, from));
   if (rest === "") {
     const alone = unlisted === null ? null : { ...unlisted, notes: [emptied] };
@@ -225,6 +262,7 @@ function markOnly(c: Context, para: WPara, problem: RefusalReason | null): Refus
 }
 
 const TABLE_KINDS = new Set(["table", "row", "cell"]);
+const BLOCKS = new Set(["w:p", "w:tbl", "w:sdt"]);
 
 /** The paragraphs whose section break's line, and whose text's line, the operation deletes. */
 interface Breaks {
@@ -287,7 +325,8 @@ function resolveTarget(
   if (problem !== null && kept === null) return refuse(problem);
   const last = lastOf(c, t, para.value, { index, id }, kept);
   if (last === null && kept !== null) return refuse(kept);
-  return found({ target: t, para: para.value, text, last });
+  const between = betweenOf(c, t, para.value, { index, id });
+  return found({ target: t, para: para.value, text, last, ...(between === undefined ? {} : { between }) });
 }
 
 export function resolveDelete(

@@ -9,13 +9,13 @@ const EDGE = /^w:(\w+)Range(Start|End)$|^w:(bookmark|perm)(Start|End)$/u;
 const CHANGED = new Set(["w:ins", "w:del", "w:moveFrom", "w:moveTo"]);
 const BLOCKS = new Set(["w:p", "w:tbl", "w:sdt"]);
 
-/** Whether all that starts in paragraph `p` ends in it, and none of it is in a pending change. */
-function closed(n: Named, p: number): boolean {
+/** Whether all that starts in element `p`, a paragraph or a row, ends in it, and none of it, but for `pending`, in a pending change. */
+export function closed(n: Named, p: number, pending = false): boolean {
   const open = new Set<string>();
   let fields = 0;
   for (let i = p + 1; i < (n.t.pair[p] ?? p); i++) {
     const name = n.name[i] ?? "";
-    if (CHANGED.has(name) || name === "w:sectPr") return false;
+    if ((!pending && CHANGED.has(name)) || name === "w:sectPr") return false;
     if (name === "w:fldChar") {
       const type = attr(n, i, "w", "fldCharType");
       fields += type === "begin" ? 1 : type === "end" ? -1 : 0;
@@ -30,16 +30,18 @@ function closed(n: Named, p: number): boolean {
   return open.size === 0 && fields === 0;
 }
 
-/** The paragraphs of the body `n`, by their tokens, that can go elsewhere in it as they stand. */
+/** The paragraphs of the body `n` and the rows of its tables, by their tokens, that can go elsewhere in it as they stand. */
 export function goAsTheyStand(n: Named): Set<number> {
   const body = children(n, n.t.root).find((c) => n.name[c] === "w:body");
   const beside = body === undefined ? [] : children(n, body).filter((c) => BLOCKS.has(n.name[c] ?? ""));
   const table = (el: number | undefined): boolean => el !== undefined && n.name[el] === "w:tbl";
-  return new Set(
-    beside.filter((p, k) => {
+  const rows = beside.filter(table).flatMap((t) => children(n, t).filter((r) => n.name[r] === "w:tr" && closed(n, r)));
+  return new Set([
+    ...rows,
+    ...beside.filter((p, k) => {
       const below = beside[k + 1];
       const parts = table(beside[k - 1]) && (below === undefined || table(below));
       return n.name[p] === "w:p" && beside.length > 1 && !parts && closed(n, p);
     }),
-  );
+  ]);
 }

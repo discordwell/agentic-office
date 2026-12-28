@@ -259,6 +259,7 @@ export function folderSource(
           const fill = tc === undefined ? "none" : cellFill(named, tc);
           if (fill !== "none") cellFills.set(g.anchor, fill);
         });
+      if (source?.k === "row" && b.kind === "row" && stands?.has(source.row.at) === true && source.row.cells.every((x) => x.vmerge === null)) asItIs.add(b.anchor);
       if (!("text" in b) || source?.k !== "p") return;
       if (named !== undefined && holdsBookmark(named, source.para.at)) bookmarked.add(b.anchor);
       if (scope === "body" && places.has(source.para.at)) held.add(b.anchor);

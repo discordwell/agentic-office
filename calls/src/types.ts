@@ -212,6 +212,11 @@ export interface WordReading extends ReadingBase {
 /** `remove` takes the id of a comment too, which goes with its answers, or of one answer alone. */
 export type WordEdit =
   | LineEdit
+  /**
+   * The line goes after another of its part of the document, or for null before all of them: a paragraph, an item, a row
+   * after a row or, as the first, after the table's own line, and a table with its rows. Others may go after it in turn.
+   */
+  | { readonly move: string; readonly after: string | null }
   /** The id of a pending change. */
   | { readonly accept: string }
   | { readonly reject: string }
@@ -228,6 +233,8 @@ export type WordEdit =
   | { readonly reopen: string }
   /** Other words for a comment or an answer of the call's own author. */
   | { readonly reword: string; readonly text: string }
+  /** The comment goes with its answers, or the answer alone. */
+  | { readonly uncomment: string }
   /**
    * The field of this id takes a value for its kind: words, one of its choices, true or false for a tick, a number, or
    * a date as "2027-03-02" or in words, which the field writes in its own pattern. "" empties it.

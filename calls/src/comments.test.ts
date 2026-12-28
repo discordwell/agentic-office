@@ -113,13 +113,13 @@ test("a comment is settled, opened again, given other words and taken out with i
   const [mine] = [await changed(quay, [{ answer: "cmt:3", text: "No." }, { settle: "cmt:3" }, { answer: "cmt:3", text: "Never." }])];
   const [one] = commentsIn(await linesOf(mine.file));
   expect([one?.settled, one?.answers.map((a) => a.text)]).toEqual([true, ["No.", "Never."]]);
-  const next = await changed(mine.file, [{ reopen: "cmt:3" }, { reword: "cmt:4", text: "Not at all." }, { remove: "cmt:5" }]);
+  const next = await changed(mine.file, [{ reopen: "cmt:3" }, { reword: "cmt:4", text: "Not at all." }, { uncomment: "cmt:5" }]);
   expect(told(next.changes)).toEqual([
     ["uncommented", "cmt:5", "Never.", null, 2],
     ["reopened", "cmt:3", "Is it not yearly?", "Is it not yearly?", 0],
     ["reworded", "cmt:4", "No.", "Not at all.", 1],
   ]);
-  const gone = await changed(next.file, [{ remove: "cmt:3" }]);
+  const gone = await changed(next.file, [{ uncomment: "cmt:3" }]);
   expect(told(gone.changes)).toEqual([
     ["uncommented", "cmt:3", "Is it not yearly?", null, 0],
     ["uncommented", "cmt:4", "Not at all.", null, 0],
@@ -156,7 +156,7 @@ test("what cannot be done to a comment is refused with what would work", async (
   ]);
   expect(await codeOf({ settle: "cmt:9" })).toEqual(["comment_unknown"]);
   expect(await codeOf({ reword: "cmt:3", text: "Mine now." })).toEqual(["not_yours"]);
-  expect(await codeOf({ remove: "cmt:3" }, { answer: "cmt:3", text: "Wait." })).toEqual(["thing_named_twice"]);
+  expect(await codeOf({ uncomment: "cmt:3" }, { answer: "cmt:3", text: "Wait." })).toEqual(["thing_named_twice"]);
   expect(await codeOf({ remove: rent }, { answer: "cmt:3", text: "Wait." })).toEqual(["line_removed"]);
   expect((await changed(quay, [{ reopen: "cmt:3" }])).notes.map((n) => n.code)).toEqual(["nothing_to_change"]);
 });
@@ -191,9 +191,9 @@ test("an answer to a comment on struck words reaches the word beside them, and a
 
 test("a comment on a line that a tracked edit takes out is answered, settled or taken out in the same call", async () => {
   const remove = { remove: await named(quay, "Rent") };
-  for (const [edit, kind] of [[{ answer: "cmt:3", text: "Agreed." }, "answered"], [{ settle: "cmt:3" }, "settled"], [{ remove: "cmt:3" }, "uncommented"]] as const)
+  for (const [edit, kind] of [[{ answer: "cmt:3", text: "Agreed." }, "answered"], [{ settle: "cmt:3" }, "settled"], [{ uncomment: "cmt:3" }, "uncommented"]] as const)
     expect((await changed(quay, [remove, edit], { tracked: true })).changes.map((c) => [c.kind, c.edit])).toEqual([["removed", 0], [kind, 1]]);
-  expect((await changed(quay, [remove, { remove: "cmt:3" }])).changes.map((c) => [c.kind, c.edit])).toEqual([["removed", 0], ["uncommented", 1]]);
+  expect((await changed(quay, [remove, { uncomment: "cmt:3" }])).changes.map((c) => [c.kind, c.edit])).toEqual([["removed", 0], ["uncommented", 1]]);
 });
 
 test("a comment inside a control, a text box or a field is read, and one is put on the words a field shows", async () => {
