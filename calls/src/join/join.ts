@@ -1,7 +1,7 @@
 // join: what one side did to a Word file both sides come from, put onto the other side's. The lines of the three are
 // paired as `compare` pairs them, the core merges their markup (core/onto), and the file given back is read again to
 // say what changed in it and what `theirs` has otherwise.
-import { putOnto, savePackage, viewOf, withoutRemarks, type Only, type PartKin, type PlacedMet } from "@agentic-office/service/core";
+import { brokenMarks, putOnto, savePackage, viewOf, withoutRemarks, type Only, type PartKin, type PlacedMet } from "@agentic-office/service/core";
 import { tracksChanges } from "@agentic-office/service/ao";
 import type { OpenDocument } from "@agentic-office/contracts";
 import { giveWay } from "@agentic-office/contracts/turns";
@@ -10,10 +10,9 @@ import { unknownIds } from "../change-id.ts";
 import { changesBetween, laidOut, paired, pairsOf, renamedIn, type Pairs } from "../compare/compare.ts";
 import { signatureNotes } from "../kept.ts";
 import type { Laid, Layout } from "../layout.ts";
-import type { Comment, JoinOptions, Note, Refusal, Refused, Versions, WordChange, WordClash, WordJoined } from "../types.ts";
+import type { Answer, Comment, JoinOptions, Note, Refusal, Refused, Versions, WordChange, WordClash, WordJoined } from "../types.ts";
 import { askedIn, type Chosen } from "./asked.ts";
 import { lostValue, lostWords, strayWords, type Joined } from "./counted.ts";
-import { brokenMarks } from "./marks.ts";
 import { inMargins, marginNote, remarksOf, type RemarkMet } from "./remarks.ts";
 
 const refusal = (code: string, said: string): Refused => ({ ok: false, refused: [{ edit: null, code, said }] });
@@ -91,7 +90,10 @@ export async function joinWord({ base, theirs, now }: Versions, options: JoinOpt
   if (stray.length > 0) return wrong("words_misplaced", stray, "beside other words than `theirs` has it");
   const changed = lostValue(B, T, N, F, { whole: chosen === null, met: lines });
   if (changed !== null) return refusal("value_lost", `The files could not be made one: the field ${changed.name === "" ? changed.id : `"${changed.name}" (${changed.id})`} would hold ${typeof changed.value === "string" ? `"${changed.value}"` : String(changed.value)}, which neither side gave it, and no clash says so. That is a fault of ao.`);
-  const broken = brokenMarks(F, N, T);
+  // Half a mark that one of the files came with is nobody's fault here.
+  const marks = made.doc === null ? [] : brokenMarks(F.doc);
+  const known = new Set(marks.length === 0 ? [] : [N, T].flatMap((l) => brokenMarks(l.doc).map((b) => b.key)));
+  const broken = marks.flatMap((b) => (known.has(b.key) ? [] : [b.said]));
   if (broken.length > 0) return refusal("marks_broken", `The files could not be made one: ${listed(broken.slice(0, 3), "and")} would lose the place in the text. That is a fault of ao.`);
   const notes: Note[] = [
     ...did.notes,

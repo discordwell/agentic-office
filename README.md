@@ -775,6 +775,7 @@ They are found in small and capital letters, with and without accents, and over 
 
 ```js
 await change(file, [{ blackOut: "Karl Wren" }, { blackOut: [[72, 300, 180, 14]], page: 2 }], { author });
+await change(file, [{ blackOut: ["Karl Wren", "20 Slip Road"] }], { author }); // each of them, as by an edit for each
 ```
 
 The letters, the drawings and the pixels of pictures under the black are taken out of the file, seen or not, with the
@@ -784,8 +785,11 @@ given back only if nothing of it is left. Otherwise the call is refused as `not_
 drawing that goes on past the box, the box that takes it. The black is as wide as the words were, and a typeface in the
 file keeps the shapes of the letters that it had, so somebody may still guess at a short word from a list.
 
-Words are found whole, in large and small letters, with and without accents, and within a sentence where the script sets no
-blanks. A longer word that holds them stays, as a name with an ending does, and a note, `longer_words`, names the page.
+Words are found whole, in large and small letters, and within a sentence where the script sets no blanks. A syllable of
+Hangul is one letter, and so is a letter with its vowel signs: 박지수 does not take 박지순. A longer word that holds them
+stays, as a name with an ending does, and a note, `longer_words`, names the page. One name is often written with accents
+and without: `{ blackOut: "Chloe Wren" }` takes "Chloë Wren" too, and a note, `other_spelling`, says on which page and in how
+many places, without the words.
 Before the file is given back every string, name and stream in it is searched once more. Many programs number the letters of
 a typeface in the order in which they first use them, so that somebody who takes it apart may read the first words of a
 document there: a note, `typeface_numbered`, says so where these went black. What went is not said in the answer either:
@@ -847,7 +851,8 @@ wrote in what the other took out stand in any case, and so does a line, or a row
 `clashes` has the texts of all three, and the words of such a comment in `comments`. What comments say is held to the same:
 an answer keeps the comment that the other side took off, and a clash with `comment` has the wordings of that comment. Every
 join is counted before it is given back. If a word would be missing, stand there twice or be in another line, and no clash
-says so, the call is refused as `words_lost` or `words_misplaced`, and `refused[0].words` has the words.
+says so, the call is refused as `words_lost` or `words_misplaced`, and `refused[0].words` has the words. A file in which a
+comment or a bookmark would have lost its place is refused as `marks_broken`.
 
 A field of a form, a content control or an older one, is one thing in this: what it holds comes whole, with the tick, the
 day or the data behind it, however near to other changes it stands, and a value from both sides is a clash. A join that
@@ -1021,6 +1026,7 @@ four words of it together, and nothing that stood there itself. A page comes ove
 it says the words. A name that only a mark, a field or a property held is known too: the black file lists which of them it
 was, and not what they said. `never` keeps other words out, however they are spelt:
 `join(files, { author, never: { words: ["Karl Wren"] } })`. A note, `kept_out`, says on which page something stayed out.
+Accents are taken as in a blacking out, with the same note, `other_spelling`.
 The words themselves stand nowhere in the answer, as whoever reads it may be the one who is not to see them: its changes,
 clashes and notes have `…` in their place. The file made is searched as after a blacking out, and one that has more of the
 words than `now` is refused as `not_provable`.

@@ -202,7 +202,12 @@ function compositeFont(doc: ObjectDoc, name: string, entry: PdfValue, font: PdfV
   const descriptor = at(doc, cid, "FontDescriptor");
   const widths = cidWidths(doc, at(doc, cid, "W"));
   const dw = numOf(at(doc, cid, "DW")) ?? 1000;
-  const identity = /^Identity-[HV]$/u.test(nameOf(at(doc, font, "Encoding")) ?? "");
+  const encoding = nameOf(at(doc, font, "Encoding")) ?? "";
+  const identity = /^Identity-[HV]$/u.test(encoding);
+  // /W goes by the numbers of the glyphs. Of the encodings that have a name these write Unicode, and the character sets
+  // of Adobe that they lead to all begin with the letters of ASCII, the blank as the first.
+  const unicode = /^Uni(?:JIS|GB|CNS|KS)-(?:UCS2|UTF16)-H$/u.test(encoding);
+  const glyphOf = (code: number): number => (!unicode ? code : code >= 0x20 && code <= 0x7e ? code - 0x1f : -1);
   const map = identity
     ? toUnicodeMap(doc, dictOf(font)?.get("ToUnicode") ?? null, 2)
     : new Map<number, string>();
@@ -225,7 +230,7 @@ function compositeFont(doc: ObjectDoc, name: string, entry: PdfValue, font: PdfV
       }
       return { codes, missing };
     },
-    width: (code) => widths.get(code) ?? dw,
+    width: (code) => widths.get(glyphOf(code)) ?? dw,
     char: (code) => map.get(code) ?? null,
   };
 }

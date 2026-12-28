@@ -487,7 +487,7 @@ function shiftedMarks([b, B]: Side3, [t, T]: Side3, [n, N]: Side3, toTheirs: Dif
   const [inB, inT, inN] = [marksIn(b, B), marksIn(t, T), marksIn(n, N)];
   /** Whether a mark has the same words to both sides as it had. */
   const stays = (d: Diff, p: number, q: number, length: number): boolean =>
-    (p === 0 ? q === 0 : q > 0 && d.at[p - 1] === q - 1) && (p === B.tokens.length ? q === length : d.at[p] === q);
+    (p === 0 ? q === 0 : d.at[p - 1] === q - 1) && (p === B.tokens.length ? q === length : d.at[p] === q);
   const out = new Map<string, number>();
   for (const [name, p] of inB) {
     const [q, r] = [inT.get(name), inN.get(name)];
@@ -516,16 +516,25 @@ interface Placed {
 }
 /**
  * Puts marks into `out`, given as they follow each other in `theirs`: what begins there goes before the next word of
- * `theirs` that stands, what ends after the last, and never before what began it, nor what begins behind its end.
+ * `theirs` that stands, what ends after the last, and never before what began it.
  */
 function place(out: Atom[], stand: readonly { readonly j: number; readonly from: number; readonly to: number }[], marks: readonly Placed[]): void {
   const opens = (a: Atom): boolean => a.k === "mark" && (a.kind === "start" || a.xml.startsWith("<w:bookmarkStart"));
+  // A comment's reference goes with its two ends.
+  const nameOf = (a: Atom): string | null => (a.k === "mark" ? `${a.kind === "start" || a.kind === "end" || a.kind === "ref" ? "comment" : a.kind} ${a.id ?? ""}` : null);
   const began = new Map<string | null, number>();
-  const rangeOf = (atom: Atom): string | null => (atom.k === "mark" ? `${String(atom.kind === "bookmark")} ${atom.id ?? ""}` : null);
+  // What stays where it is holds its other half to its side: before the first of the ends that stand together, or behind the start.
+  const stays = new Map<string | null, number>();
+  out.forEach((a, i) => {
+    if (a.k !== "mark" || a.kind === "ref") return;
+    if (opens(a)) return void began.set(nameOf(a), i + 1);
+    let from = i;
+    while (from > 0 && out[from - 1]?.k === "mark" && !opens(out[from - 1] as Atom)) from--;
+    stays.set(nameOf(a), from);
+  });
   const at = marks.map(({ atom, before, least: first = out.length, most: end = 0 }, order) => {
-    const id = rangeOf(atom);
-    const ends = out.findIndex((a) => !opens(a) && rangeOf(a) === id);
-    const next = stand.filter((x) => x.j >= before).reduce((least, x) => Math.min(least, x.from), ends < 0 ? first : Math.min(first, ends));
+    const id = nameOf(atom);
+    const next = Math.min(stays.get(id) ?? out.length, stand.filter((x) => x.j >= before).reduce((least, x) => Math.min(least, x.from), first));
     const last = stand.filter((x) => x.j < before).reduce((most, x) => Math.max(most, x.to), end);
     if (opens(atom)) began.set(id, next);
     return { atom, order, at: opens(atom) ? next : Math.max(last, began.get(id) ?? 0) };
