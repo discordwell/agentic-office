@@ -295,3 +295,20 @@ test("a line that comes back beside one with a blank line in front, a link to an
   const left = await joined({ base: both, theirs: holding(both.file, parasOf(both.file).slice(1)), now: shown });
   expect(parasOf(left.file).map((p) => /docPr id="(\d)"/u.exec(p)?.[1] ?? p.replace(/<[^>]*>/gu, ""))).toEqual(["One.", "Two.", "2", "Three."]);
 });
+
+test("where one of two lines that read alike is taken out of a cut, the other stays where it is in the file", async () => {
+  const [asks, sends] = ["The yard shall ask for a copy of the list in writing.", "The yard asks for a copy of the list at its own cost."];
+  const [fee, keys] = ["Each side pays the fee within six years.", "The keys are sent back in writing."];
+  for (const ids of [true, false])
+    for (const all of [[asks, fee, keys, sends], [fee, asks, keys, sends], [sends, fee, asks, keys]])
+      for (const out of [asks, sends]) {
+        const file = word(all.map((t, k) => para(run(t), ids ? { id: `1111000${k + 1}` } : {})).join(""));
+        const first = await cutOf(file, asks, sends);
+        // No neighbours in the file, and neighbours in the cut; the one that stays gets another word meanwhile, or none.
+        for (const more of ["", " indeed"]) {
+          const kept = parasOf(first.file).flatMap((p) => (p.includes(out) ? [] : [p.replace(/\.<\/w:t>/u, `${more}.</w:t>`)]));
+          const r = await joined({ base: first, theirs: holding(first.file, kept), now: file });
+          expect(parasOf(r.file).map((p) => p.replace(/<[^>]*>/gu, ""))).toEqual(all.flatMap((t) => (t === out ? [] : [t === asks || t === sends ? t.replace(/\.$/u, `${more}.`) : t])));
+        }
+      }
+});
