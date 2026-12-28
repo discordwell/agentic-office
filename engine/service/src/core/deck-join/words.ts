@@ -98,8 +98,11 @@ function wordsAt(p: ParagraphModel): { readonly words: readonly Word[]; readonly
 }
 const weightOf = (key: string): number => (/[\p{L}\p{N}]/u.test(key) ? 2 + Math.min(key.length, 8) : 1);
 
-/** Where words of theirs come into now's: what theirs alone changed, and what is to stand of theirs where both did. */
-function swapsOf(m: Merge, act: Act | null, base: ParagraphModel, theirs: ParagraphModel, now: ParagraphModel, at: Place): Swap[] {
+/**
+ * Where words of theirs come into now's: what theirs alone changed, and what is to stand of theirs where both did.
+ * `isKept`: whether theirs left the look of the base's letter at a place as it was.
+ */
+function swapsOf(m: Merge, act: Act | null, base: ParagraphModel, theirs: ParagraphModel, now: ParagraphModel, at: Place, isKept: (base: number, theirs: number) => boolean): Swap[] {
   if (act === null) return [];
   const [B, T, N] = [wordsAt(base), wordsAt(theirs), wordsAt(now)];
   const starts = runStarts(now);
@@ -111,8 +114,14 @@ function swapsOf(m: Merge, act: Act | null, base: ParagraphModel, theirs: Paragr
       const place = (of: readonly number[], i: number): number => of[i] ?? 0;
       const [from, to, fromB, toB] = [place(N.at, s.now[0] + e.from), place(N.at, s.now[0] + e.to), place(T.at, s.theirs[0] + e.a), place(T.at, s.theirs[0] + e.b)];
       const [out, come] = [mine.slice(e.from, e.to), others.slice(e.a, e.b)];
-      // So do the letters that a word of several looks still has, where now left the word alone.
-      const isWhole = s.by === "clash" || runAt(starts, from) === runAt(starts, Math.max(from, to - 1)) || [...out, ...come].some((w) => w.kind === "object");
+      // So do the letters that a word of several looks still has, where now left the word alone and theirs its looks.
+      const [b0, b1] = [place(B.at, s.base[0] + e.from), place(B.at, s.base[0] + e.to)];
+      const isWhole =
+        s.by === "clash" ||
+        runAt(starts, from) === runAt(starts, Math.max(from, to - 1)) ||
+        [...out, ...come].some((w) => w.kind === "object") ||
+        !isKept(b0, fromB) ||
+        !isKept(Math.max(b0, b1 - 1), Math.max(fromB, toB - 1));
       const text = (some: readonly Word[]): string => some.map((w) => w.key).join("");
       const [head, tail] = isWhole ? [0, 0] : alikeEnds(text(out), text(come));
       return { from: from + head, to: to - tail, fromB: fromB + head, toB: toB - tail };
@@ -128,15 +137,22 @@ interface Look {
 }
 
 /** The looks theirs gave to words, by the places of those words in now. */
-function looksOf(m: Merge, act: Act | null, k: ParaPair, n: ParaPair | null, theirs: BodyAt, at: Place): Look[] {
+function looksOf(m: Merge, act: Act | null, k: ParaPair, n: ParaPair | null, base: ParagraphModel, theirs: BodyAt, at: Place): Look[] {
   if (act === null) return [];
   const starts = runStarts(theirs.body.paragraphs[k.b] as ParagraphModel);
   const regions = n?.regions ?? [];
+  // A look that theirs gave to all words of the line is one of the line: what now wrote in it has it too.
+  const words = plainText(base).length;
+  const ofLine = new Set([...Map.groupBy(k.looks, (l) => l.key)].flatMap(([key, ls]) => {
+    const parts = [...ls].sort((x, y) => x.from - y.from);
+    return words > 0 && parts[0]?.from === 0 && parts.at(-1)?.to === words && parts.every((l, i) => i === 0 || l.from === parts[i - 1]?.to) ? [key] : [];
+  }));
   return k.looks.flatMap((l): Look[] => {
     const other = n?.looks.find((o: LookDiff) => o.key === l.key && o.from < l.to && l.from < o.to);
     if (other !== undefined && (sameEnd(l, other) || !m.clash(act, at))) return [];
     const run = starts.findLastIndex((s, i) => s <= l.fromB && i < starts.length - 1);
-    return [{ from: placeIn(regions, l.from, true), to: placeIn(regions, l.to, false), key: l.key.slice(4), run }];
+    const all = ofLine.has(l.key);
+    return [{ from: placeIn(regions, l.from, !(all && l.from === 0)), to: placeIn(regions, l.to, all), key: l.key.slice(4), run }];
   });
 }
 
@@ -145,8 +161,9 @@ const runAt = (starts: readonly number[], at: number): number => Math.max(0, sta
 /** `now` with `n`'s paragraph as theirs would have it; null where nothing of it comes over. `n`: what now did to it. */
 export function mergedParagraph(m: Merge, k: ParaPair, n: ParaPair | null, base: BodyAt, theirs: BodyAt, now: BodyAt, acts: { readonly text: Act | null; readonly format: Act | null }, at: Place): string | null {
   const [pb, pt, pn] = [base.body.paragraphs[k.a], theirs.body.paragraphs[k.b], now.body.paragraphs[n?.b ?? k.a]] as [ParagraphModel, ParagraphModel, ParagraphModel];
-  const swaps = swapsOf(m, acts.text, pb, pt, pn, at);
-  const looks = looksOf(m, acts.format, k, n, theirs, at);
+  const [sn, st, sb] = [runStarts(pn), runStarts(pt), runStarts(pb)];
+  const swaps = swapsOf(m, acts.text, pb, pt, pn, at, (a, b) => m.rule.differing("run", runProperties(base, k.a, runAt(sb, a)), runProperties(theirs, k.b, runAt(st, b))).length === 0);
+  const looks = looksOf(m, acts.format, k, n, pb, theirs, at);
   const own = wantedKeys(m, acts.format, k.props, n?.props ?? [], at);
   if (swaps.length + looks.length + own.size === 0) return null;
   const [t, tt] = [now.side.tokens(now.part), theirs.side.tokens(theirs.part)];
@@ -166,7 +183,6 @@ export function mergedParagraph(m: Merge, k: ParaPair, n: ParaPair | null, base:
     return "";
   };
 
-  const [sn, st, sb] = [runStarts(pn), runStarts(pt), runStarts(pb)];
   const end = childNamed(t, pn.src.token, "endParaRPr");
   /** Words of theirs, each looking as the word beside them does in now, but for what theirs has them look otherwise. */
   const brought = ({ from, to, fromB, toB }: Swap): string => {

@@ -253,7 +253,10 @@ test("a chart of a workbook elsewhere names it, and takes its figures as that wo
     expect(chart?.source).toEqual({ workbook: "file:///C:/fees/Boats 2027.xlsx", cells: ["Sheet1!$B$2:$B$4", "Sheet1!$C$2:$C$4"] });
     expect(chart?.readOnly === null).toBe(!reloads);
     const done = await changed(file, [{ chart: line, workbook }]);
-    expect(done.changes.map((c) => [c.kind, c.edit, c.now])).toEqual([["text", 0, 'series "Boats": 14 · 33 · 47\nseries "Guests": 41 · 90 · 122']]);
+    expect(done.changes.map((c) => [c.kind, c.edit, c.now])).toEqual([
+      ["text", 0, 'series "Boats": 14 · 33 · 47 · colour accent1'],
+      ["text", 0, 'series "Guests": 41 · 90 · 122 · colour accent2'],
+    ]);
     expect(differing(file, done.file)).toEqual(["/ppt/charts/chart1.xml"]);
     expect(await refusal(file, [{ chart: line, workbook: book([{ name: "Fees", rows }]) }])).toMatchObject([{ edit: 0, code: "sheet_missing" }]);
     expect(await refusal(file, [{ chart: line, workbook: harbour() }])).toMatchObject([{ edit: 0, code: "workbook_unread" }]);

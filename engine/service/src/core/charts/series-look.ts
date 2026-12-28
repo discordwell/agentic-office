@@ -234,8 +234,16 @@ function byPosition(read: ChartRead, from: readonly (number | null)[], b: Before
   from.forEach((f, p) => {
     const colour = b.colours[p];
     const idx = b.idxs[p];
-    if (f !== null) {
+    if (f !== null && (colour !== undefined || idx !== undefined)) {
       kept.push({ i: f, colour: colour ?? b.colours[f], idx: idx ?? null });
+      return;
+    }
+    if (f !== null) {
+      // Past the last place there was, the next colour, as a new series there takes.
+      const n = nextLook(b.choose, usedIdx, used, b.ground);
+      usedIdx.add(n.idx);
+      used.push(...seen([n.colour ?? undefined], b.ground));
+      kept.push({ i: f, colour: n.colour ?? b.colours[f], idx: n.idx });
       return;
     }
     const tpl = read.series[p]?.el;

@@ -28,7 +28,7 @@ test("words, a place and a look on one line are three changes, each with the lin
   const r = await compared(club, now);
   expect(told(r)).toEqual([
     "place 1>1 x 1.00 → x 2.00",
-    "text 1>1 rectangle · x 1.00 y 5.00 w 3.00 h 1.00: Ask at the gate → rectangle · x 2.00 y 5.00 w 3.00 h 1.00: **Ask at the pier**",
+    "text 1>1 rectangle · x 1.00 y 5.00 w 3.00 h 1.00 · anchored top: Ask at the gate → rectangle · x 2.00 y 5.00 w 3.00 h 1.00 · anchored top: **Ask at the pier**",
     "format 1>1 bold",
   ]);
   expect(r.changes.every((c) => c.slideId === 256 && c.shape === 5 && c.oldShape === 5 && c.part === "slide" && c.line !== null)).toBe(true);
@@ -48,6 +48,8 @@ test("a cell, a row and a column of a table", async () => {
   const cell = await compared(club, fees([["Boat", "Fee"], ["Gig", "125"], ["Skiff", "80"]]));
   expect(cell.changes.map((c) => [c.kind, c.was, c.now, typeof c.cell])).toEqual([["text", "120", "125", "string"]]);
   expect(told(await compared(club, fees([["Boat", "Fee"], ["Gig", "120"], ["Punt", "60"], ["Skiff", "80"]])))).toEqual(["added ->2 - → | Punt | 60 |"]);
+  const wide = fees([["Boat", "Berth", "Fee", "Crew"], ["Gig", "A4", "120", "4"], ["Skiff", "B2", "80", "2"], ["Yawl", "C1", "180", "6"]]);
+  expect(told(await compared(wide, fees([["Berth", "Fee", "Boat", "Crew"], ["A4", "120", "Gig", "4"], ["B2", "85", "Skiff", "2"], ["C1", "180", "Yawl", "6"], ["D3", "60", "Punt", "1"]]))).sort()).toEqual(["added ->2 - → | D3 | 60 | Punt | 1 |", "moved 2>2 | Boat | Gig | Skiff | Yawl | → | Boat | Gig | Skiff | Yawl | Punt |", "text 2>2 80 → 85"]);
   expect(told(await compared(club, fees([["Boat", "Berth", "Fee"], ["Gig", "A4", "120"], ["Skiff", "B2", "80"]])))).toContain("added ->2 - → | Berth | A4 | B2 |");
 });
 
@@ -83,4 +85,18 @@ test("a movement that a program lost is named in a note, and one that a hand too
 test("a file that is no deck, and one that no program opens, are named by what the caller calls them", async () => {
   const r = await compare(club, new Uint8Array([1, 2, 3]));
   expect(r.ok ? null : r.refused[0]?.code).toBe("file_unreadable");
+});
+
+test("a box that its style fills and a hand fills in a colour near to it is another look, and one in the same colour is none", async () => {
+  const styled = (fill: string): Uint8Array =>
+    deck([{ id: 256, shapes: shape({ id: 5, at: [1, 5, 3, 1], words: ["Ask at the gate"] }).replace("</p:spPr>", `${fill}</p:spPr><p:style><a:lnRef idx="0"><a:schemeClr val="accent6"/></a:lnRef><a:fillRef idx="1"><a:schemeClr val="accent6"/></a:fillRef><a:effectRef idx="0"><a:schemeClr val="accent6"/></a:effectRef><a:fontRef idx="minor"><a:schemeClr val="lt1"/></a:fontRef></p:style>`) }]);
+  const filled = (colour: string): string => `<a:solidFill>${colour}</a:solidFill>`;
+  expect(told(await compared(styled(""), styled(filled('<a:schemeClr val="accent6"/>'))))).toEqual([]);
+  expect(told(await compared(styled(""), styled(filled('<a:schemeClr val="accent6"><a:lumMod val="75000"/></a:schemeClr>'))))).toEqual([expect.stringMatching(/^format 1>1 fill #\w{6} → #\w{6}$/u)]);
+});
+
+test("a line that moved is told as moved, also where a new one stands in its old place", async () => {
+  const [first, ...rest] = CLUB as readonly [Slide, ...Slide[]];
+  const now = deck([{ ...first, shapes: title("Boat club") + bullets("Ask Ann", "The slip stays free", "Fees rise by 3%") + NOTE }, ...rest]);
+  expect(told(await compared(club, now)).sort()).toEqual(["added ->1 - → • Ask Ann", "moved 1>1 • Fees rise by 3% → • Fees rise by 3%"]);
 });
