@@ -2,7 +2,8 @@
 // no more is open to whoever it is sent to.
 import { formOf } from "@agentic-office/service/ao/from-old";
 import type { Finding } from "@agentic-office/service/ao/check";
-import { PARTS, type FileKind, type Part } from "./parts.ts";
+import type { FileKind } from "@agentic-office/service/ao/found";
+import { PARTS, type Part } from "./parts.ts";
 
 const PROGRAMS: Readonly<Record<FileKind, string>> = { docx: "Word", workbook: "Excel", pptx: "PowerPoint", pdf: "a PDF reader" };
 

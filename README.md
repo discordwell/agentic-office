@@ -941,7 +941,9 @@ copy.left; // what a person would still find in it, as `check` gives it: a link 
 ```
 
 `changes: "reject"` takes them back and `"keep"` leaves them. `keep: ["comments", "names", "hidden"]` names what stays
-all the same.
+all the same. Of a workbook the hidden sheets, rows and columns go, but for those that a formula which shows reads: these
+are in `left`. Of a deck the hidden slides, boxes beside a slide and the speaker's notes go; of a PDF the notes on its
+pages and the earlier states of the file.
 
 PDFs are bound into one, with a list of them in front, each line of it a link, and a number on each page:
 
@@ -979,9 +981,22 @@ await make({ as: "deck", like: await readFile("club.pptx") });
 Words stay words, whatever they look like, "0042" and "=A1" too. The headings are bold and stay in view, and each column
 is as wide as what stands in it.
 
+A file of an older or a neighbouring kind, as a `.doc`, `.rtf`, `.odt`, `.xls`, `.ods`, `.ppt` or `.html`, becomes one of
+today's by a program of yours. ao counts what stands in both files and names what the new one lacks:
+
+```js
+const today = await make({
+  as: "word",
+  from: await readFile("minutes.doc"),
+  convert: async (file, to) => convertedBySomeProgram(file, to), // to is "docx", "xlsx" or "pptx"
+});
+today.same; // ["1,204 words", "3 tables"]
+today.apart; // ["1 of its 2 pictures"], and [] where nothing is missing
+today.uncounted; // null, or why ao could not count what the old file holds
+```
+
 In a refusal `edit` is the place, from 0, of what stands in the way: in `parts`, `papers`, `sheets` or among the names of
-`values`. The type for files made of older kinds, `{ as: "word", from, convert }`, stands; until a version serves it,
-`make` answers with the code `not_served`.
+`values`.
 
 `check` says what a file holds beside what its reader sees, as data and without advice:
 
@@ -992,8 +1007,16 @@ for (const h of seen.holds) console.log(h.kind, h.said);
 // name The file names Karl Wren as its author.
 ```
 
-It reads Word files so far. With `against`, the file as it was, `found` will also say what a change since lost or broke,
-as `ao check` does.
+It reads Word files, workbooks, decks and PDFs. With `against`, the file as it was, `found` says also what a change since
+then lost, broke or left as it was, the worst first, by the rules of `ao check` that need nothing but the two files: no
+page is drawn, so what only shows on one, as words that run over their box, is for `ao check` itself.
+
+```js
+const { found } = await check(now, { against: before });
+found[0]; // { code: "untrue_sum", line: "Fees!B9", said: "Fees!B9 (…): \"67\" was the sum of the rows … and no longer is …" }
+```
+
+`code` tells one kind of finding from another, and `line` is the one it stands on, or null for the whole file.
 
 ### What else it uses
 

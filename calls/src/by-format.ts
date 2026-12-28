@@ -40,7 +40,7 @@ const FORMATS = { wordprocessing: "word", spreadsheet: "workbook", presentation:
 /** A PDF's header stands in its first kilobyte, and not always first in it. */
 const isPdf = (file: Uint8Array): boolean => new TextDecoder("latin1").decode(file.subarray(0, 1024)).includes("%PDF-");
 
-function formatOf(file: Uint8Array): Format | null {
+export function formatOf(file: Uint8Array): Format | null {
   const kind = kindOfBytes(file, DEFAULT_LIMITS);
   if (kind !== null) return FORMATS[kind];
   return isPdf(file) ? "pdf" : null;

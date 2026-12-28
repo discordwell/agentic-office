@@ -10,7 +10,7 @@ import { handChanges, notTaken, sinceThen, type Since } from "./by-hand.ts";
 import { copiesOf, linesIn } from "./copy-of.ts";
 import { kindOf } from "./kinds.ts";
 import { holdsMore, holdsNearly, isOfOld, Reader, stillAsWas } from "./made-from.ts";
-import { some } from "./say.ts";
+import { some } from "@agentic-office/service/ao/found";
 import { typedMeanwhile, type Waits } from "./since-turn.ts";
 import { othersWrote } from "./tool-times.ts";
 import { isInside } from "./typed-in-look.ts";

@@ -131,7 +131,10 @@ export interface DeckNew extends AskBase {
 }
 
 export type NewKind = "docx" | "xlsx" | "pptx";
-/** A program of the caller's that writes an older or a neighbouring kind of file as one of today's. */
+/**
+ * A program of the caller's that writes an older or a neighbouring kind of file as one of today's: it gets the file and
+ * the kind wanted, and gives the new file's bytes. Where it throws, `make` refuses with its words.
+ */
 export type Converter = (file: Uint8Array, to: NewKind) => Promise<Uint8Array>;
 
 /** A file of today's kind from a .doc, .rtf, .odt, .html, .xls, .ods, .ppt or .odp. */
@@ -198,7 +201,7 @@ export interface MadePdf extends MadeBase {
 export interface MadeFromOld extends MadeBase {
   /** What stands in both files, counted by ao in each: paragraphs, tables, sheets, cells. */
   readonly same: readonly string[];
-  /** What differs, a sentence each. */
+  /** What the new file lacks or has otherwise, as a person would name it: "1 of its 2 pictures". */
   readonly apart: readonly string[];
   /** Why ao could not count what the old file holds; null where it did. */
   readonly uncounted: string | null;

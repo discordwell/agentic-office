@@ -49,6 +49,11 @@ async function opened(bytes: Uint8Array): Promise<ObjectDoc> {
   return r.doc;
 }
 
+function streamsOf(doc: ObjectDoc, page: ReturnType<typeof pageTree>[number]): ObjRef[] {
+  const contents = resolve(doc, page.dict.get("Contents") ?? null);
+  return contents?.t === "array" ? contents.v.flatMap((v) => refOf(v) ?? []) : [refOf(page.dict.get("Contents") ?? null)].flatMap((r) => r ?? []);
+}
+
 export interface PageSeen {
   /** Each piece of words as it is drawn, with its place in the page's own space, from the bottom left corner. */
   readonly words: readonly { readonly text: string; readonly x: number; readonly y: number }[];
@@ -62,9 +67,7 @@ export async function pagesSeen(bytes: Uint8Array): Promise<PageSeen[]> {
   const numberOf = (dest: PdfValue | null): number => pages.findIndex((p) => p.ref === refOf(arrayOf(dest)?.[0])) + 1;
   return pages.map((page) => {
     const words: { text: string; x: number; y: number }[] = [];
-    const contents = resolve(doc, page.dict.get("Contents") ?? null);
-    const streams = contents?.t === "array" ? contents.v.flatMap((v) => refOf(v) ?? []) : [refOf(page.dict.get("Contents") ?? null)].flatMap((r) => r ?? []);
-    walkContent(doc, streams.map((r: ObjRef) => doc.decoded(r)), page.resources, {
+    walkContent(doc, streamsOf(doc, page).map((r) => doc.decoded(r)), page.resources, {
       show: (s) => void words.push({ text: s.glyphs.map((g) => s.state.font?.char(g.code) ?? "").join(""), x: s.start[4], y: s.start[5] }),
       mark: () => undefined,
       paint: () => undefined,
@@ -72,6 +75,16 @@ export async function pagesSeen(bytes: Uint8Array): Promise<PageSeen[]> {
     });
     const links = (arrayOf(resolve(doc, page.dict.get("Annots") ?? null)) ?? []).map((a) => numberOf(at(doc, a, "Dest")));
     return { words, links };
+  });
+}
+
+/** How light the last words of each page are drawn, 0 for black to 1. */
+export async function shades(bytes: Uint8Array): Promise<(number | null)[]> {
+  const doc = await opened(bytes);
+  return pageTree(doc).map((page) => {
+    let light: number | null = null;
+    walkContent(doc, streamsOf(doc, page).map((r) => doc.decoded(r)), page.resources, { show: (s) => void (light = s.state.light), mark: () => undefined, paint: () => undefined, enters: () => true });
+    return light;
   });
 }
 
