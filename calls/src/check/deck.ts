@@ -4,21 +4,20 @@ import type { OpenDocument } from "@agentic-office/contracts";
 import { decodeAttribute, packageParts, partXml } from "@agentic-office/service/core";
 import type { DeckLine, DeckReading } from "../deck/types.ts";
 import { chartBooksHeld } from "./chart-books.ts";
-import { commentAuthors, deckComments } from "./deck-comments.ts";
+import { commentAuthors } from "./deck-comments.ts";
 import { openIn, openingsHeld, type Opening } from "./marks.ts";
 import { counted, insideHeld, leftHeld, nameHeld, pathsHeld, propertiesHeld, short, type LineAt } from "./office.ts";
 import type { Held } from "./types.ts";
 
 type Hidden = Extract<Held, { kind: "hidden" }>;
 
-function commentsHeld(doc: OpenDocument, deck: DeckReading, slides: ReadonlyMap<string, number>): Held[] {
-  return deckComments(doc, slides.keys()).map(({ slide, shape, ...c }): Held => {
-    const on = deck.facts.slides.find((s) => s.slideId === slides.get(slide));
-    const box = shape === null ? undefined : deck.lines.find((l) => l.kind === "box" && l.slideId === on?.slideId && l.shape === shape);
-    const line = box?.line ?? on?.line;
-    const more = c.answers.length === 0 ? "" : `, with ${counted(c.answers.length, "answer")}`;
-    return { kind: "comment", ...c, count: 1, lines: line === undefined ? [] : [line], said: `A comment by ${c.author === "" ? "nobody named" : c.author} on slide ${on?.slide ?? "?"} is ${c.settled ? "settled" : "open"}${more}: "${short(c.text)}".` };
-  });
+function commentsHeld(deck: DeckReading): Held[] {
+  return deck.lines.flatMap((l) =>
+    (l.comments ?? []).map((c): Held => {
+      const more = c.answers.length === 0 ? "" : `, with ${counted(c.answers.length, "answer")}`;
+      return { kind: "comment", author: c.author, date: c.date, text: c.text, settled: c.settled, answers: c.answers.map(({ author, date, text }) => ({ author, date, text })), count: 1, lines: [l.line], said: `A comment by ${c.author === "" ? "nobody named" : c.author} on slide ${l.slide} is ${c.settled ? "settled" : "open"}${more}: "${short(c.text)}".` };
+    }),
+  );
 }
 
 /** A line's words without what ao writes before them, a box's place, a paragraph's bullet and what a picture's description begins with. */
@@ -83,7 +82,7 @@ export function deckHolds(doc: OpenDocument, deck: DeckReading, slides: Readonly
     const id = slides.get(part);
     return deck.facts.slides.find((s) => s.slideId === id)?.line ?? null;
   };
-  const comments = commentsHeld(doc, deck, slides);
+  const comments = commentsHeld(deck);
   const known = new Set(comments.flatMap((h) => ("answers" in h ? [h.author, ...h.answers.map((a) => a.author)] : [])));
   const open = deck.lines.flatMap((l): Opening[] => {
     if (l.kind === "slide" || l.kind === "chart" || l.kind === "notes") return [];
@@ -95,7 +94,7 @@ export function deckHolds(doc: OpenDocument, deck: DeckReading, slides: Readonly
     ...openingsHeld(open),
     ...hiddenIn(deck, unseenShapes(doc, slides)),
     ...propertiesHeld(doc),
-    ...[...new Set(commentAuthors(doc).values())].filter((name) => name !== "" && !known.has(name)).map((name) => nameHeld(name, "person", "in its list of people who commented")),
+    ...commentAuthors(doc).filter((name) => !known.has(name)).map((name) => nameHeld(name, "person", "in its list of people who commented")),
     ...pathsHeld(doc, lineAt),
     ...insideHeld(doc, lineAt),
     ...leftHeld(doc, lineAt),
