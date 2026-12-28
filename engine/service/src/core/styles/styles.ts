@@ -254,16 +254,15 @@ export function nextStyle(sheet: StyleSheet, id: string | null): string | null {
   return sheet.byId.get(next)?.type === "paragraph" ? next : null;
 }
 
-/** The nearest numPr along the paragraph style's chain. */
+/**
+ * The list a paragraph style numbers by, from the nearest style of its chain that names one, and the level from the
+ * nearest that names one, which may be a style under that: "Heading 4" at level 3 of the list "Heading 3" is in.
+ */
 export function styleNumbering(sheet: StyleSheet, pStyle: string | null): NumRef | null {
-  const chain = styleChain(sheet, pStyle);
-  let ilvl: number | null = null;
-  for (let k = chain.length - 1; k >= 0; k--) {
-    const num = chain[k]?.numPr ?? null;
-    ilvl ??= num?.ilvl ?? null;
-    if (num !== null && num.numId !== null) return { ...num, ilvl };
-  }
-  return null;
+  const chain = styleChain(sheet, pStyle).flatMap((s) => s.numPr ?? []);
+  const at = chain.findLastIndex((num) => num.numId !== null);
+  const numId = chain[at]?.numId ?? null;
+  return numId === null ? null : { numId, ilvl: chain.slice(at).findLast((num) => num.ilvl !== null)?.ilvl ?? null };
 }
 
 // Word stores built-in names in lower case and shows them otherwise (ECMA-376 17.7.4.9 lists the built-ins).

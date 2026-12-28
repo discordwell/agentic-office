@@ -1,6 +1,8 @@
 // Run properties: the six marks the projection shows, hidden text, and the other properties a reader would notice
 // losing. Read from one w:rPr, and merged along the style chain (ECMA-376 17.7.2; resolve.ts combines the toggles).
 import { attr, children, toggleOn, wVal, type Named } from "../wml/names.ts";
+import { HIGHLIGHTS } from "@agentic-office/types";
+import { hexOf } from "./hex.ts";
 import { latinCopies, type LanguageSlot } from "./slots.ts";
 
 /** The four font slots of w:rFonts (ECMA-376 17.3.2.26). */
@@ -73,10 +75,12 @@ export const TOGGLES: Readonly<Record<string, Toggle>> = {
 };
 export type Toggle = "b" | "i" | "s" | "dstrike" | "vanish";
 export const TOGGLE_KEYS: readonly Toggle[] = ["b", "i", "s", "dstrike", "vanish"];
-const VALUES: Readonly<Record<string, "color" | "sz" | "highlight">> = {
-  "w:color": "color",
-  "w:sz": "sz",
-  "w:highlight": "highlight",
+const MARKERS: ReadonlySet<string> = new Set([...HIGHLIGHTS, "none"]);
+/** The properties kept by their value, each as Word reads it: undefined for one that is none of its values. */
+const VALUES: Readonly<Record<string, readonly ["color" | "sz" | "highlight", (v: string) => string | undefined]>> = {
+  "w:color": ["color", hexOf],
+  "w:sz": ["sz", (v) => v],
+  "w:highlight": ["highlight", (v) => (MARKERS.has(v) ? v : undefined)],
 };
 const MARK_REVISIONS = new Set(["w:ins", "w:del", "w:moveFrom", "w:moveTo"]);
 
@@ -89,8 +93,10 @@ function readOne(n: Named, c: number, out: Mutable<RunProps>): void {
   }
   const value = VALUES[name];
   if (value !== undefined) {
-    const v = wVal(n, c);
-    if (v !== undefined) out[value] = v;
+    const [key, read] = value;
+    const stated = wVal(n, c);
+    const v = stated === undefined ? undefined : read(stated);
+    if (v !== undefined) out[key] = v;
     return;
   }
   if (name === "w:u") out.u = (wVal(n, c) ?? "single") !== "none";

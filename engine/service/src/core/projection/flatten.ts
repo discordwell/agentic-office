@@ -205,7 +205,7 @@ class Flattener implements TableHost {
     const ordinal = this.nextOrdinal(cell);
     const pStyle = p.styleId ?? this.wdoc.sheet.defaultParagraph;
     const level = cell === null ? headingOf(this.wdoc.sheet, p, pStyle) : null;
-    const list = joinsNext(p) ? null : this.countedIn(p, pStyle);
+    const list = joinsNext(p) || endsSectionAlone(p, pres) ? null : this.countedIn(p, pStyle);
     if (level !== null) {
       const label = list?.label ?? null;
       this.heading = { under: label === null ? pres.text : `${label} ${pres.text}`, ordinal };
@@ -302,7 +302,7 @@ class Flattener implements TableHost {
       } else {
         const pres = present(b.pieces, this.wdoc);
         if (deletedWhole(b, pres)) continue;
-        const list = joinsNext(b)
+        const list = joinsNext(b) || endsSectionAlone(b, pres)
           ? null
           : this.countedIn(b, b.styleId ?? this.wdoc.sheet.defaultParagraph);
         held.push({ para: b, text: pres.text, label: list?.label ?? null });
@@ -368,6 +368,10 @@ class Flattener implements TableHost {
 function joinsNext(p: WPara): boolean {
   return p.mark !== null && removes([p.mark]);
 }
+
+/** An empty paragraph that ends a section: Word prints no number on it and counts none, whatever its style or list. */
+const endsSectionAlone = (p: WPara, pres: Presented): boolean =>
+  p.sect >= 0 && !pres.content && pres.units.length === 0;
 
 interface Gone {
   readonly paras: readonly WPara[];

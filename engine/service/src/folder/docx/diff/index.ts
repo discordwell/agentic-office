@@ -195,7 +195,7 @@ export function diffFolder(
     if (lists) readHeadingNumbers(seq, "words", headed);
     if (lists) readOutlines(seq, outlinedLines, into);
     if (lists) readHeadingNumbers(seq, "figures", headed);
-    readLists(seq, into);
+    readLists(seq, into, sw.onlyAsked);
     if (lists) readLettered(seq, lettered);
     readLooks(seq);
     if (sw.expressible.has("set_box")) boxLines(seq, into);

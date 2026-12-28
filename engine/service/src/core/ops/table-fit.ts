@@ -99,7 +99,7 @@ export function modelText(table: WTable): { para: WPara; piece: TextPiece } | nu
   return null;
 }
 
-const FACE = new Set(["w:rFonts", "w:sz", "w:szCs"]);
+const FACE = new Set(["w:rFonts", "w:sz", "w:szCs", "w:lang"]);
 /** A header cell's run elements a new header row takes: its face, and the marks and colour that set it apart. */
 const HEAD = new Set([...FACE, "w:b", "w:bCs", "w:i", "w:iCs", "w:caps", "w:smallCaps", "w:color"]);
 

@@ -260,9 +260,9 @@ function numberedAlone(entries: readonly Entry[], k: number): boolean {
  * ⟨1.⟩ goes too; typed in another form (a) for 1.), the item and those typed after it start a list in that form
  * (`reform`), as a new line typed so does; so do those typed with a number on a bulleted item, or with a bullet on a
  * numbered one. A lone letter and dot is words but in a run (inRun). Each is noted. A new
- * plain line's spaces before its words are none of them (unindented).
+ * plain line's spaces before its words are none of them (unindented), but where the lines are taken as given (`asGiven`).
  */
-export function readLists(seq: Seq, out: Sink): void {
+export function readLists(seq: Seq, out: Sink, asGiven = false): void {
   const marks = seq.entries.map(markOf);
   for (const [k, e] of seq.entries.entries()) {
     // A line an outline numbers was read already (outline.ts).
@@ -281,7 +281,7 @@ export function readLists(seq: Seq, out: Sink): void {
       continue;
     }
     if (e.line.marker?.m !== "item") {
-      e.line = unindented(e.line);
+      if (!asGiven) e.line = unindented(e.line);
       continue;
     }
     // An item keeps its list's kind wherever its line goes; any other "- " line is bulleted.
