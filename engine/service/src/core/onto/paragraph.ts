@@ -57,8 +57,10 @@ export interface Asking {
   readonly shifted: ReadonlySet<string>;
   /** A text box of `now` as markup, with what that of `theirs` has otherwise than that of `base` in its paragraphs. */
   readonly box: (base: number, theirs: number, now: number) => string;
-  /** The number in `now` of a bookmark, by its name, that stands there in a line which goes: it comes along with its words. */
-  readonly leaves?: (bookmark: string) => string | null;
+  /** By their names, the numbers in `now` of the bookmarks that stand in another line there and come with their words. */
+  readonly comes?: ReadonlyMap<string, string>;
+  /** The names of those that go with their words to another line. */
+  readonly goes?: ReadonlySet<string>;
   /** The line of `now` that a new one of `theirs`, by its element, looks like, as it does like that one there; null for none. */
   readonly beside?: (el: number) => number | null;
   /** The change that waits at the paragraph's end in `theirs` is of another one's end in `now`. */
@@ -361,6 +363,10 @@ export function mergedParagraph(base: Version | null, theirs: Version, now: Vers
   const staying = (marks: readonly Atom[]): Atom[] =>
     marks.filter((a) => {
       const name = a.k === "mark" ? now.mark(a) : null;
+      if (a.k === "mark" && a.kind === "bookmark" && ask.goes?.has(name?.slice(name.indexOf(" ") + 1) ?? "") === true) {
+        changed = true;
+        return false;
+      }
       if (name === null || !shifted.has(name)) return true;
       waits.set(name, a);
       return false;
@@ -492,7 +498,7 @@ export function mergedParagraph(base: Version | null, theirs: Version, now: Vers
   if (met.length > 0) clash = true;
   const stands = met.length > 0 && met.every((x) => x === met[0]) ? (met[0] ?? null) : null;
   out.push(...before(N.tail, N.tokens.length));
-  const lost = base === null || only !== null ? new Map<string, string>() : lostBookmarks(base, T, carry, (name) => (inNow.has(`<w:bookmarkStart ${name}`) ? null : (ask.leaves?.(name) ?? null)));
+  const lost = base === null || only !== null ? new Map<string, string>() : lostBookmarks(base, T, carry, (name) => (inNow.has(`<w:bookmarkStart ${name}`) ? null : (ask.comes?.get(name) ?? null)));
   const marks = marksOf(T).flatMap(({ atom, before }): Placed[] => {
     const name = theirs.mark(atom) ?? "";
     const own = waits.get(name);
@@ -650,15 +656,15 @@ function shiftedMarks([b, B]: Side3, [t, T]: Side3, [n, N]: Side3, toTheirs: Dif
 }
 /**
  * The bookmarks round words of `theirs` that neither other file has, by their ids there with new ones: whoever changed the
- * words let them go. And those that `now` has in a line that goes, `leaves`, with the ids they have there.
+ * words let them go. And those that `now` has in another line and that come with their words, `comes`, with the ids they have there.
  */
-function lostBookmarks(base: Version, T: Row, carry: Carrying, leaves: (name: string) => string | null): Map<string, string> {
+function lostBookmarks(base: Version, T: Row, carry: Carrying, comes: (name: string) => string | null): Map<string, string> {
   const all = marksOf(T).map(({ atom }) => atom);
   const out = new Map<string, string>();
   for (const { id, xml } of all) {
     const name = xml.startsWith("<w:bookmarkStart") ? /\sw:name="([^"]*)"/u.exec(xml)?.[1] : undefined;
     if (id === null || name === undefined || name === "_GoBack" || !all.some((x) => x.id === id && x.xml.startsWith("<w:bookmarkEnd"))) continue;
-    const own = leaves(name);
+    const own = comes(name);
     if (own !== null) out.set(id, own);
     else if (!base.n.t.source.includes(` w:name="${name}"`) && carry.takesBookmark(name)) out.set(id, String(carry.next()));
   }
