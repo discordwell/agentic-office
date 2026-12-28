@@ -1,7 +1,7 @@
 // compare: what two files differ in, line by line, whoever made one of the other. Lines are paired by what they read and
 // by Word's id of them (pair.ts); a pair differs where its words, its look or its tracked changes do. For a file that
 // `change` gave back the list is the one `change` gave, but for which edit asked for what.
-import { keyOf, turnsOf, turnsSaid, type Look, type Turn } from "@agentic-office/service/core";
+import { keyOf, pairLines, turnsOf, turnsSaid, type Item, type Look, type Turn } from "@agentic-office/service/core";
 import { changeId, lineBefore, orderOf } from "../changes.ts";
 import { openedFile } from "../file.ts";
 import { layoutOf, type Laid, type Layout } from "../layout.ts";
@@ -9,9 +9,8 @@ import { idsIn, newRevisions, storiesOf } from "../revisions.ts";
 import { openSession, READING } from "../session.ts";
 import type { Change, Compared, Note, Pending, Refusal, Refused } from "../types.ts";
 import { among, changesBeside, styleTurns, type StyleTurns } from "./beside.ts";
-import { byHand, withoutHabits, writtenAnewBy } from "./habits.ts";
+import { byHand, habitsOf, NO_HABITS, writtenAnewBy } from "./habits.ts";
 import { standing, toldMoves } from "./moves.ts";
-import { pairLines, type Item } from "./pair.ts";
 import { revisionsKept, wordsWith } from "./pending.ts";
 import { lookOf, unitsOf, type Unit, type UnitLook } from "./units.ts";
 
@@ -115,13 +114,22 @@ interface Decision {
   readonly kind: "accepted" | "rejected";
 }
 
-export function changesBetween(before: Layout, after: Layout, all: Pairs): { readonly changes: Change[]; readonly notes: Note[] } {
+export interface Difference {
+  readonly changes: Change[];
+  readonly notes: Note[];
+  /** What the program that wrote the newer file did all through (habits.ts). */
+  readonly habit: (t: Turn) => boolean;
+  /** What each style's look is otherwise, by its name. */
+  readonly styles: StyleTurns;
+}
+export function changesBetween(before: Layout, after: Layout, all: Pairs): Difference {
   const pairs = standing(all);
   const { was, nowOf, units } = pairs;
   const styles = styleTurns(before, after);
   const program = writtenAnewBy(before, after, pairs);
   const found = turnsBetween(before, after, pairs, styles);
-  const { turns, note } = program === null ? { turns: found, note: null } : withoutHabits(found, before, pairs, program);
+  const habits = program === null ? NO_HABITS : habitsOf(found, before, pairs, program);
+  const turns = new Map([...found].map(([l, some]) => [l, some.filter((t) => !habits.is(t))] as const));
   const gone = before.lines.filter((l) => !nowOf.has(l));
   const kept = revisionsKept(before, after);
   const revisions = newRevisions(before, after, was, gone, true, kept.there);
@@ -151,8 +159,9 @@ export function changesBetween(before: Layout, after: Layout, all: Pairs): { rea
     if (own === null) return decided;
     return [made({ kind: own.kind, ...place, ...(own.what === undefined ? {} : { what: own.what }), revisions: revisions.get(l) ?? [] }), ...decided];
   });
-  const beside = changesBeside(before, after, all, new Map([...styles].map(([name, some]) => [name, program === null ? some : some.filter(byHand)] as const)));
-  return { changes: among(toldMoves(changes, all, changeId), beside, after), notes: note === null ? [] : [note] };
+  const own = new Map([...styles].map(([name, some]) => [name, program === null ? some : some.filter(byHand)] as const));
+  const beside = changesBeside(before, after, all, own);
+  return { changes: among(toldMoves(changes, all, changeId), beside, after), notes: habits.note === null ? [] : [habits.note], habit: habits.is, styles: own };
 }
 
 /** What a line's own change is, beside the pending ones decided on it; null for none. */
@@ -210,5 +219,6 @@ export async function compare(old: Uint8Array, now: Uint8Array): Promise<Compare
     ...(b.ok ? [] : [{ ...b.refused, said: `The newer file: ${b.refused.said}` }]),
   ];
   if (!a.ok || !b.ok) return { ok: false, refused };
-  return { ok: true, format: "word", ...changesBetween(a.layout, b.layout, pairsOf(a.layout, b.layout)) };
+  const { changes, notes } = changesBetween(a.layout, b.layout, pairsOf(a.layout, b.layout));
+  return { ok: true, format: "word", changes, notes };
 }

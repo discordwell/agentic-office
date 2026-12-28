@@ -44,13 +44,20 @@ const near = ({ was, now }: Turn): boolean => {
   return p.length > 0 && p.length === q.length && p.every((x, k) => Math.abs(x - (q[k] ?? 0)) <= 1);
 };
 
-/** `turns` less the program's habits, and the note that names them. */
-export function withoutHabits(
+export interface Habits {
+  /** Whether the program did this to every line, and no person to one. */
+  readonly is: (t: Turn) => boolean;
+  readonly note: Note | null;
+}
+export const NO_HABITS: Habits = { is: () => false, note: null };
+
+/** What of `turns` the program did all through, and the note that names it. */
+export function habitsOf(
   turns: ReadonlyMap<Laid, readonly Turn[]>,
   before: Layout,
   { was, units }: Pairs,
   program: string,
-): { readonly turns: ReadonlyMap<Laid, readonly Turn[]>; readonly note: Note | null } {
+): Habits {
   // Only where the words are the same is the look of each of them known to be another.
   const same = [...was].filter(([now, old]) => units.get(now)?.words === units.get(old)?.words);
   const lines = new Map<string, { readonly turn: Turn; count: number }>();
@@ -74,12 +81,12 @@ export function withoutHabits(
   const habits = new Map<string, { readonly turn: Turn; readonly count: number }>();
   for (const [key, x] of lines)
     if (near(x.turn) || (x.count === 1 ? !BY_HAND.has(x.turn.name) : x.turn.name.startsWith("~") || x.count >= (stood.get(key) ?? 0) * HABIT)) habits.set(key, x);
-  const left = new Map([...turns].map(([l, some]) => [l, some.filter((t) => !habits.has(keyOf(t)))] as const));
+  const is = (t: Turn): boolean => habits.has(keyOf(t)) || near(t);
   const told = [...habits.values()].filter(({ turn }) => !near(turn)).sort((a, b) => b.count - a.count);
-  if (told.length === 0) return { turns: left, note: null };
+  if (told.length === 0) return { is, note: null };
   const most = told.slice(0, 6).map(({ turn, count }) => `${turnsSaid([turn])} (${String(count)} ${count === 1 ? "line" : "lines"})`);
   const more = told.length > 6 ? `; and ${String(told.length - 6)} more` : "";
-  return { turns: left, note: anewSaid(program, most.join("; ") + more) };
+  return { is, note: anewSaid(program, most.join("; ") + more) };
 }
 
 export const anewSaid = (program: string, what: string): Note => ({

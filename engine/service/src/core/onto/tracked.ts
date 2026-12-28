@@ -1,0 +1,94 @@
+// Whole blocks as tracked changes: a paragraph, a table or its rows put in or struck, as Word writes them.
+import type { TurnStamp } from "@agentic-office/types";
+import { escaped, withMark } from "./paragraph.ts";
+
+type Next = () => number;
+const REVISED = /^<w:(?:ins|del|moveFrom|moveTo)\b/u;
+
+/** The children of a paragraph after its properties, as markup, each apart. */
+function inside(xml: string): { readonly open: string; readonly pPr: string; readonly parts: string[]; readonly close: string } {
+  const open = /^<[^>]*>/u.exec(xml)?.[0] ?? "";
+  if (open.endsWith("/>")) return { open: open.replace(/\s*\/>$/u, ">"), pPr: "", parts: [], close: "</w:p>" };
+  const close = /<\/[^>]*>$/u.exec(xml)?.[0] ?? "";
+  const parts = elements(xml.slice(open.length, xml.length - close.length));
+  const pPr = parts[0]?.startsWith("<w:pPr") === true ? (parts.shift() ?? "") : "";
+  return { open, pPr, parts, close };
+}
+
+/** Markup cut into the elements it holds side by side. */
+export function elements(xml: string): string[] {
+  const out: string[] = [];
+  let depth = 0;
+  let from = 0;
+  for (const m of xml.matchAll(/<(\/?)[^\s/>]+(?:[^>"']|"[^"]*"|'[^']*')*?(\/?)>/gu)) {
+    if (m[1] === "/") depth--;
+    else if (m[2] !== "/") depth++;
+    if (depth > 0) continue;
+    out.push(xml.slice(from, m.index + m[0].length));
+    from = m.index + m[0].length;
+  }
+  return out;
+}
+
+function paragraph(xml: string, kind: "ins" | "del", stamp: TurnStamp, next: Next): string {
+  const { open, pPr, parts, close } = inside(xml);
+  const tag = (): string => `<w:${kind} w:id="${String(next())}" w:author="${escaped(stamp.author)}" w:date="${escaped(stamp.date)}">`;
+  let out = "";
+  let run = "";
+  const flush = (): void => {
+    if (run !== "") out += `${tag()}${kind === "del" ? run.replace(/<(\/?)w:t(?=[\s>/])/gu, "<$1w:delText").replace(/<(\/?)w:instrText(?=[\s>])/gu, "<$1w:delInstrText") : run}</w:${kind}>`;
+    run = "";
+  };
+  for (const p of parts) {
+    // Words that a colleague's change holds stay that change's; a deletion of them goes inside it.
+    if (/^<w:(?:r|hyperlink|fldSimple|sdt|smartTag)\b/u.test(p) && !p.startsWith("<w:hyperlink") && !p.startsWith("<w:sdt")) run += p;
+    else if (p.startsWith("<w:hyperlink")) {
+      flush();
+      const o = /^<[^>]*>/u.exec(p)?.[0] ?? "";
+      out += `${o}${paragraph(`<w:p>${p.slice(o.length, p.length - "</w:hyperlink>".length)}</w:p>`, kind, stamp, next).replace(/^<w:p>(?:<w:pPr>.*?<\/w:pPr>)?/su, "").replace(/<\/w:p>$/u, "")}</w:hyperlink>`;
+    } else {
+      flush();
+      out += kind === "del" && REVISED.test(p) && p.startsWith("<w:ins") ? within(p, stamp, next) : p;
+    }
+  }
+  flush();
+  const mark = withMark(pPr, { kind, author: stamp.author, date: stamp.date, id: "" }, next);
+  return `${open}${mark}${out}${close}`;
+}
+/** A colleague's insertion whose words are struck. */
+function within(ins: string, stamp: TurnStamp, next: Next): string {
+  const open = /^<[^>]*>/u.exec(ins)?.[0] ?? "";
+  const inner = ins.slice(open.length, ins.length - "</w:ins>".length).replace(/<(\/?)w:t(?=[\s>/])/gu, "<$1w:delText");
+  return `${open}<w:del w:id="${String(next())}" w:author="${escaped(stamp.author)}" w:date="${escaped(stamp.date)}">${inner}</w:del></w:ins>`;
+}
+
+function block(xml: string, kind: "ins" | "del", stamp: TurnStamp, next: Next): string {
+  if (/^<w:p[\s>/]/u.test(xml)) return paragraph(xml, kind, stamp, next);
+  if (/^<w:tr[\s>]/u.test(xml)) return row(xml, kind, stamp, next);
+  if (!/^<w:(?:tbl|sdt)[\s>]/u.test(xml)) return xml;
+  const open = /^<[^>]*>/u.exec(xml)?.[0] ?? "";
+  const close = /<\/[^>]*>$/u.exec(xml)?.[0] ?? "";
+  return `${open}${elements(xml.slice(open.length, xml.length - close.length)).map((x) => (x.startsWith("<w:sdtContent") ? content(x, kind, stamp, next) : block(x, kind, stamp, next))).join("")}${close}`;
+}
+function content(xml: string, kind: "ins" | "del", stamp: TurnStamp, next: Next): string {
+  const open = /^<[^>]*>/u.exec(xml)?.[0] ?? "";
+  if (open.endsWith("/>")) return xml;
+  const close = /<\/[^>]*>$/u.exec(xml)?.[0] ?? "";
+  return `${open}${elements(xml.slice(open.length, xml.length - close.length)).map((x) => block(x, kind, stamp, next)).join("")}${close}`;
+}
+function row(xml: string, kind: "ins" | "del", stamp: TurnStamp, next: Next): string {
+  const open = /^<[^>]*>/u.exec(xml)?.[0] ?? "";
+  const parts = elements(xml.slice(open.length, xml.length - "</w:tr>".length));
+  const at = parts.findIndex((p) => p.startsWith("<w:trPr"));
+  const mark = `<w:${kind} w:id="${String(next())}" w:author="${escaped(stamp.author)}" w:date="${escaped(stamp.date)}"/>`;
+  const pr = at < 0 ? `<w:trPr>${mark}</w:trPr>` : (parts[at] ?? "").replace(/\s*\/>$/u, "></w:trPr>").replace(/(?=<w:trPrChange\b|<\/w:trPr>$)/u, mark);
+  const cells = parts.filter((_, k) => k !== at).map((p) => (p.startsWith("<w:tc") && !p.startsWith("<w:tcPr") ? content(p, kind, stamp, next) : p));
+  const ex = cells.findIndex((p) => p.startsWith("<w:tblPrEx"));
+  cells.splice(ex + 1, 0, pr);
+  return `${open}${cells.join("")}</w:tr>`;
+}
+
+/** A block put in by the author of `stamp`. */
+export const written = (xml: string, stamp: TurnStamp, next: Next): string => block(xml, "ins", stamp, next);
+/** A block that the author of `stamp` strikes. */
+export const struck = (xml: string, stamp: TurnStamp, next: Next): string => block(xml, "del", stamp, next);

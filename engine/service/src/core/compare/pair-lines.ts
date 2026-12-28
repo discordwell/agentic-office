@@ -1,10 +1,20 @@
 // Which line of one file is which of the other: first those that read the same and have the same id, or read as no
 // other does, then between two found so what is left, by its words, and last what stands elsewhere now. Neither file is
 // the older one here, so the pairs are the same whichever is asked about first.
-import type { Unit } from "./units.ts";
+
 
 /** What the pairing reads of a line. */
-export type Item = Pick<Unit, "at" | "kind" | "words" | "markup" | "of"> & {
+export type UnitKind = "text" | "table" | "row" | "object" | "pages";
+export interface Item {
+  readonly at: number;
+  readonly kind: UnitKind;
+  /** What it reads: a row's cells, a table's rows, an object by what it is. */
+  readonly words: string;
+  /** Its markup as the file has it: two lines with one are the same line, if any two are. */
+  readonly markup: string;
+  /** The table a row is of, by its place among the lines; -1 for every other line. */
+  readonly of: number;
+  /** Word's id of its paragraph or row. */
   readonly id: string | null;
   /** What it read before the tracked changes that only one of the files has, "" for nothing; null where none has any. */
   readonly before: string | null;

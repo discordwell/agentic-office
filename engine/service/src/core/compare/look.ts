@@ -214,6 +214,21 @@ function stretches(at: LookIn, pieces: readonly Piece[]): Stretch[] {
   return out.map(({ words, look }) => ({ words, look }));
 }
 
+/** The look of each run of a paragraph, by its element, a pending deletion's too. */
+export function runLooks({ wdoc, story }: LookIn, p: WPara): Map<number, Look> {
+  const out = new Map<number, Look>();
+  const walk = (some: readonly Piece[]): void => {
+    for (const x of some) {
+      if (x.k === "mark") continue;
+      if (x.k === "link" || x.k === "control") walk(x.children);
+      else if (x.k === "field") walk(x.result);
+      else if (!out.has(x.run)) out.set(x.run, runLook(wdoc, story.named, x.run, x.props, x.rStyle, x.k === "text" ? x.text : ""));
+    }
+  };
+  walk(p.pieces);
+  return out;
+}
+
 const alignWords = (p: ParaProps): string => {
   const align = edgeOf(p.align ?? "left", p.bidi);
   return { start: "left", end: "right", center: "centered", both: "justified" }[align] ?? align;
@@ -240,7 +255,7 @@ function valuesOf(props: ParaProps, out: Map<string, string>): void {
 }
 
 /** A paragraph's own look: its style, its list, and each value it has through them. */
-function ownLook({ wdoc, story }: LookIn, p: WPara): Look {
+export function ownLook({ wdoc, story }: LookIn, p: WPara): Look {
   const out = new Map<string, string>();
   const { sheet } = wdoc;
   const n = story.named;

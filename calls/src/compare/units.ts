@@ -7,8 +7,10 @@ import {
   rowLook,
   tableLook,
   viewOf,
+  type Item,
   type LookIn,
   type ParaLook,
+  type UnitKind,
   type ViewBlock,
   type Look,
 } from "@agentic-office/service/core";
@@ -16,17 +18,8 @@ import type { Laid, Layout } from "../layout.ts";
 import { storiesOf } from "../revisions.ts";
 import type { Part } from "../types.ts";
 
-export type UnitKind = "text" | "table" | "row" | "object" | "pages";
-export interface Unit {
+export interface Unit extends Omit<Item, "id" | "before"> {
   readonly line: Laid;
-  readonly at: number;
-  readonly kind: UnitKind;
-  /** What it reads: a row's cells, a table's rows, an object by what it is. */
-  readonly words: string;
-  /** Its markup as the file has it: two lines with one are the same line, if any two are. */
-  readonly markup: string;
-  /** The table a row is of, by its place among the units; -1 for every other line. */
-  readonly of: number;
   /** The blocks the line shows, its own first. */
   readonly blocks: readonly ViewBlock[];
 }

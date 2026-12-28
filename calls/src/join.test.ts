@@ -1,0 +1,157 @@
+// What one side did to a file both sides come from, put onto the other side's.
+import { expect, test } from "vitest";
+import { compare, join, type Change, type Joined, type JoinOptions, type Versions } from "./index.ts";
+import { changed, linesOf, named, NOW, texts } from "./testing/calls.ts";
+import { edited, field, HEADING, ITEM, link, marked, noteMark, para, partOf, run, table, tracked, word } from "./testing/word.ts";
+
+async function joined(v: Versions, more: Partial<JoinOptions> = {}): Promise<Joined> {
+  const r = await join(v, { author: "Ann Teal", date: NOW, ...more });
+  if (!r.ok) throw new Error(JSON.stringify(r.refused));
+  return r;
+}
+const brief = (changes: readonly Change[]): unknown[] => changes.map((c) => [c.kind, c.was, c.now]);
+const lines = (...some: readonly string[]): Uint8Array => word(some.map((l) => para(run(l))).join(""));
+const [LOFT, NEEDLES, GATE, TAR] = ["The loft is swept weekly.", "The needles are kept dry.", "The gate is shut at dusk.", "The tar is kept outside."] as const;
+const base = lines(LOFT, NEEDLES, GATE, TAR);
+
+test("what theirs did comes over and what now did stays, in lines and inside one", async () => {
+  const theirs = lines("The loft is swept daily.", NEEDLES, "The beam is tarred in May.", GATE);
+  const now = lines("The old loft is swept weekly.", NEEDLES, GATE, TAR, "The oars are oiled.");
+  const r = await joined({ base, theirs, now });
+  expect(await texts(r.file)).toEqual(["The old loft is swept daily.", NEEDLES, "The beam is tarred in May.", GATE, "The oars are oiled."]);
+  expect(r.clashes).toEqual([]);
+  expect(brief(r.changes)).toEqual([
+    ["text", "The old loft is swept weekly.", "The old loft is swept daily."],
+    ["added", null, "The beam is tarred in May."],
+    ["removed", TAR, null],
+  ]);
+  expect(brief(r.differs)).toEqual([
+    ["text", "The loft is swept daily.", "The old loft is swept daily."],
+    ["added", null, "The oars are oiled."],
+  ]);
+});
+
+test("where theirs changed nothing, the bytes of now come back, and where now is base, the file reads like theirs", async () => {
+  const now = lines(LOFT, GATE);
+  expect((await joined({ base, theirs: base, now })).file).toBe(now);
+  const theirs = lines("The loft is swept daily.", GATE, TAR);
+  const r = await joined({ base, theirs, now: base });
+  expect(await texts(r.file)).toEqual(await texts(theirs));
+  expect(r.differs).toEqual([]);
+});
+
+test("the same words changed by both are a clash that prefer settles, and the rest of the line comes over", async () => {
+  const [theirs, now] = [lines("The barn is swept daily."), lines("The shed is swept weekly.")];
+  const from = lines("The loft is swept weekly.");
+  const r = await joined({ base: from, theirs, now });
+  expect(await texts(r.file)).toEqual(["The shed is swept daily."]);
+  expect(r.clashes).toMatchObject([{ base: "The loft is swept weekly.", theirs: "The barn is swept daily.", now: "The shed is swept weekly.", stands: "now", line: await named(r.file, "shed") }]);
+  const other = await joined({ base: from, theirs, now }, { prefer: "theirs" });
+  expect(await texts(other.file)).toEqual(["The barn is swept daily."]);
+  expect(other.clashes).toMatchObject([{ stands: "theirs" }]);
+});
+
+test("a line that one side took out and the other changed is a clash", async () => {
+  const [theirs, now] = [lines(LOFT, NEEDLES, TAR), lines(LOFT, NEEDLES, "The gate is shut at nine.", TAR)];
+  const r = await joined({ base, theirs, now });
+  expect((await texts(r.file))[2]).toBe("The gate is shut at nine.");
+  expect(r.clashes).toMatchObject([{ base: GATE, theirs: null, now: "The gate is shut at nine.", stands: "now" }]);
+  expect(await texts((await joined({ base, theirs, now }, { prefer: "theirs" })).file)).toEqual([LOFT, NEEDLES, TAR]);
+  const back = await joined({ base, theirs: now, now: theirs }, { prefer: "theirs" });
+  expect(await texts(back.file)).toEqual([LOFT, NEEDLES, "The gate is shut at nine.", TAR]);
+});
+
+test("a change is taken back days later, and all that was written since stays", async () => {
+  const done = await changed(base, [
+    { line: await named(base, "swept"), text: "The loft is swept daily." },
+    { after: await named(base, "needles"), text: "The beam is tarred in May." },
+    { remove: await named(base, "tar") },
+  ]);
+  const later = (await changed(done.file, [{ line: await named(done.file, "loft"), text: "The large loft is swept daily, and the stair too." }])).file;
+  const [words, added, gone] = done.changes;
+  const back = (id: string | undefined): Promise<Joined> => joined({ base: done.file, theirs: base, now: later }, { only: [id ?? ""] });
+  expect(await texts((await back(words?.id)).file)).toEqual(["The large loft is swept weekly, and the stair too.", NEEDLES, "The beam is tarred in May.", GATE]);
+  expect(await texts((await back(added?.id)).file)).toEqual(["The large loft is swept daily, and the stair too.", NEEDLES, GATE]);
+  expect((await texts((await back(gone?.id)).file)).slice(-2)).toEqual([GATE, TAR]);
+  expect(await join({ base: done.file, theirs: base, now: later }, { author: "Ann Teal", only: ["zzzzzz"] })).toMatchObject({ ok: false, refused: [{ code: "change_unknown" }] });
+});
+
+test("tracked changes and comments of others in now stay, and those of theirs come under their own author", async () => {
+  const now = word(para(run("The loft is swept") + tracked("ins", 5, " well") + run(" weekly.")) + para(run(NEEDLES)));
+  const from = word(para(run(LOFT)) + para(run(NEEDLES)));
+  const theirs = word(para(run(LOFT)) + para(run("The needles are kept ") + tracked("del", 9, "dry") + tracked("ins", 10, "oiled") + run(".")));
+  const r = await joined({ base: from, theirs, now });
+  expect(await texts(r.file)).toEqual(["The loft is swept well weekly.", "The needles are kept oiled."]);
+  const pending = (await linesOf(r.file)).flatMap((l) => l.pending.map((p) => [p.kind, p.author, p.text]));
+  expect(pending).toEqual([["insertion", "Tove Berg", " well"], ["deletion", "Tove Berg", "dry"], ["insertion", "Tove Berg", "oiled"]]);
+});
+
+test("a tracked change is taken back by its id", async () => {
+  const done = await changed(base, [{ line: await named(base, "swept"), text: "The loft is swept daily." }, { remove: await named(base, "gate") }], { tracked: true });
+  const later = (await changed(done.file, [{ line: await named(done.file, "tar"), text: "The tar is kept in the yard." }], { tracked: false })).file;
+  const r = await joined({ base: done.file, theirs: base, now: later }, { only: [done.changes[0]?.id ?? ""] });
+  expect((await texts(r.file))[0]).toBe(LOFT);
+  expect((await linesOf(r.file)).flatMap((l) => l.pending.flatMap((p) => p.text || []))).toEqual([GATE]);
+});
+
+test("with tracked, what theirs did stands in the file as revisions, and rejecting them gives now", async () => {
+  const theirs = lines("The loft is swept daily.", "The beam is tarred in May.", NEEDLES, GATE);
+  const r = await joined({ base, theirs, now: base }, { tracked: true });
+  expect(await texts(r.file)).toEqual(await texts(theirs));
+  for (const c of r.changes) expect(c.revisions.length).toBeGreaterThan(0);
+  expect(partOf(r.file)).toContain('w:author="Ann Teal"');
+  const back = await changed(r.file, r.changes.map((c) => ({ reject: c.id })));
+  expect(await texts(back.file)).toEqual(await texts(base));
+});
+
+test("looks, a list, a link and a footnote come with the words", async () => {
+  const from = word(para(run(LOFT)) + para(run(NEEDLES)) + para(run(GATE)));
+  const theirs = word(
+    para(`<w:r><w:rPr><w:b/></w:rPr><w:t xml:space="preserve">The loft</w:t></w:r>${run(" is swept weekly.")}`, { props: '<w:jc w:val="center"/>' }) +
+      para(run(NEEDLES) + noteMark(3), { props: ITEM }) +
+      para(link("rIdA", run("The gate")) + run(" is shut at dusk.")),
+    { footnotes: { 3: "Mind the beam." }, links: { rIdA: "https://example.org/gate" } },
+  );
+  const now = word(para(run("The loft is swept weekly, by hand.")) + para(run(NEEDLES)) + para(run(GATE)) + para(run(TAR)), { footnotes: { 3: "Another note." } });
+  const r = await joined({ base: from, theirs, now });
+  const t = await texts(r.file);
+  expect(t[0]).toBe("[centered] **The loft** is swept weekly, by hand.");
+  expect(t[1]).toMatch(/^- ⟨1\.⟩ The needles are kept dry\.\[\^1\]$/u);
+  expect(t[2]).toBe("[The gate](https://example.org/gate) is shut at dusk.");
+  expect(t.at(-1)).toBe("[^1]: Mind the beam.");
+});
+
+test("rows and columns come over, and what now wrote in the table stays", async () => {
+  const from = word(table([["Boat", "Berth"], ["Tern", "9"], ["Skiff", "4"]]));
+  const theirs = word(table([["Boat", "Berth", "Fee"], ["Tern", "9", "27"], ["Gig", "2", "18"], ["Skiff", "4", "31"]]));
+  const now = word(table([["Boat", "Berth"], ["Tern", "11"], ["Skiff", "4"]]));
+  const r = await joined({ base: from, theirs, now });
+  expect((await texts(r.file)).slice(1)).toEqual(["| Boat | Berth | Fee |", "| Tern | 11 | 27 |", "| Gig | 2 | 18 |", "| Skiff | 4 | 31 |"]);
+  expect(r.clashes).toEqual([]);
+});
+
+test("a line that theirs moved is moved with what now wrote in it", async () => {
+  const theirs = lines(NEEDLES, GATE, TAR, LOFT);
+  const now = lines("The loft is swept daily.", NEEDLES, GATE, TAR);
+  const r = await joined({ base, theirs, now });
+  expect(await texts(r.file)).toEqual([NEEDLES, GATE, TAR, "The loft is swept daily."]);
+  expect(r.changes.map((c) => c.kind)).toEqual(["moved"]);
+});
+
+test("a reference shows the number its clause has in the file given back", async () => {
+  const clauses = (first: string): string =>
+    first + para(marked("_Ref1", 1, run("A berth may not be let.")), { props: ITEM }) + para(run("A breach of clause ") + field("REF _Ref1 \\r \\h", "1") + run(" ends the licence."));
+  const r = await joined({ base: word(clauses("")), theirs: word(clauses(para(run("Dues are paid monthly."), { props: ITEM }))), now: word(clauses("")) });
+  expect((await texts(r.file)).at(-1)).toContain('"2"');
+});
+
+test("the paper, a style and a page head come over", async () => {
+  const from = word(para(run("Loft rules"), { props: HEADING }) + para(run(LOFT)), { header: para(run("Boat club")) });
+  const wide = edited(from, "/word/document.xml", (xml) => xml.replace('w:w="11906" w:h="16838"', 'w:w="16838" w:h="11906"'));
+  const large = edited(wide, "/word/styles.xml", (xml) => xml.replace(/(w:styleId="Heading1"[^]*?<w:sz w:val=")\d+/u, "$190"));
+  const theirs = edited(large, "/word/header1.xml", (xml) => xml.replace("Boat club", "Rowing club"));
+  const now = edited(from, "/word/document.xml", (xml) => xml.replace("weekly", "daily"));
+  const r = await joined({ base: from, theirs, now });
+  const left = await compare(theirs, r.file);
+  expect(left.ok && brief(left.changes)).toEqual([["text", LOFT, "The loft is swept daily."]]);
+});

@@ -7,9 +7,11 @@ export { REWRITE_KEEPS } from "./words.ts";
 export {
   cellLook,
   keyOf,
+  ownLook,
   pagesLook,
   paraLook,
   rowLook,
+  runLooks,
   sideSaid,
   styleLooks,
   tableLook,
@@ -21,3 +23,4 @@ export {
   type Stretch,
   type Turn,
 } from "./look.ts";
+export { pairLines, type Item, type Paired, type UnitKind } from "./pair-lines.ts";
