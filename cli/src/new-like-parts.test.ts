@@ -88,13 +88,14 @@ const EXTRA: readonly Extra[] = [
   },
 ];
 
-/** The other file: two sections, the last's header with a tracked change and `more`, and the parts above. */
+/** The other file: two sections, a cover and what it covers, the last's header with a tracked change and `more`, and the parts above. */
 function other(more = ""): string {
   const file = wordFileWithParts(
     "Ledge survey.docx",
     [
       p(run("A survey of Fulmar Ledge.")),
       `<w:p><w:pPr><w:sectPr>${header("rIdA")}${PAGE}</w:sectPr></w:pPr></w:p>`,
+      p(run("Two people counted the birds on each side of the ledge from the first boat in the morning to the last one at night, and wrote down every nest that held an egg or a chick.")),
       p(`<w:hyperlink r:id="rIdMail">${run("Write to us")}</w:hyperlink>`),
       `<w:sectPr>${header("rIdB")}${PAGE}</w:sectPr>`,
     ].join(""),

@@ -52,7 +52,8 @@ function patternsOf(p: Place): Patterns {
 function plain(p: Place, v: string | number | { readonly date: string }, use: Usage): Shown | string {
   const { date, lid, number } = patternsOf(p);
   if (typeof v === "string") return { text: v, full: null };
-  if (typeof v === "number") return { text: number === null || number === "" ? plainNumber(v, use.lid) : pictured(v, number), full: null };
+  // Nothing less nothing is -0 to a program, and 0 to a reader.
+  if (typeof v === "number") return { text: number === null || number === "" ? plainNumber(v + 0, use.lid) : pictured(v + 0, number), full: null };
   // A day with its time shows it where the place's pattern leaves it to the language.
   const usual = v.date.includes("T") ? `${use.format} HH:mm` : use.format;
   const day = shownDate(v.date, date === null || date === "" ? usual : date, lid ?? use.lid);

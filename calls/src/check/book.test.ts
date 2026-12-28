@@ -27,10 +27,10 @@ test("sheets, rows and columns that do not show are told with their words, and e
 });
 
 test("notes on cells and places to fill in stand on their cells; a formula in brackets is no such place", async () => {
-  const noted = await change(book([{ name: "Hire", rows: [["Client", "[Client]"], ["Ion", "[M+H]"], ["Table", "[#Headers]"]] }]), [{ cell: "Hire!A1", comment: "Which one?" }], { author: "Tove Berg", now: new Date("2027-03-01T09:00:00Z") });
+  const noted = await change(book([{ name: "Hire", rows: [["Client", "[Client]"], ["Ion", "[M+H]"], ["Table", "[#Headers]"], ["Sum", "«The sum»"]] }]), [{ cell: "Hire!A1", comment: "Which one?" }], { author: "Tove Berg", now: new Date("2027-03-01T09:00:00Z") });
   if (!noted.ok) throw new Error(noted.refused[0]?.said);
   expect(await of(noted.file, "comment")).toMatchObject([{ author: "Tove Berg", text: "Which one?", settled: false, lines: ["Hire!A1"] }]);
-  expect(await of(noted.file, "open_place")).toMatchObject([{ name: "Client", mark: "[Client]", lines: ["Hire!B1"] }]);
+  expect(await of(noted.file, "open_place")).toMatchObject([{ name: "Client", mark: "[Client]", sure: true, lines: ["Hire!B1"] }, { name: "The sum", sure: false, lines: ["Hire!B4"] }]);
 });
 
 test("a link to a file, the workbook that a formula reads with the cells kept of it, and where data comes from are told once each", async () => {

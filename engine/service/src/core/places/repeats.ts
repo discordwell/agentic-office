@@ -2,10 +2,12 @@
 // the item of a repeating section of its name (w15:repeatingSection). A template that has the row ready several times
 // has it once: the list says how many there are.
 import { wAt } from "../revisions/write/xml.ts";
-import { child, children, type Named } from "../wml/index.ts";
+import { child, children, wVal, type Named } from "../wml/index.ts";
 import { elementRange, textContent, TOKEN, type XmlSplice } from "../xml/index.ts";
+import { endsLeft } from "./lines-gone.ts";
 import { folded } from "./marks.ts";
 import type { Place } from "./places.ts";
+import { cellsOf } from "./sums.ts";
 
 /** A list among the values. */
 export interface ListAsked {
@@ -127,13 +129,21 @@ export function repeatsIn(n: Named, places: readonly Place[], lists: readonly Li
         return list === null ? [] : [{ el, list }];
       });
   add(unitsOf(n, held((p) => p.row), places));
-  add(unitsOf(n, held((p) => (p.row >= 0 ? -1 : p.para)), places));
+  // Where a list has its rows in a table, a line of the text with fewer of its names is about something else: "Dear [Name],".
+  const names = (u: Unit): number => new Set(u.places.flatMap((p) => columnOf(p, u.list) ?? [])).size;
+  const most = new Map<ListAsked, number>();
+  for (const u of units) most.set(u.list, Math.max(most.get(u.list) ?? 0, names(u)));
+  const isFull = (u: Unit): boolean => u.places.some((p) => columnIn(p, u.list, u.list.columns)?.full === true);
+  add(unitsOf(n, held((p) => (p.row >= 0 ? -1 : p.para)), places).filter((u) => names(u) >= (most.get(u.list) ?? 0) || isFull(u)));
   return units;
 }
 
-/** What goes with a list of no rows: the table that is left without a row, and the words alone of a paragraph that its cell, its box or its section needs. */
-export function emptied(n: Named, u: Unit): XmlSplice {
-  if (n.name[u.first] === "w:p") return withoutParagraphs(n, u);
+/**
+ * What goes with a list of no rows: the table that is left without a row, and the words alone of a paragraph that its
+ * cell, its box or its section needs, or that parts two tables. `isListed`: whether an element is another list's.
+ */
+export function emptied(n: Named, u: Unit, isListed: (el: number) => boolean): XmlSplice[] {
+  if (n.name[u.first] === "w:p") return [withoutParagraphs(n, u)];
   // A control round the row alone goes with it.
   let [el, { from, to }] = [u.first, { from: u.from, to: u.to }];
   for (let up = n.t.parent[el] ?? -1; n.name[up] === "w:sdtContent"; up = n.t.parent[el] ?? -1) {
@@ -144,19 +154,42 @@ export function emptied(n: Named, u: Unit): XmlSplice {
   const table = n.t.parent[el] ?? -1;
   if (n.name[table] !== "w:tbl") {
     const alone = !["w:body", "w:sdtContent"].includes(n.name[table] ?? "") && !children(n, table).some((c) => n.name[c] === "w:p");
-    return { from, to, text: alone && n.name[el] !== "w:tr" ? `<${wAt(n.t, el).el("p")}/>` : "" };
+    return [{ from, to, text: `${alone && n.name[el] !== "w:tr" ? `<${wAt(n.t, el).el("p")}/>` : ""}${endsLeft(n, from, to)}` }];
   }
   const others = children(n, table).some((c) => ["w:tr", "w:sdt"].includes(n.name[c] ?? "") && ((n.t.start[c] ?? 0) < from || (n.t.start[c] ?? 0) >= to));
-  return others ? { from, to, text: "" } : { ...elementRange(n.t, table), text: "" };
+  const whole = elementRange(n.t, table);
+  if (!others) return [{ ...whole, text: endsLeft(n, whole.from, whole.to) }];
+  return [{ from, to, text: endsLeft(n, from, to) }, ...mergedOn(n, table, from, to, isListed)];
+}
+
+/** The cells that a row which goes holds for those under it, merged into one, put into the first row that stays. */
+function mergedOn(n: Named, table: number, from: number, to: number, isListed: (el: number) => boolean): XmlSplice[] {
+  const start = (el: number): number => n.t.start[el] ?? 0;
+  const rows = children(n, table).filter((c) => n.name[c] === "w:tr");
+  const next = rows.find((r) => start(r) >= to);
+  if (next === undefined || isListed(next)) return [];
+  const merge = (cell: number): string | null => ((el) => (el < 0 ? null : (wVal(n, el) ?? "continue")))(child(n, child(n, cell, "w:tcPr"), "w:vMerge"));
+  const below = cellsOf(n, next);
+  return rows
+    .filter((r) => start(r) >= from && start(r) < to)
+    .flatMap((r) => cellsOf(n, r))
+    .flatMap((c): XmlSplice[] => {
+      const under = merge(c.el) === "restart" ? below.find((b) => b.at === c.at && merge(b.el) === "continue") : undefined;
+      const own = elementRange(n.t, c.el);
+      return under === undefined ? [] : [{ ...elementRange(n.t, under.el), text: n.t.source.slice(own.from, own.to) }];
+    });
 }
 
 function withoutParagraphs(n: Named, u: Unit): XmlSplice {
   const kin = children(n, n.t.parent[u.first] ?? -1);
   const own = kin.filter((c) => (n.t.start[c] ?? 0) >= u.from && (n.t.start[c] ?? 0) < u.to && n.name[c] === "w:p");
   const others = kin.some((c) => n.name[c] === "w:p" && !own.includes(c));
+  // Two tables with nothing between them are one, and a cell that ends in a table is no cell.
+  const [before, after] = [kin.findLast((c) => (n.t.start[c] ?? 0) < u.from && !NOTHING.has(n.name[c] ?? "")), kin.find((c) => (n.t.start[c] ?? 0) >= u.to && !NOTHING.has(n.name[c] ?? ""))];
+  const parts = n.name[before ?? -1] === "w:tbl" && n.name[after ?? -1] !== "w:p";
   const ends = own.find((c) => child(n, child(n, c, "w:pPr"), "w:sectPr") >= 0);
-  const stays = ends ?? (others ? undefined : own[0]);
-  if (stays === undefined) return { from: u.from, to: u.to, text: "" };
+  const stays = ends ?? (others && !parts ? undefined : own[0]);
+  if (stays === undefined) return { from: u.from, to: u.to, text: endsLeft(n, u.from, u.to) };
   const { from, to } = elementRange(n.t, stays);
   if (n.t.kind[stays] === TOKEN.empty) return { from: u.from, to: u.to, text: n.t.source.slice(from, to) };
   const pPr = child(n, stays, "w:pPr");

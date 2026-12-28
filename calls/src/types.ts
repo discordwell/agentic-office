@@ -424,7 +424,7 @@ export interface OpenPlace {
   readonly place: "field" | "merge" | "typed";
   /** It as it stands: "[Client]", a field's hint, "……". */
   readonly mark: string;
-  /** False: words in brackets that read as an editor's, "[sic]", or as a clause that somebody may choose. */
+  /** False: words in brackets that read as an editor's, "[sic]", or as a clause that somebody may choose, and words between « and », which may be a quotation. */
   readonly sure: boolean;
   readonly count: number;
   /** The lines it stands on, as `read` names them. */

@@ -108,11 +108,7 @@ export function withoutLostNotes(before: OpenDocument, doc: OpenDocument): { rea
   const keys = new Set((["fn", "en"] as const).flatMap((kind) => [...had[kind]].filter((id) => !has[kind].has(id)).map((id) => `${kind}:${id}`)));
   if (keys.size === 0) return { doc, keys };
   const pass: Pass = { doc, survivors: new Map() };
-  notePass(pass, had, (d, part, text) => {
-    const r = replaceParts(d, [{ part, text }]);
-    if (!r.ok) throw new RangeError(`${part}: ${r.refusal.detail}`);
-    return r.doc;
-  });
+  notePass(pass, had, plainly);
   return { doc: pass.doc, keys };
 }
 
@@ -155,6 +151,19 @@ export const commentsBefore = (doc: OpenDocument): CommentsBefore => ({
   named: referredComments(doc),
   referenced: commentIds(doc, REFERENCES),
 });
+
+const plainly: PartWriter = (doc, part, text) => {
+  const r = replaceParts(doc, [{ part, text }]);
+  if (!r.ok) throw new RangeError(`${part}: ${r.refusal.detail}`);
+  return r.doc;
+};
+
+/** `doc` without the notes and the comments that `before` refers to and it no more, as where rows of a table went. */
+export function withoutLostRemarks(before: OpenDocument, doc: OpenDocument): OpenDocument {
+  const pass: Pass = { doc: withoutLostNotes(before, doc).doc, survivors: new Map() };
+  commentPass(pass, commentsBefore(before), plainly);
+  return pass.doc;
+}
 
 /** The comments whose reference, or whose last marker, the decision removed, each with the replies under it. */
 function droppedComments(doc: OpenDocument, before: CommentsBefore): Set<string> {

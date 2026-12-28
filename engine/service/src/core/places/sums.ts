@@ -17,7 +17,7 @@ interface Cell {
 
 const wordsOf = (atoms: readonly Atom[]): string => atoms.flatMap((a) => (a.kind === "text" ? [a.text] : [])).join("");
 
-function cellsOf(n: Named, row: number): Cell[] {
+export function cellsOf(n: Named, row: number): Cell[] {
   let at = 0;
   return children(n, row)
     .flatMap((c) => (n.name[c] === "w:sdt" ? children(n, child(n, c, "w:sdtContent")) : [c]))
@@ -36,16 +36,17 @@ const rowsOf = (n: Named, table: number): number[] =>
 
 const placesIn = (amounts: readonly string[]): number => Math.max(0, ...amounts.map((t) => /[.,](\d{1,2})(?!\d)\D*$/u.exec(t)?.[1]?.length ?? 0));
 
-/** The amounts next to a cell on the side its formula names, as far as the first empty one. */
-function amounts(cells: readonly (string | undefined)[]): string[] {
+/** The amounts next to a cell on the side its formula names, as far as the first empty one, where Word stops too; `short`: whether there are more behind that. */
+function amounts(cells: readonly (string | undefined)[]): { readonly found: string[]; readonly short: boolean } {
   const until = cells.findIndex((t) => t === undefined || t.trim() === "");
-  return cells.slice(0, until < 0 ? cells.length : until).flatMap((t) => (t !== undefined && /\d/u.test(t) && amountOf(t) !== null ? [t] : []));
+  const among = (some: readonly (string | undefined)[]): string[] => some.flatMap((t) => (t !== undefined && /\d/u.test(t) && amountOf(t) !== null ? [t] : []));
+  return { found: among(cells.slice(0, until < 0 ? cells.length : until)), short: until >= 0 && among(cells.slice(until)).length > 0 };
 }
 
-/** The splices that bring each sum of the tables up to date, and how many other formulas stay as they were. */
-export function sumsIn(n: Named, tables: readonly number[], lid: string): { readonly splices: readonly XmlSplice[]; readonly left: number } {
+/** The splices that bring each sum of the tables up to date, how many other formulas stay as they were, and how many sums stop at an empty cell before the last amount. */
+export function sumsIn(n: Named, tables: readonly number[], lid: string): { readonly splices: readonly XmlSplice[]; readonly left: number; readonly short: number } {
   const words = new Words(n);
-  let left = 0;
+  let [left, stopped] = [0, 0];
   for (const table of tables) {
     const rows = rowsOf(n, table).map((r) => cellsOf(n, r));
     rows.forEach((row, r) =>
@@ -61,7 +62,8 @@ export function sumsIn(n: Named, tables: readonly number[], lid: string): { read
           return;
         }
         const beside = side === "LEFT" ? row.slice(0, c).reverse() : rows.slice(0, r).reverse().map((x) => x.find((o) => o.at === cell.at));
-        const found = amounts(beside.map((x) => x?.text));
+        const { found, short } = amounts(beside.map((x) => x?.text));
+        if (short) stopped += 1;
         const sum = found.reduce((s, t) => s + (amountOf(t) ?? 0), 0);
         const picture = switchOf(code, "#");
         const places = placesIn(found);
@@ -70,5 +72,5 @@ export function sumsIn(n: Named, tables: readonly number[], lid: string): { read
       }),
     );
   }
-  return { splices: words.splices(), left };
+  return { splices: words.splices(), left, short: stopped };
 }
