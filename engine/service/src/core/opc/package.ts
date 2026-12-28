@@ -156,16 +156,31 @@ const LAST = 16;
 /** Those packages, each read whole as it opened, for as long as something else holds them, and the bytes each owns. */
 let last: readonly WeakRef<OpenDocument>[] = [];
 const OWNED = new WeakMap<OpenDocument, Uint8Array>();
+/** The bytes nobody writes into any more, which a package opened from them keeps as they are. */
+const STILL = new WeakSet<Uint8Array>();
+/** What a package opened from a write of ours was written as: saved again, it is those bytes. */
+const WRITTEN = new WeakMap<OpenDocument, Uint8Array>();
 
 const sameLimits = (a: OpenLimits, b: OpenLimits): boolean =>
   a.maxEntries === b.maxEntries && a.maxPartBytes === b.maxPartBytes && a.maxTotalBytes === b.maxTotalBytes && a.maxRatio === b.maxRatio;
+
+const isSame = (own: Uint8Array, bytes: Uint8Array): boolean =>
+  own === bytes || (own.length === bytes.length && Buffer.compare(own, bytes) === 0);
+
+/** These bytes for whoever keeps them, and writes nothing into them: those one of the packages opened last has, or a copy. */
+export function keptBytes(bytes: Uint8Array): Uint8Array {
+  const owned = last.map((r) => r.deref()).map((doc) => (doc === undefined ? undefined : OWNED.get(doc)));
+  const kept = owned.find((own) => own !== undefined && isSame(own, bytes)) ?? new Uint8Array(bytes);
+  STILL.add(kept);
+  return kept;
+}
 
 /** The package these very bytes opened as under these limits, where it is one of the last and of a kind in accept. */
 export function openedBefore(bytes: Uint8Array, limits: OpenLimits, accept: readonly PackageKind[]): OpenDocument | undefined {
   const held = last.flatMap((r) => r.deref() ?? []);
   const had = held.find((doc) => {
     const [own, m] = [OWNED.get(doc), model(doc)];
-    return own !== undefined && accept.includes(m.kind) && sameLimits(m.limits, limits) && own.length === bytes.length && Buffer.compare(own, bytes) === 0;
+    return own !== undefined && accept.includes(m.kind) && sameLimits(m.limits, limits) && isSame(own, bytes);
   });
   if (had !== undefined) last = [had, ...held.filter((doc) => doc !== had)].map((doc) => new WeakRef(doc));
   return had;
@@ -188,7 +203,7 @@ export function openPackage(
   const had = meter === undefined ? openedBefore(bytes, limits, accept) : undefined;
   if (had !== undefined) return { ok: true, doc: had };
   // The document keeps views into these bytes, so it owns a copy and stays a value whatever the caller does next.
-  const own = new Uint8Array(bytes);
+  const own = STILL.has(bytes) ? bytes : new Uint8Array(bytes);
   const opened = openedAnew(own, limits, accept, meter ?? workMeter(), before ?? (() => null));
   if (meter === undefined && opened.ok && TOKENIZED_AT_OPEN.has(model(opened.doc).kind)) {
     OWNED.set(opened.doc, own);
@@ -368,8 +383,19 @@ export function assemble(
   return { ok: true, doc: m as unknown as OpenDocument };
 }
 
+/** `doc` written and opened again, by `before` as openPackage says. */
+export function openedAsWritten(doc: OpenDocument, limits: OpenLimits, before: ReadBefore): OpenResult {
+  const bytes = savePackage(doc);
+  STILL.add(bytes);
+  const opened = openPackage(bytes, limits, [model(doc).kind], undefined, before);
+  if (opened.ok) WRITTEN.set(opened.doc, bytes);
+  return opened;
+}
+
 /** Writes the package. An entry that was not edited is copied as the raw bytes it was read as. */
 export function savePackage(doc: OpenDocument, meter?: WorkMeter): Uint8Array {
+  const written = meter === undefined ? WRITTEN.get(doc) : undefined;
+  if (written !== undefined) return new Uint8Array(written);
   const m = model(doc);
   const entries = m.slots.map((s): WriteEntry =>
     s.data === null && s.entry !== null

@@ -30,6 +30,9 @@ const OTHER_FORMATS: ReadonlySet<PackageRefusal["reason"]> = new Set([
 ]);
 const isZip = (bytes: Uint8Array): boolean => bytes[0] === 0x50 && bytes[1] === 0x4b;
 
+/** So many bytes a file held open takes for each character of its XML, with its lines and what else is made of it. */
+const HELD = 8;
+
 /** A Word file held open. */
 export interface WordFile {
   readonly open: OpenFile;
@@ -50,7 +53,7 @@ function openedAnew(open: OpenFile): Opened {
   const { bytes } = open;
   const read = openPackage(bytes, DEFAULT_LIMITS);
   if (read.ok) {
-    for (const p of packageParts(read.doc)) open.weight += p.xml?.text.length ?? 0;
+    for (const p of packageParts(read.doc)) open.weight += HELD * (p.xml?.text.length ?? 0);
     return { ok: true, file: { open, id: newId<"file">({ now: () => new Date(0) }, ENTROPY), doc: read.doc } };
   }
   const { reason, detail } = read.refusal;
