@@ -15,7 +15,7 @@ export {
   type GraphName,
   type StructuredRef,
 } from "./graph.ts";
-export { Forms, formKey, movesTo, type FormulaForm } from "./forms.ts";
+export { FormAbove, Forms, formKey, movesTo, type FormulaForm } from "./forms.ts";
 export { givesCount } from "./counting.ts";
 export { misplaced } from "./grammar.ts";
 export { functionName, shownFormula, storedFormula, unprefixedIn } from "./prefixes.ts";

@@ -3,7 +3,7 @@
 import { whyNot, type Problem, type SheetEdit } from "@agentic-office/service/ao/xlsx";
 import { saveBook, type Files, type Saved } from "@agentic-office/service/folder/xlsx";
 import { pivotsText } from "@agentic-office/contracts";
-import { formulaCells, type AsOfWhat } from "@agentic-office/service/core/calc";
+import { cellsWithout, type AsOfWhat } from "@agentic-office/service/core/calc";
 import type { WorkbookModel } from "@agentic-office/service/core/sml";
 import { callUnread } from "../asked.ts";
 import { parseA1, type SheetKey } from "@agentic-office/types";
@@ -89,7 +89,7 @@ async function anew(file: Uint8Array, book: Book, { was: before, at, writing, no
   };
   const { changes, anew: others } = after === before ? { changes: [], anew: [] } : changesOf({ before, after, written: [], editOf: () => undefined, cuts: [], named: new Map(), habits: writing.reader.habits, empty: why });
   const { model } = after.book;
-  const valueless = new Set(formulaCells(model).flatMap((c) => (c.cached === null ? [placeOf(model, c.at)] : [])));
+  const valueless = new Set(cellsWithout(model).map((c) => placeOf(model, c.at)));
   const [first, ...more] = [...older.keys()].filter((at) => !valueless.has(at));
   const kept: Note[] = first === undefined ? [] : [{ code: "values_kept", line: null, said: `${more.length === 0 ? `The formula in ${first} keeps` : `${more.length + 1} formulas keep`} the value the file has${more.length === 0 ? "" : `, the first in ${first}`}: ${why(first).said}` }];
   const notes = [...known, ...kept, ...workedOutAnew(others), ...valuesMissing(model, changes), ...(after === before ? [] : [...macroNotes(book.doc, changes, []), ...signatureNotes(book.doc)])];
@@ -196,10 +196,7 @@ function workedOutAnew([first, ...more]: readonly string[]): Note[] {
 /** The formulas of the file given back that no value stands for and no change tells of. */
 function valuesMissing(model: WorkbookModel, changes: readonly BookChange[]): Note[] {
   const told = new Set(changes.flatMap((c) => (c.empty === undefined ? [] : [addressOf(c.sheet ?? "", c.cells ?? "")])));
-  const missing = formulaCells(model).flatMap((c) => {
-    const at = c.cached === null ? placeOf(model, c.at) : null;
-    return at === null || told.has(at) ? [] : [at];
-  });
+  const missing = cellsWithout(model).map((c) => placeOf(model, c.at)).filter((at) => !told.has(at));
   const [first, ...more] = missing;
   if (first === undefined) return [];
   const who = more.length === 0 ? `The formula in ${first} has no value in the file` : `${missing.length} formulas have no value in the file, the first in ${first}`;

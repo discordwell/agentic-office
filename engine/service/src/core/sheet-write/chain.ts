@@ -2,7 +2,7 @@
 // unchanged. When a formula cell is added, removed or moved, the part goes with its relationship and its
 // content-type override, and Excel rebuilds it. The chain is never patched: no source documents its order rule.
 import type { OpenDocument } from "@agentic-office/contracts";
-import type { PartName } from "@agentic-office/types";
+import type { PartName, SheetKey } from "@agentic-office/types";
 import {
   CONTENT_TYPES_PART,
   packagePart,
@@ -10,7 +10,7 @@ import {
   relationshipsPartOf,
   type PartEdit,
 } from "../opc/index.ts";
-import type { WorkbookModel } from "../sml/index.ts";
+import { cellsOfRows, sameFormulaCells, type CellStore, type WorkbookModel } from "../sml/index.ts";
 import {
   attributesOf,
   childElements,
@@ -25,20 +25,11 @@ export interface ChainDrop {
   readonly edits: readonly PartEdit[];
 }
 
-/** Every formula cell, by sheet key and address, but for those in a piece of rows that `other` has too. */
-function formulaCells(model: WorkbookModel, other: WorkbookModel): Set<string> {
-  const out = new Set<string>();
-  const shared = new Set(other.sheets.flatMap((s) => s.cells.parts));
-  for (const s of model.sheets)
-    for (const p of s.cells.parts)
-      if (!shared.has(p)) for (const r of p.rowNumbers()) for (const c of p.row(r)) if (c.formula !== null) out.add(`${String(s.key)}!${r},${c.at.col}`);
-  return out;
-}
-
-function sameSet(a: ReadonlySet<string>, b: ReadonlySet<string>): boolean {
-  if (a.size !== b.size) return false;
-  for (const k of a) if (!b.has(k)) return false;
-  return true;
+/** Whether the workbooks have their formulas in the same cells of the same sheets. */
+function sameCells(a: WorkbookModel, b: WorkbookModel): boolean {
+  const none = cellsOfRows(new Map());
+  const on = (m: WorkbookModel, key: SheetKey): CellStore => m.sheets.find((s) => s.key === key)?.cells ?? none;
+  return [...new Set([...a.sheets, ...b.sheets].map((s) => s.key))].every((key) => sameFormulaCells(on(a, key), on(b, key)));
 }
 
 /** The root's children whose attribute `name` reads `value`, removed. */
@@ -60,7 +51,7 @@ export function chainDrop(
 ): ChainDrop | null {
   const rel = relationshipsOf(doc, after.part).find((r) => r.type.endsWith("/calcChain"));
   if (rel === undefined || rel.part === null) return null;
-  if (sameSet(formulaCells(before, after), formulaCells(after, before))) return null;
+  if (sameCells(before, after)) return null;
   const part = rel.part;
   const edits: PartEdit[] = [];
   const relsName = relationshipsPartOf(after.part);

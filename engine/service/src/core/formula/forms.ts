@@ -4,6 +4,7 @@ import { MAX_COLS, MAX_ROWS } from "@agentic-office/types";
 import { readTokens, UNPARSED } from "./read.ts";
 import { scanStructured } from "./lex.ts";
 import { relativeTokens } from "./relative.ts";
+import { isWrittenIn, rowPattern, type RowPattern } from "./rows-named.ts";
 import type { Corner, Tokens } from "./syntax.ts";
 import { tokenizeFormula } from "./tokens.ts";
 import type { CellPos } from "./translate.ts";
@@ -132,6 +133,32 @@ function rowsNamed({ list }: Tokens, at: CellPos): FormulaForm["rows"] {
 export const movesTo = ({ reach }: FormulaForm, { row, col }: CellPos): boolean =>
   reach !== null && row - reach.up >= 1 && row + reach.down <= MAX_ROWS && col - reach.left >= 1 && col + reach.right <= MAX_COLS;
 
+/** So many formulas of one form in a row, after which a column's next is held against them. */
+const ENOUGH = 2;
+
+/** Forms down one column: a formula that is the one above with its own rows in it is of its form, and is not gone through. */
+export class FormAbove {
+  readonly #forms: Forms;
+  #last: FormulaForm | null = null;
+  #times = 0;
+  #pattern: RowPattern | null = null;
+
+  constructor(forms: Forms) {
+    this.#forms = forms;
+  }
+
+  of(stored: string, at: CellPos): FormulaForm {
+    if (this.#last !== null && this.#pattern !== null && isWrittenIn(this.#pattern, at.row, stored)) return this.#last;
+    const form = this.#forms.of(stored, at);
+    if (form !== this.#last) [this.#last, this.#times, this.#pattern] = [form, 0, null];
+    if (++this.#times === ENOUGH && form.parsed) {
+      const t = tokenizeFormula(stored);
+      this.#pattern = t.ok ? rowPattern(t.tokens, at.row) : null;
+    }
+    return form;
+  }
+}
+
 /** The forms met in one workbook. */
 export class Forms {
   readonly #names: SheetNames;
@@ -141,6 +168,11 @@ export class Forms {
 
   constructor(names: SheetNames) {
     this.#names = names;
+  }
+
+  /** The form of the formula right above, or above some others, in a column: most often that of the next one too. */
+  above(): FormAbove {
+    return new FormAbove(this);
   }
 
   of(stored: string, at: CellPos): FormulaForm {

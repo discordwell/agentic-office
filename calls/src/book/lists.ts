@@ -35,7 +35,8 @@ function formulaDown(sheet: SheetModel, col: number, first: number, last: number
   formsDown(sheet.cells, col, first, last, (f) => {
     if ((f.form?.relative ?? f.cell().formula?.relative) === relative) alike++;
   });
-  return alike === Math.max(1, last - first + 1) ? c.input.text : null;
+  // A table with headings alone has no row yet, and its formula stands where the first will.
+  return alike === Math.max(0, last - first + 1) ? c.input.text : null;
 }
 
 function ofTable(model: WorkbookModel, sheet: SheetModel, t: TableModel): List {

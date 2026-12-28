@@ -4,8 +4,8 @@
 // data-table and pivot cells. Members hold results, not input.
 import { ERROR_VALUES } from "@agentic-office/contracts";
 import { emptiedToo } from "@agentic-office/contracts/marks";
-import type { Area, CellAt, RangeAt, SheetKey, XfIndex } from "@agentic-office/types";
-import type { Forms, FormulaForm, SheetNames } from "../formula/index.ts";
+import { MAX_COLS, type Area, type CellAt, type RangeAt, type SheetKey, type XfIndex } from "@agentic-office/types";
+import type { FormAbove, Forms, FormulaForm, SheetNames } from "../formula/index.ts";
 import { later } from "../later.ts";
 import type { TextPiece } from "../xml/pieces.ts";
 import { FileCell, type CellSource } from "./cell.ts";
@@ -246,9 +246,13 @@ class PieceCells implements CellRows, CellSource {
     const { columns, around } = this;
     const places = new Map<FormulaForm, number[]>();
     const all: (readonly [number, FormulaForm])[] = [];
+    const above = new Map<number, FormAbove>();
     for (const [n, f] of columns.formulas) {
       if (f.t === "dataTable") continue;
-      const { form } = formOf(f, { sheet: around.sheet, row: rowOf(columns, n), col: columns.cols[n] ?? 0 }, around.forms, around.masters);
+      const at = { sheet: around.sheet, row: rowOf(columns, n), col: columns.cols[n] ?? 0 };
+      let column = above.get(at.col);
+      if (column === undefined) above.set(at.col, (column = around.forms.above()));
+      const form = f.text === "" ? formOf(f, at, around.forms, around.masters).form : column.of(f.text, at);
       all.push([n, form]);
       const had = places.get(form);
       if (had === undefined) places.set(form, [n]);
@@ -369,15 +373,57 @@ class SheetCells implements CellStore {
   }
 }
 
+/** Whether two stores hold their formulas in the same cells; a piece that both have is passed over. */
+export function sameFormulaCells(a: CellStore, b: CellStore): boolean {
+  if (a === b) return true;
+  const both = new Set(a.parts).intersection(new Set(b.parts));
+  function* places({ parts }: CellStore): Generator<number> {
+    for (const p of parts) {
+      if (both.has(p)) continue;
+      const { columns: c } = p;
+      if (c === undefined) for (const r of p.rowNumbers()) for (const x of p.row(r)) if (x.formula !== null) yield r * (MAX_COLS + 1) + x.at.col;
+      if (c !== undefined) for (let k = 0; k < c.rows.length; k++) for (let n = c.first[k] ?? 0; n < (c.first[k + 1] ?? 0); n++) if (((c.kinds[n] ?? 0) & FORMULA) !== 0) yield (c.rows[k] ?? 0) * (MAX_COLS + 1) + (c.cols[n] ?? 0);
+    }
+  }
+  const [x, y] = [places(a), places(b)];
+  for (;;) {
+    const [p, q] = [x.next(), y.next()];
+    if (p.done === true || q.done === true) return p.done === q.done;
+    if (p.value !== q.value) return false;
+  }
+}
+
+/** The first text typed in a row that is not empty; undefined for none. */
+export function firstTyped(cells: CellStore, row: number): string | undefined {
+  const p = cells.parts[cells.pieceOf(row)];
+  const { columns: c, strings } = p ?? {};
+  if (p === undefined || c === undefined || strings === undefined || p.isPlain !== true) {
+    const cell = cells.row(row).find((x) => x.role !== "pivot_cell" && x.formula === null && x.input.kind === "text" && x.input.s !== "");
+    return cell?.input.kind === "text" ? cell.input.s : undefined;
+  }
+  const k = c.rowAt(row);
+  for (let n = k < 0 ? Infinity : (c.first[k] ?? 0); n < (c.first[k + 1] ?? 0); n++) {
+    const [kind, v] = [c.kinds[n] ?? 0, c.values[n] ?? 0];
+    const text = (kind & FORMULA) !== 0 ? undefined : (kind & HOLDS_BITS) === HOLDS.text ? c.texts[v] : (kind & HOLDS_BITS) === HOLDS.shared ? strings.text(v) : undefined;
+    if (text !== undefined && text !== "") return text;
+  }
+  return undefined;
+}
+
 /** The places of a piece's formulas, by their column. */
 const formulaPlaces = (p: CellRows, c: Columns): ReadonlyMap<number, readonly number[]> =>
   once(p, "formula places", [], () => Map.groupBy([...c.formulas.keys()].sort((a, b) => a - b), (n) => c.cols[n] ?? 0));
 
-/** The formula cells of a piece that are written so in the file, "shared" or as an "array", in order: no other is made. */
-export const formulasOfKind = (p: CellRows, kind: "shared" | "array"): readonly CellModel[] =>
+const KINDS = {
+  shared: (f: FormulaInfo): boolean => f.shared !== null,
+  array: (f: FormulaInfo): boolean => f.spill !== null,
+  dataTable: (f: FormulaInfo): boolean => f.storage === "data_table",
+};
+/** The formula cells of a piece that are written so in the file, in order: no other is made. */
+export const formulasOfKind = (p: CellRows, kind: keyof typeof KINDS): readonly CellModel[] =>
   once(p, kind, [], () => {
     const { columns } = p;
-    if (columns === undefined || p.cell === undefined) return p.rowNumbers().flatMap((r) => p.row(r).filter((c) => c.formula != null && (kind === "shared" ? c.formula.shared !== null : c.formula.spill !== null)));
+    if (columns === undefined || p.cell === undefined) return p.rowNumbers().flatMap((r) => p.row(r).filter((c) => c.formula != null && KINDS[kind](c.formula)));
     return [...columns.formulas].flatMap(([n, f]) => (f.t === kind ? [n] : [])).sort((a, b) => a - b).map((n) => p.cell?.(n) as CellModel);
   });
 

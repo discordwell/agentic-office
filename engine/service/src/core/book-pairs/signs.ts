@@ -2,7 +2,7 @@
 // value to the 15 digits Excel keeps, a text whatever its line ends, a formula only that it is one, since what it reads
 // moves with the rows.
 import { MAX_ROWS } from "@agentic-office/types";
-import { eachPart, FORMULA as FORMULA_KIND, HOLDS, HOLDS_BITS, isWith, once, type CellInput, type CellModel, type CellRows, type CellStore, type SheetModel } from "../sml/index.ts";
+import { eachPart, firstTyped, FORMULA as FORMULA_KIND, HOLDS, HOLDS_BITS, isWith, once, type CellInput, type CellModel, type CellRows, type CellStore, type SheetModel } from "../sml/index.ts";
 
 /** A formula's sign, which tells no row from another. */
 export const FORMULA = "=";
@@ -77,11 +77,8 @@ export function lineAt(s: SheetModel, n: number): Line | undefined {
 }
 /** Whether two rows begin with one word: the sign of the first typed text of each. */
 export function beginAlike(a: SheetModel, n: number, b: SheetModel, m: number): boolean {
-  const word = (s: SheetModel, row: number): string | undefined => {
-    const c = s.cells.row(row).find((x) => x.formula === null && x.input.kind === "text" && x.input.s !== "");
-    return c === undefined ? undefined : signOf(c);
-  };
-  return word(a, n) === word(b, m);
+  const [x, y] = [firstTyped(a.cells, n), firstTyped(b.cells, m)];
+  return x === y || (x !== undefined && y !== undefined && textSign(x) === textSign(y));
 }
 
 /** One line of a sheet, a row or a column, by the signs of its cells along it. */

@@ -127,6 +127,11 @@ test("the cells of a part are those of its rows, though the line that heads thei
   expect(down.cells.length).toBe((await reading(file)).cells.length);
 });
 
+test("a table that has headings and no row yet is told with the formula that stands under them", async () => {
+  const file = book([{ name: "Dues", rows: [["Boat", "Fee", "Twice"], [null, null, { f: "B2*2", v: 0 }]], table: { name: "Boats", ref: "A1:C1", columns: ["Boat", "Fee", "Twice"] } }]);
+  expect((await reading(file)).lists.map((l) => l.headings.map((h) => h.formula))).toEqual([[null, null, "=B2*2"]]);
+});
+
 test("one list is read as data by its headings, some of its rows, with no line or cell beside", async () => {
   const file = book([{ name: "Dues", rows: [["No.", "Boat", "Due", "Fee", "Fee"], ["A-1", "Gig", { v: 46480, s: DAY }, 27, { f: "D2*2", v: 54 }], ["A-2", "Punt", null, 30, { f: "D3*2", v: 60 }], ["A-3", "gig ", null, 9, { f: "D4*2", v: 18 }], ["All", null, null, { f: "SUM(D2:D4)", v: 66 }]] }]);
   const rows = async (options: ReadOptions): Promise<unknown> => {

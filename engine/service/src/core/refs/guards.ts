@@ -8,7 +8,7 @@ import { formatA1, MAX_COLS, MAX_ROWS, type CellAt } from "@agentic-office/types
 import { regionAt, rowLabel } from "../regions/find-hits.ts";
 import { isFilled } from "../regions/grid.ts";
 import { shownText } from "../regions/shown.ts";
-import type { SheetModel, WorkbookModel } from "../sml/index.ts";
+import { formulasOfKind, type SheetModel, type WorkbookModel } from "../sml/index.ts";
 import { shownAt, writableSheet } from "../sheet-ops/context.ts";
 import { splitArray } from "./refusals.ts";
 import { crosses } from "./span.ts";
@@ -142,8 +142,8 @@ function columnsOf(sheet: SheetModel): number[] {
 
 /** A legacy array, a spill or a data table the line cuts. */
 export function splitProblem(sheet: SheetModel, c: HolderChange): RefusalReason | null {
-  for (const r of sheet.cells.rowNumbers())
-    for (const cell of sheet.cells.row(r)) {
+  for (const p of sheet.cells.parts)
+    for (const cell of [...formulasOfKind(p, "array"), ...formulasOfKind(p, "dataTable")].sort((a, b) => a.at.row - b.at.row || a.at.col - b.at.col)) {
       const f = cell.formula;
       const area = f?.spill ?? f?.dataTable?.ref ?? null;
       if (area === null || (area.top === area.bottom && area.left === area.right)) continue;
