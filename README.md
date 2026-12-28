@@ -1243,6 +1243,11 @@ installed. The first time, macOS asks whether the terminal may control the progr
 other apps' data. A workbook that may hold macros (`.xlsm`) is not opened in Excel. On Windows, `ao` does not ask Office
 yet.
 
+A drawing shows letters only where a typeface for them is in the file or on the machine. Where a PDF names a font that it
+does not hold, `ao look` draws its letters with a typeface of the machine and says which. Letters that nothing here draws
+are named beside the pages, as "2 lines of page 1 lack letters in the drawing": they are in the file, and only the drawing
+lacks them. The same is said of Word files, workbooks and decks, where LibreOffice puts a box or a gap in their place.
+
 ## Build from source
 
 You need pnpm, at the version that `packageManager` in `package.json` names. pnpm installs the Node.js version that
