@@ -3,6 +3,7 @@
 // part is packed as depends on its bytes alone.
 import { createHash } from "node:crypto";
 import { constants, deflateRawSync } from "node:zlib";
+import { emptiedToo } from "@agentic-office/contracts/marks";
 
 /** A piece is at least so long, and a part not much longer is packed whole. */
 const PIECE = 1 << 17;
@@ -16,6 +17,7 @@ const HELD = 1 << 23;
 let late = new Map<string, Uint8Array>();
 let early = new Map<string, Uint8Array>();
 let held = 0;
+emptiedToo(() => ([early, late, held] = [new Map(), new Map(), 0]));
 
 /** What an unpacker still has of the bytes before a piece, which the piece may refer back to. */
 const WINDOW = 1 << 15;
