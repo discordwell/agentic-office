@@ -1,10 +1,12 @@
 // What a change brings into a cut or takes out of it, back in the whole file: new things under names that are free there,
 // also at the next join, and what the cut showed only a part of left whole.
+import type { OpenDocument } from "@agentic-office/contracts";
+import { askedAt, cutDocument, DEFAULT_LIMITS, openPackage, pasteCut } from "@agentic-office/service/core";
 import { expect, test } from "vitest";
 import { cut, join, type CutFile } from "../index.ts";
 import { changed, linesOf, texts } from "../testing/calls.ts";
 import { BY, cutOf, joined } from "../testing/cuts.ts";
-import { noteMark, para, partOf, replaced, run, table, word } from "../testing/word.ts";
+import { link, noteMark, para, partOf, replaced, run, table, word } from "../testing/word.ts";
 
 const DOC = "/word/document.xml";
 const RELS = "/word/_rels/document.xml.rels";
@@ -90,6 +92,23 @@ test("a new picture has its own bytes, though the whole file has another under i
   expect(shown).toHaveLength(2);
 });
 
+test("a link that leads elsewhere in the cut does so in the whole file, and another of the same address does not", () => {
+  const opened = (bytes: Uint8Array): OpenDocument => {
+    const r = openPackage(bytes, DEFAULT_LIMITS);
+    if (!r.ok) throw new Error(r.refusal.detail);
+    return r.doc;
+  };
+  const long = opened(word(para(run("See ") + link("rIdA", run("the map"))) + para(run("Again ") + link("rIdA", run("the map"))), { links: { rIdA: "https://example.org/map" } }));
+  const made = cutDocument(long, askedAt(long, { at: 0 }) ?? []);
+  if (!made.ok) throw new Error(made.refusal.detail);
+  const { bytes, places, lists, sections, beside } = made;
+  const now = swap(bytes, "example.org/map", "example.org/new", RELS);
+  const r = pasteCut(long, opened(bytes), { blocks: places, lists, sections, renamed: [], beside }, opened(now));
+  if (!r.ok) throw new Error("not put back");
+  const leads = [...partOf(r.bytes).matchAll(/r:id="(\w+)"/gu)].map(([, id]) => new RegExp(`Id="${id}"[^>]*Target="([^"]*)"`, "u").exec(partOf(r.bytes, RELS))?.[1]);
+  expect(leads).toEqual(["https://example.org/new", "https://example.org/map"]);
+});
+
 test("each section keeps its header where a cut has the ends of two that look the same", async () => {
   const ends = (k: number): string => `<w:sectPr><w:headerReference w:type="default" r:id="h${k}"/><w:pgSz w:w="11906" w:h="16838"/></w:sectPr>`;
   let file = word(para(run("End of one."), { props: ends(1) }) + para(run("End of two."), { props: ends(2) }) + para(run("Last.")));
@@ -167,4 +186,22 @@ test("places that are not the cut's are refused, and nothing is written elsewher
   if (block === undefined) throw new Error("no block");
   for (const blocks of [[], [{ ...block, at: 99 }], [{ ...block, at: 2 }], [{ ...block, partName: "/word/header9.xml" }]])
     expect(await join({ base: { file: base.file, places: { ...base.places, blocks } }, theirs, now: file }, BY)).toMatchObject({ ok: false, refused: [{ code: "places_unread" }] });
+});
+
+test("what was taken out of a cut comes back where it stood, though its neighbours there are not the cut's", async () => {
+  const file = word(
+    ["One.", "Two.", "Three.", "Four.", "Five.", "Six."].map((t) => para(run(t))).join("") + table([["Berth", "Length"], ["Tern", "9 m"], ["Heron", "7 m"]]) + para(run("End.")),
+  );
+  const base = await cutOf(file, "Two.", "Five.", "Tern |", "End.");
+  const taken = async (...words: readonly string[]): Promise<Uint8Array> =>
+    (await changed(base.file, (await linesOf(base.file)).flatMap((l) => (words.some((w) => l.text.includes(w)) ? [{ remove: l.line }] : [])))).file;
+  for (const words of [["Two."], ["Five."], ["Two.", "Five."], ["Tern"], ["Five.", "Tern"]]) {
+    const out = await joined({ base, theirs: await taken(...words), now: file });
+    expect((await texts(out.file)).filter((t) => words.some((w) => t.includes(w)))).toEqual([]);
+    // The table is there still, and nobody says that it went.
+    expect(out.changes.map((c) => c.kind)).toEqual(words.map(() => "removed"));
+    const back = await joined({ base: asKept(out.cut), theirs: base.file, now: out.file });
+    expect(await texts(back.file)).toEqual(await texts(file));
+    expect(back.changes.map((c) => c.kind)).toEqual(words.map(() => "added"));
+  }
 });

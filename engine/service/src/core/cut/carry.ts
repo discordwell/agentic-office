@@ -56,6 +56,7 @@ export class Carry {
   private readonly before = new Map<string, string>();
   private readonly fresh = new Map<string, string>();
   private taken: Taken | null = null;
+  private readonly turned = new Map<PartName, ReadonlySet<string>>();
   /** The lists of the small file whose number is another in the long one, and the definitions. */
   private readonly lists = new Map<number, number>();
   private readonly definitions = new Map<string, string>();
@@ -151,6 +152,22 @@ export class Carry {
     source.add(this.splices(part, n, el).filter((s) => !more.some((m) => m.from <= s.from && s.to <= m.to && m.from < m.to)));
     source.add(more);
     return source.element(el);
+  }
+
+  /** Whether an element names a relationship that leads elsewhere now, by the id that it had: its own markup is the same. */
+  leadsElsewhere(part: PartName, n: Named, el: number): boolean {
+    let ids = this.turned.get(part);
+    if (ids === undefined) {
+      const had = new Map(relationshipsOf(this.small, part).map((r) => [r.id, r] as const));
+      ids = new Set(relationshipsOf(this.now, part).flatMap((r) => (had.has(r.id) && !(had.get(r.id)?.type === r.type && had.get(r.id)?.target === r.target) ? [r.id] : [])));
+      this.turned.set(part, ids);
+    }
+    if (ids.size === 0) return false;
+    for (let i = el; i <= (n.t.pair[el] ?? el); i++) {
+      if ((n.name[i] ?? "") === "") continue;
+      for (const a of attributesOf(n.t, i)) if (ids.has(a.raw) && n.scope[i]?.get(a.name.slice(0, Math.max(0, a.name.indexOf(":")))) === "r") return true;
+    }
+    return false;
   }
 
   /** The id a relationship of a part has in the long file, brought there with what it leads to where it is new. */
