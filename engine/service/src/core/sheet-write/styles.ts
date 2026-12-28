@@ -224,6 +224,39 @@ export class StyleWriter {
     return this.index(this.xfs, x) as XfIndex;
   }
 
+  /**
+   * The xf that looks as `xf` of another workbook does: its font, fill, border, number format, alignment and
+   * protection, each an entry this one has or a new one. `inked` writes a colour as this workbook reads it, where the
+   * two have other themes.
+   */
+  imported(from: StyleWriter, xf: XfIndex, inked: (color: El) => El): XfIndex {
+    const x = from.xfs.items[xf] ?? from.xfs.items[0];
+    if (x === undefined || !this.writable) return 0 as XfIndex;
+    const own = (e: El): El => (/[cC]olor$/u.test(e.name) ? inked(e) : { ...e, kids: e.kids.map(own) });
+    const entry = (theirs: List, list: List, attr: string, none: string): string => {
+      const e = theirs.items[Number(x.attrs.get(attr) ?? "0")];
+      return String(this.index(list, e === undefined ? el(none) : own(e)));
+    };
+    const id = Number(x.attrs.get("numFmtId") ?? "0");
+    const made = el(
+      "xf",
+      {
+        numFmtId: String(this.numFmtId(formatCode(id, from.numFmts))),
+        fontId: entry(from.fonts, this.fonts, "fontId", "font"),
+        fillId: entry(from.fills, this.fills, "fillId", "fill"),
+        borderId: entry(from.borders, this.borders, "borderId", "border"),
+        xfId: "0",
+        applyNumberFormat: "1",
+        applyFont: "1",
+        applyFill: "1",
+        applyBorder: "1",
+      },
+      x.kids.filter((k) => k.name === "alignment" || k.name === "protection"),
+    );
+    const kid = (e: El, name: string, apply: string): El => (e.kids.some((k) => k.name === name) ? withAttr(e, apply, "1") : e);
+    return this.index(this.xfs, kid(kid(made, "alignment", "applyAlignment"), "protection", "applyProtection")) as XfIndex;
+  }
+
   /** The xf equal to `look` with the number format of `cell`. */
   withNumberOf(look: XfIndex, cell: XfIndex): XfIndex {
     const x = this.xfs.items[look];

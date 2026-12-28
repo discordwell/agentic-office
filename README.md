@@ -481,7 +481,7 @@ written: `"whole"`, with nothing left in it of what was replaced, or `"added"`, 
 
 #### What changed between two files, and two versions made into one
 
-`compare` and `join` take Word files. For workbooks and decks the types stand, to write against, and the calls come next.
+`compare` and `join` take Word files and workbooks. For decks the types stand, to write against, and the calls come next.
 
 ```js
 import { compare, join } from "agentic-office/calls";
@@ -520,24 +520,53 @@ that shows `theirs` has to change to show the file given back.
 A file that comes back from another program does not say which version it was made from. `origin(theirs, earlier)`, with
 the earlier versions in a list, answers with the place of that one, `index`, and whether it is `sure`.
 
-Of a workbook, rows and columns are told by what stands in them. A person sorts a list, puts a row in and corrects a fee,
-while a script fills in another column: the fee and the script's figures both stand, each on its row.
+##### Workbooks compared and joined
+
+Rows and columns are told by what stands in them, not by their numbers. Here a person sorted a list by its fees, put a
+row in and corrected a fee:
 
 ```js
 const seen = await compare(base, theirs); // both hold the list "Hires"
-for (const c of seen.changes) console.log(c.kind, c.oldLine, c.line, c.now);
-// moved Hires!2:5 Hires!2:6 sort rows 2 to 6 by D descending
-// added null Hires!4:4 4 | Gig 7 | 2027-04-08 | 2 | 28 | → 56
-// text Hires!D3 Hires!D5 D5: 24
-// text Hires!E3 Hires!E5 E5: =C5*D5 → 72, and `followed`: its formula is the one it had
+if (!seen.ok) throw new Error(seen.refused[0].said);
 
-seen.moved; // [{ sheet: "Hires", axis: "rows", from: 2, count: 1, to: 3 }, …], where each row went
-const both = await join({ base, theirs, now }, { author: "Ann Teal" });
+for (const c of seen.changes) console.log(c.kind, c.oldLine, c.line, c.now, c.followed ? "(follows)" : "");
+// moved Hires!2:4 Hires!2:5 sort rows 2 to 5 by D descending
+// added null Hires!3:3 3 | Gig 7 | 8 Apr | 2 | 28 | → 56
+// text Hires!D2 Hires!D5 D5: 24
+// text Hires!E2 Hires!E5 E5: =C5*D5 → 72 (follows)
+
+seen.moved[0]; // { sheet: "Hires", axis: "rows", from: 2, count: 1, to: 5 }
 ```
 
-`moved` is for a program that keeps places in a workbook, as notes beside it: with `to: null`, the row is gone. In `join`
-the same cell changed on both sides is a clash, and stands as `prefer` says; a formula goes with its row and is worked
-out again. `differs` has what somebody who has `theirs` open must still take in, cell by cell.
+A sorted list is one change. A cell that only stands elsewhere since rows went in above it is none. `followed` is on a
+cell whose formula is the one it was, with another value, and on a sum that got longer with its list. `moved` is for a
+program that keeps places in a workbook, as notes beside it: it says where each row, column and sheet of the older file
+is in the newer one, with `to: null` for one that is gone.
+
+What only another program's spelling changed is no change: its order of styles, a formula in other letters, a figure's
+last digit. `notes` tells what such a program did all over the file: `values_gone` or `values_new`, where one of the two
+files holds no formula's value, and `worked_out_elsewise`, where results differ though nothing they read does.
+
+`join` puts what `theirs` did to `base` onto `now`, by rows and columns too. A script had written the hours of "Gig 4"
+meanwhile; its row went to the end of the sorted list, and the hours stand there:
+
+```js
+const both = await join({ base, theirs, now }, { author: "Ann Teal" });
+if (!both.ok) throw new Error(both.refused[0].said);
+
+both.changes; // what came over: the same four as above
+both.differs.map((c) => c.now); // ["C6: 5", "E6: =C6*D6 → 105"]: what who has `theirs` open must still take in
+```
+
+Rows that both sides wrote under one list both stand, and its sum has both. Formulas go with their rows. One that reads
+changes of both sides is worked out again; any other keeps the value that its side had. The same cell changed on both
+sides stands as `prefer` says, and `clashes` has its three texts. A change that the file cannot take, as one inside a
+PivotTable, is left out and told by a note, `not_brought`.
+
+Both calls look at values, formulas, rows, columns and sheets. Looks, widths, merged cells, rules, tables, names, charts
+and comments of `theirs` come next; until then `join` leaves those of `now` as they are, and `compare` does not name them.
+
+##### Decks compared and joined
 
 A deck is compared and joined slide by slide and box by box. Each change says where it stands in both files, and a line
 with other words in another place is two changes, so that each can be taken back by itself:

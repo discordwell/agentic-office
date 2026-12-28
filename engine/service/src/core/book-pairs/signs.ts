@@ -1,0 +1,63 @@
+// What a cell holds, as a word to tell it by in another version of the workbook, whatever program wrote that one: a typed
+// value to the 15 digits Excel keeps, a text whatever its line ends, a formula only that it is one, since what it reads
+// moves with the rows.
+import type { CellInput, CellModel, SheetModel } from "../sml/index.ts";
+
+/** A formula's sign, which tells no row from another. */
+export const FORMULA = "=";
+
+const LINE_END = /_x000D_|\r\n?/gu;
+export const textSign = (s: string): string => (s.includes("\r") || s.includes("_x000D_") ? s.replace(LINE_END, (m, at: number) => (m === "_x000D_" && s[at + 7] === "\n" ? "" : "\n")) : s);
+export const numberSign = (n: number): string => String(Number.isInteger(n) ? n : Number(n.toPrecision(15)));
+
+export function inputSign(i: CellInput): string {
+  switch (i.kind) {
+    case "empty":
+      return "";
+    case "formula":
+      return FORMULA;
+    case "number":
+      return `n${numberSign(i.n)}`;
+    case "text":
+      return i.s === "" ? "" : `t${textSign(i.s)}`;
+    case "bool":
+      return i.b ? "bTRUE" : "bFALSE";
+    case "error":
+      return `e${i.e}`;
+  }
+}
+
+/** A value some programs store as a formula: =TRUE(), =#N/A. */
+const AS_FORMULA = /^(?:(TRUE|FALSE)(?:\(\))?|(#[A-Z/0!?]+))$/iu;
+function formulaSign(stored: string): string {
+  const m = stored.length > 13 ? null : AS_FORMULA.exec(stored);
+  return m === null ? FORMULA : m[1] === undefined ? `e${stored.toUpperCase()}` : `b${m[1].toUpperCase()}`;
+}
+
+/** "" for a cell that holds nothing of its own: an empty one, or one that another's array or a pivot fills. */
+export const signOf = (c: CellModel): string => (c.role === "pivot_cell" ? "" : c.formula !== null ? formulaSign(c.formula.stored) : inputSign(c.input));
+
+/** One line of a sheet, a row or a column, by the signs of its cells along it. */
+export interface Line {
+  readonly n: number;
+  /** Ascending. */
+  readonly at: readonly number[];
+  readonly signs: readonly string[];
+}
+
+/** The rows of a sheet that hold something, in their order. */
+export function rowLines(s: SheetModel): Line[] {
+  const out: Line[] = [];
+  for (const n of s.cells.rowNumbers()) {
+    const at: number[] = [];
+    const signs: string[] = [];
+    for (const c of s.cells.row(n)) {
+      const sign = signOf(c);
+      if (sign === "") continue;
+      at.push(c.at.col);
+      signs.push(sign);
+    }
+    if (at.length > 0) out.push({ n, at, signs });
+  }
+  return out;
+}
