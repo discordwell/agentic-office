@@ -1,6 +1,7 @@
 // What a cell holds, as a word to tell it by in another version of the workbook, whatever program wrote that one: a typed
 // value to the 15 digits Excel keeps, a text whatever its line ends, a formula only that it is one, since what it reads
 // moves with the rows.
+import { MAX_ROWS } from "@agentic-office/types";
 import type { CellInput, CellModel, SheetModel } from "../sml/index.ts";
 
 /** A formula's sign, which tells no row from another. */
@@ -49,6 +50,8 @@ export interface Line {
 export function rowLines(s: SheetModel): Line[] {
   const out: Line[] = [];
   for (const n of s.cells.rowNumbers()) {
+    // A row past a sheet's last one, which some files name, is none that Excel shows.
+    if (n > MAX_ROWS) break;
     const at: number[] = [];
     const signs: string[] = [];
     for (const c of s.cells.row(n)) {

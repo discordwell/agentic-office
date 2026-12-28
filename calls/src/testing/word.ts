@@ -21,7 +21,7 @@ const PAGE =
 const DIR = "/word";
 
 function opened(bytes: Uint8Array): OpenDocument {
-  const r = openPackage(bytes, DEFAULT_LIMITS);
+  const r = openPackage(bytes, DEFAULT_LIMITS, ["wordprocessing", "spreadsheet", "presentation"]);
   if (!r.ok) throw new Error(r.refusal.detail);
   return r.doc;
 }
@@ -96,6 +96,8 @@ export interface Made {
   readonly header?: string;
   /** Elements of settings.xml, before its last closing tag. */
   readonly settings?: string;
+  /** More styles of the file, each a w:style. */
+  readonly styles?: string;
   /** More relationships of the whole file, as a signature's. */
   readonly rels?: string;
   /** Each comment's words by Tove Berg, by its id. */
@@ -111,7 +113,7 @@ export interface Made {
 const REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 
 /** A Word file of these blocks and one A4 section. */
-export function word(blocks: string, { header, settings, rels, comments, footnotes, data, links = {} }: Made = {}): Uint8Array {
+export function word(blocks: string, { header, settings, styles, rels, comments, footnotes, data, links = {} }: Made = {}): Uint8Array {
   const doc = opened(docxStarter("a4"));
   const textOf = (part: string): string => {
     const read = partXml(doc, part);
@@ -167,6 +169,7 @@ export function word(blocks: string, { header, settings, rels, comments, footnot
     const text = textOf(`${DIR}/settings.xml`);
     edits.push({ part: `${DIR}/settings.xml` as PartName, text: text.replace(/(<w:settings\b[^>]*>)/u, `$1${settings}`) });
   }
+  if (styles !== undefined) edits.push(adding(`${DIR}/styles.xml`, styles));
   if (rels !== undefined) edits.push(adding("/_rels/.rels", rels));
   const r = replaceParts(doc, edits);
   if (!r.ok) throw new Error(r.refusal.detail);

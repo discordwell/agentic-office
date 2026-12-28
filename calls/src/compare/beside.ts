@@ -1,9 +1,11 @@
 // What two files differ in beside their lines' words and looks: the pages of the last section, which no line ends, and
 // the styles that lines of both files have.
 import {
+  builtinNamed,
   DEFAULTS,
   keyOf,
   pagesLook,
+  paragraphStyleName,
   sectionProps,
   sideSaid,
   styleLooks,
@@ -11,6 +13,7 @@ import {
   turnsSaid,
   viewOf,
   type Look,
+  type StyleDef,
   type Turn,
 } from "@agentic-office/service/core";
 import type { Layout } from "../layout.ts";
@@ -38,6 +41,9 @@ const ofNoLine = (kind: "pages" | "style", part: SaidChange["part"], name: strin
   };
 };
 
+/** The last section's page with nothing in it that differs, for a tracked change that is told all the same. */
+export const PAGE: SaidChange = ofNoLine("pages", "body", "last", []);
+
 function lastPages({ doc }: Layout): Look | null {
   const { wdoc } = viewOf(doc);
   const story = wdoc.stories.find((s) => s.scope === "body");
@@ -60,18 +66,69 @@ export function styleTurns(before: Layout, after: Layout): StyleTurns {
   return new Map(all.map(([name, turns]) => [name, name === DEFAULTS ? turns : turns.filter(own)] as const));
 }
 
-/** The styles of `styles` that text of either file has. */
-function styleChanges(before: Layout, after: Layout, styles: StyleTurns): SaidChange[] {
-  if (styles.size === 0) return [];
-  const used = new Set([before, after].flatMap((l) => viewOf(l.doc).stories.flatMap((s) => s.blocks.flatMap((b) => (b.body.k === "text" || b.body.k === "table" ? [b.body.style] : [])))));
-  return [...styles].filter(([name, turns]) => turns.length > 0 && (name === DEFAULTS || used.has(name))).map(([name, turns]) => ofNoLine("style", null, name, turns));
+/** A change of a style, by its name. */
+interface OfStyle {
+  readonly name: string;
+  readonly change: SaidChange;
+}
+/** The names of the styles that the paragraphs and tables of a file have, those in cells too. */
+function styledIn({ doc }: Layout): ReadonlySet<string> {
+  const { stories, wdoc } = viewOf(doc);
+  const nameOf = (id: string | null): string => paragraphStyleName(wdoc.sheet, id);
+  return new Set(stories.flatMap((s) => s.blocks.flatMap((b) => (b.source.k === "p" ? [nameOf(b.source.para.styleId)] : b.body.k === "table" ? [b.body.style] : []))));
 }
 
-export function changesBeside(before: Layout, after: Layout, styles: StyleTurns): SaidChange[] {
-  const [p, q] = [lastPages(before), lastPages(after)];
-  const pages = p === null || q === null || keyOf(p) === keyOf(q) ? [] : [ofNoLine("pages", "body", "last", turnsOf(p, q))];
-  return [...pages, ...styleChanges(before, after, styles)];
+/** The styles of `styles` that text of either file has. */
+function styleChanges(before: Layout, after: Layout, styles: StyleTurns): OfStyle[] {
+  if (styles.size === 0) return [];
+  const [was, now] = [styledIn(before), styledIn(after)];
+  return [...styles]
+    .filter(([name, turns]) => turns.length > 0 && (name === DEFAULTS || was.has(name) || now.has(name)))
+    .map(([name, turns]) => ({ name, change: ofNoLine("style", null, name, turns) }));
 }
+
+/** Word's own that come along with what is drawn in them, as a list of contents, a header or a note. */
+const ALONG = /^(?:normal|header|footer|caption|toc (?:\d|heading)|table of figures|(?:footnote|endnote|comment|balloon) (?:text|subject)|list paragraph)$/iu;
+
+/**
+ * The paragraph styles that one of the files alone defines: the document's own, and Word's where no line shows them, less
+ * those that come along with what is made. Each is told by what it has otherwise than the style it is based on.
+ */
+function newStyles(before: Layout, after: Layout): OfStyle[] {
+  const [old, now] = [before, after].map((l) => viewOf(l.doc).wdoc.sheet.byId) as [Sheet, Sheet];
+  if (old === now) return [];
+  const only = (one: Sheet, other: Sheet, layout: Layout, side: "was" | "now"): OfStyle[] => {
+    const apart = [...one.values()].filter((s) => s.type === "paragraph" && !other.has(s.id));
+    if (apart.length === 0) return [];
+    const { doc } = layout;
+    const { wdoc } = viewOf(doc);
+    const [looks, shown] = [styleLooks(doc, wdoc), styledIn(layout)];
+    return apart.flatMap((s): OfStyle[] => {
+      const name = paragraphStyleName(wdoc.sheet, s.id);
+      if (ALONG.test(name) || (builtinNamed(name, "paragraph") !== null && shown.has(name))) return [];
+      const base = paragraphStyleName(wdoc.sheet, s.basedOn);
+      const own = turnsSaid(turnsOf(looks.get(s.basedOn === null ? DEFAULTS : base) ?? new Map(), looks.get(name) ?? new Map()));
+      const what = [...(s.basedOn === null ? [] : [`based on ${base}`]), ...(own === "" ? [] : [own])].join(" · ");
+      return [{ name, change: { ...ofNoLine("style", null, name, []), was: null, now: null, [side]: name, what } }];
+    });
+  };
+  return [...only(old, now, before, "was"), ...only(now, old, after, "now")];
+}
+type Sheet = ReadonlyMap<string, StyleDef>;
+
+/** What differs in the pages of the last section. How far a header stands from the edge is no change where one is new. */
+export function lastPageChange(before: Layout, after: Layout): SaidChange | null {
+  const [p, q] = [lastPages(before), lastPages(after)];
+  if (p === null || q === null || keyOf(p) === keyOf(q)) return null;
+  const turns = turnsOf(p, q).filter((t) => !/^(?:header|footer) from the edge$/u.test(t.name) || (t.was !== null && t.now !== null));
+  return turns.length === 0 ? null : ofNoLine("pages", "body", "last", turns);
+}
+
+/** `news`: the styles that only one of the files has are told too. */
+export const stylesBeside = (before: Layout, after: Layout, styles: StyleTurns, news: boolean): OfStyle[] => [
+  ...styleChanges(before, after, styles),
+  ...(news ? newStyles(before, after) : []),
+];
 
 /** `changes` with `more` among them, each where its line stands in the newer file, and those of no line at the end. */
 export function among(changes: readonly SaidChange[], more: readonly SaidChange[], { lines }: Layout): SaidChange[] {

@@ -4,11 +4,18 @@ import { dictOf, type ObjectDoc } from "@agentic-office/service/core/pdf/objects
 import { annotsOf, at, pageTree, terminalFields } from "@agentic-office/service/core/pdf/read";
 import { fieldName, markName } from "./lines.ts";
 import type { Read } from "./open.ts";
+import { changedBy, pageList, type Counts } from "./pages.ts";
 
 type Raw = Readonly<Record<string, unknown>>;
 
+/** The other files that a call's edits name: those opened, by the edit's place, and how many pages others have. */
+export interface Beside {
+  readonly from: ReadonlyMap<number, Read>;
+  readonly counts: Counts;
+}
+
 /** From 0; undefined where any page may be one of them. */
-export function pagesTouched(doc: ObjectDoc, edits: readonly unknown[], from: ReadonlyMap<number, Read>): ReadonlySet<number> | undefined {
+export function pagesTouched(doc: ObjectDoc, edits: readonly unknown[], { from, counts }: Beside): ReadonlySet<number> | undefined {
   const out = new Set<number>();
   const pageOf = new Map(annotsOf(doc, pageTree(doc)).map((a) => [a.ref, a.page] as const));
   const fields = terminalFields(doc);
@@ -19,6 +26,8 @@ export function pagesTouched(doc: ObjectDoc, edits: readonly unknown[], from: Re
   for (const f of fields) if (dictOf(at(doc, at(doc, { t: "ref", v: f.ref }, "AA"), "C")) !== null) add(f.widgets);
   // A mark put back stands on the page it had, which is found by its object's number, and else by its place.
   const pages = new Map(pageTree(doc).map((p, i) => [p.key, i] as const));
+  const { list } = pageList([...edits.entries()], pages.size, counts);
+  for (const p of list === null ? [] : changedBy(list)) out.add(p);
   for (const [k, { model }] of from) {
     const mark = model.notes.find((n) => markName(n.ref) === (edits[k] as Raw)["back"]);
     if (mark !== undefined) out.add(pages.get(mark.page) ?? model.pages.findIndex((p) => p.key === mark.page));
@@ -33,5 +42,16 @@ export function pagesTouched(doc: ObjectDoc, edits: readonly unknown[], from: Re
     const page = typeof line === "string" ? (lines.get(line) ?? /^p(\d+)/u.exec(line)?.[1]) : undefined;
     if (page !== undefined) out.add(typeof page === "number" ? page : Number(page) - 1);
   }
+  for (const p of out) if (!Number.isInteger(p) || p < 0 || p >= pages.size) out.delete(p);
+  return withFields(doc, out);
+}
+
+/** The pages, and those on which a field of theirs shows too: it is read from all of them. */
+export function withFields(doc: ObjectDoc, pages: ReadonlySet<number>): Set<number> {
+  const out = new Set(pages);
+  const fields = terminalFields(doc).filter((f) => f.widgets.length > 1);
+  if (fields.length === 0) return out;
+  const pageOf = new Map(annotsOf(doc, pageTree(doc)).map((a) => [a.ref, a.page] as const));
+  for (const f of fields) if (f.widgets.some((w) => pages.has(pageOf.get(w) ?? -1))) for (const w of f.widgets) out.add(pageOf.get(w) ?? 0);
   return out;
 }

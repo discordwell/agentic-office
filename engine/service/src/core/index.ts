@@ -21,6 +21,7 @@ export { struckRanges, underComments } from "./comments/index.ts";
 export { titleOfSlide, titleText } from "./deck-refs/app-props.ts";
 export {
   contentsBehind,
+  contentsMissed,
   contentsCollect,
   contentsRebuilt,
   contentsShown,
@@ -44,8 +45,18 @@ export type { Renamed } from "./cut/carry.ts";
 export { pasteCut, type PasteOutcome, type Standing } from "./cut/paste.ts";
 export { joinDocuments, type Behind, type JoinFile, type JoinOutcome } from "./join/index.ts";
 export { xlsxStarter } from "./starters/xlsx.ts";
+export { picturesOf } from "./constructs/alt.ts";
+export { chartPartOf } from "./constructs/chart.ts";
+export { chartShown, figuresKept, figuresSource, formulasRead, readChart, typedLabels, type ChartRead } from "./charts/index.ts";
+export { pictureFile, type NoPicture } from "./pictures/file.ts";
+export { increasing } from "./compare/align.ts";
+export { sheetWithNew } from "./constructs/new-style.ts";
+export { restyledSheet } from "./ops/format-paragraph.ts";
+export { withStyle } from "./ops/first-use.ts";
+export { lackedStyle } from "./ops/fresh-styles.ts";
+export { builtinNamed } from "./styles/builtins.ts";
 export * from "./places/index.ts";
 export { authored } from "./opc/authored.ts";
 export { BEHIND_SAID, plainPackage } from "./join/stays.ts";
 export { PartPlan } from "./deck-write/parts.ts";
-export { decideWhole } from "./revisions/write/whole.ts";
+export { decideWhole, numbered } from "./revisions/write/whole.ts";

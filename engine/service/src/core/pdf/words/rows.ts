@@ -2,7 +2,7 @@
 // the new text's rows are the page's, and which are new and where they go.
 import type { NewLine } from "../print/index.ts";
 import { matched } from "./alike.ts";
-import { kept } from "./diff.ts";
+import { kept, wordEdits, type Edit } from "./diff.ts";
 import type { AskedLine } from "./index.ts";
 import type { Page } from "./page.ts";
 import type { PrintedBlock } from "./printed.ts";
@@ -50,6 +50,23 @@ export function rowsPutIn(b: PrintedBlock, asked: AskedLine, now: string): { rea
     });
   });
   return { own: at.map((k) => is[k] ?? "").join(ROW), fresh };
+}
+
+/** The edits that take rows out of a line that prints several, each with its words, and word the others as they are now; null where none goes. */
+export function rowsTakenOut(b: PrintedBlock, now: string): readonly Edit[] | null {
+  const [was, is] = [b.text.split(ROW), now.split(ROW).map((r) => r.trim())];
+  if (!b.parted || is.length >= was.length || is.includes("")) return null;
+  const at = paired(is, was);
+  if (at.includes(-1)) return null;
+  let from = 0;
+  const edits = was.map((row, k): readonly Edit[] | null => {
+    const start = from;
+    from += row.length + ROW.length;
+    const n = at.indexOf(k);
+    if (n < 0) return [{ from: start, to: start + row.length, text: "" }];
+    return wordEdits(row, is[n] ?? "", row.includes(" | "))?.map((e) => ({ ...e, from: e.from + start, to: e.to + start })) ?? null;
+  });
+  return edits.every((e) => e !== null) ? edits.flat() : null;
 }
 
 /** A line that ends in an entry's dots and page number. */

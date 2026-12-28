@@ -200,6 +200,16 @@ export type RefusalReason =
       readonly name: string;
       readonly candidates: readonly SlotCandidate[];
     }
+  | {
+      /** A new list of contents or caption (NewBlock.contents, NewBlock.caption) with nothing to list, or no place. */
+      readonly code: "contents_refused";
+      readonly anchor: AnchorId;
+      /** "listed": the document has a list of the same, at `list`. "place": only the body's own lines take one. */
+      readonly why: "place" | "no_heading" | "no_caption" | "listed";
+      readonly list: AnchorId | null;
+      /** The labels of the document's captions, each once, in the order they come. */
+      readonly labels: readonly string[];
+    }
   | SheetRefusal
   | DeckRefusal
   | PdfRefusal
@@ -395,6 +405,13 @@ const WordReasonSchema = z.discriminatedUnion("code", [
     code: z.literal("slot_not_found"),
     name: z.string(),
     candidates: z.array(SlotCandidateSchema),
+  }),
+  z.strictObject({
+    code: z.literal("contents_refused"),
+    anchor: AnchorIdSchema,
+    why: z.enum(["place", "no_heading", "no_caption", "listed"]),
+    list: z.nullable(AnchorIdSchema),
+    labels: z.array(z.string()),
   }),
 ]);
 export const RefusalReasonSchema: Schema<RefusalReason> = z.union([

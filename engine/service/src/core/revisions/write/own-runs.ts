@@ -2,7 +2,8 @@
 // with its properties as they are, so a word keeps a look no line shows, such as capitals or letter spacing. A pending
 // insertion's words are plain runs of it, a pending deletion's stay behind, and so does a pending change of a run's
 // look: the revisions are the old place's. A link goes around its runs as it is, to the address it has in the part. A
-// field goes with its code and its result, a w:fldSimple as the runs of a field, since a change holds none.
+// field goes with its code and its result, a w:fldSimple as the runs of a field, since a change holds none. A picture in
+// the line goes with its run.
 import { attr, child, children, fieldName, type Named, type Piece, type WPara } from "../../wml/index.ts";
 import { elementRange, escapeText, tokenText } from "../../xml/index.ts";
 import { removes } from "../read/shape.ts";
@@ -19,6 +20,9 @@ const WORDS = new Set([
   "w:softHyphen",
   "w:fldChar",
   "w:instrText",
+  "w:drawing",
+  "w:pict",
+  "mc:AlternateContent",
 ]);
 const INSERTED = new Set(["w:ins", "w:moveTo"]);
 /** Elements around runs that are no change, kept around them, and their properties. */
@@ -54,11 +58,12 @@ function held(p: Piece, hidden: boolean): boolean {
   if (p.k === "mark" || ("revs" in p && removes(p.revs))) return true;
   if (p.k === "field")
     return p.box === undefined && p.end >= 0 && movesWithWords(p.instr) && all(p.result);
+  if (p.k === "object") return p.construct === "drawing.inline" && p.alt !== null;
   return (p.k === "text" || p.k === "tab" || p.k === "break") && (hidden || p.props.vanish !== true);
 }
 
 /**
- * Whether a paragraph's shown words are all text, tabs, line breaks and such fields, which its runs alone hold.
+ * Whether a paragraph's shown words are all text, tabs, line breaks, pictures and such fields, which its runs alone hold.
  * `hidden`: words set hidden count as such too.
  */
 export const heldByRuns = (para: WPara, hidden = false): boolean =>

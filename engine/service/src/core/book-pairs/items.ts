@@ -14,5 +14,8 @@ export const itemOf = {
   order: (s: SheetDiff, axis: Axis, r: Reordered): string => `order ${axis} ${s.old.key} ${r.first}`,
   sheetAdded: (s: SheetModel): string => `sheet added ${s.key}`,
   sheetRemoved: (s: SheetModel): string => `sheet removed ${s.key}`,
+  /** What stands beside a sheet's cells, by its kind and its place among those of the kind in ThingsDiff. */
+  thing: (s: SheetDiff, kind: string, k: number): string => `${kind} ${s.old.key} ${k}`,
+  name: (k: number): string => `name ${k}`,
   renamed: (s: SheetDiff): string => `renamed ${s.old.key}`,
 } as const;

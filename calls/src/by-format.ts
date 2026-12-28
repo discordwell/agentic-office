@@ -13,7 +13,9 @@ import { compareDeck } from "./deck-pairs/compare.ts";
 import { joinDeck } from "./deck-pairs/join.ts";
 import { joinWord } from "./join/join.ts";
 import { originOf } from "./origin.ts";
+import { comparePdf } from "./pdf/between.ts";
 import { changePdf } from "./pdf/change.ts";
+import { joinPdf } from "./pdf/join.ts";
 import { readPdf } from "./pdf/read.ts";
 import { readWord } from "./read.ts";
 import type { Changed, ChangeOptions, Compared, CutVersions, Edit, Format, Joined, JoinOptions, Origin, Reading, ReadOptions, Refused, Versions, WordJoined } from "./types.ts";
@@ -21,16 +23,15 @@ import type { Changed, ChangeOptions, Compared, CutVersions, Edit, Format, Joine
 interface Calls {
   read(file: Uint8Array, options: ReadOptions): Promise<Reading | Refused>;
   change(file: Uint8Array, edits: readonly Edit[], options: ChangeOptions): Promise<Changed | Refused>;
-  compare?(old: Uint8Array, now: Uint8Array): Promise<Compared | Refused>;
-  join?(files: Versions, options: JoinOptions): Promise<Joined | Refused>;
+  compare(old: Uint8Array, now: Uint8Array): Promise<Compared | Refused>;
+  join(files: Versions, options: JoinOptions): Promise<Joined | Refused>;
 }
 
-const WORD: Calls = { read: readWord, change: changeWord, compare: compareWord, join: joinWord };
 const SERVED: Readonly<Record<Format, Calls>> = {
-  word: WORD,
+  word: { read: readWord, change: changeWord, compare: compareWord, join: joinWord },
   workbook: { read: readBook, change: changeBook, compare: compareBooks, join: joinWorkbooks },
   deck: { read: readDeck, change: changeDeck, compare: compareDeck, join: joinDeck },
-  pdf: { read: readPdf, change: changePdf },
+  pdf: { read: readPdf, change: changePdf, compare: comparePdf, join: joinPdf },
 };
 
 const FORMATS = { wordprocessing: "word", spreadsheet: "workbook", presentation: "deck" } as const;
@@ -48,9 +49,9 @@ const refused = (code: string, said: string): Refused => ({ ok: false, refused: 
 const ofNone = <T extends { readonly ok: true }>(r: T | Refused): T | Refused =>
   r.ok || r.refused[0]?.code !== "format_not_served" ? r : refused("format_not_served", "This is no Word file (.docx), no workbook (.xlsx), no deck (.pptx) and no PDF, the formats read and changed here.");
 /** For a file of no format served. */
-const NONE: Calls = { read: async (file, options) => ofNone(await readWord(file, options)), change: async (file, edits, options) => ofNone(await changeWord(file, edits, options)) };
+const NONE: Pick<Calls, "read" | "change"> = { read: async (file, options) => ofNone(await readWord(file, options)), change: async (file, edits, options) => ofNone(await changeWord(file, edits, options)) };
 
-const callsOf = (file: Uint8Array): Calls => {
+const callsOf = (file: Uint8Array): Pick<Calls, "read" | "change"> => {
   const format = formatOf(file);
   return format === null ? NONE : SERVED[format];
 };
@@ -67,17 +68,16 @@ export async function change(file: Uint8Array, edits: readonly Edit[], options: 
 const NAMES: Readonly<Record<Format, string>> = { word: "Word documents", workbook: "workbooks", deck: "decks", pdf: "PDFs" };
 
 /** The calls of the one format that all files have, or why there is none. */
-function together(files: readonly Uint8Array[], what: "compare" | "join"): Calls | Refused {
+function together(files: readonly Uint8Array[], what: string): Calls | Refused {
   const formats = [...new Set(files.map(formatOf).filter((f) => f !== null))];
   if (formats.length > 1) return refused("formats_differ", `The files are ${formats.map((f) => NAMES[f]).join(" and ")}: \`${what}\` takes files of one format.`);
-  const [format = "word"] = formats;
-  return SERVED[format][what] === undefined ? refused("format_not_served", `\`${what}\` does not take ${NAMES[format]} yet.`) : SERVED[format];
+  return SERVED[formats[0] ?? "word"];
 }
 
 /** What `now` has otherwise than `old`. */
 export async function compare(old: Uint8Array, now: Uint8Array): Promise<Compared | Refused> {
   const calls = together([old, now], "compare");
-  return "ok" in calls ? calls : (calls.compare?.(old, now) ?? refused("format_not_served", ""));
+  return "ok" in calls ? calls : calls.compare(old, now);
 }
 
 /** What `theirs` did to `base`, put onto `now`. */
@@ -86,7 +86,7 @@ export async function join(files: Versions, options: JoinOptions): Promise<Joine
 export async function join(files: Versions | CutVersions, options: JoinOptions): Promise<Joined | Refused> {
   if (isOfCut(files)) return joinCut(files, options);
   const calls = together([files.base, files.theirs, files.now], "join");
-  return "ok" in calls ? calls : (calls.join?.(files, options) ?? refused("format_not_served", ""));
+  return "ok" in calls ? calls : calls.join(files, options);
 }
 
 /** Which of some earlier versions, from the first on, a file was made from that came back from another program. */

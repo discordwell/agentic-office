@@ -23,6 +23,7 @@ function shownSize(l: ListedPage, nodeOf: NodeOf): readonly [number, number] | n
 
 function sizeAt(pages: readonly AskedPage[], i: number, nodeOf: NodeOf): readonly [number, number] {
   const l = pages[i];
+  if (l !== undefined && "blank" in l && l.blank.size !== undefined) return l.blank.size;
   const [paper, landscape] = l !== undefined && "blank" in l ? [l.blank.paper, l.blank.landscape] : [null, null];
   const beside = [...pages.slice(0, i).reverse(), ...pages.slice(i + 1)].flatMap((p) => ("blank" in p ? [] : [shownSize(p, nodeOf)]));
   const near = beside.find((s) => s !== null) ?? PAPERS.A4;

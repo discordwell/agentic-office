@@ -2,13 +2,13 @@
 // opens them (host/session.ts), on a door, a side store and a folder that live in memory and end with the call. It
 // begins with the file's rendering as a folder, which every call on the same bytes shares and none changes.
 import {
-  NO_ATTACHMENTS,
   NO_CALCULATOR,
   NO_FONTS,
   NO_PDFIUM,
   NO_PDFJS,
   NO_RENDERER,
   type DocSession,
+  type SessionAttachments,
 } from "@agentic-office/contracts";
 import type { FolderFile, FolderStore, FolderSwitches } from "@agentic-office/contracts/folder";
 import type { FileId } from "@agentic-office/files";
@@ -19,13 +19,37 @@ import { attributeValues, DEFAULT_LIMITS, packageParts, revisionsIn, viewOf, typ
 import { folderFile, openFolderSession, renderDraft, type OpenedFolderSession, type Rendered } from "@agentic-office/service/folder";
 import { openDocSession } from "@agentic-office/service/session";
 import { regexRunner } from "@agentic-office/tools/regex";
-import type { AnchorMap, CallId, TurnId } from "@agentic-office/types";
+import type { AnchorId, AnchorMap, CallId, TurnId } from "@agentic-office/types";
 import { MemoryDoor } from "./door.ts";
 import { ENTROPY, type WordFile } from "./file.ts";
 import { layoutOf, type Layout } from "./layout.ts";
 
 /** What the folder session calls the file: a name of its format. */
 const NAME = "file.docx";
+
+/** The files an edit brings, as a picture's, each by the name an operation has for it. */
+class Brought implements SessionAttachments {
+  readonly #files = new Map<FileId, Uint8Array>();
+
+  add(bytes: Uint8Array): FileId {
+    const file = newId<"file">({ now: () => new Date(0) }, ENTROPY);
+    this.#files.set(file, bytes);
+    return file;
+  }
+
+  list(): ReturnType<SessionAttachments["list"]> {
+    return [...this.#files.keys()].map((file) => ({ name: file, file }));
+  }
+
+  find(name: string): ReturnType<SessionAttachments["find"]> {
+    return this.list().find((x) => x.name === name) ?? { nearest: [] };
+  }
+
+  read(file: FileId): ReturnType<SessionAttachments["read"]> {
+    const bytes = this.#files.get(file);
+    return Promise.resolve(bytes === undefined ? null : { name: file, bytes });
+  }
+}
 
 /** The folder's files as the session wrote them, each with the text `over` gives in its place. */
 export class MemoryFolder implements FolderStore {
@@ -68,6 +92,10 @@ export interface Session {
   readonly doc: DocSession;
   readonly folder: OpenedFolderSession;
   readonly store: MemoryFolder;
+  /** The lines the edits moved, which a save goes by (FolderSwitches.went). */
+  readonly went: Set<AnchorId>;
+  /** Keeps a file for the session's operations to name. */
+  bring(bytes: Uint8Array): FileId;
   /** The file as it stands: the bytes given until a save has written others. */
   bytes(): Uint8Array;
   /** The anchors of the file as it stands. */
@@ -78,27 +106,32 @@ interface Turn {
   readonly doc: DocSession;
   readonly door: MemoryDoor;
   readonly sidecar: SideStore;
+  readonly brought: Brought;
 }
 
 /** Word's session over the file: the one turn of a call. */
-function openTurn(file: WordFile, writing: Omit<Writing, "onlyAsked">): Turn {
+function openTurn(file: WordFile, writing: Omit<Writing, "onlyAsked"> & Partial<Writing>): Turn {
   const clock: Clock = { now: () => writing.now };
   const door = new MemoryDoor(file, NAME);
   const sidecar = new SideStore({ load: () => Promise.resolve(null), save: () => Promise.resolve() }, writing.now);
   const actor: ToolActor = { principal: "local", kind: "person", author: writing.author };
+  const brought = new Brought();
   const doc = openDocSession(
     {
       door,
       sidecar,
       entropy: ENTROPY,
       clock,
-      policy: policyOf(writing.tracked ? "tracked" : "direct", writing.like?.lists ?? [], writing.like?.table ?? null, false, writing.author),
+      policy: {
+        ...policyOf(writing.tracked ? "tracked" : "direct", writing.like?.lists ?? [], writing.like?.table ?? null, false, writing.author),
+        ...(writing.onlyAsked === true ? { stylesAsDefined: true as const } : {}),
+      },
       limits: DEFAULT_LIMITS,
       regex: regexRunner,
       calculator: NO_CALCULATOR,
       fonts: NO_FONTS,
       renderer: NO_RENDERER,
-      attachments: NO_ATTACHMENTS,
+      attachments: brought,
       pdfium: NO_PDFIUM,
       pdfjs: NO_PDFJS,
     },
@@ -106,7 +139,7 @@ function openTurn(file: WordFile, writing: Omit<Writing, "onlyAsked">): Turn {
     "turn-1" as TurnId,
     actor,
   );
-  return { doc, door, sidecar };
+  return { doc, door, sidecar, brought };
 }
 
 async function anchorsOf({ door, sidecar }: Turn): Promise<AnchorMap> {
@@ -116,7 +149,7 @@ async function anchorsOf({ door, sidecar }: Turn): Promise<AnchorMap> {
 }
 
 /** One file for the body, however long: nobody reads it as a file. */
-const LAID_OUT: FolderSwitches = { ...SWITCHES, fileChars: Number.POSITIVE_INFINITY };
+const LAID_OUT: FolderSwitches = { ...SWITCHES, fileChars: Number.POSITIVE_INFINITY, everyLine: true };
 
 /** The file as a folder, with its blocks' names. */
 interface Start {
@@ -154,14 +187,15 @@ export async function openSession(file: WordFile, writing: Writing): Promise<Ses
   const turn = openTurn(file, writing);
   await turn.sidecar.putAnchorMap(turn.door.now().version, start.anchors);
   const store = new MemoryFolder();
+  const went = new Set<AnchorId>();
   const mode = writing.tracked ? ("tracked" as const) : ("direct" as const);
   const folder = await openFolderSession(
     turn.doc,
     store,
-    { ...LAID_OUT, ...(writing.onlyAsked ? { onlyAsked: true as const } : {}) },
+    { ...LAID_OUT, went, ...(writing.onlyAsked ? { onlyAsked: true as const } : {}) },
     undefined,
     undefined,
     () => ({ ...start.rendered, header: { ...start.rendered.header, mode, editAuthor: writing.author } }),
   );
-  return { file: file.id, doc: turn.doc, folder, store, bytes: () => turn.door.now().bytes, anchors: () => anchorsOf(turn) };
+  return { file: file.id, doc: turn.doc, folder, store, went, bring: (bytes) => turn.brought.add(bytes), bytes: () => turn.door.now().bytes, anchors: () => anchorsOf(turn) };
 }

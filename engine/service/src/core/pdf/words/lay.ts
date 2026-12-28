@@ -79,7 +79,7 @@ function draft(
   blank: number,
 ): Drafted | LayRefusal | null {
   // Put in after a letter, unless a blank after them parts them from the word they stand before.
-  const like = e.a < e.b || e.shuts || e.a === 0 ? e.a : e.a - 1;
+  const like = e.a < e.b || e.shuts || e.leads === true || e.a === 0 ? e.a : e.a - 1;
   const drawn = letters[like];
   const show = drawn?.glyphs[0]?.show;
   const font = show?.state.font;
@@ -97,7 +97,7 @@ function draft(
   }));
   const [first, last] = [at.start[e.a] ?? 0, at.end[e.b - 1] ?? 0];
   const inside = (k: number): boolean => letters[k]?.starts === false;
-  const from = e.opens || (e.a === e.b && !e.shuts && !inside(e.a)) ? (at.end[e.a - 1] ?? first) : first;
+  const from = e.opens || (e.a === e.b && !e.shuts && e.leads !== true && !inside(e.a)) ? (at.end[e.a - 1] ?? first) : first;
   const to = e.shuts || inside(e.b) ? (at.start[e.b] ?? last) : e.a === e.b ? from : last;
   return { e, like, pieces, from, to };
 }
@@ -169,15 +169,18 @@ function placed(
   const share = o.side === "both" && blanks > 0 ? o.grown / blanks : 0;
   let shift = start;
   let k = 0;
+  // The blank before a word that new letters lead goes with them, and not again with the letters that were its first.
+  let led = -1;
   const stay = (to: number): void => {
     for (; k < to; k++) {
-      if (letters[k]?.starts === true && k > 0) shift -= share;
+      if (letters[k]?.starts === true && k > 0 && k !== led) shift -= share;
       moves[k] = shift;
     }
   };
   for (const d of drafts) {
     stay(d.e.a);
-    if (d.e.a < d.e.b && letters[d.e.a]?.starts === true && d.e.a > 0) shift -= share;
+    if ((d.e.a < d.e.b || d.e.leads === true) && letters[d.e.a]?.starts === true && d.e.a > 0) shift -= share;
+    if (d.e.leads === true) led = d.e.a;
     let x = d.from + shift + lead(d, o.blank);
     for (const { font, letters: set } of d.pieces) {
       const from = x;

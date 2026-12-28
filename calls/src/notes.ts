@@ -18,13 +18,14 @@ import type { Laid, Layout } from "./layout.ts";
 import { sentence } from "./said.ts";
 import type { Note } from "./types.ts";
 
-type Applied = Extract<SaveReport, { outcome: "applied" }>;
+/** What a save reports of the text edits, as far as a call speaks of it. */
+export type Report = Pick<Extract<SaveReport, { outcome: "applied" }>, "changes" | "lines" | "notes" | "looks">;
 /** A note, and the edit whose line it speaks of. */
 export interface Told extends Note {
   readonly edit?: number;
 }
 export interface Noted {
-  readonly report: Applied;
+  readonly report: Report;
   /** The folder's files as they were laid out, and with the edits written in them. */
   readonly base: ReadonlyMap<string, string>;
   readonly wrote: ReadonlyMap<string, string>;
@@ -52,6 +53,7 @@ function saidOf(n: FolderNote): string | null {
     case "look_taken":
     case "caption_kept":
     case "style_line_back":
+    case "own_line_kept":
     case "margin_style":
     // That a line moved is a change of its own.
     case "anchor_restored":
