@@ -3,12 +3,15 @@
 // it alike, or a clash has it. And each word that `theirs` put in still has a neighbour that it has there.
 import type { SlideModel } from "../pml/index.ts";
 import type { Act, Place } from "../deck-compare/acts.ts";
+import { readChart } from "../charts/index.ts";
+import { chartPart } from "../deck-compare/chart.ts";
 import { piecesIn } from "../deck-compare/pair-pieces.ts";
-import type { DeckSide } from "../deck-compare/side.ts";
+import { tokensOf, type DeckSide } from "../deck-compare/side.ts";
 import { deckThreads } from "../deck-comments/index.ts";
 import { diagramPoints } from "../deck-diagrams/index.ts";
 import type { ParagraphModel } from "../pml/index.ts";
 import { wordsOf } from "../threeway/index.ts";
+import { packagePart } from "../opc/index.ts";
 import type { Clashed } from "./merge.ts";
 
 /** A line of a deck: its words, and where it stands. */
@@ -16,7 +19,7 @@ interface Line {
   readonly words: readonly string[];
   readonly key: string;
   readonly slide: number;
-  readonly unit: "paragraph" | "alt" | "diagram" | "comment";
+  readonly unit: "paragraph" | "alt" | "diagram" | "chart" | "comment";
   readonly path: readonly number[];
   readonly cell: readonly [row: number, col: number] | null;
   readonly at: number;
@@ -42,6 +45,10 @@ function linesOf({ doc, asRead: deck }: DeckSide, same: ReadonlySet<SlideModel>)
       for (const [at, p] of (piece.text?.paragraphs ?? []).entries()) add(textOf(p), k, "paragraph", path, at);
       for (const [r, row] of (piece.table?.rows ?? []).entries()) for (const [c, cell] of row.cells.entries()) for (const [at, p] of cell.text.paragraphs.entries()) add(textOf(p), k, "paragraph", path, at, [r, c]);
       add(piece.alt ?? "", k, "alt", path);
+      const chart = chartPart(piece);
+      const drawn = chart === null || packagePart(doc, chart)?.xml == null ? null : readChart(tokensOf({ doc }, chart));
+      if (drawn !== null)
+        for (const text of [drawn.title?.text, ...drawn.axes.map((a) => a.title?.text), ...drawn.series.map((s) => s.name?.text), ...(drawn.series[0]?.categories.points ?? [])]) if (typeof text === "string") add(text, k, "chart", path);
       if (piece.kind === "smartart") for (const [at, p] of diagramPoints(doc, piece).entries()) add(p.text.replaceAll("\n", " "), k, "diagram", path, at);
     }
     for (const [at, p] of (s.notes?.body?.paragraphs ?? []).entries()) add(textOf(p), k, "paragraph", [-1], at);
@@ -50,10 +57,10 @@ function linesOf({ doc, asRead: deck }: DeckSide, same: ReadonlySet<SlideModel>)
   return Map.groupBy(all, (l) => l.key);
 }
 
-/** The slides that are one and the same in all these decks, read once for all: they count alike. A diagram's words are parts of their own. */
+/** The slides that are one and the same in all these decks, read once for all: they count alike. The words of a diagram or a chart are in parts of their own. */
 function sameIn([first, ...others]: readonly DeckSide[]): ReadonlySet<SlideModel> {
   const there = others.map((d) => new Set(d.asRead.slides));
-  return new Set((first?.asRead.slides ?? []).filter((s) => there.every((some) => some.has(s)) && !piecesIn(s.pieces).some((p) => p.piece.kind === "smartart")));
+  return new Set((first?.asRead.slides ?? []).filter((s) => there.every((some) => some.has(s)) && !piecesIn(s.pieces).some((p) => p.piece.kind === "smartart" || p.piece.kind === "chart")));
 }
 
 /** Whether a line is in what stands at a place. */
@@ -66,7 +73,8 @@ function isAt(l: Line, p: Place): boolean {
   if (p.unit === "row") return l.cell?.[0] === p.at;
   if (p.unit === "column") return l.cell?.[1] === p.at;
   if (p.unit === "cell") return l.cell !== null && l.cell[0] === p.cell?.[0] && l.cell[1] === p.cell[1];
-  return p.unit === "alt" ? l.unit === "alt" : p.unit === "box";
+  if (p.unit === "alt") return l.unit === "alt";
+  return p.unit === "box" || (p.unit.startsWith("chart ") && l.unit === "chart");
 }
 
 /** The lines of one deck that the other has not, or has less often, of those that count. */
