@@ -1,6 +1,6 @@
 // joinDeck: what `theirs` did to `base` put onto `now`, with what clashed, what came over, and what somebody who has
 // `theirs` open has still to take in.
-import { deckSaid, placeAcross, type Place } from "@agentic-office/service/core/deck-compare";
+import { actsTogether, deckSaid, placeAcross, type Act, type Place } from "@agentic-office/service/core/deck-compare";
 import { joinDecks, unaccounted, walkedFrom, type Clashed } from "@agentic-office/service/core/deck-join";
 import { unknownIds } from "../change-id.ts";
 import { openedDeck, type DeckFile } from "../deck/open.ts";
@@ -25,7 +25,9 @@ function clashOf(c: Clashed, did: Difference, into: Difference): DeckClash {
   const [inBase, inTheirs] = did.turned ? [act.b, act.a] : [act.a, act.b];
   const told = did.told.get(act);
   const what = act.what?.[did.turned ? 1 : 0];
-  const line = c.now === null || c.now.slide === null ? null : lineAt(into.old.lines, c.now);
+  const at = c.now === null || c.now.slide === null ? null : lineAt(into.old.lines, c.now);
+  // A line that `now` cut in two has its words on all of these.
+  const line = at === null || c.more === undefined ? at : { ...at, text: [at, ...c.more.map((p) => lineAt(into.old.lines, p))].map((l) => l.text ?? "").join("\n") };
   // The words of a diagram are told together, as they stand on the lines under its own.
   const points = act.kind !== "text" || act.words === undefined || c.now?.slide == null ? [] : into.old.lines(c.now.slide).filter((l) => l.under === line?.line && l.point !== undefined);
   const own = line === null || points.length === 0 ? line : { ...line, text: points.flatMap((l) => l.words?.split("\n") ?? []).join(" · ") };
@@ -44,6 +46,7 @@ function clashOf(c: Clashed, did: Difference, into: Difference): DeckClash {
     now: own?.text ?? (own !== null && own.laid.length > 0 ? own.laid.map((l) => l.text).join("\n") : null) ?? (act.key === undefined ? null : deckSaid(into.old.file.side, act.key)),
     stands: c.stands,
     ...(what === undefined ? {} : { what }),
+    ...(c.comments === undefined ? {} : { comments: c.comments }),
   };
 }
 
@@ -61,7 +64,18 @@ export async function joinDeck(versions: Versions, { only, prefer = "now" }: Joi
   const known = new Set([...did.told.values()].map((t) => t.id));
   const unknown = only?.filter((id) => !known.has(id)) ?? [];
   const wanted = only === undefined ? null : new Set(only);
-  const made = joinDecks(walkedFrom(did.diff, did.acts, did.turned), base.side, now.side, { prefer, wanted: (act) => wanted === null || wanted.has(did.told.get(act)?.id ?? "") });
+  const apart: Note[] = [];
+  const idOf = (act: Act): string => did.told.get(act)?.id ?? "";
+  for (const ids of wanted === null ? [] : actsTogether(did.diff, did.acts).map((acts) => acts.map(idOf))) {
+    const asked = ids.filter((id) => wanted?.has(id));
+    if (asked.length === ids.length) continue;
+    for (const id of asked) {
+      wanted?.delete(id);
+      const others = ids.filter((x) => !asked.includes(x));
+      apart.push({ code: "not_alone", line: null, said: `The change ${id} comes and goes with ${others.join(" and ")}: name ${others.length > 1 ? "those" : "that"} too.` });
+    }
+  }
+  const made = joinDecks(walkedFrom(did.diff, did.acts, did.turned), base.side, now.side, { prefer, wanted: (act) => wanted === null || wanted.has(idOf(act)) });
   const fault = (why: string): Refused => refuse("not_joined", `The files could not be made one: ${why}. That is a fault of ao.`);
   if (!made.ok) return fault(made.why);
   let file: DeckFile = now;
@@ -72,7 +86,8 @@ export async function joinDeck(versions: Versions, { only, prefer = "now" }: Joi
   }
   if (made.bytes !== null) {
     const acts = did.acts.all.map((act) => ({ act, base: did.turned ? act.b : act.a, theirs: did.turned ? act.a : act.b }));
-    const { lost, misplaced } = unaccounted({ base: base.side, theirs: theirs.side, now: now.side, file: file.side, acts, isAnew: did.diff.ctx.rewritten, whole: wanted === null, clashes: made.clashes });
+    const asked = acts.filter(({ act }) => wanted === null || wanted.has(idOf(act)));
+    const { lost, misplaced } = unaccounted({ base: base.side, theirs: theirs.side, now: now.side, file: file.side, acts: asked, own: made.own, isAnew: did.diff.ctx.rewritten, whole: wanted === null, clashes: made.clashes });
     const first = (words: readonly string[]): string => words.slice(0, NAMED).map((w) => `"${w}"`).join(", ");
     const wrong = (code: string, said: string, words: readonly string[]): Refused => ({ ok: false, refused: [{ edit: null, code, said: `The files could not be made one: ${said}, and no clash says so. That is a fault of ao.`, words }] });
     if (lost.length > 0) return wrong("words_lost", `${first(lost)} would stand in the file another number of times than the two sides have it`, lost);
@@ -89,6 +104,7 @@ export async function joinDeck(versions: Versions, { only, prefer = "now" }: Joi
     moved: movedOf(left),
     notes: [
       ...unknownIds(unknown),
+      ...apart,
       ...programNotes(did),
       ...notesFor(into),
       ...made.notes.map(({ code, said, at }): Note => ({ code, line: inFile(into, at)?.line.line ?? null, said })),

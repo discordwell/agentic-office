@@ -101,6 +101,11 @@ export function reasoned(old: WorkbookModel, now: WorkbookModel, sheets: readonl
     for (const n of s.colsAdded) has.addArea(b, col(n));
     for (const { first, last } of s.map.rows.reordered) had.addArea(a, { top: first, bottom: last, left: 1, right: MAX_COLS });
     for (const { first, last } of s.map.cols.reordered) had.addArea(a, { top: 1, bottom: MAX_ROWS, left: first, right: last });
+    for (const { left, right } of s.strips) {
+      had.addArea(a, { top: 1, bottom: MAX_ROWS, left, right });
+      has.addArea(b, { top: 1, bottom: MAX_ROWS, left, right });
+      changed = true;
+    }
     if (s.rowsRemoved.length + s.rowsAdded.length + s.colsAdded.length + s.colsRemoved.length + s.map.rows.reordered.length + s.map.cols.reordered.length > 0) changed = true;
   }
   const out = new Set<CellDiff>();

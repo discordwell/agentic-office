@@ -1,7 +1,7 @@
 // What join makes of two versions of a deck: both hands' work stands, the same words are the caller's to decide, one
 // change can be taken back, and nothing is written that nobody changed.
 import { expect, test } from "vitest";
-import { change, compare, join, read, type JoinOptions } from "../index.ts";
+import { change, compare, join, read, type DeckEdit, type JoinOptions } from "../index.ts";
 import { diagrammed, harbour } from "../testing/deck.ts";
 import { anew, bullets, deck, image, para, partNames, partOf, pasted, picture, rewritten, run, shape, table, title, withFont, type Slide } from "../testing/decks.ts";
 import type { DeckChange, DeckJoined } from "../deck/types.ts";
@@ -348,6 +348,11 @@ test("words that each hand changed in shapes of their own of one diagram stand b
   const both = await joined(base, tar, autumn);
   for (const part of ["/ppt/diagrams/data1.xml", "/ppt/diagrams/drawing1.xml"]) expect([...partOf(both.file, part).matchAll(/<a:t>([^<]*)/gu)].map((m) => m[1])).toEqual(["Spring", "Tar the deck", "Winter"]);
   expect([both.clashes, (await joined(both.file, autumn, both.file)).differs, (await joined(base, tar, both.file)).changes]).toEqual([[], [], []]);
+  // Beside other work of now, and new on a slide, a diagram has the drawing that viewers show.
+  const wordsIn = (file: Uint8Array): string[][] => partNames(file).filter((n) => /\/diagrams\/(?:data|drawing)\d*\.xml$/u.test(n)).sort().map((n) => [...partOf(file, n).matchAll(/<a:t>([^<]*)/gu)].map((m) => m[1] ?? ""));
+  const renamed = rewritten(base, SLIDE(1), (xml) => xml.replace("What changes", "What stays"));
+  expect(wordsIn((await joined(base, tar, renamed)).file)).toEqual([["Spring", "Tar the deck", "Autumn"], ["Spring", "Tar the deck", "Autumn"]]);
+  expect(wordsIn((await joined(harbour(), base, rewritten(harbour(), SLIDE(1), (xml) => xml.replace("What changes", "What stays")))).file)).toEqual([["Spring", "Tar the hull", "Autumn"], ["Spring", "Tar the hull", "Autumn"]]);
   const one = await joined(base, tar, paint);
   expect(one.clashes.map((c) => [c.base, c.theirs, c.now, c.stands])).toEqual([["Spring · Tar the hull · Autumn", "Spring · Tar the deck · Autumn", "Spring · Paint the hull · Autumn", "now"]]);
 });
@@ -384,4 +389,95 @@ test("a table that would be left without a column keeps the last one, and says s
   expect(told(await changes(fees(blank), wide))).toEqual(["added - → | Fee | Days |  |", "added - → | Gig |  | 120 |"]);
   const both = await joined(fees(blank), fees([["", ""], ["Yawl", "180"], ["", ""]]), wide);
   expect(partOf(both.file, SLIDE(1)).match(/Fee(?=<\/a:t>)|Days|Gig|120|Yawl|180/gu)?.sort()).toEqual(["120", "180", "Days", "Fee", "Gig", "Yawl"]);
+});
+
+test("a box, a group or a slide with a new comment on it stays where the other hand took it out, whoever is preferred", async () => {
+  const base = harbour();
+  const r = await read(base);
+  if (!r.ok || r.format !== "deck") throw new Error("unread");
+  const [box, slide] = [r.lines.find((l) => l.text.includes("Counted at"))?.line ?? "", r.facts.slides[2]?.line ?? ""];
+  const edited = async (edit: DeckEdit): Promise<Uint8Array> => {
+    const done = await change(base, [edit], BY);
+    if (!done.ok) throw new Error(JSON.stringify(done.refused));
+    return done.file;
+  };
+  for (const line of [box, slide]) {
+    const [asked, gone] = [await edited({ comment: line, text: "Who counted?" }), await edited({ remove: line })];
+    for (const [theirs, now] of [[asked, gone], [gone, asked]] as const)
+      for (const prefer of ["now", "theirs"] as const) {
+        const both = await joined(base, theirs, now, { prefer });
+        const file = await read(both.file);
+        if (!file.ok || file.format !== "deck") throw new Error("unread");
+        expect(file.lines.filter((l) => (l.comments ?? []).length > 0).map((l) => [l.kind, l.comments?.map((c) => c.text)])).toEqual([[line === box ? "box" : "slide", ["Who counted?"]]]);
+        expect(both.clashes.map((c) => [c.stands, c.comments])).toEqual([[now === gone ? "theirs" : "now", ["Who counted?"]]]);
+        expect((await joined(base, theirs, both.file, { prefer })).changes).toEqual([]);
+      }
+  }
+});
+
+test("a box or a line that one hand carried to another slide stands in one place, whatever the other did to it or to the slides", async () => {
+  const BOX = shape({ id: 20, at: [1, 4, 3, 1], words: ["Bring boots"] });
+  type On = readonly [id: number, name: string, lines: readonly string[], more?: string];
+  const slides = (...some: readonly On[]): Uint8Array => deck(some.map(([id, name, lines, more = ""]) => ({ id, shapes: title(name) + bullets(...lines) + more })));
+  const [plan, end]: readonly [On, On] = [[256, "Plan", ["Costs are flat"]], [258, "End", ["Thank you"]]];
+  const fees = (lines: readonly string[], more = ""): On => [257, "Fees", lines, more];
+  const boxed = slides(plan, fees(["Open all year"], BOX), end);
+  const toPlan = slides([256, "Plan", ["Costs are flat"], BOX], fees(["Open all year"]), end);
+  const toEnd = slides(plan, fees(["Open all year"]), [258, "End", ["Thank you"], BOX]);
+  const lined = slides(plan, fees(["Boats go out at ten", "Open all year"]), end);
+  const lineToPlan = slides([256, "Plan", ["Costs are flat", "Boats go out at ten"]], fees(["Open all year"]), end);
+  const lineToEnd = slides(plan, fees(["Open all year"]), [258, "End", ["Thank you", "Boats go out at ten"]]);
+  const cases: readonly (readonly [base: Uint8Array, theirs: Uint8Array, now: Uint8Array, prefer: "now" | "theirs", words: string, on: string | null, clashes: number])[] = [
+    [boxed, toPlan, toEnd, "now", "Bring boots", "End", 1],
+    [boxed, toPlan, toEnd, "theirs", "Bring boots", "Plan", 1],
+    [boxed, toPlan, slides(plan, fees(["Open all year"]), end), "now", "Bring boots", null, 1],
+    [boxed, toPlan, slides(plan, end), "now", "Bring boots", "Plan", 0],
+    [boxed, toEnd, slides(plan, fees(["Open all year"], BOX)), "now", "Bring boots", "Fees", 1],
+    [boxed, slides(plan, fees(["Open all year"]), end), toPlan, "now", "Bring boots", "Plan", 1],
+    [lined, lineToPlan, lineToEnd, "theirs", "Boats go out at ten", "End", 1],
+    [lined, lineToPlan, slides(plan, fees(["Open all year"]), end), "now", "Boats go out at ten", null, 1],
+  ];
+  for (const [base, theirs, now, prefer, words, on, clashes] of cases) {
+    const r = await joined(base, theirs, now, { prefer });
+    const file = await read(r.file);
+    if (!file.ok || file.format !== "deck") throw new Error("unread");
+    const where = file.lines.filter((l) => l.words === words && (l.kind === "paragraph" || l.shape === 20)).map((l) => file.facts.slides[l.slide - 1]?.title);
+    expect([where, r.clashes.length]).toEqual([on === null ? [] : [on], clashes]);
+  }
+  const both = await joined(boxed, toPlan, slides(plan, fees(["Open all year"], shape({ id: 20, at: [1, 4, 3, 1], words: ["Bring coats"] })), end), { prefer: "theirs" });
+  expect([[...partOf(both.file, SLIDE(1)).matchAll(/Bring \w+/gu)].length, partOf(both.file, SLIDE(2)).includes("Bring coats"), both.clashes.every((c) => c.stands === "now")]).toEqual([0, true, true]);
+});
+
+test("a row that one hand put in has its words in a column that the other took out, whoever is preferred", async () => {
+  const fees = (rows: readonly (readonly string[])[]): Uint8Array => deck([{ id: 257, shapes: title("Fees") + table(4, rows) }]);
+  const [base, row, column] = [fees([["Boat", "Fee"], ["Gig", "120"]]), fees([["Boat", "Fee"], ["Gig", "120"], ["Raft", "20"]]), fees([["Boat"], ["Gig"]])];
+  for (const [theirs, now, stands] of [[row, column, "theirs"], [column, row, "now"]] as const)
+    for (const prefer of ["now", "theirs"] as const) {
+      const both = await joined(base, theirs, now, { prefer });
+      expect([both.clashes.map((c) => c.stands), [...partOf(both.file, SLIDE(1)).matchAll(/<a:t>([^<]*)/gu)].map((m) => m[1]).slice(1)]).toEqual([[stands], ["Boat", "Fee", "Gig", "120", "Raft", "20"]]);
+    }
+});
+
+test("an answer to a comment, or other words in it, keep the comment where the other hand took it out", async () => {
+  const edited = async (file: Uint8Array, edit: DeckEdit, author = "Ann Teal"): Promise<Uint8Array> => {
+    const done = await change(file, [edit], { author });
+    if (!done.ok) throw new Error(JSON.stringify(done.refused));
+    return done.file;
+  };
+  const threads = async (file: Uint8Array): Promise<unknown[]> => {
+    const r = await read(file);
+    return r.ok && r.format === "deck" ? r.lines.flatMap((l) => (l.comments ?? []).map((c) => [c.text, c.answers.map((a) => a.text)])) : [];
+  };
+  const first = await read(harbour());
+  const line = first.ok && first.format === "deck" ? (first.facts.slides[1]?.line ?? "") : "";
+  const base = await edited(harbour(), { comment: line, text: "Are these right?" });
+  const r = await read(base);
+  const id = r.ok && r.format === "deck" ? (r.lines.flatMap((l) => l.comments ?? [])[0]?.id ?? "") : "";
+  const [answered, gone] = [await edited(base, { answer: id, text: "Yes, since May" }, "Bo Reed"), await edited(base, { uncomment: id })];
+  for (const [theirs, now, stands] of [[answered, gone, "theirs"], [gone, answered, "now"]] as const)
+    for (const prefer of ["now", "theirs"] as const) {
+      const both = await joined(base, theirs, now, { prefer });
+      expect([await threads(both.file), both.clashes.map((c) => [c.stands, c.comments])]).toEqual([[["Are these right?", ["Yes, since May"]]], [[stands, ["Yes, since May"]]]]);
+      expect((await joined(base, theirs, both.file, { prefer })).changes).toEqual([]);
+    }
 });

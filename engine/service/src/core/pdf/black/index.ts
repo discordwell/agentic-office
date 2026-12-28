@@ -127,6 +127,12 @@ export async function wordsUnder(doc: ObjectDoc, engine: PdfEngine, areas: Reado
   }
 }
 
+/** Whether the file says the words anywhere besides what its pages print: in its properties, a bookmark, a field, a mark. */
+export function saidBesides(doc: ObjectDoc, words: string): boolean {
+  const said = new Telling([words]);
+  return stillSaid(doc, said, new Set(pageTree(doc).flatMap((n) => contentStreams(doc, n)))).length + stillDrawn(doc, said).length > 0;
+}
+
 /** A page without the black drawn on it, and the opening of what stands under it. */
 const without = (doc: ObjectDoc, node: PageNode): PageNode => ({
   ...node,

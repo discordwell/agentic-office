@@ -6,6 +6,7 @@ import type { Ctx, SideCtx } from "../deck-compare/ctx.ts";
 import type { PieceDiff } from "../deck-compare/pieces.ts";
 import type { BodyDiff } from "../deck-compare/text.ts";
 import type { PartPlan } from "../deck-write/parts.ts";
+import { Carried } from "./carried.ts";
 import { Carrier, type Known } from "./carry.ts";
 import { PartEdit } from "./edit.ts";
 import type { TableAt } from "./spans.ts";
@@ -16,6 +17,12 @@ export interface Clashed {
   readonly act: Act;
   readonly now: Place | null;
   readonly stands: "now" | "theirs";
+  /** The words of new comments for which something stands that the other side took out. */
+  readonly comments?: readonly string[];
+  /** The other lines of now that it is over. */
+  readonly more?: readonly Place[];
+  /** What the base, theirs and now have there. */
+  readonly texts?: readonly string[];
 }
 
 /** What a caller should know of the deck made; `at`: where in now, for what is of one line. */
@@ -63,6 +70,7 @@ export class Merge {
   /** The tables whose rows, columns or joined cells theirs changed, to be looked through once all is written. */
   readonly tables: TableAt[] = [];
   readonly notes: JoinNote[] = [];
+  readonly carried: Carried;
   readonly #wanted: (act: Act) => boolean;
   readonly #edits = new Map<PartName, PartEdit>();
 
@@ -72,6 +80,7 @@ export class Merge {
     this.plan = plan;
     this.prefer = prefer;
     this.#wanted = wanted;
+    this.carried = new Carried(this);
     this.carrier = new Carrier(t.diff.ctx.b.s, n.diff.ctx.b.s, plan, known);
   }
 
@@ -132,11 +141,13 @@ export class Merge {
 
   /**
    * Both changed what this act changed: whether theirs is to stand. An act is told once. `wrote`: whose words stand
-   * there whatever is preferred, as the other took out what they were written into.
+   * there whatever is preferred, as the other took out what they were written into; `comments`: those that hold it;
+   * `more`: the other lines of now it is over; `texts`: what each of the three has there.
    */
-  clash(act: Act, now: Place | null, wrote: "now" | "theirs" | null = null): boolean {
+  clash(act: Act, now: Place | null, wrote: "now" | "theirs" | null = null, { comments = [], more = [], texts = [] }: { readonly comments?: readonly string[]; readonly more?: readonly Place[]; readonly texts?: readonly string[] } = {}): boolean {
     const stands = wrote ?? this.prefer;
-    if (!this.clashes.some((c) => c.act === act)) this.clashes.push({ act, now, stands });
+    const others = more.filter((p, k) => [now, ...more.slice(0, k)].every((x) => JSON.stringify(x) !== JSON.stringify(p)));
+    if (!this.clashes.some((c) => c.act === act)) this.clashes.push({ act, now, stands, ...(comments.length === 0 ? {} : { comments }), ...(others.length === 0 ? {} : { more: others }), ...(texts.length === 0 ? {} : { texts }) });
     return stands === "theirs";
   }
 

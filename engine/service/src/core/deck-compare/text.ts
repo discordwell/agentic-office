@@ -8,7 +8,7 @@ import { fieldAtom, plainText } from "../pieces/text.ts";
 import { pieceAt, type ParagraphModel, type RunModel, type SlideModel, type TextAt, type TextBody } from "../pml/index.ts";
 import { A, kid } from "../pml/xml.ts";
 import type { Ctx, PropDiff, Properties, SideCtx } from "./ctx.ts";
-import type { Said } from "./news.ts";
+import { whichOf, type Said } from "./news.ts";
 import { paraSeen, runSeen, type Seen } from "./seen.ts";
 import { PARA, RUN } from "./stated.ts";
 import { canon } from "./canon.ts";
@@ -84,7 +84,7 @@ const item = (p: ParagraphModel, index: number): Item => {
 /** The paragraphs of two bodies that are one, those that stay in order first, then those that went elsewhere. */
 export function pairParagraphs(a: TextBody, b: TextBody, news: Said | null): { readonly pairs: Map<number, number>; readonly cuts: readonly Cut[] } {
   const [olds, all] = [a.paragraphs.map(item), b.paragraphs.map(item)];
-  const cuts = cutsBetween(olds.map((x) => x.text), all.map((y) => y.text));
+  const cuts = cutsBetween(olds.map((x) => x.text), all.map((y) => y.text), news?.cuts, new Map([...(news?.was ?? [])].map(([is, was]) => [was, is] as const)));
   const known = new Map(cuts.map((c) => [c.a[0] ?? 0, c.b[0] ?? 0] as const));
   /** The other pieces, which are no line of the other version. */
   const [apartA, apartB] = [new Set(cuts.flatMap((c) => c.a.slice(1))), new Set(cuts.flatMap((c) => c.b.slice(1)))];
@@ -102,10 +102,21 @@ export function pairParagraphs(a: TextBody, b: TextBody, news: Said | null): { r
   const pairs = new Map([...known, ...[...align(counted(xs), counted(ys), false)].map(([i, j]) => [xs[i]?.index ?? i, ys[j]?.index ?? j] as const)]);
   // A line is the one with its own words further on, and not the one that says something else in its place.
   const cut = new Set(cuts.map((c) => c.a[0]));
+  const goneThere = new Set([...(news?.gone ?? [])].map((x) => x.replace(/^\d+ /u, "")));
   for (const [i, j] of [...pairs]) {
     if (cut.has(i)) continue;
     const [x, y] = [olds[i]?.text ?? "", all[j]?.text ?? ""];
+    // The empty line that the other version put in is not one that lost its words.
+    if (news?.spaced === true && x.trim() !== "" && y.trim() === "") {
+      pairs.delete(i);
+      continue;
+    }
     if (x === y || similarity(bagOf(x), bagOf(y)) > 0.3) continue;
+    // One like a line that the other version took out went as that did, and what stands in its place is new.
+    if (goneThere.has(x)) {
+      pairs.delete(i);
+      continue;
+    }
     const [there, back] = [
       all.find((q) => x.trim() !== "" && q.text === x && ![...pairs.values()].includes(q.index) && !apartB.has(q.index)),
       olds.find((o) => y.trim() !== "" && o.text === y && !pairs.has(o.index) && !apartA.has(o.index)),
@@ -128,6 +139,18 @@ export function pairParagraphs(a: TextBody, b: TextBody, news: Said | null): { r
       pairs.set(x.index, y.index);
       taken.add(y.index);
     }
+  // Of lines that read alike, the ones that the other version took out are those that are gone here too.
+  const said = olds.map((x) => x.text);
+  const isGoneThere = (i: number): boolean => news?.gone?.has(whichOf(said, i)) === true;
+  for (const i of said.keys()) {
+    if (pairs.has(i) || apartA.has(i) || isGoneThere(i) || said[i]?.trim() === "") continue;
+    const other = said.findIndex((text, k) => text === said[i] && isGoneThere(k) && all[pairs.get(k) ?? -1]?.text === text);
+    if (other < 0) continue;
+    const swapped = new Map([...pairs].map(([a_, b_]) => [a_ === other ? i : a_, b_] as const));
+    if (outOfOrder([...swapped]).size > outOfOrder([...pairs]).size) continue;
+    pairs.set(i, pairs.get(other) ?? 0);
+    pairs.delete(other);
+  }
   return { pairs, cuts };
 }
 

@@ -558,7 +558,8 @@ A workbook does not say whose Excel it is for. `country` does, the two letters o
 and write words by its habits, `shown` is what that person sees, and a line may hold words as they type them. Values and
 the lines of `read` are the same everywhere. `now` and `timeZone` say which day `TODAY()` is; `read` works out what counts
 by the day where it is given a `now`, and `change(file, [], { author, now, country })` gives the file back with every
-formula worked out for that day and that country, and nothing else of it changed.
+formula worked out for that day and that country, and nothing else of it changed. `compare` and `join` take a `country`
+too, and `join` counts the days from its `date`.
 
 ```js
 const there = { author: "Jana Kurz", country: "DE", now: new Date(), timeZone: "Europe/Berlin" };
@@ -740,9 +741,13 @@ The letters, the drawings and the pixels of pictures under the black are taken o
 marks and fields there and what those held. Copies of the words go from the properties, the bookmarks and what is read
 aloud; attached files go as a whole, as any of them may hold one, and `notes` says so. Then the file is read again, and is
 given back only if nothing of it is left. Otherwise the call is refused as `not_provable`, with where it is and, for a
-drawing that goes on past the box, the box that takes it. A scan has no words to look for: black out a box on it. The
-black is as wide as the words were, and a typeface in the file keeps the shapes of the letters that it had, so somebody
-may still guess at a short word from a list.
+drawing that goes on past the box, the box that takes it. The black is as wide as the words were, and a typeface in the
+file keeps the shapes of the letters that it had, so somebody may still guess at a short word from a list.
+
+A scan has no words to look for: black out a box on it, and give the words beside it, `{ blackOut: "Karl Wren" }`, to have
+them out of the title, the bookmarks and wherever else the file says them. A note, `page_unsearched`, names each page on
+which nobody could look, in `line`. Words that are found nowhere refuse the call, as `words_not_found`, or as
+`page_unsearched` where such a page may have them.
 
 A signed file takes what its signatures allow, written after the signed bytes, which stay as they were. An edit that would
 break a signature is refused, unless the call has `breakSignature: true`. `written` in the answer says how the file was
@@ -786,7 +791,10 @@ both changed one line, both changes stand if they are clearly apart: at least th
 them, and no digit. Nearer to each other they are one clash, from the first changed word to the last: `now` stands there,
 or `theirs` with `prefer: "theirs"`. So no sum, day or number comes out that neither of them wrote. Words that one side
 wrote in what the other took out stand in any case, and so does a line, or a row, on which one side put a comment meanwhile.
-`clashes` has the texts of all three, and the words of such a comment in `comments`.
+`clashes` has the texts of all three, and the words of such a comment in `comments`. What comments say is held to the same:
+an answer keeps the comment that the other side took off, and a clash with `comment` has the wordings of that comment. Every
+join is counted before it is given back. If a word would be missing, stand there twice or be in another line, and no clash
+says so, the call is refused as `words_lost` or `words_misplaced`, and `refused[0].words` has the words.
 
 Tracked changes in `theirs` come over under their own authors. What it did directly is tracked where `now` tracks
 changes, or as `tracked` says. Word keeps no tracked change of some things, as a link, a comment, a style or the paper,
@@ -850,11 +858,12 @@ seen.moved[0]; // { sheet: "Hires", axis: "rows", from: 2, count: 1, to: 5 }
 tables, names, charts, what a pivot table counts, and how each sheet shows and prints are told the same way, each in the
 words that `change` takes.
 
-A sorted list is one change. A cell that only stands elsewhere since rows went in above it is none. `followed` is on a
-cell whose formula is the one it was, with another value, and on a sum that got longer with its list. `moved` is for a
-program that keeps places in a workbook, as notes beside it: it says where each row, column and sheet of the older file
-is in the newer one, with `to: null` for one that is gone. Of two rows that are alike in everything, `compare` cannot
-tell which one went, and says the last; `change` knows, and says so.
+A sorted list is one change, also where it stands beside another list that nobody sorted. A cell that only stands
+elsewhere since rows went in above it is none. `followed` is on a cell whose formula is the one it was, with another
+value, and on a sum that got longer with its list. `moved` is for a program that keeps places in a workbook, as notes
+beside it: it says where each row, column and sheet of the older file is in the newer one, with `to: null` for one that
+is gone. Of two rows that are alike in everything, `compare` cannot tell which one went, and says the last; `change`
+knows, and says so.
 
 What only another program's spelling changed is no change: its order of styles, a formula in other letters, a figure's
 last digit. `notes` tells what such a program did all over the file: `values_gone` or `values_new`, where one of the two
@@ -914,11 +923,11 @@ Comments, movements, sections, the words and looks of masters and layouts, and t
 
 Where one side presses Enter in a line, or makes one line of two, each part has the words that the other wrote in it. The
 shapes of a SmartArt diagram are joined one by one, by their words. Words that somebody typed in a box stand, with the
-group or the slide it is in, where the other side took that out.
+group or the slide it is in, where the other side took that out, and so does a box or a slide with a new comment on it.
 
-`join` counts the words of the deck it made against the three it was given, on slides and in their tables, diagrams,
-notes, comments and alt texts. If one were lost, doubled or in another line, and no clash said so, it would give no file:
-the refusal has the code `words_lost` or `words_misplaced`, and the words in `words`.
+`join` counts the words of the deck it made against the three it was given, on slides and in their tables, charts,
+diagrams, notes, comments and alt texts. If one were lost, doubled or in another line, and no clash said so, it would give
+no file: the refusal has the code `words_lost` or `words_misplaced`, and the words in `words`.
 
 `{ base: after, theirs: before, now }` takes back what was done between `before` and `after`, all of it or `only` some,
 days later too. A slide copied from another deck brings its pictures, layout, master, theme and packed fonts, and takes
@@ -939,7 +948,9 @@ Only the pages that differ are read.
 
 An older copy may still have words that were blacked out since. Nothing of `theirs` comes over that says what stood under
 the black of `now`, as the older copy has it. `never` keeps other words out too:
-`join(files, { author, never: { words: ["Karl Wren"] } })`.
+`join(files, { author, never: { words: ["Karl Wren"] } })`. A note, `kept_out`, says on which page something stayed out.
+The words themselves stand nowhere in the answer, as whoever reads it may be the one who is not to see them: its changes,
+clashes and notes have `…` in their place.
 
 Where `theirs` or `now` is another paper under the same name, nothing comes over, and a note, `another_paper`, says so.
 

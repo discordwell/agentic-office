@@ -3,7 +3,7 @@
 import type { Calculator, RecalcFacts } from "@agentic-office/contracts";
 import type { CellAt } from "@agentic-office/types";
 import { diffBooks, type BookDiff } from "../book-pairs/index.ts";
-import { affectedSet, askedAt, calcFlagEdit, graphOf, hasGraph, keyOf, recalculate, trustWhenAsked, valueEdits, type ValueWrite } from "../calc/index.ts";
+import { affectedSet, askedAt, calcFlagEdit, graphOf, hasGraph, keyOf, recalculate, trustWhenAsked, valueEdits, type ValueWrite, type Whose } from "../calc/index.ts";
 import { written } from "../refs/step.ts";
 import type { HolderBook } from "../refs/index.ts";
 import { chainDrop } from "../sheet-write/index.ts";
@@ -16,6 +16,8 @@ export interface Reckoning {
   readonly calculator: Calculator;
   readonly deadlineMs: number;
   readonly today: string;
+  /** Whose Excel the formulas are worked out for. */
+  readonly whose: Whose;
 }
 
 /** The cells of the newer file of `d` that hold another thing than in the older, or read lines that are new or gone. */
@@ -29,6 +31,7 @@ function seedsOf(d: BookDiff): CellAt[] {
   for (const s of d.sheetsKept) {
     const sheet = s.now.key;
     for (const c of s.cells) if (!c.followed) out.push({ sheet, ...c.is });
+    for (const x of s.strips) for (const r of s.now.cells.rowNumbers()) for (const c of s.now.cells.row(r)) if (c.at.col >= x.left && c.at.col <= x.right) out.push(c.at);
     for (const r of s.rowsAdded) for (const c of s.now.cells.row(r)) out.push(c.at);
     for (const r of s.rowsRemoved) for (const c of s.old.cells.row(r)) lost.push(c.at);
     for (const r of s.colsAdded.length === 0 ? [] : s.now.cells.rowNumbers()) for (const c of s.now.cells.row(r)) if (s.colsAdded.includes(c.at.col)) out.push(c.at);
@@ -55,7 +58,8 @@ const cellIn = (m: WorkbookModel, at: CellAt): CellModel | undefined => m.sheets
 function before(d: BookDiff, at: CellAt): CellModel | undefined {
   for (const s of d.sheetsKept) {
     if (s.now.key !== at.sheet) continue;
-    const [row, col] = [s.map.rows.from(at.row), s.map.cols.from(at.col)];
+    const own = s.strips.find((x) => at.col >= x.left && at.col <= x.right);
+    const [row, col] = [(own?.rows ?? s.map.rows).from(at.row), s.map.cols.from(at.col)];
     return row === null || col === null ? undefined : s.old.cells.get(row, col);
   }
   return undefined;
@@ -64,7 +68,7 @@ function before(d: BookDiff, at: CellAt): CellModel | undefined {
 /** Whether every formula of `d`'s newer file stands where it stood in the older and says what it said there. */
 const isSameByFormula = (d: BookDiff): boolean =>
   d.sheetsAdded.length + d.sheetsRemoved.length === 0 &&
-  d.sheetsKept.every((s) => s.old.name === s.now.name && s.map.rows.same && s.map.cols.same && s.rowsAdded.length + s.colsAdded.length + s.rowsRemoved.length + s.colsRemoved.length === 0 && s.cells.every((c) => c.grew === null && (c.followed || (c.old?.formula == null && c.now?.formula == null))) && JSON.stringify(s.old.tables.map((t) => t.range)) === JSON.stringify(s.now.tables.map((t) => t.range))) &&
+  d.sheetsKept.every((s) => s.old.name === s.now.name && s.map.rows.same && s.map.cols.same && s.strips.length + s.rowsAdded.length + s.colsAdded.length + s.rowsRemoved.length + s.colsRemoved.length === 0 && s.cells.every((c) => c.grew === null && (c.followed || (c.old?.formula == null && c.now?.formula == null))) && JSON.stringify(s.old.tables.map((t) => t.range)) === JSON.stringify(s.now.tables.map((t) => t.range))) &&
   JSON.stringify(d.old.names.map((n) => [n.name, n.formula])) === JSON.stringify(d.now.names.map((n) => [n.name, n.formula]));
 
 /** A version of the workbook in which the same cells read the same: the one whose graph is made already, if any. */
@@ -132,16 +136,17 @@ async function worked(book: HolderBook, now: HolderBook, fromNow: BookDiff, rest
     const flag = calcFlagEdit(book.doc, true);
     return { book: read(written(book, [...valueEdits(book.doc, book.model, writes), ...(flag === null ? [] : [flag])], "values")), recalc: null };
   }
-  const { calculator, deadlineMs, today } = reckoning;
+  const { calculator, deadlineMs, today, whose } = reckoning;
   const anew = new Set(rest.map(keyOf));
   const recalc = await recalculate({
     doc: book.doc,
     model: book.model,
     set: rest,
     rewritten: [],
-    trusted: askedAt(trustWhenAsked(now.doc, now.model, calculator, () => deadlineMs), (at) => (anew.has(keyOf(at)) ? null : (before(fromNow, at)?.at ?? null))),
+    trusted: askedAt(trustWhenAsked(now.doc, now.model, calculator, () => deadlineMs, whose), (at) => (anew.has(keyOf(at)) ? null : (before(fromNow, at)?.at ?? null))),
     baseFlag: now.model.calc.fullCalcOnLoad,
     calculator,
+    whose,
     deadlineMs,
     today,
   });
