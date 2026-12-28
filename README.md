@@ -729,8 +729,9 @@ lines.find((l) => l.fits).fits;
 The `notes` of `change` and `join` tell what is new of it by that call, as `words_over`, `box_covers` and `off_slide`, each
 with its line and its slide: of what was so before nothing is said, in a join of what either side had. `check` finds all of
 it, and with `against` what is new since. What is meant is not told: a caption on a picture, words on a card, a badge on
-its edge, a shape without words that runs off the slide. Where the file names a face whose widths ao does not know, only
-words that run over in any face are told, with "about". `read` measures the slides for it, which is why it is asked for.
+its edge, a shape without words that runs off the slide; nor are words that run past a box nobody sees onto empty slide.
+Where the file names a face whose widths ao does not know, only words that run over in any face are told, with "about".
+Upright words and what a master draws are not measured. `read` measures the slides for it, which is why it is asked for.
 
 ##### PDFs
 

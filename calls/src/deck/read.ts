@@ -20,9 +20,10 @@ export async function readDeck(file: Uint8Array, { part, slide, find, fits }: Re
   // Words sought may run over bold or a link, whose marks a line's text shows, or name what only its text shows.
   const holds = (text: string): boolean => sought === undefined || [text, matchText(text)].some((t) => t.toLowerCase().includes(sought));
   const found = lines.filter((l) => (part === undefined || l.part === part) && (slide === undefined || l.slide === slide) && holds(l.text));
-  const side = fits === true ? sideWith({ ...laid, file: opened.file }) : null;
+  const side = sideWith({ ...laid, file: opened.file });
+  const measured = new Map(fits === true ? [...new Set(found.map((l) => l.slide))].map((n) => [n, fitsOf(side, n - 1)] as const) : []);
   const fitted = (l: Laid): DeckLine => {
-    const its = side === null || l.kind !== "box" ? undefined : fitsOf(side, l.slide - 1).get(l.line);
+    const its = l.kind === "box" ? measured.get(l.slide)?.get(l.line) : undefined;
     return { ...lineOf(l), ...(its === undefined ? {} : { fits: its }) };
   };
   return { ok: true, format: "deck", lines: found.map(fitted), facts: factsOf(layout, masters) };

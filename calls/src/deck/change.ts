@@ -44,7 +44,7 @@ export async function changeDeck(file: Uint8Array, edits: readonly Edit[], optio
     if (outcome.ok) {
       const { notes, asked, made } = outcome;
       if (made === null) return { ok: true, format: "deck", file, changes: [], moved: [], notes: [...notes, ...idle(left)], refused };
-      const { changes, moved, notes: followed, made: by } = changesOf(given, { ...(await made.laid()), file: made }, asked, copiedBy(left, given));
+      const { changes, moved, notes: followed, made: by } = changesOf(given, { ...(await made.laid()), file: made }, asked);
       const broken = signatureNotes(given.layout.filed.doc);
       const still = left.filter(([k]) => !by.has(k) && (changes.length === 0 || !asked.did.has(k)));
       return { ok: true, format: "deck", file: made.open.bytes, changes, moved, notes: [...notes, ...idle(still), ...followed, ...broken], refused };
@@ -56,9 +56,6 @@ export async function changeDeck(file: Uint8Array, edits: readonly Edit[], optio
   }
   return { ok: true, format: "deck", file, changes: [], moved: [], notes: [], refused };
 }
-
-/** The slides, by their numbers from 0, that edits make others like. */
-const copiedBy = (edits: Numbered, { lines }: LaidDeck): number[] => edits.flatMap(([, e]) => ("like" in e ? lines.filter((l) => l.line === e.like).map((l) => l.slide - 1) : []));
 
 /** A note for each edit that changed nothing. */
 const idle = (edits: Numbered): Note[] =>

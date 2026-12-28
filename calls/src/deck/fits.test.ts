@@ -2,7 +2,7 @@
 // join and check tell it.
 import { expect, test } from "vitest";
 import { change, check, join, read, type DeckEdit, type DeckLine, type DeckReading, type Note } from "../index.ts";
-import { bullets, deck, para, picture, run, shape, title } from "../testing/decks.ts";
+import { bullets, deck, para, picture, run, shape, table, title } from "../testing/decks.ts";
 import { png } from "../testing/pictures.ts";
 
 const how = { author: "Ann Lark" };
@@ -49,7 +49,12 @@ test("a box over another one's words is told, and a caption on a picture, words 
   const card = shape({ id: 20, name: "Card", at: [1, 4.6, 4, 2], words: [""], look: FILLED });
   const file = deck([{ id: 256, shapes: title("Boat club") + bullets(...POINTS) + card + picture(21, "rId7", [7, 4.2, 4, 2.6]), media: { rId7: png(40, 26) } }]);
   const head = await lineOf(file, "# slide");
-  const meant = await changed(file, [{ after: head, text: "text box · x 7.20 y 6.20 w 3.00 h 0.40: Our boats in May" }, { after: head, text: "text box · x 1.20 y 5.00 w 3.40 h 0.60: Ask at the gate" }]);
+  const meant = await changed(file, [
+    { after: head, text: "text box · x 7.20 y 6.20 w 3.00 h 0.40: Our boats in May" },
+    { after: head, text: "text box · x 1.20 y 5.00 w 3.40 h 0.60: Ask at the gate" },
+    { after: head, text: "oval · x 0.80 y 4.40 w 0.40 h 0.40 · fill accent2: 1" },
+    { after: head, text: "rounded rectangle · x 4.60 y 5.40 w 0.80 h 0.30 · fill accent2: New" },
+  ]);
   expect(meant.notes).toEqual([]);
   expect(await wrongIn(meant.file)).toEqual([]);
   const over = await changed(file, [{ after: head, text: "text box · x 1.00 y 1.90 w 5.00 h 0.50: Over the points" }]);
@@ -71,11 +76,45 @@ test("words, a picture and a whole box off the slide are told, and a shape witho
   expect((await changed(file, [{ on: head, bytes: png(40, 80), alt: "Boats", box: [700, -10, 400, 560] }])).notes.filter((n) => n.code === "off_slide")).toEqual([]);
 });
 
+test("words that do not break into lines are told where they leave their filled box or the slide", async () => {
+  const NONE = "<a:bodyPr/>";
+  const loose = (id: number, at: readonly [number, number, number, number], words: string, look = ""): string => shape({ id, at, words: [words], look }).replace(NONE, '<a:bodyPr wrap="none"/>');
+  const long = "The crew meets on Monday at the gate";
+  const file = deck([{ id: 256, shapes: title("Boat club") + loose(20, [1, 2, 1.5, 0.5], long, FILLED) + loose(21, [1, 4, 1.5, 0.5], long) + loose(22, [11.5, 5, 1.5, 0.5], long) }]);
+  const [sides, edge, ...more] = await wrongIn(file);
+  expect(more).toEqual([]);
+  expect(sides).toMatchObject({ shape: 20, fits: { over: { by: expect.any(Number), needs: expect.any(Number), across: true }, said: expect.stringMatching(/^Overflows its sides by /u) } });
+  expect(edge).toMatchObject({ shape: 22, fits: { outside: { side: "right", wholly: false }, said: expect.stringMatching(/^Its words run [\d.]+ in past the slide's right edge\.$/u) } });
+});
+
+test("a box that grows with its words over the next one, and words that run off the panel they are drawn on, are told", async () => {
+  const grows = '<a:bodyPr><a:spAutoFit/></a:bodyPr>';
+  const words = Array.from({ length: 6 }, (_, k) => `Step ${k + 1} is done`);
+  const own = shape({ id: 20, at: [1, 3, 4, 0.5], words }).replace("<a:bodyPr/>", grows);
+  const file = deck([{ id: 256, shapes: title("Boat club") + own + shape({ id: 21, at: [1, 4, 4, 0.5], words: ["Ask at the gate"] }) }]);
+  expect((await wrongIn(file)).map((l) => [l.shape, l.fits?.covers?.length])).toEqual([[21, 1]]);
+  const panel = deck([{ id: 256, shapes: title("Boat club") + shape({ id: 30, name: "Panel", at: [1, 3, 5, 1], words: [""], look: FILLED }) + shape({ id: 31, at: [1.1, 3.1, 4.8, 1.8], words }) }]);
+  const [off, ...others] = await wrongIn(panel);
+  expect(others).toEqual([]);
+  expect(off).toMatchObject({ shape: 31, fits: { over: { by: expect.any(Number) }, said: expect.stringMatching(/^Words run [\d.]+ in past the foot of the band they are drawn on, \w+; /u) } });
+});
+
+test("a table that is too high for its slide says the height it needs", async () => {
+  const file = deck([{ id: 256, shapes: title("Fees") + table(4, Array.from({ length: 16 }, (_, k) => [`Boat ${k}`, "120"])) }]);
+  const [grid, ...more] = await wrongIn(file);
+  expect(more).toEqual([]);
+  // Sixteen rows of 0.4 in from 2 in down, on a slide 7.5 in high.
+  expect(grid?.fits?.over).toEqual({ by: expect.closeTo(0.9 * 72, 0), needs: expect.closeTo(6.4 * 72, 0) });
+  expect(grid?.fits?.outside).toBeUndefined();
+});
+
 test("a slide made like one that had something wrong tells only what is worse on it", async () => {
   const was = club();
   const { file } = await changed(was, [{ after: await lineOf(was, "The loft"), text: LONG }]);
   const [first, point] = [await lineOf(file, "# slide"), await lineOf(file, "The loft")];
-  expect((await changed(file, [{ like: first, after: first }])).notes).toEqual([]);
+  const copy = await changed(file, [{ like: first, after: first }]);
+  expect(copy.notes).toEqual([]);
+  expect(await check(copy.file, { against: file })).toMatchObject({ found: [] });
   expect((await changed(file, [{ like: first, after: first, edits: [{ after: point, text: LONG }] }])).notes).toMatchObject([{ code: "words_over", slide: 2 }]);
 });
 

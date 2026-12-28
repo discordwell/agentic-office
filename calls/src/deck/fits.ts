@@ -3,6 +3,7 @@
 import { misfits, type Misfit } from "@agentic-office/deck/fits";
 import { inksOf } from "@agentic-office/deck/image-parts";
 import { piecesIn, placeAcross } from "@agentic-office/service/core/deck-compare";
+import type { PieceModel } from "@agentic-office/service/core/pml";
 import type { Difference } from "../deck-pairs/compare.ts";
 import type { Side } from "../deck-pairs/places.ts";
 import type { Note } from "../types.ts";
@@ -28,7 +29,7 @@ export function fitsOf(side: Side, n: number): ReadonlyMap<string, DeckFits> {
     const outside = all.find((m) => m.kind === "outside");
     const covers = all.filter((m) => m.kind === "covers").map((m) => ({ line: m.other, wide: points(m.w), high: points(m.h) }));
     return {
-      ...(over === undefined ? {} : { over: { by: points(over.by), needs: points(over.needs) } }),
+      ...(over === undefined ? {} : { over: { by: points(over.by), needs: points(over.needs), ...(over.across ? { across: true } : {}) } }),
       ...(covers.length === 0 ? {} : { covers }),
       ...(outside === undefined ? {} : { outside: { side: outside.side, by: points(outside.by), wholly: outside.wholly } }),
       said: all.map((m) => inACall(m.said)).join(" "),
@@ -54,44 +55,54 @@ const slidesIn = (side: Side): number[] => side.file.side.asRead.slides.map((_, 
 /** All that is wrong in a deck. */
 export const misfitsIn = (side: Side): Told[] => slidesIn(side).flatMap((n) => told(side, n, () => false));
 
-/** What is wrong in the newer deck that was not so in the older. `copied`: slides of the older one that new ones were made like. */
-export function newMisfits(d: Difference, copied: readonly number[] = []): Told[] {
+/** What is wrong in the newer deck that was not so in the older. */
+export function newMisfits(d: Difference): Told[] {
   const { old, now, diff, turned } = d;
   // What a master, a layout, the theme or the slides' size sets may move the words of any slide.
   const [was, is] = [old, now].map((s) => s.file.side.asRead.size);
   const isOfAll = diff.standing.length > 0 || was?.cx !== is?.cx || was?.cy !== is?.cy;
   const changed = new Set([...diff.slides.map((s) => (turned ? s.a : s.b)), ...(turned ? diff.gone : diff.added)]);
   // The older deck's slides are measured only where the newer one's have something wrong.
-  return slidesIn(now).filter((n) => (isOfAll || changed.has(n)) && wrongOn(now, n).length > 0).flatMap((n) => told(now, n, stoodIn(d, n, copied)));
+  return slidesIn(now).filter((n) => (isOfAll || changed.has(n)) && wrongOn(now, n).length > 0).flatMap((n) => told(now, n, stoodIn(d, n)));
 }
 
+/** The boxes a fault is of: the one it is told on, and the one behind it. */
+const boxesOf = (m: Misfit): string[] => [m.anchor, ...(m.kind === "covers" ? [m.other] : [])];
+/** What a fault is: its kind, its boxes, whichever is in front, by `nameOf`, and the edge it runs past. */
+const keyOf = (m: Misfit, nameOf: (box: string) => string | undefined): string => [m.kind, m.kind === "outside" ? m.side : "", ...boxesOf(m).map((a) => nameOf(a) ?? a).toSorted()].join(" ");
+
+/** Whether something that is wrong on slide `n` of the newer deck was so in the older, as far to a hair, on the same boxes. */
+function stoodIn({ old, now, diff, turned }: Difference, n: number): (m: Misfit) => boolean {
+  const own = placeAcross(diff, !turned, { slide: n, unit: "slide", path: [] })?.slide ?? null;
+  if (own === null) return stoodElsewhere(old, now, n);
+  const [paths, had] = [pathsOn(now, n), pathsOn(old, own)];
+  /** Where a box stood, by its path from the top of the slide. */
+  const before = (box: string): string | undefined => {
+    const path = paths.get(box);
+    return path === undefined ? undefined : placeAcross(diff, !turned, { slide: n, unit: "box", path })?.path.join(".");
+  };
+  const stood = wrongOn(old, own).map((m) => ({ key: keyOf(m, (a) => had.get(a)?.join(".")), reach: reachOf(m) }));
+  return (m) => stood.some((h) => h.key === keyOf(m, before) && reachOf(m) - h.reach < GROWN);
+}
 /** Where each box of a slide stands, by its line: its path from the top of the slide. */
 function pathsOn(side: Side, n: number): ReadonlyMap<string, readonly number[]> {
   const at = new Map(piecesIn(side.file.side.asRead.slides[n]?.pieces ?? []).map((p) => [p.piece, p.path] as const));
   return new Map([...(side.filed(n)?.pieces ?? [])].flatMap(([line, piece]) => (at.has(piece) ? [[line, at.get(piece) ?? []] as const] : [])));
 }
 
-/**
- * Whether something that is wrong on slide `n` of the newer deck was so in the older, as far to a hair, on the same boxes, or
- * on those of a slide that this one was made like.
- */
-function stoodIn({ old, now, diff, turned }: Difference, n: number, copied: readonly number[]): (m: Misfit) => boolean {
-  const own = placeAcross(diff, !turned, { slide: n, unit: "slide", path: [] })?.slide ?? null;
-  const paths = pathsOn(now, n);
-  /** The boxes that a fault is of, by where they stood in the older deck. */
-  const before = (m: Misfit): string | null => {
-    const all = [m.anchor, ...(m.kind === "covers" ? [m.other] : [])].map((a) => paths.get(a));
-    const old = all.map((path) => (path === undefined ? null : own === null ? path : placeAcross(diff, !turned, { slide: n, unit: "box", path })?.path));
-    return old.every((path) => path != null) ? keyOf(m, old.map((path) => path?.join(".") ?? "")) : null;
+/** A box by its words and its place, by which one on a copy of a slide is known. */
+const signOf = ({ text, table, box }: PieceModel): string => JSON.stringify([[...(text === null ? [] : [text]), ...(table?.rows.flatMap((r) => r.cells.map((c) => c.text)) ?? [])].map((b) => b.paragraphs.map((p) => p.runs.map((r) => ("text" in r ? r.text : ""))).flat()), box]);
+
+/** The same of a new slide: whether any slide of the older deck had it, on boxes with these words in this place, as the one it was copied from has. */
+function stoodElsewhere(old: Side, now: Side, n: number): (m: Misfit) => boolean {
+  const slides = old.file.open.held("deck signs", () => old.file.side.asRead.slides.map((s) => new Set(piecesIn(s.pieces).map((p) => signOf(p.piece)))));
+  const nameIn = (side: Side, k: number) => (a: string): string | undefined => {
+    const piece = side.filed(k)?.pieces.get(a);
+    return piece === undefined ? undefined : signOf(piece);
   };
-  const had = (own === null ? copied : [own]).flatMap((k) => {
-    const at = pathsOn(old, k);
-    return wrongOn(old, k).map((m) => ({ key: keyOf(m, [m.anchor, ...(m.kind === "covers" ? [m.other] : [])].map((a) => at.get(a)?.join(".") ?? "")), reach: reachOf(m) }));
-  });
   return (m) => {
-    const key = before(m);
-    return had.some((h) => h.key === key && reachOf(m) - h.reach < GROWN);
+    const key = keyOf(m, nameIn(now, n));
+    const sign = nameIn(now, n)(m.anchor) ?? "";
+    return slides.some((signs, k) => signs.has(sign) && wrongOn(old, k).some((w) => keyOf(w, nameIn(old, k)) === key && reachOf(m) - reachOf(w) < GROWN));
   };
 }
-/** What a fault is: its kind, its boxes, whichever is in front, and the edge it runs past. */
-const keyOf = (m: Misfit, boxes: readonly string[]): string => [m.kind, m.kind === "outside" ? m.side : "", ...boxes.toSorted()].join(" ");

@@ -24,8 +24,9 @@ export const run = (text: string, props = ""): string => `<a:r>${props === "" ? 
 /** A paragraph of plain words, or of runs. */
 export const para = (text: string, props = ""): string => `<a:p>${props}${text.startsWith("<") ? text : run(text)}</a:p>`;
 const body = (paras: readonly string[]): string => `<a:bodyPr/><a:lstStyle/>${paras.map((p) => (p.startsWith("<a:p>") ? p : para(p))).join("")}`;
-const xfrm = ([x, y, w, h]: readonly number[], tag = "a"): string =>
-  `<${tag}:xfrm><a:off x="${(x ?? 0) * INCH}" y="${(y ?? 0) * INCH}"/><a:ext cx="${(w ?? 0) * INCH}" cy="${(h ?? 0) * INCH}"/></${tag}:xfrm>`;
+/** Inches in the file's unit, which has no fractions. */
+const emu = (inches = 0): number => Math.round(inches * INCH);
+const xfrm = ([x, y, w, h]: readonly number[], tag = "a"): string => `<${tag}:xfrm><a:off x="${emu(x)}" y="${emu(y)}"/><a:ext cx="${emu(w)}" cy="${emu(h)}"/></${tag}:xfrm>`;
 
 export interface Shape {
   readonly id: number;
@@ -50,8 +51,8 @@ export const table = (id: number, rows: readonly (readonly string[])[], wide = 2
   const cell = (text: string): string => `<a:tc><a:txBody>${body([text])}</a:txBody><a:tcPr/></a:tc>`;
   return (
     `<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="${id}" name="Table ${id}"/><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr>${xfrm([1, 2, cols.length * wide, rows.length * 0.4], "p")}` +
-    `<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/table"><a:tbl><a:tblPr/><a:tblGrid>${cols.map(() => `<a:gridCol w="${wide * INCH}"/>`).join("")}</a:tblGrid>` +
-    `${rows.map((r) => `<a:tr h="${0.4 * INCH}">${r.map(cell).join("")}</a:tr>`).join("")}</a:tbl></a:graphicData></a:graphic></p:graphicFrame>`
+    `<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/table"><a:tbl><a:tblPr/><a:tblGrid>${cols.map(() => `<a:gridCol w="${emu(wide)}"/>`).join("")}</a:tblGrid>` +
+    `${rows.map((r) => `<a:tr h="${emu(0.4)}">${r.map(cell).join("")}</a:tr>`).join("")}</a:tbl></a:graphicData></a:graphic></p:graphicFrame>`
   );
 };
 

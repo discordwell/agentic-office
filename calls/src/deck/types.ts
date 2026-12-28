@@ -59,11 +59,11 @@ export interface DeckComment {
  * caption on a picture or a badge on a card, is none, nor is what runs past a box where no viewer sees it.
  */
 export interface DeckFits {
-  /** Its words, or a table's rows, need the height `needs`, `by` more than there is. */
-  readonly over?: { readonly by: number; readonly needs: number };
+  /** Its words, or a table's rows, need the height `needs`, `by` more than there is, or, `across`, the width, where words are set not to break into lines. */
+  readonly over?: { readonly by: number; readonly needs: number; readonly across?: true };
   /** The boxes behind it that it hides words of, or whose words or edges its own words run into, each with the part where they meet. */
   readonly covers?: readonly { readonly line: string; readonly wide: number; readonly high: number }[];
-  /** It runs `by` past this edge of the slide; `wholly`: nothing of it is on the slide. */
+  /** It, or its words, run `by` past this edge of the slide; `wholly`: nothing of it is on the slide. */
   readonly outside?: { readonly side: "left" | "right" | "top" | "bottom"; readonly by: number; readonly wholly: boolean };
   /** All of it, a sentence for each, with what mends it where ao knows. */
   readonly said: string;
