@@ -1,6 +1,7 @@
 // The differences of two decks as single acts, each what one hand could have done and could take back alone: other
 // words in a line, its look, a box's place, a row put in, a slide moved. Everything that differs is in one of them.
 import type { Box } from "@agentic-office/types";
+import type { ChartFigures } from "./chart.ts";
 import type { CommentAt } from "./comments.ts";
 import type { Ctx, PropDiff } from "./ctx.ts";
 import type { DeckDiff } from "./deck.ts";
@@ -15,7 +16,7 @@ import type { CellDiff, TableDiff } from "./table.ts";
 import type { BodyDiff, ParaPair } from "./text.ts";
 
 export type ActKind = "text" | "added" | "removed" | "moved" | "place" | "format" | "comment";
-export type Unit = "slide" | "box" | "alt" | "paragraph" | "row" | "column" | "cell" | "chart title" | "chart axes" | "chart series" | "chart data" | "notes" | "ground" | "deck";
+export type Unit = "slide" | "box" | "alt" | "paragraph" | "row" | "column" | "cell" | "chart title" | "chart axis" | "chart series" | "chart data" | "notes" | "ground" | "deck";
 
 /** Where something stands in one deck. */
 export interface Place {
@@ -179,8 +180,10 @@ function pieceActs(w: At, d: PieceDiff, grouped: Act | null): void {
   if (d.body !== null) bodyActs(w, d.body, d.a, d.b, w.a === null ? [own[0] ?? [], own[1] ?? []] : undefined);
   for (const f of d.chart?.figures ?? []) {
     const [p, q] = place(`chart ${f.of}`);
-    const at = (x: Place, n: number | null): Place | null => (f.of !== "series" ? x : n === null ? null : { ...x, at: n });
-    w.acts.add(f, "figures", { kind: f.of !== "series" ? "text" : f.a === null ? "added" : f.b === null ? "removed" : "text", a: at(p, f.a), b: at(q, f.b), what: null });
+    // The lines of a chart name the axes that have a title.
+    const nth = (chart: ChartFigures | undefined, n: number): number => (chart?.axes[n] == null ? -1 : chart.axes.slice(0, n).filter((t) => t !== null).length);
+    const at = (x: Place, n: number | null, chart: ChartFigures | undefined): Place | null => (f.of === "title" || f.of === "data" ? x : n === null ? null : { ...x, at: f.of === "axis" ? nth(chart, n) : n });
+    w.acts.add(f, "figures", { kind: f.of !== "series" ? "text" : f.a === null ? "added" : f.b === null ? "removed" : "text", a: at(p, f.a, d.chart?.a), b: at(q, f.b, d.chart?.b), what: null });
   }
 }
 

@@ -82,7 +82,7 @@ const lineOf = (l: Laid, text = l.text, laid: readonly Laid[] = [l]): Line => ({
 /** The lines of a chart that say this of its figures. */
 const OF_CHART: Partial<Record<Place["unit"], RegExp>> = {
   "chart title": /^title:/u,
-  "chart axes": /^[a-z ]*axis title:/u,
+  "chart axis": /^[a-z ]*axis title:/u,
   "chart series": /^series "/u,
   "chart data": /^(?:categories:|series ")/u,
 };
@@ -106,8 +106,9 @@ export function lineAt(of: SlideLines, at: Place, whole = false): Line {
   const ofChart = OF_CHART[at.unit];
   if (ofChart !== undefined) {
     const said = under("chart").filter((l) => ofChart.test(l.text));
-    const one = at.at === undefined ? undefined : said[at.at];
-    return one === undefined ? { ...lineOf(box, "", said), text: null } : lineOf(one);
+    if (at.at === undefined) return { ...lineOf(box, "", said), text: null };
+    const one = said[at.at];
+    return one === undefined ? { ...lineOf(box, "", []), text: null } : lineOf(one);
   }
   const rows = under("row");
   if (at.unit === "row") return lineOf(rows[at.at ?? 0] ?? box);

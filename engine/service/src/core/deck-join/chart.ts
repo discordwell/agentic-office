@@ -2,7 +2,7 @@
 // over whole, its workbook with it. Else only the figures that theirs changed do, each at its series and category, and
 // are written by the engine's own chart writer once the rest of the join stands.
 import type { Act, Place, Unit } from "../deck-compare/acts.ts";
-import { chartPart, sameFigure, sameFigures, type ChartDiff, type ChartFigures, type FigureDiff } from "../deck-compare/chart.ts";
+import { chartPart, pairedLines, sameFigure, type ChartDiff, type ChartFigures, type FigureDiff } from "../deck-compare/chart.ts";
 import type { PieceAt } from "../deck-compare/pair-pieces.ts";
 import { readChart } from "../charts/index.ts";
 import { relationshipsOf } from "../opc/index.ts";
@@ -12,58 +12,20 @@ import { escapeText } from "../xml/escape.ts";
 import { spliceXml } from "../xml/patch.ts";
 import { tokenizeXml, type XmlTokens } from "../xml/tokenize.ts";
 import { PartEdit } from "./edit.ts";
+import { mergedFigures, type MergedSeries } from "./figures.ts";
 import type { PartName, SlideKey } from "@agentic-office/types";
 import type { Merge } from "./merge.ts";
 
-/** A chart of now with the figures it is to draw. */
+/** A chart with the figures it is to draw. */
 export interface ChartAsk {
   readonly slide: SlideKey;
   readonly shape: number;
-  readonly was: ChartFigures;
-  readonly figures: ChartFigures;
-}
-
-const key = (v: string | number | null): string => String(v ?? "");
-
-/**
- * The figures of now with what theirs changed of the base's; `clash` is asked where both changed one of them, a
- * series by its name in the base.
- */
-export function mergedFigures(base: ChartFigures, theirs: ChartFigures, now: ChartFigures, clash: (of: FigureDiff["of"], series?: string) => boolean): ChartFigures {
-  const pick = <T>(b: T, t: T, n: T, same: (x: T, y: T) => boolean, ...at: Parameters<typeof clash>): T => (same(b, t) || same(t, n) ? n : same(b, n) || clash(...at) ? t : n);
-  const list = (x: readonly (string | number | null)[], y: readonly (string | number | null)[]): boolean => x.length === y.length && x.every((v, k) => sameFigure(v, y[k]));
-  const categories = pick(base.categories, theirs.categories, now.categories, list, "data");
-  const at = (c: ChartFigures, name: string, category: string | number | null, nth: number): string | number | null | undefined => {
-    const k = c.categories[nth] !== undefined && key(c.categories[nth]) === key(category) ? nth : c.categories.findIndex((v) => key(v) === key(category));
-    const s = c.series.find((x) => x.name === name);
-    return s === undefined || k < 0 ? undefined : (s.values[k] ?? null);
-  };
-  // A series of another name at its place is that series, renamed.
-  const renamed = (from: ChartFigures): ReadonlyMap<string, string> =>
-    from.series.length === base.series.length ? new Map(base.series.flatMap((s, k) => (from.series[k]?.name === s.name ? [] : [[s.name, from.series[k]?.name ?? s.name] as const]))) : new Map();
-  const [byTheirs, byNow] = [renamed(theirs), renamed(now)];
-  const names = [...now.series.map((s) => s.name)];
-  const own = (n: string): string => [...byNow].find(([, to]) => to === n)?.[0] ?? n;
-  const out = names.flatMap((n) => {
-    const b = own(n);
-    const t = byTheirs.get(b) ?? b;
-    const isGone = base.series.some((s) => s.name === b) && !theirs.series.some((s) => s.name === t);
-    if (isGone) return [];
-    const values = categories.map((c, k) => {
-      const [vb, vt, vn] = [at(base, b, c, k), at(theirs, t, c, k), at(now, n, c, k)];
-      if (vt === undefined) return vn ?? null;
-      if (vn === undefined) return vt;
-      return pick<string | number | null>(vb ?? null, vt, vn, sameFigure, "series", b);
-    });
-    return [{ name: pick(b, t, n, (x, y) => x === y, "series", b), values }];
-  });
-  const added = theirs.series.filter((s) => !base.series.some((b) => (byTheirs.get(b.name) ?? b.name) === s.name) && !out.some((o) => o.name === s.name));
-  return {
-    title: pick(base.title, theirs.title, now.title, (x, y) => x === y, "title"),
-    axes: pick(base.axes, theirs.axes, now.axes, list, "axes"),
-    categories,
-    series: [...out, ...added.map((s) => ({ name: s.name, values: categories.map((c, k) => at(theirs, s.name, c, k) ?? null) }))],
-  };
+  /** null: those it has. */
+  readonly categories: readonly string[] | null;
+  /** All its series in their order, each by its place in the chart as it is, null for a new one. */
+  readonly series: readonly { readonly from: number | null; readonly name: string; readonly values: readonly (number | null)[] }[];
+  /** Where it is in now. */
+  readonly at: Place;
 }
 
 /** The relationship by which a slide leads to a chart. */
@@ -72,22 +34,26 @@ const relOf = (m: Merge, part: PartName, chart: PartName) => relationshipsOf(m.n
 /** Theirs' figures, with those that are not wanted as the base has them. */
 function wantedFigures({ a, b, figures }: ChartDiff, isWanted: (f: FigureDiff) => boolean): ChartFigures {
   const wanted = figures.filter(isWanted);
-  const has = (of: FigureDiff["of"]): boolean => wanted.some((f) => f.of === of);
+  const of = (what: FigureDiff["of"], n: number | null): FigureDiff | undefined => wanted.find((f) => f.of === what && f.a === n);
   const series = a.series.flatMap((s, k) => {
-    const f = wanted.find((x) => x.of === "series" && x.a === k);
+    const f = of("series", k);
     return f === undefined ? [s] : f.b === null ? [] : (b.series[f.b] ?? []);
   });
   for (const f of wanted) {
     const own = f.of !== "series" || f.a !== null || f.b === null ? undefined : b.series[f.b];
     if (own !== undefined) series.splice(f.b ?? 0, 0, own);
   }
-  return { title: has("title") ? b.title : a.title, axes: has("axes") ? b.axes : a.axes, ...(has("data") ? { categories: b.categories, series: b.series } : { categories: a.categories, series }) };
+  return {
+    title: of("title", null) === undefined ? a.title : b.title,
+    axes: a.axes.map((t, k) => (of("axis", k) === undefined ? t : (b.axes[k] ?? null))),
+    ...(of("data", null) === undefined ? { categories: a.categories, series } : { categories: b.categories, series: b.series }),
+  };
 }
 
 /** A chart's titles, its own and its axes', as `from` has them, where `figures` has other ones than the chart. */
 interface Titled {
   readonly from: XmlTokens;
-  readonly figures: ChartFigures;
+  readonly figures: Pick<ChartFigures, "title" | "axes">;
   /** The words alone, in the look that the chart gives them: a program that wrote `from` anew spelled out its own. */
   readonly wordsOnly: boolean;
   readonly carried: (xml: string) => string;
@@ -158,18 +124,26 @@ export function mergeChart(m: Merge, d: ChartDiff, n: ChartDiff | null, look: Ac
     return null;
   }
   const theirs = wantedFigures(d, isWanted);
-  const merged = mergedFigures(d.a, theirs, nowIs, (of, series) => {
-    const f = d.figures.find((x) => x.of === of && (of !== "series" || (x.a !== null && d.a.series[x.a]?.name === series))) ?? d.figures.find((x) => x.of === "data");
+  const merged = mergedFigures(d.a, theirs, nowIs, (of, line, wrote) => {
+    const isIt = (f: FigureDiff): boolean => f.of === of && (of === "axis" ? f.a === line.b : of !== "series" || (line.b === null ? f.a === null && d.b.series[f.b ?? -1]?.name === theirs.series[line.t ?? -1]?.name : f.a === line.b));
+    // A category that now took out comes back for the figures that theirs wrote in it, a change of their series.
+    const f = d.figures.find(isIt) ?? d.figures.find((x) => x.of === "data") ?? (wrote === "theirs" ? d.figures.find((x) => x.of === "series" && isWanted(x)) : undefined);
     const clashed = f === undefined ? null : act(f);
-    if (f === undefined || clashed === null) return false;
-    const named = nowIs.series.findIndex((s) => s.name === series);
-    return m.clash(clashed, { ...at(`chart ${f.of}`), ...(f.of === "series" ? { at: named < 0 ? (f.a ?? 0) : named } : {}) });
+    if (f === undefined || clashed === null) return wrote === "theirs";
+    const place = at(`chart ${f.of}`);
+    const nth = f.of === "axis" ? nowIs.axes.slice(0, line.n ?? 0).filter((t) => t !== null).length : (line.n ?? 0);
+    const isThere = (f.of !== "series" && f.of !== "axis") || (of === f.of && line.n !== null);
+    return m.clash(clashed, !isThere ? null : of === "series" || of === "axis" ? { ...place, at: nth } : place, wrote);
   });
-  /** Writes what the chart in this part of the file does not say yet. */
-  const asked = (part: PartName, was: ChartFigures, from: XmlTokens, carried: (xml: string) => string): ChartAsk | null => {
-    const data = { ...merged, title: was.title, axes: was.axes };
-    if (!sameFigures({ ...was, title: merged.title, axes: merged.axes }, was)) m.plan.reshape(part, (xml) => withTitles(xml, { from, figures: merged, wordsOnly: m.rule.rewritten, carried }));
-    return slide === null || sameFigures(data, was) ? null : { slide, shape: now.piece.fileId, was, figures: data };
+  /** Writes what the chart in this part of the file does not say yet. `placeIn`: a series' place in it. */
+  const asked = (part: PartName, was: ChartFigures, placeIn: (s: MergedSeries) => number | null, from: XmlTokens, carried: (xml: string) => string): ChartAsk | null => {
+    if (merged.title !== was.title || merged.axes.some((t, k) => t !== was.axes[k])) m.plan.reshape(part, (xml) => withTitles(xml, { from, figures: merged, wordsOnly: m.rule.rewritten, carried }));
+    const isSame = (x: readonly (string | number | null)[], y: readonly (string | number | null)[]): boolean => x.length === y.length && x.every((v, k) => sameFigure(v, y[k]));
+    const [labels, series] = [merged.categories.map((c) => c.label), merged.series.map((s) => ({ from: placeIn(s), name: s.name, values: s.values }))];
+    const isAsIs = isSame(labels, was.categories) && series.length === was.series.length && series.every((s, k) => s.from === k && s.name === was.series[k]?.name && isSame(s.values, was.series[k].values));
+    if (slide === null || isAsIs) return null;
+    const figure = (v: string | number | null): number | null => (typeof v === "number" ? v : v === null || v.trim() === "" || Number.isNaN(Number(v)) ? null : Number(v));
+    return { slide, shape: now.piece.fileId, categories: isSame(labels, was.categories) ? null : labels.map((v) => String(v ?? "")), series: series.map((s) => ({ ...s, values: s.values.map(figure) })), at: at("box") };
   };
   // Both gave the chart another look: one of them stands, whole.
   if (look !== null && d.looks.length > 0 && (n === null || n.looks.length === 0 || m.clash(look, at("box")))) {
@@ -177,8 +151,12 @@ export function mergeChart(m: Merge, d: ChartDiff, n: ChartDiff | null, look: Ac
     if (rel !== undefined && part !== null) {
       m.plan.retarget(now.piece.src.part, rel, part);
       // Theirs' chart came with theirs' figures: those that now has go into it.
-      return asked(part, d.b, m.now.tokens(own), (xml) => xml);
+      const own_ = pairedLines(merged.series.map((s) => s.name), d.b.series.map((s) => s.name), (i, j) => {
+        const [x, y] = [merged.series[i]?.values ?? [], d.b.series[j]?.values ?? []];
+        return x.length === y.length && x.every((v, k) => sameFigure(v, y[k]));
+      });
+      return asked(part, d.b, (s) => own_[merged.series.indexOf(s)] ?? null, m.now.tokens(own), (xml) => xml);
     }
   }
-  return asked(own, nowIs, m.theirs.tokens(d.partB), (xml) => m.carrier.markup(xml, d.partB, own));
+  return asked(own, nowIs, (s) => s.n, m.theirs.tokens(d.partB), (xml) => m.carrier.markup(xml, d.partB, own));
 }

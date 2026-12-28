@@ -67,7 +67,7 @@ function knownParts(t: DeckDiff, n: DeckDiff): Map<PartName, PartName> {
 }
 
 /** Writes the figures of charts that both changed, or that another program wrote, by the engine's own chart writer. */
-function withFigures(doc: DeckSide["doc"], asks: readonly ChartAsk[]): { readonly doc: DeckSide["doc"] } | { readonly why: string } {
+function withFigures(m: Merge, doc: DeckSide["doc"], asks: readonly ChartAsk[]): { readonly doc: DeckSide["doc"] } | { readonly why: string } {
   let at = doc;
   for (const ask of asks) {
     const read = readDeck(at);
@@ -78,7 +78,6 @@ function withFigures(doc: DeckSide["doc"], asks: readonly ChartAsk[]): { readonl
     const piece = piecesIn(slide?.pieces ?? []).find((p) => p.piece.fileId === ask.shape);
     const anchor = piece === undefined ? null : bindDeckAnchors(deck, anchors).anchorOf(ask.slide as SlideKey, piece.path.length > 1 ? "member" : "piece", piece.path);
     if (piece === undefined || anchor === null) return { why: "the chart is not where it was" };
-    const { series, categories } = ask.figures;
     const r = applyDeckWrites(
       { doc: at, deck, anchors },
       [
@@ -86,15 +85,20 @@ function withFigures(doc: DeckSide["doc"], asks: readonly ChartAsk[]): { readonl
           op: "chart_data",
           anchor,
           expect: pieceLabel(piece.piece, null),
-          categories: categories.map((c) => String(c ?? "")),
-          series: series.map((s) => ({ name: s.name, values: s.values.map((v) => (typeof v === "number" ? v : v === null || v === "" ? null : Number(v))) })),
-          remove: ask.was.series.map((s) => s.name).filter((n) => !series.some((s) => s.name === n)),
+          ...(ask.categories === null ? {} : { categories: ask.categories }),
+          series: ask.series.map(({ from, name, values }) => ({ name, values, ...(from === null ? {} : { keptOf: from }) })),
+          after: ask.series.map((s) => s.from ?? s.name),
+          remove: [],
+          colours: "series",
         },
       ],
       { base: 0 as DraftRev, draft: 1 as DraftRev, proposal: "join" as ProposalId, firstOp: 1 as OpId, classes: false, usedParts: new Set(), fonts: packMetrics() },
     );
-    if (!r.ok) return { why: JSON.stringify(r.reason) };
-    at = r.next.doc;
+    if (r.ok) at = r.next.doc;
+    else {
+      const why = "detail" in r.reason ? String(r.reason.detail) : r.reason.code;
+      m.notes.push({ code: "not_brought", said: `The figures that \`theirs\` changed in this chart did not come over: ${why}. \`differs\` has them.`, at: ask.at });
+    }
   }
   return { doc: at };
 }
@@ -118,7 +122,7 @@ export function joinDecks(t: Walked, base: DeckSide, now: DeckSide, ask: JoinAsk
   const spans = withWholeSpans(built.doc, m.tables, (part) => void apart.add(part));
   for (const part of apart) m.notes.push({ code: "cells_parted", said: `Cells that one of the two joined stand apart on slide ${now.deck.slides.findIndex((s) => s.part === part) + 1}: what the other did there came between them.`, at: null });
   if (!spans.ok) return { ok: false, why: spans.refusal.detail };
-  const done = withFigures(spans.doc, slides.charts);
+  const done = withFigures(m, spans.doc, slides.charts);
   if ("why" in done) return { ok: false, why: done.why };
   const read = readDeck(done.doc);
   if (!read.ok) return { ok: false, why: read.refusal.detail };

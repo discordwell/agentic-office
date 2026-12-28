@@ -37,7 +37,7 @@ function clashOf(c: Clashed, did: Difference, into: Difference): DeckClash {
     shape: here?.shape ?? null,
     base: told?.was.text ?? null,
     theirs: told?.now.text ?? null,
-    now: own?.text ?? (act.key === undefined ? null : deckSaid(into.old.file.side, act.key)),
+    now: own?.text ?? (own !== null && own.laid.length > 0 ? own.laid.map((l) => l.text).join("\n") : null) ?? (act.key === undefined ? null : deckSaid(into.old.file.side, act.key)),
     stands: c.stands,
     ...(what === undefined ? {} : { what }),
   };

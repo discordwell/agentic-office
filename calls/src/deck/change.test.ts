@@ -251,3 +251,11 @@ test("a chart whose values go below zero keeps where its names stand", async () 
   const done = await changed(file, [{ chart: line?.line ?? "", series: [{ name: "Boats", values: [-12, 30, 44] }, { name: "Guests", values: [40, 85, 120] }] }]);
   expect(done.changes.map((c) => c.now)).toEqual(['series "Boats": -12 · 30 · 44 · colour accent1']);
 });
+
+test("a series put before the others leaves each its own number and colour", async () => {
+  const file = harbour();
+  const line = (await reading(file)).lines.find((l) => l.chart !== undefined);
+  const done = await changed(file, [{ chart: line?.line ?? "", series: [{ name: "Crew", values: [4, 5, 6] }, ...(line?.chart?.series ?? [])] }]);
+  const series = [...(partsOf(done.file).get("/ppt/charts/chart1.xml") ?? "").matchAll(/<c:ser>.*?<\/c:ser>/gsu)].map(([x]) => [/<c:idx val="(\d+)"/u.exec(x)?.[1], /<a:schemeClr val="(\w+)"/u.exec(x)?.[1]]);
+  expect([series.length, new Set(series.map(([idx]) => idx)).size, new Set(series.map(([, colour]) => colour)).size]).toEqual([3, 3, 3]);
+});
