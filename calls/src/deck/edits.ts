@@ -50,6 +50,10 @@ export interface Written {
   readonly named: ReadonlyMap<number, Laid>;
   /** The edits that put a line elsewhere. */
   readonly moves: ReadonlySet<number>;
+  /** The edit that has each part of the file that one asks for: "e47mb8:words", "e47mb8:place", "ktsb0p:cell". */
+  readonly claims: ReadonlyMap<string, number>;
+  /** The columns that edits put in, by the texts of their cells. */
+  readonly columns: readonly { readonly edit: number; readonly values: readonly string[] }[];
   /** What is asked of the deck's comments, in its order. */
   readonly comments: readonly CommentAsk[];
 }
@@ -134,6 +138,7 @@ export function written(base: DeckBase, lines: readonly Laid[], edits: Numbered)
   const gone = new Map<Laid, number>();
   const moves = new Map<Step, Laid>();
   const columns = new Set<Step>();
+  const added: { readonly edit: number; readonly values: readonly string[] }[] = [];
   const comments: CommentAsk[] = [];
   /** The lines whose comments an edit asks something of; `isNew`: it puts one there. */
   const remarked: { readonly on: Laid; readonly isNew: boolean; readonly edit: number }[] = [];
@@ -428,6 +433,7 @@ export function written(base: DeckBase, lines: readonly Laid[], edits: Numbered)
         const entry = r === l ? find(r).sheet.entries[find(r).k] : among().flatMap((s) => s.entries).find((e) => e.laid === r);
         return entry === undefined ? [] : [{ entry, l: r, text: values === null ? null : cellWords("", values[i] ?? "") }];
       });
+      if (values !== null && step.of === undefined) added.push({ edit, values: stand.map((r) => r.text ?? "") });
       return setColumn(stand, l.cells?.findIndex((c) => c.cell === name) ?? -1, step, claim);
     }
     if ("chart" in given) {
@@ -596,7 +602,8 @@ export function written(base: DeckBase, lines: readonly Laid[], edits: Numbered)
     if (s.slide !== null) for (const e of s.entries) if (e.laid !== undefined && e.by !== undefined) (on.set(e.laid.line, e.by.map((by) => by.edit)), touched(e.laid, e.by.map((by) => by.edit)));
   }
   for (const [l, k] of [...gone, ...[...named].map(([k, l]) => [l, k] as const)]) touched(l, [k]);
-  return { files, from, on, within, refused, comments, pictures, gone, named, moves: new Set([...moves.keys()].map((by) => by.edit)), sheetEdit: (file) => sheets.find((s) => s.file === file)?.edit };
+  const claims = new Map([...taken].flatMap(([what, by]) => (by.of === undefined ? [[what, by.edit] as const] : [])));
+  return { files, from, on, within, refused, comments, claims, columns: added, pictures, gone, named, moves: new Set([...moves.keys()].map((by) => by.edit)), sheetEdit: (file) => sheets.find((s) => s.file === file)?.edit };
 }
 
 /** A chart's line with how its series is drawn, `· colour accent1`, where the line typed in its place leaves that out. */

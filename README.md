@@ -363,8 +363,6 @@ in `empty`; Excel works it out as it opens the file. A width set by hand stays a
 
 ##### Decks
 
-Comments are not served yet: `read` gives none, and `change` refuses an edit of one.
-
 ```js
 const file = await readFile("club.pptx");
 const deck = await read(file);
@@ -404,7 +402,26 @@ as `ao open` writes them; `box` gives them in points, `[x, y, width, height]` fr
 
 Lines are edited as in a Word file. Where a program has data and no line, it gives that: `{ line, words }`,
 `{ cell, value }`, a chart's figures, a picture's bytes, a slide like another one with `edits` that name the lines of the
-one it is like. `{ move: line, after: line }` moves a slide, a box, a row or a paragraph.
+one it is like. `{ move: line, after: line }` moves a slide, a box, a row or a paragraph. `{ slide, hidden: true }` hides
+a slide, `{ slide, layout }` gives it another layout, and `{ move: slide, section }` puts it last in a section.
+
+`words` are plain. The words that stay keep their bold, their links and their fields, and new ones take the look of those
+they stand for. A chart whose figures cannot be written says why in `chart.readOnly`, and a cell joined to another one
+names that one in `joinedTo`.
+
+A comment stands in `comments` on the line of its box or its slide, with its answers:
+
+```js
+const { lines } = await read(file);
+const asked = lines.find((l) => l.comments !== undefined);
+const [first] = asked.comments; // { id: "{62918E78-…}", author: "Karl Wren", date: "2027-05-04T09:00:00.000", text: "Is this agreed?", settled: false, answers: [] }
+await change(file, [{ answer: first.id, text: "Since May" }, { settle: first.id }, { comment: title.line, text: "Too long?" }], { author: "Ann Teal" });
+```
+
+`{ reopen }` opens one again and `{ uncomment }` takes it out with its answers. New comments are of the kind the deck has,
+else of the kind that PowerPoint writes since 2021. The older kind stands on its slide and is answered, but not settled.
+
+Two edits that contradict one another, as a cell's value and the end of its row, are refused in either order.
 
 With `onlyAsked`, as it is unless a call says otherwise, no box, column, row or text size changes that no edit names.
 

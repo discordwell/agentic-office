@@ -53,10 +53,10 @@ test("a cell takes a value, a table of one column too", async () => {
   const file = harbour();
   const row = await lineWith(file, "Gig");
   const done = await changed(file, [{ cell: row.cells?.[1]?.cell ?? "", value: "125" }]);
-  expect(said(done)).toEqual([{ kind: "text", slide: 2, was: "| Gig | 120 | 124 |", now: "| Gig | 125 | 124 |", edit: 0 }]);
+  expect(said(done)).toEqual([{ kind: "text", slide: 2, was: "120", now: "125", edit: 0 }]);
   const one = deckOf([{ layout: "Title Only", pieces: [title("Boats"), { kind: "table", name: "T", box: { x: 914400, y: 1828800, w: 3657600, h: 740000 }, rows: [["Boat"], ["Gig"]] }] }]);
   const its = await changed(one, [{ cell: (await lineWith(one, "Gig")).cells?.[0]?.cell ?? "", value: "Yawl" }]);
-  expect(said(its)).toEqual([{ kind: "text", slide: 1, was: "| Gig |", now: "| Yawl |", edit: 0 }]);
+  expect(said(its)).toEqual([{ kind: "text", slide: 1, was: "Gig", now: "Yawl", edit: 0 }]);
 });
 
 test("a chart takes figures, in the chart and in the workbook packed in it", async () => {
@@ -108,7 +108,7 @@ test("in a numbered list a line taken out is told as gone, and the numbers after
   const done = await changed(file, [{ remove: (await lineWith(file, "Pay")).line }]);
   expect(said(done)).toEqual([
     { kind: "removed", slide: 1, was: "2. Pay", now: null, edit: 0 },
-    { kind: "text", slide: 1, was: "3. Sail", now: "2. Sail", followed: true },
+    { kind: "format", slide: 1, was: "3. Sail", now: "2. Sail", followed: true },
   ]);
 });
 
@@ -178,7 +178,7 @@ test("a row put in or taken out leaves the other rows' heights, the columns' ids
   const [more, less] = [await changed(file, [{ after: gig.line, text: "| Skiff | 90 | 95 |" }]), await changed(file, [{ remove: gig.line }])];
   expect(tableOf(more.file)).toEqual({ cols: ["914400", "1828800", "914400"], ids: ["1", "2", "3"], rows: ["700000", "400000", "400000", "900000"], frame: 'cx="3657600" cy="2900000"' });
   expect(tableOf(less.file)).toEqual({ cols: ["914400", "1828800", "914400"], ids: ["1", "2", "3"], rows: ["700000", "900000"], frame: 'cx="3657600" cy="2100000"' });
-  expect(more.changes.map((c) => [c.kind, c.now, c.edit ?? "follows"])).toEqual([["text", expect.stringMatching(/^table 4 × 3/u), "follows"], ["added", "| Skiff | 90 | 95 |", 0]]);
+  expect(more.changes.map((c) => [c.kind, c.now, c.edit ?? "follows"])).toEqual([["place", expect.stringContaining("w 4.00 h 3.17"), "follows"], ["added", "| Skiff | 90 | 95 |", 0]]);
 });
 
 test("a column put in is as wide as the one beside it, and the others stay as wide as they are", async () => {
@@ -227,7 +227,7 @@ test("a slide is hidden and shown again, takes another layout, and goes into a s
   const slides = (await reading(file)).facts.slides;
   const hidden = await changed(file, [{ slide: slides[0]?.line ?? "", hidden: true }, { slide: slides[1]?.line ?? "", hidden: false }]);
   expect((await reading(hidden.file)).facts.slides.map((s) => s.hidden)).toEqual([true, false, false]);
-  expect(hidden.changes.map((c) => [c.kind, c.edit])).toEqual([["text", 0], ["text", 1]]);
+  expect(hidden.changes.map((c) => [c.kind, c.what, c.edit])).toEqual([["format", "hidden", 0], ["format", "shown again", 1]]);
   const moved = await changed(file, [{ move: slides[0]?.line ?? "", section: "Counts" }]);
   expect((await reading(moved.file)).facts.slides.map((s) => [s.title, s.section])).toEqual([["Fees by boat", "Plan"], ["Visitors", "Counts"], ["What changes", "Counts"]]);
   expect(await refusal(file, [{ move: slides[0]?.line ?? "", section: "Nowhere" }, { slide: slides[0]?.line ?? "", layout: "None" }])).toMatchObject([{ code: "section_unknown" }, { code: "layout_unknown" }]);

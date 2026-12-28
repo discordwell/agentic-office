@@ -47,3 +47,12 @@ describe("a deck's words as a save writes them", () => {
     expect([exit, /sz="2400"[^>]*>(?:(?!<a:t>).)*<a:t> {3}</u.test(xml)]).toEqual([0, true]);
   });
 });
+
+describe("a table's rows as a save writes them", () => {
+  it("lose one column and gain another in one save", async () => {
+    const table = { kind: "table", name: "Fees", box: { x: 914_400, y: 1_828_800, w: 5_486_400, h: 1_463_040 }, rows: [["Boat", "2026", "2027"], ["Gig", "120", "124"], ["Yawl", "180", "185"]] } as const;
+    const fresh = ["Crew", "2", "3"];
+    const { exit, xml } = await saved(deck(table), (t) => t.replace(/^( +)\| \{\w+\} [^|]*\| (\{\w+\} [^|]*)\| (\{\w+\} [^|]*)\|$/gmu, (_, pad: string, a: string, b: string) => `${pad}| ${a}| ${fresh.shift() ?? ""} | ${b}|`));
+    expect([exit, [...xml.matchAll(/<a:tr\b.*?<\/a:tr>/gsu)].map((r) => [...r[0].matchAll(/<a:t>([^<]*)/gu)].map((m) => m[1]))]).toEqual([0, [["2026", "Crew", "2027"], ["120", "2", "124"], ["180", "3", "185"]]]);
+  });
+});

@@ -25,16 +25,36 @@ test("a box takes a place and words in one call, in either order, on a slide lik
   const file = harbour();
   const l = await lineWith(file, "Counted at the gate");
   const place: DeckEdit = { line: l.line, box: [72, 300, 200, 40] };
-  const now = "text box · x 1.00 y 4.17 w 2.78 h 0.56: Counted twice";
+  const [was, now] = ["x 1.00 y 6.00 w 7.00 h 0.60", "x 1.00 y 4.17 w 2.78 h 0.56"];
   for (const words of [{ line: l.line, words: "Counted twice" }, { line: l.line, text: l.text.replace("at the gate", "twice") }])
     for (const edits of [[place, words], [words, place]]) {
       const done = await changed(file, edits);
-      expect(said(done)).toEqual([{ kind: "text", slide: 3, was: l.text, now, edit: 1 }]);
+      // Each by itself, so that each can be taken back: the words, and the place.
+      expect(said(done)).toEqual([
+        { kind: "text", slide: 3, was: "text box: Counted at the gate", now: "text box: Counted twice", edit: edits.indexOf(words) },
+        { kind: "place", slide: 3, was, now, edit: edits.indexOf(place) },
+      ]);
       expect(done.notes).toEqual([]);
     }
   const own = await lineWith(file, "Visitors");
   const slide = (await reading(file)).lines.find((x) => x.kind === "slide" && x.slide === own.slide)?.line ?? "";
-  expect(await textsOn((await changed(file, [{ like: slide, after: slide, edits: [place, { line: l.line, words: "Counted twice" }] }])).file, 4)).toContain(now);
+  expect(await textsOn((await changed(file, [{ like: slide, after: slide, edits: [place, { line: l.line, words: "Counted twice" }] }])).file, 4)).toContain(`text box · ${now}: Counted twice`);
+});
+
+test("a table's columns come, go and change by name, its cells each by itself, and looks say what of them changed", async () => {
+  const file = harbour();
+  const [head, gig] = [await lineWith(file, "| Boat |"), await lineWith(file, "| Gig |")];
+  const [boat = "", first = "", second = ""] = (gig.cells ?? []).map((c) => c.cell);
+  const done = await changed(file, [{ columnAfter: first, values: ["Crew", "2", "3"] }, { removeColumn: boat }, { cell: second, value: "**125**" }, { cell: first, value: "121" }]);
+  expect(done.changes.map((c) => [c.kind, c.was, c.now, c.what, c.cell !== undefined, c.oldLine, c.edit])).toEqual([
+    ["removed", "| Boat | Gig | Yawl |", null, "column 1", false, head.under, 1],
+    ["added", null, "| Crew | 2 | 3 |", "column 2", false, null, 0],
+    ["text", "120", "121", undefined, true, gig.line, 3],
+    ["text", "124", "\\*\\*125\\*\\*", undefined, true, gig.line, 2],
+  ]);
+  const box = await lineWith(file, "Counted at the gate");
+  const looks = await changed(file, [{ line: box.line, text: box.text.replace(": Counted", " · text 24 pt · centered: Counted") }]);
+  expect(looks.changes.map((c) => [c.kind, c.what, c.edit])).toEqual([["format", expect.stringMatching(/24 pt, centered$/u), 0]]);
 });
 
 test("two edits that contradict one another are refused, whichever stands first", async () => {
@@ -64,7 +84,7 @@ test("a line that moves by one, or moves and changes, is told once and by its ed
   const up = await changed(file, [{ move: last.line, after: fees.line }]);
   expect(said(up)).toEqual([{ kind: "moved", slide: 1, was: expect.any(String), now: expect.any(String), edit: 0 }]);
   const both = await changed(file, [{ move: yawl.line, after: head.line }, { cell: yawl.cells?.[1]?.cell ?? "", value: "5" }]);
-  expect(said(both)).toEqual([{ kind: "moved", slide: 2, was: "| Yawl | 180 | 185 |", now: "| Yawl | 5 | 185 |", edit: 1 }]);
+  expect(both.changes.map((c) => [c.kind, c.was, c.now, c.edit])).toEqual([["text", "180", "5", 1], ["moved", "| Gig | 120 | 124 |", "| Gig | 120 | 124 |", 0]]);
   expect([...up.notes, ...both.notes]).toEqual([]);
 });
 

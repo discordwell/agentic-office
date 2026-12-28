@@ -15,8 +15,13 @@ const SEARCH_MARK = /«[^»]*»/u;
 const HTML =
   /<\/[A-Za-z][\w:.-]*\s*>|<[A-Za-z][\w:.-]*(?:\s[^<>]*)?\/>|<(?:a|abbr|b|big|blockquote|br|center|code|div|em|font|h[1-6]|hr|i|img|kbd|li|mark|ol|p|pre|s|small|span|strike|strong|sub|sup|table|tbody|td|th|thead|tr|u|ul|\w+:\w+)(?:\s[^<>]*)?>/u;
 
-/** Text whose words are a deck's own but for a tag of HTML's that the words before it, `given`, did not hold. */
+/**
+ * Text whose words are a deck's own but for a tag of HTML's, or a line's name as one joined to the line above it brings
+ * along, that the words before it, `given`, did not hold.
+ */
 export function tagIn(text: string, index: number, given: string): RefusalReason | null {
+  const name = ANCHOR.exec(text);
+  if (name !== null && !given.includes(name[0])) return { code: "markup_in_text", index, found: "anchor", at: name.index };
   const tag = HTML.exec(text.replace(MARK_TAG, (m) => " ".repeat(m.length)));
   return tag === null || given.includes(tag[0]) ? null : { code: "markup_in_text", index, found: "xml", at: tag.index };
 }

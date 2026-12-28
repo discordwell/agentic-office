@@ -12,6 +12,7 @@ const BODY = /<((?:\w+:)?txBody)\b[\s\S]*?<\/\1>/u;
 const PLACE = /<(?:\w+:)?(?:off|ext|chOff|chExt) [^>]*\/>/gu;
 const PARA = /<((?:\w+:)?p)(?: [^>]*)?(?:\/>|>[\s\S]*?<\/\1>)/gu;
 const ROW = /<((?:\w+:)?tr)\b[\s\S]*?<\/\1>/gu;
+const CELL = /<((?:\w+:)?tc)\b[\s\S]*?<\/\1>/gu;
 const RUN = /<((?:\w+:)?(?:r|fld|br))\b(?:[^>]*\/>|[^>]*>([\s\S]*?)<\/\1>)/gu;
 const PROPS = /<((?:\w+:)?rPr)\b(?:[^>]*\/>|[\s\S]*?<\/\1>)/u;
 const EMPTY = /<((?:\w+:)?rPr)\s*\/>|<((?:\w+:)?rPr)\s*><\/\2>/gu;
@@ -32,8 +33,15 @@ function paragraphLook(xml: string): string {
   return JSON.stringify([own, runs]);
 }
 
+export interface Looks {
+  /** Of a row without its cells. */
+  readonly of: (l: Laid) => string;
+  /** Of each cell of a row. */
+  readonly cells: (row: Laid) => readonly string[];
+}
+
 /** The look of each line of a deck, worked out when it is asked for. */
-export function looksOf({ filed: { doc, pieces } }: FiledLayout, lines: readonly Laid[]): (l: Laid) => string {
+export function looksOf({ filed: { doc, pieces } }: FiledLayout, lines: readonly Laid[]): Looks {
   const shapes = new Map<string, string>();
   const partText = (part: string): string => {
     const read = partXml(doc, part);
@@ -57,10 +65,12 @@ export function looksOf({ filed: { doc, pieces } }: FiledLayout, lines: readonly
     nth.set(l, k);
   }
   const parasOf = (xml: string): string[] => [...(BODY.exec(xml)?.[0] ?? "").matchAll(PARA)].map((m) => m[0]);
-  return (l) => {
+  const rowXml = (l: Laid): string => [...xmlOf(l.under ?? "").matchAll(ROW)][nth.get(l) ?? 0]?.[0] ?? "";
+  const cells = (l: Laid): string[] => [...rowXml(l).matchAll(CELL)].map((m) => seen(m[0]).replace(PARA, (p) => paragraphLook(p)));
+  const of = (l: Laid): string => {
     if (l.part === "notes" || l.kind === "slide" || l.kind === "alt" || l.kind === "chart") return "";
     if (l.kind === "paragraph") return paragraphLook(parasOf(xmlOf(l.under ?? ""))[nth.get(l) ?? 0] ?? "");
-    if (l.kind === "row") return seen([...xmlOf(l.under ?? "").matchAll(ROW)][nth.get(l) ?? 0]?.[0] ?? "").replace(PARA, (p) => paragraphLook(p));
+    if (l.kind === "row") return seen(rowXml(l).replace(CELL, ""));
     const model = pieces.get(l.line);
     const xml = xmlOf(l.line);
     const media = model?.picture?.media ?? null;
@@ -70,7 +80,9 @@ export function looksOf({ filed: { doc, pieces } }: FiledLayout, lines: readonly
     const members = model?.kind === "group" ? xml.replace(/(<(?:\w+:)?grpSpPr\b[\s\S]*?<\/(?:\w+:)?grpSpPr>|<(?:\w+:)?grpSpPr\s*\/>)[\s\S]*$/u, "$1") : xml;
     const paras = parasOf(members);
     const own = paras.length === 1 && model?.table == null ? paragraphLook(paras[0] ?? "") : "";
-    const bare = seen(members.replace(ROW, "").replace(BODY, (b) => b.replace(PARA, ""))).replace(PLACE, "").replace(/ r:(?:embed|id|link|pict)="[^"]*"/gu, "");
+    // A table's widths stand on its line.
+    const bare = seen(members.replace(ROW, "").replace(/<((?:\w+:)?tblGrid)>[\s\S]*?<\/\1>/u, "").replace(BODY, (b) => b.replace(PARA, ""))).replace(PLACE, "").replace(/ r:(?:embed|id|link|pict)="[^"]*"/gu, "");
     return JSON.stringify([bare, own, image, seen(chart)]);
   };
+  return { of, cells };
 }
