@@ -11,7 +11,7 @@ import {
   type DraftRev,
   type RangeAt,
 } from "@agentic-office/types";
-import { addressOf, keyOf } from "../../core/calc/index.ts";
+import { addressOf, formulaCells, keyOf } from "../../core/calc/index.ts";
 import { mapForward, mapRangeForward } from "../../core/refs/map.ts";
 import { textOf } from "../../core/regions/grid.ts";
 import { labelOf, placeOf, sheetOf } from "../../core/sheet-ops/context.ts";
@@ -89,18 +89,17 @@ function cellsRewritten(view: SheetView, d: SheetDiff): SheetCard["rewritten"][n
   const tabs = d.structure.some((x) => x.op.op === "rename_sheet" || x.op.op === "delete_sheet");
   const fill = (at: CellAt): boolean => !tabs && isFillRow(draft, at);
   const out: SheetCard["rewritten"][number][] = [];
-  for (const s of view.base.model.sheets)
-    for (const r of s.cells.rowNumbers())
-      for (const c of s.cells.row(r)) {
-        // A shared follower holds no text of its own: the write answers name its master, or its column's fill.
-        const was = c.formula?.storage === "shared_follower" ? null : formulaOf(c);
-        const m = was === null ? null : mapForward(c.at, 0 as DraftRev, view.draft, history);
-        if (m === null || !m.ok || set.has(keyOf(m.at))) continue;
-        const now = formulaOf(cellAt(draft, m.at));
-        const at = addressOf(draft, m.at);
-        if (now === null || now === was || grown.has(at) || fill(m.at)) continue;
-        out.push({ at, ...placeOf(draft, m.at), now, where: whereOf(draft, m.at) });
-      }
+  for (const c of formulaCells(view.base.model)) {
+    // A shared follower holds no text of its own: the write answers name its master, or its column's fill.
+    const was = c.formula?.storage === "shared_follower" ? null : formulaOf(c);
+    const m = was === null ? null : mapForward(c.at, 0 as DraftRev, view.draft, history);
+    if (m === null || !m.ok || set.has(keyOf(m.at))) continue;
+    const now = formulaOf(cellAt(draft, m.at));
+    if (now === null || now === was) continue;
+    const at = addressOf(draft, m.at);
+    if (grown.has(at) || fill(m.at)) continue;
+    out.push({ at, ...placeOf(draft, m.at), now, where: whereOf(draft, m.at) });
+  }
   const fills = (tabs ? [] : fillsChanged(view.base.model, draft, null)).map((f) => ({
     at: f.at,
     label: null,

@@ -190,7 +190,7 @@ export function openPackage(
   // The document keeps views into these bytes, so it owns a copy and stays a value whatever the caller does next.
   const own = new Uint8Array(bytes);
   const opened = openedAnew(own, limits, accept, meter ?? workMeter(), before ?? (() => null));
-  if (meter === undefined && opened.ok && TOKENIZED_AT_OPEN.has(model(opened.doc).kind)) {
+  if (meter === undefined && opened.ok && model(opened.doc).kind !== "presentation") {
     OWNED.set(opened.doc, own);
     last = [new WeakRef(opened.doc), ...last].slice(0, LAST);
   }
@@ -368,8 +368,24 @@ export function assemble(
   return { ok: true, doc: m as unknown as OpenDocument };
 }
 
-/** Writes the package. An entry that was not edited is copied as the raw bytes it was read as. */
+/** What a document was written as: each check of a save and the save itself write the same one. */
+const WRITTEN = new WeakMap<OpenDocument, Uint8Array>();
+
+/** Writes the package. An entry that was not edited is copied as the raw bytes it was read as. Nobody changes what it gives. */
 export function savePackage(doc: OpenDocument, meter?: WorkMeter): Uint8Array {
+  const had = meter === undefined ? WRITTEN.get(doc) : undefined;
+  if (had !== undefined) return had;
+  const bytes = written(doc, meter);
+  if (meter === undefined) WRITTEN.set(doc, bytes);
+  return bytes;
+}
+
+/** Says that `doc` was opened from `bytes`, which savePackage wrote: its parts are copied out of them as they lie there. */
+export function openedFrom(doc: OpenDocument, bytes: Uint8Array): void {
+  WRITTEN.set(doc, bytes);
+}
+
+function written(doc: OpenDocument, meter: WorkMeter | undefined): Uint8Array {
   const m = model(doc);
   const entries = m.slots.map((s): WriteEntry =>
     s.data === null && s.entry !== null

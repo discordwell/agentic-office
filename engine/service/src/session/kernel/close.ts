@@ -34,7 +34,7 @@ interface SaveOutcome {
 const COMMIT_TRIES = 3;
 /**
  * The checks of the file itself: a part that does not parse, a signature broken, rights the file forbids. A failure
- * of one keeps the draft out of the door, unless a deck's base held the same fault (draftFailing). Every other check
+ * of one keeps the draft out of the door, unless the base of a deck or a workbook held the same fault (draftFailing). Every other check
  * is on what the turn declared, and a failure is recorded, never a reason to save nothing.
  */
 const OF_THE_FILE: ReadonlySet<CheckId> = new Set(["package", "signatures", "rights"]);

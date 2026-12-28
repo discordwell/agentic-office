@@ -1,6 +1,6 @@
 // change on a workbook: the edits written by the save the command makes, in memory, every formula worked out again, and
 // everything that is different then.
-import type { Problem, SheetEdit } from "@agentic-office/service/ao/xlsx";
+import { whyNot, type Problem, type SheetEdit } from "@agentic-office/service/ao/xlsx";
 import { saveBook, type Files, type Saved } from "@agentic-office/service/folder/xlsx";
 import { callUnread } from "../asked.ts";
 import { parseA1 } from "@agentic-office/types";
@@ -11,12 +11,11 @@ import { addressOf } from "./address.ts";
 import { changesOf } from "./changes.ts";
 import { bookIn } from "./open.ts";
 import { planned, type Numbered, type Planned } from "./plan.ts";
+import { isReader, readerOf } from "./reader.ts";
 import { refusalSaid, sentence } from "./said.ts";
-import { CheckFailed, inMemory, openTurn, type InMemory, type Writing } from "./session.ts";
+import { CheckFailed, inMemory, LIMIT_MS, openTurn, type InMemory, type Writing } from "./session.ts";
 import type { BookChange, BookChanged, BookEdit, BookMoved } from "./types.ts";
 
-/** The formulas' time where the caller sets none. */
-const LIMIT_MS = 20_000;
 /** A save here is cut short by nothing: only its formulas have a limit. */
 const NO_LIMIT = { seconds: Number.POSITIVE_INFINITY, left: () => Number.POSITIVE_INFINITY };
 
@@ -33,10 +32,12 @@ export async function changeBook(file: Uint8Array, edits: readonly Edit[], optio
   const unread = callUnread(edits, options);
   if (unread !== null) return { ok: false, refused: [unread] };
   const { author, allOrNothing = true, onlyAsked = true, now = new Date(), tracked, limitMs = LIMIT_MS } = options;
+  const reader = readerOf({ ...options, now });
+  if (!isReader(reader)) return { ok: false, refused: [reader] };
   const opened = bookIn(file);
   if (!opened.ok) return { ok: false, refused: [opened.refused] };
   const end = performance.now() + limitMs;
-  const writing: Writing = { author, now, onlyAsked, left: () => Math.max(0, Math.floor(end - performance.now())) };
+  const writing: Writing = { author, now, reader, onlyAsked, limitMs, left: () => Math.max(0, Math.floor(end - performance.now())) };
   const given: Given = { at: inMemory(opened.file, opened.book), writing };
   const refused: Refusal[] = [];
   // The edits that can be made are made without the others, from the file as it was given: no edit is half done.
@@ -74,7 +75,7 @@ interface Given {
 /** The edits written in a save of their own; or why nothing of them stands, with none named where a check of the file failed. */
 async function tried(given: Given, edits: Numbered): Promise<Outcome> {
   const { at: now, writing } = given;
-  const plan = planned(now, edits);
+  const plan = planned(now, edits, writing.reader);
   if (plan.refused.length > 0) return { ok: false, refused: plan.refused };
   const files = (at: InMemory, changed: ReadonlyMap<string, string>): Files => ({
     changed: [...changed].flatMap(([path, text]) => (at.layout.files.get(path)?.text === text ? [] : [path])),
@@ -90,7 +91,10 @@ async function tried(given: Given, edits: Numbered): Promise<Outcome> {
       files: files(now, plan.files),
       beside: plan.beside,
       open: (from) => openTurn(writing, from),
-      stepped: (after, kept) => files(after, kept),
+      stepped(after, kept) {
+        plan.follow(kept);
+        return files(after, kept);
+      },
     });
   } catch (error) {
     if (error instanceof CheckFailed) return { ok: false, refused: [] };
@@ -105,7 +109,8 @@ async function tried(given: Given, edits: Numbered): Promise<Outcome> {
     after: saved.end,
     written,
     editOf: (e) => plan.editOf(e.from),
-    empty: emptyIn(saved),
+    habits: writing.reader.habits,
+    empty: emptyIn(saved, writing.limitMs),
   });
   const notes = [...[...saved.notes, ...saved.sent.said].map((words): Note => ({ code: "said", line: null, said: sentence(words) })), ...looksLost(now, changes)];
   // What was written on a sheet the call adds is told with the sheet.
@@ -149,10 +154,13 @@ function refusedBy(saved: Saved<InMemory>, plan: Planned): Refusal[] {
     out.set(`${r.edit} ${r.said}`, r);
   };
   for (const { edit, reason } of saved.sent.refused)
-    put(plan.editOf(edit.from), reason.code, refusalSaid(reason, typedIn(edit)));
-  for (const p of saved.problems) put(problemOf(p, plan), "line_unread", sentence(p.why));
+    put(plan.editOf(edit.from), WRITTEN_TWICE.test(whyNot(reason)) ? "cell_twice" : reason.code, refusalSaid(reason, typedIn(edit)));
+  for (const p of saved.problems) put(problemOf(p, plan), WRITTEN_TWICE.test(p.why) ? "cell_twice" : "line_unread", sentence(p.why));
   return [...out.values()];
 }
+
+/** The words of ao for a cell that two lines write, or a line and a typed edit: the one code covers them all. */
+const WRITTEN_TWICE = /^(?:line \d+ writes \S+ too;|a second line for )/u;
 
 /** The formula an edit types, for the words of a refusal that names what to write in its place. */
 function typedIn(e: SheetEdit): { readonly formula: string; readonly at: string } | undefined {
@@ -163,12 +171,17 @@ function typedIn(e: SheetEdit): { readonly formula: string; readonly at: string 
 const problemOf = (p: Problem, plan: Planned): number | undefined =>
   p.line === null ? undefined : (plan.editOf({ file: p.file, lines: [p.line], ...(p.anew === true ? { gone: true as const } : {}) }) ?? plan.editOf({ file: p.file, lines: [p.line], gone: true }));
 
-/** Why each formula with no value has none, by its cell, "Hires!E7". */
-function emptyIn(saved: Saved<InMemory>): Map<string, Reason> {
-  const out = new Map<string, Reason>();
-  for (const { result } of saved.sent.applied)
-    if (result.recalc.ran) for (const c of result.recalc.notComputed) out.set(c.at, { code: c.why, said: sentence(c.detail) });
-  return out;
+/** Why a formula with no value has none, by its cell, "Hires!E7". */
+function emptyIn(saved: Saved<InMemory>, limitMs: number): (cell: string) => Reason {
+  const own = new Map<string, Reason>();
+  let all: Reason = { code: "not_computed", said: "It was not worked out here: Excel does as it opens the file." };
+  for (const { result } of saved.sent.applied) {
+    const { recalc } = result;
+    if (recalc.ran) for (const c of recalc.notComputed) own.set(c.at, { code: c.why, said: sentence(c.detail) });
+    else if (recalc.why === "deadline") all = { code: "deadline", said: `The formulas had ${limitMs} ms, which ended before this one was worked out: a larger \`limitMs\` gives them more.` };
+    else all = { code: recalc.why, said: "The workbook's formulas could not be worked out here: Excel does as it opens the file." };
+  }
+  return (cell) => own.get(cell) ?? all;
 }
 
 /** A note for each edit that left the file as it was; `did`: those that changed something. */

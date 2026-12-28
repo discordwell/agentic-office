@@ -9,7 +9,7 @@ import type {
   SheetWriteTool,
 } from "@agentic-office/contracts";
 import type { OpId, SheetKey } from "@agentic-office/types";
-import type { TrustCheck } from "../../core/calc/index.ts";
+import type { TrustAsk, TrustCheck } from "../../core/calc/index.ts";
 import type { EngineWrites } from "../../core/sheet-write/index.ts";
 import type { WorkbookModel } from "../../core/sml/index.ts";
 import type { BatchFacts } from "./phases.ts";
@@ -30,6 +30,8 @@ export interface SheetState {
   readonly model: WorkbookModel;
   /** The open check of the version the proposal is applied to, by "sheetKey!A1" in that version. */
   readonly open: TrustCheck;
+  /** What a write asks of the base's formulas before it gives one a new value, at their addresses in the base. */
+  readonly trusted: TrustAsk;
   /** What the write that made this draft had the engine write, for the effect guard. */
   readonly engine: EngineWrites;
   readonly turn: TurnCells;

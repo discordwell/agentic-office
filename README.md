@@ -484,6 +484,7 @@ for (const c of done.changes) console.log(c.kind, `${c.was} ⇒ ${c.now}`, c.fol
 | `{ line, text }`, `{ after, text }`, `{ remove }` | As in a Word file. `remove` takes any address too: cells are emptied, `"Hires!5:7"` and `"Hires!C:C"` go whole, `"Hires"` is the sheet. |
 | `{ into, text, part }` | Lines put into a sheet wherever their addresses say: `"B9: 12"`, `"insert 2 rows after 14"`, `"sort by Fee, largest first"`; with `part: "looks"`, `"rules"` or `"charts"`, lines of those. |
 | `{ cell, value }`, `{ cell, formula }`, `{ cell, comment }` | One cell. A string is words, whatever they look like; a day is `{ date: "2027-04-08" }`; `null` empties. |
+| `{ cell, typed }` | What a person typed, as the Excel of their `country` takes it: `"08.04.2027"`, `"1.234,50"`, `"12,5 %"`. |
 | `{ cells, values }`, `{ cells, formula }` | A range: an array for each row, or one formula filled over it as Excel fills it. |
 | `{ rows, into }`, `{ rows, after }` | New rows by the list's headings, or in the order of its columns, at the end of a list or under one row. Formula columns fill themselves, and totals, tables and names take the rows in. |
 | `{ addSheet, after, copyOf, empty }`, `{ renameSheet, to }` | A new sheet, or a copy of one. |
@@ -491,7 +492,21 @@ for (const c of done.changes) console.log(c.kind, `${c.was} ⇒ ${c.now}`, c.fol
 Every formula that reads a changed cell is worked out again. The answer lists each cell whose value is another one now,
 also where only a formula changed it, each row, column and sheet put in or taken out, and each look, rule, chart and
 name that changed. `held` and `holds` are the cells' data before and after. A formula left with no value has the reason
-in `empty`; Excel works it out as it opens the file. A width set by hand stays as it is.
+in `empty`; Excel works it out as it opens the file. One that nothing changed for keeps its value, also where ao cannot
+work it out. A width set by hand stays as it is.
+
+A workbook does not say whose Excel it is for. `country` does, the two letters of a person's country: formulas then read
+and write words by its habits, `shown` is what that person sees, and a line may hold words as they type them. Values and
+the lines of `read` are the same everywhere. `now` and `timeZone` say which day `TODAY()` is; `read` works out what counts
+by the day where it is given a `now`.
+
+```js
+const there = { author: "Jana Kurz", country: "DE", now: new Date(), timeZone: "Europe/Berlin" };
+const typed = await change(file, [{ cell: "Hires!D3", typed: "27,50" }, { cell: "Hires!G1", formula: '=TEXT(B3,"TT.MM.JJJJ")' }], there);
+if (!typed.ok) throw new Error(typed.refused[0].said);
+
+typed.changes.map((c) => c.holds[0]?.shown); // ["04.04.2027", "27,5", "82,5", …]
+```
 
 ##### Decks
 

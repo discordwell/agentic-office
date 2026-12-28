@@ -164,7 +164,7 @@ function plainResult(model: WorkbookModel, d: string): boolean {
 
 /** Whether a departure is text in a header row of a block of its sheet, as the folder lays the sheet out. */
 function headerText(model: WorkbookModel): (d: string) => boolean {
-  const blocks = new Map<string, Block[]>();
+  const blocks = new Map<string, readonly Block[]>();
   return (d) => {
     const m = TEXT.exec(d);
     const p = m === null ? null : parseA1(`${m[2]}${m[3]}`);
