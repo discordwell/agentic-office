@@ -4,6 +4,7 @@ import type { RefusalReason } from "@agentic-office/contracts";
 import type { FolderProblem } from "@agentic-office/contracts/folder";
 import { problemText } from "@agentic-office/service/ao";
 import type { Laid } from "./layout.ts";
+import { chartKeptSaid } from "./objects/chart-asked.ts";
 
 const IN_A_CALL: readonly (readonly [RegExp, string])[] = [
   [/ To keep its point, add it again on kept words, or say it in your reply\.?/gu, ""],
@@ -75,6 +76,8 @@ function reasonSaid(r: RefusalReason, lines: readonly Laid[]): string | null {
       const words = text === "" ? "" : `, "${text}"`;
       return `It would rewrite a tracked change that nobody has decided yet (${change}, a pending ${kind.replaceAll("_", " ")} by ${author === "" ? "no author" : author}${words}): \`accept\` or \`reject\` it in a call before this one, or leave the line as it is.`;
     }
+    case "chart_not_editable":
+      return chartKeptSaid(r);
     case "revision_not_found":
       return "The file gives this tracked change no id of its own, so a call cannot decide it: accept or reject it in Word.";
     case "stale_target":

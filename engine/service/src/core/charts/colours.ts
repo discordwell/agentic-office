@@ -63,8 +63,25 @@ export function colourName(xml: string): string {
   return `${base}${shade}`;
 }
 
+/** Whether a series is a scatter's: a line, markers or both. */
+export const scatters = (t: XmlTokens, ser: number): boolean => localName(tagName(t, t.parent[ser] ?? 0)) === "scatterChart";
+
+/** A scatter's colour: its line's, or its markers' where it draws no line; null where it states neither. */
+function scatterColour(t: XmlTokens, ser: number): Colour | null {
+  const [sp, marker] = [kid(t, ser, "spPr", CHART), kid(t, ser, "marker", CHART)];
+  const holders = [sp === undefined ? undefined : kid(t, sp, "ln", A), marker === undefined ? undefined : kid(t, marker, "spPr", CHART)];
+  const [clr] = holders.flatMap((h) => {
+    const fill = h === undefined ? undefined : kid(t, h, "solidFill", A);
+    return fill === undefined ? [] : childElements(t, fill).slice(0, 1);
+  });
+  if (clr === undefined) return null;
+  const xml = slice(t, clr);
+  return { xml, name: colourName(xml), own: true };
+}
+
 /** The series' own colour, or null when its c:spPr gives it none. */
 export function ownColour(t: XmlTokens, ser: number): Colour | null {
+  if (scatters(t, ser)) return scatterColour(t, ser);
   const sp = kid(t, ser, "spPr", CHART);
   const holder = sp === undefined ? undefined : drawsLine(t, ser) ? kid(t, sp, "ln", A) : sp;
   const fill =

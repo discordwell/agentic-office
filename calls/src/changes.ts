@@ -6,6 +6,7 @@ import type { AnchorId, AnchorMap } from "@agentic-office/types";
 import type { Decided, Written } from "./edits.ts";
 import { idOf, type Laid, type Layout } from "./layout.ts";
 import { drawnOtherwise } from "./objects/drawn.ts";
+import type { By } from "./objects/write.ts";
 import { movedLines } from "./objects/moved.ts";
 import { newRevisions, sameMarkup } from "./revisions.ts";
 import type { Change } from "./types.ts";
@@ -24,7 +25,7 @@ export interface Saved {
   readonly said: readonly ChangeLine[];
   readonly written: Written;
   /** The blocks that typed edits made or changed, each with its edit. */
-  readonly typed: ReadonlyMap<AnchorId, number>;
+  readonly typed: By;
   /** The edits are tracked. */
   readonly tracked: boolean;
   readonly author: string;
@@ -129,7 +130,7 @@ export function changesOf({ before, after, entries, lineNow, receipts, contents,
       return [...own, ...Map.groupBy(decisions, (d) => d.edit).values().map((of) => decision(of, place, made))];
     });
   const took = [...moved].flatMap((l) => written.named.get(was.get(l) as Laid) ?? []);
-  return { changes: all, made: new Set([...all.flatMap((c) => c.edit ?? []), ...typed.values(), ...took]) };
+  return { changes: all, made: new Set([...all.flatMap((c) => c.edit ?? []), ...typed.map(([, edit]) => edit), ...took]) };
 }
 
 /** What one edit decides on a line. */

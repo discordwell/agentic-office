@@ -9,7 +9,7 @@ import type { Line, Part, Pending } from "./types.ts";
 
 type RevisionsIn = ReturnType<typeof revisionsIn>;
 
-export interface Laid extends Omit<Line, "pictures"> {
+export interface Laid extends Omit<Line, "pictures" | "charts"> {
   readonly line: AnchorId;
   readonly scope: StoryScope;
   readonly path: BlockPath;

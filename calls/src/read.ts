@@ -1,15 +1,16 @@
 import { matchText } from "@agentic-office/contracts/marks";
 import { factsOf, openedFile } from "./file.ts";
 import { layoutOf, type Laid, type Layout } from "./layout.ts";
+import { chartsOn } from "./objects/charts.ts";
 import { picturesOn } from "./objects/pictures.ts";
 import { openSession, READING } from "./session.ts";
 import type { Line, Reading, ReadOptions, Refused } from "./types.ts";
 
 function linesOf(layout: Layout, shown: readonly Laid[]): Line[] {
-  const pictures = picturesOn(layout);
+  const [pictures, charts] = [picturesOn(layout), chartsOn(layout)];
   return shown.map((l) => {
     const { line, para, part, text, pending } = l;
-    return { line, para, part, text, pending, pictures: (pictures.get(l) ?? []).map((p) => p.picture) };
+    return { line, para, part, text, pending, pictures: (pictures.get(l) ?? []).map((p) => p.picture), charts: (charts.get(l) ?? []).map((c) => c.chart) };
   });
 }
 

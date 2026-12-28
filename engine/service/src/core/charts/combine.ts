@@ -9,6 +9,7 @@ import { attr, kid } from "../sml/xml.ts";
 import { childElements, elementRange, localName, tagName } from "../xml/access.ts";
 import { spliceXml, type XmlSplice } from "../xml/patch.ts";
 import { tokenizeXml, type XmlTokens } from "../xml/tokenize.ts";
+import { endsSplices } from "./dress.ts";
 import { labelFormatSplices } from "./format.ts";
 import type { ChartAxis, ChartRead } from "./model.ts";
 import { axisIds, firstPair, readChart } from "./read.ts";
@@ -158,6 +159,22 @@ function newPair(t: XmlTokens, read: ChartRead, axes: Axes, ids: readonly string
   if (cat === undefined || val === undefined) return null;
   const [c, v] = [ids[0] ?? "", ids[1] ?? ""];
   return `${secondAxis(t, val, [v, c], codeText(code))}${secondAxis(t, cat, [c, v], null)}`;
+}
+
+/**
+ * The part's text without a plot whose series have all gone: an empty one leaves its axes, and an application draws
+ * nothing on them. What then stands on the second axis alone goes to the first, whose ends were set for other values.
+ */
+export function withoutEmpty(xml: string): string {
+  const r = tokenizeXml(xml);
+  const read = r.ok ? readChart(r.tokens) : null;
+  if (!r.ok || read === null || read.plots.every((_, k) => read.series.some((s) => s.plot === k))) return xml;
+  const places = placesOf(r.tokens, read);
+  if (places === null || !places.every((x) => x.second)) return places === null ? xml : placeSeries(xml, places);
+  const placed = placeSeries(xml, places.map((x) => ({ ...x, second: false })));
+  const again = tokenizeXml(placed);
+  const axis = again.ok ? readChart(again.tokens).axes.find((a) => a.kind === "value") : undefined;
+  return again.ok && axis !== undefined && (axis.min !== null || axis.max !== null) ? spliceXml(placed, endsSplices(again.tokens, axis.el, { min: null, max: null })) : placed;
 }
 
 /**

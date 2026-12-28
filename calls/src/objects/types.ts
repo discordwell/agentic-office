@@ -1,4 +1,4 @@
-// What a program reads and asks of what a Word file holds beside its words: its pictures.
+// What a program reads and asks of what a Word file holds beside its words: its pictures and its charts.
 
 /** Something drawn that a line shows. */
 export interface Picture {
@@ -13,6 +13,34 @@ export interface Picture {
   readonly height: number;
   /** It stands at a place of its own with the text round it, and not in the line as a word does. */
   readonly floating: boolean;
+}
+
+export interface ChartSeries {
+  readonly name: string;
+  /** One for each category; null where the chart draws none. */
+  readonly values: readonly (number | null)[];
+  /** Of a scatter or a bubble chart, which has no categories: where each value stands across. */
+  readonly x?: readonly (number | null)[];
+  /** Of a bubble chart: how large each bubble is. */
+  readonly sizes?: readonly (number | null)[];
+}
+
+/** What a chart draws. The same drawing is among the line's pictures, with its size and its alt text. */
+export interface Chart {
+  /** What an edit's `chart` names: the `id` its drawing has among the pictures. */
+  readonly id: string;
+  /** As the page shows it, also where Word puts the words there: the name of its one series, or "Chart Title". */
+  readonly title: string | null;
+  /**
+   * "column", "bar", "line", "pie", "doughnut", "area", "scatter", "bubble", "radar", "stock", "surface", "waterfall",
+   * "sunburst", … whether it stacks its series or stands in space; "column and line" for two in one.
+   */
+  readonly kind: string;
+  /** Their names as the axis shows them, those of several levels as "2027 Q1"; none for a scatter or a bubble chart. */
+  readonly categories: readonly string[];
+  readonly series: readonly ChartSeries[];
+  /** Why `change` can give it no other figures, as a waterfall chart; null where it can. */
+  readonly readOnly: string | null;
 }
 
 /** A picture's file: a PNG, a JPEG, a GIF or a TIFF, or an SVG with `png` beside it. */
@@ -45,4 +73,16 @@ export type ObjectEdit =
       readonly width?: number;
       readonly height?: number;
       readonly alt?: string;
-    } & Partial<PictureFile>);
+    } & Partial<PictureFile>)
+  /**
+   * What is given of a chart takes the place of what it has, on the page and in the workbook that "Edit Data" opens.
+   * `series` is every series it then draws, in their order, each with a value for each category; one keeps its look by its
+   * name, or under a new name by its place, and a further one takes the next colour. `categories` alone are other names for
+   * the same values. `title: null` takes the title off.
+   */
+  | {
+      readonly chart: string;
+      readonly title?: string | null;
+      readonly categories?: readonly string[];
+      readonly series?: readonly ChartSeries[];
+    };

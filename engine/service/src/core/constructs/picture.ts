@@ -2,7 +2,7 @@
 // size follows the other. One in the line grows no wider than its text nor higher than its page. Another file's picture goes
 // in the same frame, whole; with a size asked as well, the frame takes the new picture's shape.
 import type { ReceiptNote } from "@agentic-office/contracts";
-import type { OpId, SetPicture } from "@agentic-office/types";
+import type { OpId, SetChart, SetPicture } from "@agentic-office/types";
 import { partBytes, relationshipsOf } from "../opc/index.ts";
 import { imageOf, roomAt, type Image } from "../ops/new-picture.ts";
 import { found, notEditable, refuse, type Context, type Found, type Target } from "../ops/targets.ts";
@@ -10,7 +10,7 @@ import { shutBox } from "../projection/policy.ts";
 import { unsafeShape } from "../revisions/read/refusal.ts";
 import { frameOf, imageIdOf, type Frame } from "../wml/frames.ts";
 import type { Named } from "../wml/index.ts";
-import { picturesOf } from "./alt.ts";
+import { picturesOf, type PicturePiece } from "./alt.ts";
 import { issue, namedOf } from "./words.ts";
 
 export interface PicturePlan {
@@ -38,7 +38,15 @@ function holds(c: Context, t: Target, n: Named, f: Frame, bytes: Uint8Array): bo
   return own?.ok === true && same(own.bytes, bytes);
 }
 
-export function resolvePicture(c: Context, op: SetPicture, index: number, id: OpId): Found<PicturePlan> {
+/** The picture an operation names, by its block and its place in it. */
+export interface PictureAt {
+  readonly target: Target;
+  readonly n: Named;
+  readonly picture: PicturePiece;
+  readonly frame: Frame;
+}
+
+export function pictureAt(c: Context, op: SetPicture | SetChart, index: number): Found<PictureAt> {
   const at = c.bound.at.get(op.anchor);
   const story = at === undefined ? undefined : c.bound.stories[at.story];
   const block = at === undefined ? undefined : story?.story.blocks[at.block];
@@ -53,6 +61,13 @@ export function resolvePicture(c: Context, op: SetPicture, index: number, id: Op
   const frame = n === undefined || picture === undefined ? null : frameOf(n, picture.el);
   if (n === undefined || picture === undefined || frame === null || (frame.width === 0 && frame.height === 0))
     return refuse(issue(`ops[${index}].picture`, `{${op.anchor}} shows no picture ${op.picture} of a size`, "a picture the block shows"));
+  return found({ target, n, picture, frame });
+}
+
+export function resolvePicture(c: Context, op: SetPicture, index: number, id: OpId): Found<PicturePlan> {
+  const at = pictureAt(c, op, index);
+  if (!at.ok) return at;
+  const { target, n, picture, frame } = at.value;
   const image = op.image === undefined ? null : imageOf(c, op.image);
   if (image?.ok === false) return image;
   if (image !== null && (frame.kind !== "picture" || (frame.k === "vml" && op.svg !== undefined)))

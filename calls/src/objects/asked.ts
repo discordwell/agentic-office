@@ -4,6 +4,7 @@ import { pictureFile, type NoPicture } from "@agentic-office/service/core";
 import { betweenRows, endsTable, goneToo } from "../edits.ts";
 import type { Laid, Layout } from "../layout.ts";
 import type { Refusal } from "../types.ts";
+import { chartAsked, type AskedChart } from "./chart-asked.ts";
 import { picturesOn, type PictureAt } from "./pictures.ts";
 
 /** The bytes an operation names: the picture itself, and the SVG it stands in for. */
@@ -28,7 +29,8 @@ export type Asked =
       readonly alt: string | undefined;
       readonly width: number | undefined;
       readonly height: number | undefined;
-    };
+    }
+  | AskedChart;
 
 type Given = Readonly<Record<string, unknown>>;
 type Read<T> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly code: string; readonly said: string };
@@ -37,7 +39,7 @@ const no = (code: string, said: string): { ok: false; code: string; said: string
 const record = (x: unknown): Given | null => (typeof x === "object" && x !== null && !Array.isArray(x) ? (x as Given) : null);
 
 /** Whether an edit is one of these: it is told by the key that names what it is of. */
-export const isObject = (edit: unknown): boolean => record(edit)?.["picture"] !== undefined;
+export const isObject = (edit: unknown): boolean => ["picture", "chart"].some((key) => record(edit)?.[key] !== undefined);
 
 const FORMS =
   "An edit of a picture is { after, picture: { file, alt, width? } } for a new one, or { picture, width?, height?, file?, alt? } with the id that `read` gives it.";
@@ -129,12 +131,15 @@ export function objectsAsked(
     const e = record(given) ?? {};
     const picture = e["picture"];
     const fresh = record(picture);
-    const r = typeof picture === "string" ? changedPicture(edit, e, picture, layout) : fresh !== null ? newPicture(edit, e, fresh, layout) : no("edit_unread", FORMS);
+    const r = e["chart"] !== undefined ? chartAsked(edit, e, layout) : typeof picture === "string" ? changedPicture(edit, e, picture, layout) : fresh !== null ? newPicture(edit, e, fresh, layout) : no("edit_unread", FORMS);
     if (!r.ok) refused.push({ edit, code: r.code, said: r.said });
-    else if (r.value.k === "picture" && gone.has(r.value.of.line)) refused.push(goneToo(edit, r.value.of.line));
-    else if (r.value.k === "picture" && asked.some((x) => x.k === "picture" && r.value.k === "picture" && x.of === r.value.of))
-      refused.push({ edit, code: "picture_named_twice", said: `Another edit changes the picture ${r.value.of.picture.id} already: ask all of one picture in one edit.` });
-    else asked.push(r.value);
+    else if (r.value.k !== "new_picture" && gone.has(r.value.of.line)) refused.push(goneToo(edit, r.value.of.line));
+    else {
+      const { value } = r;
+      const twice = value.k !== "new_picture" && asked.some((x) => x.k === value.k && x.of.picture.id === value.of.picture.id);
+      if (twice) refused.push({ edit, code: `${value.k}_named_twice`, said: `Another edit changes the ${value.k} ${value.of.picture.id} already: ask all of one ${value.k} in one edit.` });
+      else asked.push(value);
+    }
   }
   return { asked, refused };
 }

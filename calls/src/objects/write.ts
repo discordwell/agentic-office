@@ -14,17 +14,23 @@ interface Op {
   readonly op: DocOp;
   readonly edit: number;
 }
+/** The blocks that edits made or changed, each with its edit, in the order of the edits: two may be of one block. */
+export type By = readonly (readonly [AnchorId, number])[];
 export interface Wrote {
   readonly ok: true;
   readonly receipts: readonly Applied[];
-  /** The edit that made or changed a block. */
-  readonly by: ReadonlyMap<AnchorId, number>;
+  readonly by: By;
 }
 
 /** Where a new object goes: beside a block of the draft. */
 export type PlaceOf = (asked: Extract<Asked, { k: "new_picture" }>) => { readonly where: "before" | "after"; readonly anchor: AnchorId };
 
 function opsOf(s: Session, a: Asked, placeOf: PlaceOf): Op[] {
+  if (a.k === "chart") {
+    const { of, edit, title, categories, series } = a;
+    const given = { ...(title === undefined ? {} : { title }), ...(categories === undefined ? {} : { categories }), ...(series === undefined ? {} : { series }) };
+    return [{ edit, op: { op: "set_chart", anchor: of.anchor, picture: of.nth, ...given } }];
+  }
   const files = (b: Bytes) => ({ image: s.bring(b.image), ...(b.svg === null ? {} : { svg: s.bring(b.svg) }) });
   const size = { ...(a.width === undefined ? {} : { width: a.width }) };
   if (a.k === "new_picture") {
@@ -81,15 +87,12 @@ export async function writeObjects(
     }
     return { ok: false, refused: [{ edit: null, ...reasonOf(r, layout) }] };
   }
-  return { ok: true, receipts: [], by: new Map() };
+  return { ok: true, receipts: [], by: [] };
 }
 
-function byOf(r: Applied, ops: readonly Op[]): Map<AnchorId, number> {
-  const out = new Map<AnchorId, number>();
-  r.asked.forEach((a, k) => {
+const byOf = (r: Applied, ops: readonly Op[]): By =>
+  r.asked.flatMap((a, k) => {
     const { op, edit } = ops[k] ?? {};
-    if (op === undefined || edit === undefined) return;
-    for (const anchor of op.op === "insert_blocks" ? a.anchors : "anchor" in op ? [op.anchor] : []) out.set(anchor, edit);
+    if (op === undefined || edit === undefined) return [];
+    return (op.op === "insert_blocks" ? a.anchors : "anchor" in op ? [op.anchor] : []).map((anchor) => [anchor, edit] as const);
   });
-  return out;
-}

@@ -2,7 +2,7 @@
 // edit changed, all plain data.
 
 import type { RevisionKind } from "@agentic-office/contracts";
-import type { ObjectEdit, Picture } from "./objects/types.ts";
+import type { Chart, ObjectEdit, Picture } from "./objects/types.ts";
 
 export type * from "./objects/types.ts";
 
@@ -38,6 +38,7 @@ export interface Line {
   readonly text: string;
   readonly pending: readonly Pending[];
   readonly pictures: readonly Picture[];
+  readonly charts: readonly Chart[];
 }
 
 /** A section's pages, in points. */
@@ -112,7 +113,7 @@ export interface Change {
   /** For a tracked change what `accept` and `reject` take, in a later call on the file given back. */
   readonly id: string;
   /**
-   * "format": the line shows the same words, and their look, where a link leads or a picture changed. "moved": it stands
+   * "format": the line shows the same words, and their look, where a link leads, a picture or a chart changed. "moved": it stands
    * elsewhere; a tracked move is one line "removed" and one "added", by one id, as Word shows both.
    */
   readonly kind: "text" | "added" | "removed" | "moved" | "format" | "accepted" | "rejected";
@@ -129,7 +130,10 @@ export interface Change {
    * lines, and those of a whole table on the table's own line as on its rows.
    */
   readonly revisions: readonly number[];
-  /** What of the line's pictures changed, which its words do not show, as "picture 200 × 100 pt → 300 × 150 pt". */
+  /**
+   * What of the line's pictures and charts changed, which its words do not show, as "picture 200 × 100 pt → 300 × 150 pt"
+   * or `chart "Boats": 3 → 4 categories · North Q1 120 → 135`.
+   */
   readonly what?: string;
   /** The edit that asked for it, by its place in `edits`, from 0. */
   readonly edit?: number;

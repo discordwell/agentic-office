@@ -37,5 +37,7 @@ export { pptxLike, type MadeLikeDeck } from "./starters/deck-like.ts";
 export { joinDocuments, type Behind, type JoinFile, type JoinOutcome } from "./join/index.ts";
 export { xlsxStarter } from "./starters/xlsx.ts";
 export { picturesOf } from "./constructs/alt.ts";
+export { chartPartOf } from "./constructs/chart.ts";
+export { chartShown, figuresKept, formulasRead, figuresSource, readChart, type ChartRead } from "./charts/index.ts";
 export { pictureFile, type NoPicture } from "./pictures/file.ts";
 export { increasing } from "./compare/align.ts";

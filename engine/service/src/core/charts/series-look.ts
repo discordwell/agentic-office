@@ -5,7 +5,7 @@ import { childElements, elementRange, localName, tagName } from "../xml/access.t
 import { spliceXml, type XmlSplice } from "../xml/patch.ts";
 import type { XmlTokens } from "../xml/tokenize.ts";
 import { attr, bool, int, kid } from "../sml/xml.ts";
-import { drawsLine, ownColour, seriesColours, shades, type Colour, type Palette } from "./colours.ts";
+import { drawsLine, ownColour, scatters, seriesColours, shades, type Colour, type Palette } from "./colours.ts";
 import type { ChartRead } from "./model.ts";
 import { A, CHART } from "./read.ts";
 import { hexOf, pickColour, SHADES, type Ground } from "./shades.ts";
@@ -107,6 +107,7 @@ export function newLook(t: XmlTokens, n: NewLook, x: Prefixes): string {
   const text = sp === undefined ? "" : slice(t, sp);
   const xml = n.colour?.xml ?? null;
   if (xml === null || ownColour(t, n.tpl)?.xml === xml) return text;
+  if (scatters(t, n.tpl)) return recoloured(t, n)(text);
   const r = coloured(t, n.tpl, xml, x);
   if ("whole" in r || sp === undefined) return "whole" in r ? r.whole : text;
   const from = elementRange(t, sp).from;
@@ -296,7 +297,7 @@ export function colourPlan(
   const kept = plan.kept.flatMap(({ i, colour, idx }) => {
     const now = colours[i];
     const el = read.series[i]?.el;
-    if (now === undefined || el === undefined) return [];
+    if (now === undefined || el === undefined || scatters(t, el)) return [];
     const want = colour?.xml ?? null;
     const fill =
       want === null || (now.own && now.xml === want) ? [] : keptColour(t, el, want, x);
