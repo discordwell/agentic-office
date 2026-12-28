@@ -8,7 +8,7 @@ import { changesBetween, laidOut, pairsOf, renamedIn, type Pairs } from "../comp
 import { signatureNotes } from "../kept.ts";
 import type { Laid, Layout } from "../layout.ts";
 import type { JoinOptions, Note, Refusal, Refused, Versions, WordChange, WordClash, WordJoined } from "../types.ts";
-import { askedIn, bare, type Chosen } from "./asked.ts";
+import { askedIn, type Chosen } from "./asked.ts";
 import { lostWord } from "./counted.ts";
 import { remarksOf } from "./remarks.ts";
 
@@ -51,15 +51,10 @@ export async function joinWord({ base, theirs, now }: Versions, options: JoinOpt
   // What the program that wrote `theirs` did all through it is not there for a person to take back.
   const differs = changesBetween(T, F, pairsOf(T, F), ({ name, was, now }) => did.habit({ name, was: now, now: was }));
   const clashes = clashesOf(made.clashes, did.changes, { B, T, N, F }, prefer);
-  const mine = pairsOf(B, N);
-  const lost = lostWord({
-    did: { before: B, after: T, changes: chosen === null ? did.changes : did.changes.filter((c) => chosen.changes.some((t) => bare(t.c.id) === bare(c.id))), units: pairs.units },
-    into: { before: N, after: F, changes: into.changes, units: same.units },
-    whole: chosen === null,
-    tracked,
-    met: made.clashes.flatMap((m) => [m, ...(m.more ?? []).map((x) => ({ ...m, ...x }))].flatMap((x) => [lineAt(B, x, "base"), lineAt(T, x, "theirs"), lineAt(N, x, "now")].flatMap((l) => l ?? []))),
-    own: () => ({ before: B, after: N, changes: changesBetween(B, N, mine).changes, units: mine.units }),
-  });
+  const met = new Set(made.clashes.flatMap((m) => [m, ...(m.more ?? []).map((x) => ({ ...m, ...x }))].flatMap((x) => [lineAt(B, x, "base"), lineAt(T, x, "theirs"), lineAt(N, x, "now")].flatMap((l) => l ?? []))));
+  const named = new Set(did.changes.flatMap((c) => [`b ${c.oldLine ?? ""}`, `t ${c.line ?? ""}`]));
+  const own = new Set(B.lines);
+  const lost = lostWord({ base: B, theirs: T, now: N, file: F, told: (l) => !did.anew || named.has(`${own.has(l) ? "b" : "t"} ${l.line}`), whole: chosen === null, met });
   if (lost !== null) return refusal("words_lost", `The files could not be made one: "${lost}" would stand in the file another number of times than the two sides have it, and no clash says so. That is a fault of ao.`);
   const notes: Note[] = [
     ...did.notes,
@@ -101,11 +96,14 @@ function partsOf([B, T, N]: readonly [Layout, Layout, Layout], theirs: Pairs, no
     };
     const [t, n] = scope === "body" ? (["body", "body"] as const) : [there(theirs, T), there(now, N)];
     const elements = (p: Pairs, to: Laid["scope"] | null): Map<number, number> => {
-      const out = new Map<number, number>();
+      const [out, taken] = [new Map<number, number>(), new Set<number>()];
       // A paragraph's own line goes before one of an object or a section's end that stands in it.
       for (const l of [...lines].sort((x, y) => Number(apart(x)) - Number(apart(y)))) {
         const x = p.nowOf.get(l);
-        if (x !== undefined && x.scope === to && l.el >= 0 && x.el >= 0 && !out.has(l.el)) out.set(l.el, x.el);
+        // A section's end can have gone from one paragraph to another that is there still: that one is itself.
+        if (x === undefined || x.scope !== to || l.el < 0 || x.el < 0 || out.has(l.el) || taken.has(x.el)) continue;
+        out.set(l.el, x.el);
+        taken.add(x.el);
       }
       return out;
     };
