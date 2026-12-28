@@ -40,7 +40,8 @@ const TELLING = 12;
 
 const readsAlone = (x: Item): string | null => (x.words === "" ? null : `${x.kind} ${x.words}`);
 
-const WORD = /[\p{L}\p{N}]+|⟦[^⟧]*⟧/gu;
+/** A sign is one word, but for a field that shows some, as an entry of a list of contents: those are the line's. */
+const WORD = /[\p{L}\p{N}]+|⟦[^⟧"]*⟧/gu;
 interface Bag {
   readonly words: ReadonlyMap<string, number>;
   readonly size: number;

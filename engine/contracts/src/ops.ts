@@ -587,7 +587,7 @@ export const SetTableSchema: Schema<SetTable> = z.strictObject({
 });
 export const UpdateTocSchema: Schema<UpdateToc> = z.strictObject({
   op: z.literal("update_toc"),
-  pages: opt(z.array(z.strictObject({ anchor: AnchorIdSchema, page: z.number().int().min(1) }))),
+  pages: opt(z.array(z.strictObject({ anchor: AnchorIdSchema, page: z.number().int().min(1).nullable() }))),
   held: opt(
     z.array(
       z.strictObject({

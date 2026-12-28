@@ -172,6 +172,7 @@ interface Styles {
   /** The rendered block is an item its style alone numbers: a line naming the style with no marker makes one. */
   readonly listed?: boolean;
 }
+const OTHER = "other formatting";
 const factsIn = (meta: readonly string[]): string => meta.filter((m) => FACTS.has(m)).join("·");
 /** The styles a line made a list item takes with no tag of its own, by name in lower case. */
 const LIST_STYLES = new Set(["list paragraph", "list bullet", "list number"]);
@@ -243,8 +244,10 @@ function differs(
   // Own look words are the format's to check, on either side (looks.ts). A new line takes the look of the block it
   // copies, hand-set formatting too.
   const asked = style.now === style.was ? wrote.meta : turnedFree(wrote, now, was);
-  const own = asTurned(readLook(asked, false).meta, style.marks);
   const shown = asTurned(readLook(now.meta, false).meta, style.marks);
+  // The words that had a face of their own may be those that the line's new ones took the place of.
+  const isLost = !shown.includes(OTHER) && was?.kind === "block" && lineText(was) !== lineText(wrote);
+  const own = asTurned(readLook(asked, false).meta, style.marks).filter((m) => !isLost || m !== OTHER);
   const copied = wrote.anchor === "new" && factsIn(own) === "";
   const seen = { ...now, meta: copied ? shown.filter((m) => !FACTS.has(m)) : shown };
   const tag = tagDiffers({ ...wrote, meta: own }, seen, style);

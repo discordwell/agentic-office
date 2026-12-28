@@ -27,6 +27,8 @@ export interface Saved {
   readonly receipts: readonly Applied[];
   /** The lines of tables of contents brought to the headings. */
   readonly contents: readonly Laid[];
+  /** The edit that asked for that; undefined where it only followed. */
+  readonly refresh: number | undefined;
   readonly said: readonly ChangeLine[];
   /** The lines' edits; null where there are none. */
   readonly written: Written | null;
@@ -64,7 +66,7 @@ function placesOf(said: readonly ChangeLine[]): Map<AnchorId, LineAt> {
 }
 
 /** The changes, and the edits that made one: a line moved has two, which takes it out and which puts it in. */
-export function changesOf({ before, after, entries, lineNow, receipts, contents, said, written, typed, asked, lines, tracked, author }: Saved): {
+export function changesOf({ before, after, entries, lineNow, receipts, contents, refresh, said, written, typed, asked, lines, tracked, author }: Saved): {
   readonly changes: readonly SaidChange[];
   readonly made: ReadonlySet<number>;
   /** Each line of the file given back that the file given had, by its line there. */
@@ -105,6 +107,7 @@ export function changesOf({ before, after, entries, lineNow, receipts, contents,
   }
   // A link's new address changes neither the words nor the look that a receipt compares.
   for (const c of said) if (c.k === "op" && c.anchor !== null) touch(lineNow(c.anchor), false, c.at);
+  const listed = new Set(contents);
   for (const l of [...contents, ...moved]) touch(l, true, undefined);
   // A field in a text box or a control that is one line: no receipt tells of what is inside one.
   for (const l of lines.keys()) touch(nowOf.get(l) ?? l, true, undefined);
@@ -165,7 +168,7 @@ export function changesOf({ before, after, entries, lineNow, receipts, contents,
       // A new note's line is written with the line its mark is on, which is all the save says of it.
       const note = old === undefined ? written?.editNew(l.text) : undefined;
       const put = moved.has(l) ? written?.editNew(l.text) : undefined;
-      const edits = [put, old === undefined ? undefined : written?.named.get(old), ...(byTyped.get(l) ?? []), byPage.get(l), at, note, old === undefined ? undefined : lines.get(old)].filter((x) => x !== undefined);
+      const edits = [put, old === undefined ? undefined : written?.named.get(old), ...(byTyped.get(l) ?? []), byPage.get(l), listed.has(l) ? refresh : undefined, at, note, old === undefined ? undefined : lines.get(old)].filter((x) => x !== undefined);
       const [edit] = edits;
       const all = [...new Set(edits.flatMap((x) => [x, ...(written?.together.get(x) ?? [])]))].sort((a, b) => a - b);
       const together = all.length < 2 ? undefined : all;

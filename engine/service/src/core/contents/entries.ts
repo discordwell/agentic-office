@@ -6,9 +6,11 @@
 import type { OpenDocument } from "@agentic-office/contracts";
 import type { ContentsHeld } from "@agentic-office/types";
 import type { ViewBlock } from "../projection/model.ts";
+import { replaceParts } from "../opc/index.ts";
 import { viewOf } from "../projection/view.ts";
 import { paragraphStyleName, type StyleSheet } from "../styles/index.ts";
 import type { Named, WDoc, WPara } from "../wml/index.ts";
+import { attributesOf, spliceXml } from "../xml/index.ts";
 import { tocFields, type TocField } from "./fields.ts";
 import { candidates, inPart, levelOf, titles } from "./headings.ts";
 import { contentsHeld, contentsIn, heldFor, LISTED_UNDER, levelHeld, NOTHING_HELD, numberShown } from "./held.ts";
@@ -21,8 +23,9 @@ export interface Entry {
   readonly words: string;
   /** Its page number; "" for an entry that shows none. */
   readonly page: string;
-  /** The paragraph it stands for, by its token. */
+  /** The paragraph it stands for, by its token, and the block of the body that shows it. */
   readonly heading: number;
+  readonly block: number;
 }
 
 export const entryText = (e: Entry): string => (e.page === "" ? e.words : `${e.words}⇥${e.page}`);
@@ -77,7 +80,7 @@ export function wantedEntries(
     if (!bare && c.held) inControl++;
     else if (!bare && !checked && (laid || pages[c.block] === null)) unnumbered++;
     const page = bare ? "" : typeof given === "string" ? given : (kept[k] ?? "");
-    return { level, words: parted(f.entries, level, label, text, held.starts), page, heading: c.para.at };
+    return { level, words: parted(f.entries, level, label, text, held.starts), page, heading: c.para.at, block: c.block };
   });
   return { entries: out, held: inControl, unnumbered };
 }
@@ -221,7 +224,7 @@ export function contentsBehind(before: OpenDocument, now: OpenDocument): string[
 export interface Unlisted {
   /** Its paragraph, by its token. */
   readonly at: number;
-  /** What it shows that the entry goes without, each kind once: "an equation". */
+  /** What it shows that the entry goes without, each kind once: "an equation"; nothing for a heading of a number alone. */
   readonly left: readonly string[];
   /** It has no entry, as nothing else is in it. */
   readonly none: boolean;
@@ -235,9 +238,47 @@ export function contentsUnlisted(doc: OpenDocument, from: number): Unlisted[] {
   const f = story && contentsIn(story, view.wdoc.sheet, blocks).find((x) => x.begin > from);
   return f === undefined
     ? []
-    : inPart(f, blocks).flatMap(({ para, text, left }) =>
-        left.length === 0 || levelOf(f.switches, view.wdoc.sheet, para) === null ? [] : [{ at: para.at, left, none: words(text) === "" }],
-      );
+    : inPart(f, blocks).flatMap(({ para, text, left, label }) => {
+        const none = words(text) === "";
+        const whole = left.length === 0 && !(none && /[\p{L}\p{N}]/u.test(label ?? ""));
+        return whole || levelOf(f.switches, view.wdoc.sheet, para) === null ? [] : [{ at: para.at, left, none }];
+      });
+}
+
+/** A list of contents or captions, and what the pages it shows are of. */
+export interface ContentsList {
+  /** Where its field begins, by its token. */
+  readonly at: number;
+  /** Why no save brings it up to date; null where one does. */
+  readonly left: string | null;
+  /** The paragraphs whose pages its entries show, by their tokens, each with the block of the body that shows it. */
+  readonly paged: readonly { readonly at: number; readonly block: number }[];
+}
+
+/** The lists of the body, in reading order. `before`: what they held in the file as it was. */
+export const contentsLists = (doc: OpenDocument, before: readonly ContentsHeld[]): ContentsList[] =>
+  contentsOf(doc, before).map(({ f, held, entries }) => ({
+    at: f.begin,
+    left: f.unsupported ?? held.off,
+    paged: entries.flatMap((e) => (inRange(f.switches.noPages, e.level) ? [] : [{ at: e.heading, block: e.block }])),
+  }));
+
+/** `doc` whose lists that begin at these tokens no more ask Word to bring them up to date on opening (w:dirty). */
+export function contentsSettled(doc: OpenDocument, at: readonly number[]): OpenDocument {
+  const story = viewOf(doc).wdoc.stories.find((s) => s.scope === "body");
+  if (story === undefined) return doc;
+  const { t, scope } = story.named;
+  const splices = at.flatMap((begin) =>
+    attributesOf(t, begin).flatMap((a) => {
+      if (!a.name.endsWith(":dirty") || scope[begin]?.get(a.name.slice(0, -6)) !== "w") return [];
+      const from = t.source.lastIndexOf(a.name, a.valueStart);
+      return [{ from: from - 1, to: a.valueEnd + 1, text: "" }];
+    }),
+  );
+  if (splices.length === 0) return doc;
+  const r = replaceParts(doc, [{ part: story.part, text: spliceXml(t.source, splices) }]);
+  if (!r.ok) throw new RangeError(r.refusal.detail);
+  return r.doc;
 }
 
 /** A list of contents or captions that the changes to a file left behind. */

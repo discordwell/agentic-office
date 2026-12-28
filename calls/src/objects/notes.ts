@@ -57,6 +57,14 @@ export function objectNotes(
 const madeBy = (edit: number, by: ReadonlyMap<AnchorId, readonly number[]>, lineNow: (anchor: AnchorId) => Laid | undefined): Laid | undefined =>
   [...by].flatMap(([anchor, edits]) => (edits.includes(edit) ? (lineNow(anchor) ?? []) : []))[0];
 
+/** What an entry goes without, or a heading or caption that has none for it. */
+function shortSaid(left: string, none: boolean): string {
+  if (left === "") return "The new list has no entry for it: it has a number and no words.";
+  return none
+    ? `The new list has no entry for it: it holds nothing but ${left}, which ao does not write in an entry. F9 in the list, in Word, does.`
+    : `Its entry in the new list is without ${left}, which ao does not write there. F9 in the list, in Word, does.`;
+}
+
 /** What a new list of contents does not know or show, and what a rejection of it leaves. */
 function listNotes(asked: readonly Asked[], by: ReadonlyMap<AnchorId, readonly number[]>, after: Layout, lineNow: (anchor: AnchorId) => Laid | undefined, tracked: boolean): Told[] {
   return asked.flatMap((a): Told[] => {
@@ -66,13 +74,7 @@ function listNotes(asked: readonly Asked[], by: ReadonlyMap<AnchorId, readonly n
     const what = "captions" in a.of ? "captions" : "headings";
     const short = at === undefined ? [] : contentsUnlisted(after.doc, at.el);
     return [
-      ...short.map(({ at: el, left, none }) => ({
-        code: "entry_short",
-        line: bodyLine(after, el),
-        said: none
-          ? `The new list has no entry for it: it holds nothing but ${left.join(" and ")}, which ao does not write in an entry. F9 in the list, in Word, does.`
-          : `Its entry in the new list is without ${left.join(" and ")}, which ao does not write there. F9 in the list, in Word, does.`,
-      })),
+      ...short.map(({ at: el, left, none }) => ({ code: "entry_short", line: bodyLine(after, el), said: shortSaid(left.join(" and "), none) })),
       {
         code: "pages_unknown",
         line,

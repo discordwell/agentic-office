@@ -122,3 +122,13 @@ test("a reference to a note follows its number", async () => {
   expect((await compared(file, more.file)).changes.map((c) => c.id)).toEqual(more.changes.map((c) => c.id));
   expect((await texts((await changed(more.file, [{ line: await named(more.file, "One"), text: "One." }])).file))[2]).toBe('See note ⟦field NOTEREF: "1"⟧.');
 });
+
+test("a note in which some words have a face of their own takes others, and keeps the tab after its mark", async () => {
+  const face = '<w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/></w:rPr>';
+  const file = withNotes(word(para(run("One") + noteMark(1) + run(".")), { footnotes: { 1: "First words." } }), (xml) =>
+    xml.replace(/(<w:footnote w:id="1">.*?<w:footnoteRef\/><\/w:r>).*?<\/w:p>/u, `$1<w:r><w:tab/><w:t xml:space="preserve">First </w:t></w:r><w:r>${face}<w:t>words</w:t></w:r></w:p>`));
+  const line = await named(file, "words");
+  const [, text = ""] = await texts(file);
+  expect(text).toBe("[other formatting] [^1]:⇥First words");
+  for (const other of ["[other formatting] [^1]:⇥Quite new.", "Quite new."]) expect((await texts((await changed(file, [{ line, text: other }])).file))[1]).toBe("[^1]:⇥Quite new.");
+});

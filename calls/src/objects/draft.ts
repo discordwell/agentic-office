@@ -1,6 +1,6 @@
 // The draft of a call as its typed edits write it: batches of the engine's operations, each operation from one edit,
 // with what they wrote kept for the changes and the notes. A refusal is of the edit whose operation it is.
-import type { Applied, Refused as NotApplied } from "@agentic-office/contracts";
+import type { Applied, Refused as NotApplied, RefusalReason } from "@agentic-office/contracts";
 import { reasonLines } from "@agentic-office/contracts/results";
 import type { AnchorId, CallId, DocOp } from "@agentic-office/types";
 import type { Layout } from "../layout.ts";
@@ -97,8 +97,13 @@ export class Draft {
   #refusal({ reason }: NotApplied, of: Op | null): Unwritten {
     const edit = of?.edit ?? null;
     if (reason.code === "contents_refused" && of !== null) return new Unwritten({ edit, ...listRefused(reason, of.op, this.#layout) });
-    const said = reasonLines(reason)[0]?.text ?? reason.code;
-    const problem = { code: "core" as const, at: null, reason, capability: null, said, wrote: null, instead: null };
-    return new Unwritten({ edit, code: reason.code, said: problemSaid(problem, [], this.#layout.lines) });
+    return new Unwritten({ edit, ...notWritten(reason, this.#layout) });
   }
+}
+
+/** Why the engine did not write an operation, as a caller is told it. */
+export function notWritten(reason: RefusalReason, { lines }: Layout): Pick<Refusal, "code" | "said"> {
+  const said = reasonLines(reason)[0]?.text ?? reason.code;
+  const problem = { code: "core" as const, at: null, reason, capability: null, said, wrote: null, instead: null };
+  return { code: reason.code, said: problemSaid(problem, [], lines) };
 }

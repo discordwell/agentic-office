@@ -18,7 +18,7 @@ import {
   type Named,
 } from "../../wml/index.ts";
 import { elementRange, spliceXml, TOKEN, type XmlSplice } from "../../xml/index.ts";
-import { MARKERS, openMarkers, source } from "./merges.ts";
+import { hasRun, MARKERS, openMarkers, source } from "./merges.ts";
 import { Survivors } from "./survivors.ts";
 import { holder, outermost, type Range } from "./taken.ts";
 
@@ -279,8 +279,9 @@ function wrappers(n: Named): Wrapper[] {
 export interface Emptied {
   readonly inline: readonly boolean[];
   readonly block: readonly boolean[];
-  /** Whether a control of blocks held a change that the decision decides. */
+  /** Whether a control of blocks held a change that the decision decides, and whether it held words. */
   readonly decided: readonly boolean[];
+  readonly worded: readonly boolean[];
 }
 
 /**
@@ -298,6 +299,7 @@ export function emptied(n: Named, removed: readonly Range[], els: readonly numbe
   const blocks = kept.filter((w) => w.block);
   return {
     decided: blocks.map((w) => els.some((e) => e > w.el && e < (n.t.pair[w.el] ?? w.el))),
+    worded: blocks.map((w) => hasRun(n, w.el)),
     inline: kept
       .filter((w) => !w.block)
       .map((w) => w.content.length > 0 && w.content.every(inside)),
@@ -316,15 +318,16 @@ export function wrapperPass(pass: Pass, part: PartName, before: Emptied, w: Part
       ? []
       : xs.filter((x, k) => flags[k] === true && x.content.every((c) => x.block && MARKERS.has(n.name[c] ?? "")));
   const blocks = now.filter((x) => x.block);
-  const empty = gone(blocks, before.block);
   const settled = (x: Wrapper): boolean => {
     for (let i = x.el; i < (n.t.pair[x.el] ?? x.el); i++) if (REVISED.has(n.name[i] ?? "")) return false;
     return true;
   };
-  const stays =
-    blocks.length === before.decided.length
-      ? blocks.filter((x, k) => before.decided[k] === true && x.ranges.length > 0 && !empty.includes(x) && settled(x))
-      : [];
+  const same = blocks.length === before.decided.length;
+  const done = blocks.filter((x, k) => same && before.decided[k] === true && x.ranges.length > 0 && settled(x));
+  // One put in or struck goes with the last of its words too, whatever paragraph without any is left in it.
+  const wordless = done.filter((x) => before.worded[blocks.indexOf(x)] === true && !hasRun(n, x.el));
+  const empty = [...new Set([...gone(blocks, before.block), ...wordless])];
+  const stays = done.filter((x) => !empty.includes(x));
   // A range's mark in an emptied control whose other end is elsewhere stays, where the control stood.
   const left = new Map(empty.map((x) => [x.el, openMarkers(n, x.content).map((c) => source(n, c)).join("")]));
   const splices = [

@@ -20,9 +20,9 @@ import type { Definition } from "../styles/define.ts";
 import type { StyleSheet } from "../styles/index.ts";
 import { child, children, type Named, type WDoc, type WPara } from "../wml/index.ts";
 import { elementRange, spliceXml, type XmlSplice } from "../xml/index.ts";
-import { linesOf, type Line, type NewPara } from "./contents-lines.ts";
+import { linesOf, pagedLines, type Line, type NewPara } from "./contents-lines.ts";
 import { entryRuns, mark, opened, type EntryLook } from "./contents-runs.ts";
-import { apart, entrySplices, markSplices, paragraphXml, type Hand, type NewMark } from "./contents-written.ts";
+import { apart, entrySplices, markSplices, pageField, paragraphXml, type Hand, type NewMark } from "./contents-written.ts";
 import { found, ownBy, refuse, type Context, type Found } from "./targets.ts";
 import { firstRun, tabRunLooks } from "./usual.ts";
 import { markFor, partOf, type Writer } from "./writer.ts";
@@ -193,11 +193,13 @@ function rebuilt(
       const at = home.get(name);
       return at === undefined ? !known : at === e.heading || !(headings.has(at) || struck(n, at));
     });
-  const lines = apart(n, f) ? linesOf(f, want.entries, leads, make) : null;
+  // In a list that is itself pending the numbers go into the change that holds it, and with it where it is rejected.
+  const numbers = apart(n, f) || c.tracked === true ? null : pagedLines(f, want.entries, (para) => pageField(n, para) !== null);
+  const lines = apart(n, f) ? linesOf(f, want.entries, leads, make) : numbers;
   if (lines !== null) return { lines, paras: [], marks };
   marks.length = 0;
   const begin = `${f.before}${opened(w, f.instr)}`;
-  const none = { level: 1, words: f.switches.captions === null ? NONE : NO_CAPTION, page: "", heading: -1 };
+  const none = { level: 1, words: f.switches.captions === null ? NONE : NO_CAPTION, page: "", heading: -1, block: -1 };
   const entries = want.entries.length === 0 ? [none] : want.entries;
   const out = entries.map((e, k): NewPara => {
     const made = make(e);

@@ -12,6 +12,7 @@ import { stylesAsked, type AskedStyles } from "./asked-styles.ts";
 import { chartAsked, drawnTwice, type AskedChart } from "./chart-asked.ts";
 import { noteAsked, type AskedNote } from "./foot.ts";
 import { picturesOn, type PictureAt } from "./pictures.ts";
+import { refreshAsked, type AskedRefresh } from "./refresh.ts";
 import { no, only, record, UNHELD, type Given, type Read } from "./unread.ts";
 
 /** The bytes an operation names: the picture itself, and the SVG it stands in for. */
@@ -40,6 +41,7 @@ export type Asked =
   | AskedChart
   | AskedList
   | AskedNote
+  | AskedRefresh
   | AskedPages
   | AskedStyles;
 
@@ -58,6 +60,7 @@ const READERS: readonly (readonly [string, Reader])[] = [
   ["caption", listAsked],
   ["footnote", noteAsked],
   ["endnote", noteAsked],
+  ["refresh", refreshAsked],
 ];
 const readerOf = (edit: unknown): Reader | undefined => READERS.find(([k]) => record(edit)?.[k] !== undefined)?.[1];
 /** Whether an edit is one of these: it is told by the key that names what it is of. */
@@ -192,6 +195,7 @@ export function objectsAsked(
       refused.push({ edit, code: `${value.k}_named_twice`, said: `Another edit changes the ${value.k} ${value.of.picture.id} already: ask all of one ${value.k} in one edit.` });
     else if (value.k === "chart" && asked.some((x) => x.k === "chart" && drawnTwice(x, value)))
       refused.push({ edit, code: "chart_named_twice", said: `The chart ${value.of.picture.id} is drawn from the same figures as another that an edit changes, and shows what that does: ask all of them in one edit.` });
+    else if (value.k === "refresh" && asked.some((x) => x.k === "refresh")) refused.push({ edit, code: "contents_named_twice", said: "Another edit brings the lists up to date already: give all the pages in one edit." });
     else asked.push(value);
   }
   return { asked, refused };
