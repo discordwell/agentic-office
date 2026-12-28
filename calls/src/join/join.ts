@@ -3,7 +3,7 @@
 // say what changed in it and what `theirs` has otherwise.
 import { putOnto, savePackage, viewOf, type Only, type PartKin, type PlacedMet } from "@agentic-office/service/core";
 import { tracksChanges } from "@agentic-office/service/ao";
-import { changesBetween, laidOut, pairsOf, type Pairs } from "../compare/compare.ts";
+import { changesBetween, laidOut, pairsOf, renamedIn, type Pairs } from "../compare/compare.ts";
 import { isSigned } from "../file.ts";
 import type { Laid, Layout } from "../layout.ts";
 import type { JoinOptions, Note, Refusal, Refused, Versions, WordChange, WordClash, WordJoined } from "../types.ts";
@@ -44,7 +44,8 @@ export async function joinWord({ base, theirs, now }: Versions, options: JoinOpt
   const last = made.doc === null ? n : await laidOut(file, n);
   if (!last.ok) return refusal("not_joined", `The file made of the three does not open: ${last.refused.said} That is a fault of ao.`);
   const F = last.layout;
-  const into = changesBetween(N, F, pairsOf(N, F));
+  const same = pairsOf(N, F);
+  const into = changesBetween(N, F, same);
   // What the program that wrote `theirs` did all through it is not there for a person to take back.
   const differs = changesBetween(T, F, pairsOf(T, F), ({ name, was, now }) => did.habit({ name, was: now, now: was }));
   const clashes = clashesOf(made.clashes, did.changes, { B, T, N, F }, prefer);
@@ -56,7 +57,7 @@ export async function joinWord({ base, theirs, now }: Versions, options: JoinOpt
     ...(made.untracked.length === 0 ? [] : [{ code: "not_tracked", line: null, said: `Word tracks no change of ${listed(made.untracked, "or")}, so \`reject\` leaves what came over of that as it is now.` }]),
     ...(isSigned(N.doc) && made.doc !== null ? [{ code: "signature_broken", line: null, said: "`now` was signed, and its signature does not hold for the file with these changes." }] : []),
   ];
-  return { ok: true, format: "word", file, changes: into.changes, clashes, differs: differs.changes, notes };
+  return { ok: true, format: "word", file, changes: into.changes, renamed: renamedIn(same), clashes, differs: differs.changes, notes };
 }
 
 const listed = (some: readonly string[], last: "and" | "or"): string => (some.length < 2 ? (some[0] ?? "") : `${some.slice(0, -1).join(", ")} ${last} ${some.at(-1) ?? ""}`);

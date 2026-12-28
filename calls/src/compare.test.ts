@@ -1,7 +1,7 @@
 // What two files differ in, told line by line whoever made one of the other.
 import { xlsxStarter } from "@agentic-office/service/core";
 import { expect, test } from "vitest";
-import { compare, type WordChange } from "./index.ts";
+import { compare, join, type WordChange } from "./index.ts";
 import { changed, compared, named, texts } from "./testing/calls.ts";
 import { commented, edited, field, HEADING, ITEM, marked, para, run, table, tracked, word } from "./testing/word.ts";
 
@@ -149,6 +149,18 @@ test("a style that a person changed is told where the program that wrote both fi
   const now = edited(lines('<w:widowControl/>'), "/word/styles.xml", (x) => x.replace(/(w:styleId="Normal"[^]*?)(<\/w:style>)/u, '$1<w:rPr><w:sz w:val="26"/></w:rPr>$2'));
   const r = await compared(by(lines(""), ""), by(now, 'xmlns:q="urn:q" '));
   expect(r.changes).toMatchObject([{ kind: "style", now: "Normal: 13 pt" }]);
+});
+
+test("change, compare and join say which lines are called otherwise, and which of them stand elsewhere", async () => {
+  const file = word(LINES.map((l) => para(run(l))).join(""));
+  const [loft, needles, gate] = [await named(file, "loft"), await named(file, "needles"), await named(file, "gate")];
+  const done = await changed(file, [{ line: loft, text: "The loft is swept daily." }, { remove: needles }, { after: gate, text: "The needles are kept in a tin." }]);
+  const to = await named(done.file, "loft");
+  expect(done.renamed).toEqual([{ from: loft, to }]);
+  expect((await compared(file, done.file)).renamed).toEqual(done.renamed);
+  expect((await compared(done.file, file)).renamed).toEqual([{ from: to, to: loft }]);
+  const r = await join({ base: file, theirs: done.file, now: file }, { author: "Ann Teal" });
+  expect(r).toMatchObject({ ok: true, renamed: done.renamed });
 });
 
 test("a file that is no Word document is refused by name", async () => {

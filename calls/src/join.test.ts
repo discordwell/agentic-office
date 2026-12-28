@@ -413,6 +413,28 @@ test("what theirs puts in beside words that now made bold is not bold", async ()
   expect(await texts(r.file)).toEqual(["**The loft** too is swept weekly.", "The beam is tarred in May.", NEEDLES]);
 });
 
+test("what reads and looks as it did is no change, however it is written", async () => {
+  const links = { rId9: "https://club.example/loft" };
+  const from = word(para(run('The "loft" is swept by the ')) + para(run("See ") + link("rId9", run("the loft rules")), { props: HEADING }), { links });
+  const theirs = word(
+    para(`${run("The &quot;lo")}<w:proofErr w:type="spellStart"/>${run("ft&#34; is swept by the ")}`, { props: '<w:spacing w:after="160"/><w:jc w:val="left"/>' }) +
+      para(run("See ") + link("rId9", run("the ")) + link("rId9", run("loft rules")), { props: `${HEADING}<w:spacing w:before="360" w:after="80"/>` }),
+    { links },
+  );
+  expect((await compared(from, theirs)).changes).toEqual([]);
+  const now = edited(from, "/word/document.xml", (x) => x.replace("See ", "Do see "));
+  expect((await joined({ base: from, theirs, now })).file).toBe(now);
+});
+
+test("a new line brings all it needs into a file that has none of it: a style, a list, a picture, a link, a footnote and a comment", async () => {
+  const line = para(commented(5, run("The plan")) + picture + link("rId9", run(" is here")) + noteMark(1), { props: `<w:pStyle w:val="Notice"/>${ITEM}` });
+  const made = word(para(run(LOFT)) + line, { links: { rId9: "https://club.example/plan" }, footnotes: { 1: "Drawn in May." }, comments: { 5: "By whom?" }, image: "<svg/>" });
+  const theirs = edited(made, "/word/styles.xml", (x) => x.replace("</w:styles>", '<w:style w:type="paragraph" w:customStyle="1" w:styleId="Notice"><w:name w:val="Notice"/><w:basedOn w:val="Normal"/><w:rPr><w:i/></w:rPr></w:style></w:styles>'));
+  const r = await joined({ base: lines(LOFT), theirs, now: lines(NEEDLES, LOFT) });
+  expect(brief(r.differs)).toEqual([["added", null, NEEDLES]]);
+  expect((await linesOf(r.file)).flatMap((l) => l.comments.map((c) => [c.on, c.text]))).toEqual([["The plan", "By whom?"]]);
+});
+
 test("an edit taken back gives the file as it was: its words and looks, tracked changes, and what comments and bookmarks stand on", async () => {
   const words = "We asked three firms, and Heron offered the best cover.";
   const file = word(

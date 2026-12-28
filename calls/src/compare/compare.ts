@@ -9,7 +9,7 @@ import { placed, unsectioned, type Laid, type Layout } from "../layout.ts";
 import { lastPageRevisions, newRevisions } from "../revisions.ts";
 import { drawnOtherwise } from "../objects/drawn.ts";
 import { linesOf } from "../session.ts";
-import type { Note, Pending, Refusal, Refused, WordChange, WordCompared } from "../types.ts";
+import type { Note, Pending, Refusal, Refused, Renamed, WordChange, WordCompared } from "../types.ts";
 import { among, lastPageChange, PAGE, stylesBeside, styleTurns, type StyleTurns } from "./beside.ts";
 import { byHand, habitsOf, NO_HABITS, rebuilt, ownAnew, writtenAnewBy } from "./habits.ts";
 import { standing, toldMoves } from "./moves.ts";
@@ -264,6 +264,9 @@ export async function laidOut(file: Uint8Array, like?: LaidOut): Promise<LaidOut
 }
 export type LaidOut = { readonly ok: true; readonly layout: Layout } | { readonly ok: false; readonly refused: Refusal };
 
+/** The lines that the newer file calls otherwise. */
+export const renamedIn = ({ was }: Pairs): Renamed[] => [...was].flatMap(([now, old]) => (now.line === old.line ? [] : [{ from: old.line, to: now.line }]));
+
 /** What `now` has otherwise than `old`. */
 export async function compareWord(old: Uint8Array, now: Uint8Array): Promise<WordCompared | Refused> {
   const a = await laidOut(old);
@@ -273,6 +276,7 @@ export async function compareWord(old: Uint8Array, now: Uint8Array): Promise<Wor
     ...(b.ok ? [] : [{ ...b.refused, said: `The newer file: ${b.refused.said}` }]),
   ];
   if (!a.ok || !b.ok) return { ok: false, refused };
-  const { changes, notes } = changesBetween(a.layout, b.layout, pairsOf(a.layout, b.layout));
-  return { ok: true, format: "word", changes, notes };
+  const pairs = pairsOf(a.layout, b.layout);
+  const { changes, notes } = changesBetween(a.layout, b.layout, pairs);
+  return { ok: true, format: "word", changes, renamed: renamedIn(pairs), notes };
 }
