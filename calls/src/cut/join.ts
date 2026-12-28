@@ -9,6 +9,7 @@ import {
   cutSteps,
   foundIn,
   mainDocumentPart,
+  onNothing,
   partXml,
   pasteCut,
   readDocument,
@@ -66,7 +67,7 @@ function arePlaces(x: unknown): x is Places {
 }
 
 const standingOf = ({ blocks, lists, sections, renamed = [], beside = [] }: Places): Standing => ({
-  blocks: blocks.map(({ partName, at, cutAt, count, gone }) => ({ part: partName as PartName, at, cutAt, count, ...(gone === undefined ? {} : { gone }) })),
+  blocks: blocks.map(({ partName, at, cutAt, count, gone, shown }) => ({ part: partName as PartName, at, cutAt, count, ...(gone === undefined ? {} : { gone }), ...(shown === true ? { shown } : {}) })),
   lists: lists.map((l) => ({ numId: l.list, from: l.of })),
   sections,
   renamed,
@@ -108,7 +109,7 @@ async function linesNow(long: WordFile, base: CutFile, theirs: Uint8Array): Prom
   const made = await inTurns(cutSteps(long.doc, [...asked, ...besides], alongOf(small.file.doc, base.places)));
   if (!made.ok) return refusal("not_joined", `The lines of \`now\` do not make a file that opens: ${made.refusal.detail}. That is a fault of ao.`);
   // Words typed into a line that was taken out go where it stood.
-  const laid = await headed(laidAs(made, spots, beside), small.file.doc, stood, new Set(heads.map((s) => s.part)));
+  const laid = await headed(laidAs(made, spots, beside, all.flatMap((x) => [...(x.emptied === undefined ? [] : [x.emptied]), ...(x.shown === undefined ? [] : [{ ...x.shown, shown: true as const }])])), small.file.doc, stood, new Set(heads.map((s) => s.part)));
   return { ...(await listed(laid, small.file.doc, stood)), notes };
 }
 
@@ -142,15 +143,21 @@ async function listed({ file, stands }: Pick<Here, "file" | "stands">, small: Op
 }
 
 /** A cut with the places in the whole file at which it has nothing, though something of it stood there. */
-function laidAs(made: Extract<CutOutcome, { ok: true }>, spots: readonly Pick<Standing["blocks"][number], "part" | "at" | "gone">[], known: Standing["beside"]): Pick<Here, "file" | "stands"> {
+function laidAs(made: Extract<CutOutcome, { ok: true }>, spots: readonly Pick<Standing["blocks"][number], "part" | "at" | "gone">[], known: Standing["beside"], told: readonly Pick<Standing["blocks"][number], "part" | "at" | "gone" | "shown">[]): Pick<Here, "file" | "stands"> {
   const nothing = spots.map(({ part, at, gone = [] }) => {
     const before = made.places.filter((p) => p.part === part && p.at + p.count <= at);
     return { part, at, gone, cutAt: Math.max(0, ...before.map((p) => p.cutAt + p.count)), count: 0 };
   });
+  // What an empty line was, and which are only shown.
+  const toldOf = (p: { readonly part: PartName; readonly at: number }): Pick<Standing["blocks"][number], "gone" | "shown"> => {
+    const its = told.filter((e) => e.part === p.part && e.at === p.at);
+    const gone = its.find((e) => e.gone !== undefined)?.gone;
+    return { ...(gone === undefined ? {} : { gone }), ...(its.some((e) => e.shown === true) ? { shown: true } : {}) };
+  };
   // The lines that such a place is found by again, beside those of the lines that are there.
   const more = spots.length === 0 ? [] : known.filter((x) => !made.beside.some((y) => y.part === x.part && y.at === x.at) && !made.places.some((p) => p.part === x.part && p.at <= x.at && x.at < p.at + p.count));
   const besides = [...made.beside, ...more];
-  return { file: made.bytes, stands: { blocks: [...made.places, ...nothing], lists: made.lists, sections: made.sections, renamed: [], beside: besides } };
+  return { file: made.bytes, stands: { blocks: [...made.places.map((p) => ({ ...p, ...(p.count === 1 ? toldOf(p) : {}) })), ...nothing], lists: made.lists, sections: made.sections, renamed: [], beside: besides } };
 }
 
 /** The lines of the cut as the whole file has them, where the small one shows a number that is another one there. */
@@ -158,7 +165,7 @@ async function cutAgain(doc: OpenDocument, stood: Standing, small: OpenDocument,
   const { blocks } = stood;
   const asked = blocks.flatMap((b) => Array.from({ length: b.count }, (_, k) => askedAt(doc, { part: b.part, at: b.at + k }) ?? []).flat());
   const made = await inTurns(cutSteps(doc, asked, along));
-  return made.ok ? listed(laidAs(made, blocks.filter((b) => b.count === 0), stood.beside), small, stood) : null;
+  return made.ok ? listed(laidAs(made, blocks.filter((b) => b.count === 0), stood.beside, blocks.filter((b) => b.count === 1 && (b.gone !== undefined || b.shown === true))), small, stood) : null;
 }
 
 /**
@@ -206,7 +213,7 @@ export async function joinCut({ base, theirs: given, now }: CutVersions, options
   if ("ok" in here) return here;
   const lines = await joinedLines(base, theirs, here, options);
   if (!lines.ok) return lines;
-  let r: WordJoined = lines;
+  const r = lines;
   const notes = [...r.notes, ...here.notes];
   const as = (file: Uint8Array, hash: string, small: Uint8Array, stands: Standing, more: readonly Note[]): WordJoined => ({ ...r, file, cut: { file: small, places: placesOf(hash, stands) }, notes: [...notes, ...more] });
   if (r.file === here.file) return as(now, long.file.open.hash, here.file, here.stands, []);
@@ -249,11 +256,12 @@ export async function joinCut({ base, theirs: given, now }: CutVersions, options
   const more: Note[] = signatureNotes(long.file.doc, "`now`");
   if (outside > 0) more.push({ code: "numbers_renewed", line: null, said: `${outside === 1 ? "A line" : `${outside} lines`} of the whole file beside the cut named a number that is another one now, as of a clause or a caption, and ${outside === 1 ? "shows" : "show"} the new one.` });
   // A comment on more lines than the cut has goes from the small file with the one it had, and stays in the whole one.
-  if (r.changes.some((c) => c.kind === "uncommented") && commentsIn(made.doc) === commentsIn(long.file.doc)) r = { ...r, changes: r.changes.filter((c) => c.kind !== "uncommented") };
+  const stays = commentsIn(made.doc) === commentsIn(long.file.doc);
+  const told = (changes: readonly WordChange[], now: Standing): readonly WordChange[] => ofLines(changes, here.stands, now).filter((c) => !(stays && c.kind === "uncommented"));
   // The small file shows a number or a comment as the whole one has it now.
-  const again = inside > 0 || made.left || newly(is.file.doc, was.file.doc).length > 0 ? await cutAgain(made.doc, made.stands, is.file.doc, alongOf(is.file.doc, placesOf(hash, made.stands))) : null;
-  if (again === null) return { ...as(made.bytes, hash, r.file, made.stands, more), changes: ofLines(r.changes, here.stands, made.stands) };
+  const again = inside > 0 || made.left || onNothing(is.file.doc) > onNothing(was.file.doc) || newly(is.file.doc, was.file.doc).length > 0 ? await cutAgain(made.doc, made.stands, is.file.doc, alongOf(is.file.doc, placesOf(hash, made.stands))) : null;
+  if (again === null) return { ...as(made.bytes, hash, r.file, made.stands, more), changes: told(r.changes, made.stands) };
   const into = await compareWord(here.file, again.file);
   const known = into.ok ? into.changes : r.changes;
-  return { ...as(made.bytes, hash, again.file, again.stands, more), changes: ofLines(known, here.stands, again.stands) };
+  return { ...as(made.bytes, hash, again.file, again.stands, more), changes: told(known, again.stands) };
 }
