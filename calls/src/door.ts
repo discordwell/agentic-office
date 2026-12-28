@@ -3,6 +3,7 @@ import { digest } from "@agentic-office/crypto/keyless";
 import type { ContentHash, FileId, FileVersionDoor, VersionId } from "@agentic-office/files";
 import { aoVersionOf } from "@agentic-office/runtime/ao";
 import { unreadPart, type UnreadPart } from "@agentic-office/service/core";
+import type { OpenFile } from "./open.ts";
 
 interface Version {
   readonly version: VersionId;
@@ -29,10 +30,10 @@ export class MemoryDoor implements FileVersionDoor {
   readonly #versions: Version[];
 
   /** `name`: what the session calls the file, a name of its format. */
-  constructor(file: FileId, name: string, bytes: Uint8Array) {
+  constructor(file: FileId, name: string, { bytes, hash }: Pick<OpenFile, "bytes" | "hash">) {
     this.#file = file;
     this.#name = name;
-    this.#versions = [versionOf(bytes)];
+    this.#versions = [{ version: aoVersionOf(hash), bytes, hash }];
   }
 
   now(): Version {

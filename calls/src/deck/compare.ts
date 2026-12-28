@@ -2,18 +2,14 @@
 // moved, and looks that no line's text says. Slides are paired by their ids in the file and boxes by theirs, which stay
 // when a deck is changed and saved; what stands under a box by its words, in its order.
 import { digest } from "@agentic-office/crypto/keyless";
-import type { FiledLayout } from "@agentic-office/deck/laid-out";
 import { wordsAt } from "@agentic-office/service/ao/deck";
 import { inOrder, paired } from "./align.ts";
 import type { Written } from "./edits.ts";
 import type { Laid } from "./lines.ts";
 import { looksOf } from "./looks.ts";
+import type { LaidDeck } from "./open.ts";
 import type { DeckChange } from "./types.ts";
 
-export interface Side {
-  readonly layout: FiledLayout;
-  readonly lines: readonly Laid[];
-}
 /** A difference, with the line on each side it is on. */
 export interface Difference {
   readonly kind: DeckChange["kind"];
@@ -49,7 +45,7 @@ const isBlank = (l: Laid): boolean => (l.kind === "alt" || l.kind === "chart" ||
 const grouped = (lines: readonly Laid[], key: (l: Laid) => string): ReadonlyMap<string, readonly Laid[]> => Map.groupBy(lines, key);
 
 /** Each line's text with the {name} of another line or a cell in it as that one's place, which stays when names do not. */
-function placedText({ lines }: Side): (l: Laid) => string {
+function placedText({ lines }: LaidDeck): (l: Laid) => string {
   const at = new Map<string, string>();
   const rows = new Map<string, number>();
   for (const l of lines) {
@@ -72,7 +68,7 @@ const headOf = (text: string): string => {
   return head.split(" · ").filter((f) => !OF_ALL.some((is) => is.test(f))).join(" · ");
 };
 
-export function differences(old: Side, now: Side): Difference[] {
+export function differences(old: LaidDeck, now: LaidDeck): Difference[] {
   const [oldLook, nowLook] = [looksOf(old.layout, old.lines), looksOf(now.layout, now.lines)];
   const [oldText, nowText] = [placedText(old), placedText(now)];
   const out: Difference[] = [];
@@ -166,7 +162,7 @@ export function differences(old: Side, now: Side): Difference[] {
   }
   for (const id of oldIds) if (!news.has(id)) whole("removed", olds.get(id) ?? []);
   // A box that went from one slide and stands on another as it was is one that moved.
-  const content = (side: Side, l: Laid): string => [l, ...side.lines.filter((x) => x.under === l.line)].map((x) => x.text).join("\n");
+  const content = (side: LaidDeck, l: Laid): string => [l, ...side.lines.filter((x) => x.under === l.line)].map((x) => x.text).join("\n");
   for (const l of came) {
     const at = gone.findIndex((w) => content(old, w) === content(now, l));
     if (at >= 0) out.push({ kind: "moved", was: gone.splice(at, 1)[0] ?? null, now: l });
@@ -180,7 +176,7 @@ export function differences(old: Side, now: Side): Difference[] {
 const within = (lines: readonly Laid[], l: Laid): Laid[] => lines.filter((x) => x.under === l.line).flatMap((x) => [x, ...(x.kind === "box" ? within(lines, x) : [])]);
 
 /** In the order of the lines now, a line that went where it stood. */
-function inDeck(all: readonly Difference[], old: Side, now: Side): Difference[] {
+function inDeck(all: readonly Difference[], old: LaidDeck, now: LaidDeck): Difference[] {
   const [was, is] = [old, now].map(({ lines }) => new Map(lines.map((l, k) => [l, k] as const))) as [Map<Laid, number>, Map<Laid, number>];
   const slideNow = new Map(now.lines.map((l) => [l.slideId, l.slide] as const));
   const key = (d: Difference): readonly [number, number] => (d.now !== null ? [d.now.slide, is.get(d.now) ?? 0] : [slideNow.get(d.was?.slideId ?? 0) ?? d.was?.slide ?? 0, (d.was === null ? 0 : (was.get(d.was) ?? 0)) - 0.5]);
@@ -188,13 +184,14 @@ function inDeck(all: readonly Difference[], old: Side, now: Side): Difference[] 
 }
 
 /** The differences that edits made, as a caller has them; `asked`: which edit each line of the files comes from. */
-export function changesOf(old: Side, now: Side, asked: Written | null): DeckChange[] {
+export function changesOf(old: LaidDeck, now: LaidDeck, asked: Written | null): DeckChange[] {
   const editOf = asked === null ? () => undefined : attributed(now, asked);
   const nth = new Map<string, number>();
   return differences(old, now).map((d): DeckChange => {
     const l = (d.now ?? d.was) as Laid;
     const [was, is] = [d.was?.text ?? null, d.now?.text ?? null];
-    const said = JSON.stringify([d.kind, l.part, l.slideId, l.shape, [was, is].sort()]);
+    // One id for a change and for taking it back: what one direction adds the other removes.
+    const said = JSON.stringify([d.kind === "removed" ? "added" : d.kind, l.part, l.slideId, l.shape, [was, is].sort()]);
     const k = nth.get(said) ?? 0;
     nth.set(said, k + 1);
     const edit = d.now === null ? (d.was === null || asked === null ? undefined : takenBy(d.was, asked)) : editOf(d.now);
@@ -203,6 +200,7 @@ export function changesOf(old: Side, now: Side, asked: Written | null): DeckChan
       kind: d.kind,
       part: l.part,
       line: l.line,
+      oldLine: d.was?.line ?? null,
       slide: l.slide,
       slideId: l.slideId,
       shape: l.shape,
@@ -224,7 +222,7 @@ function takenBy(l: Laid, { gone, named }: Written): number | undefined {
 const words = (text: string): string => text.replace(/\{[a-z0-9]+\} ?/gu, "").replace(/ · x \S+ y \S+ w \S+ h \S+/u, "").replace(/^# slide \d+/u, "# slide").trim();
 
 /** The edit each line of the file given back comes from: the files written, in their order, are its slides. */
-function attributed(now: Side, asked: Written): (l: Laid) => number | undefined {
+function attributed(now: LaidDeck, asked: Written): (l: Laid) => number | undefined {
   const out = new Map<Laid, number>();
   const files = [...asked.from.keys()].filter((f) => f.startsWith("slides/")).sort();
   const slides = [...Map.groupBy(now.lines, (l) => l.slide).values()];

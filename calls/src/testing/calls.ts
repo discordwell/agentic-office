@@ -1,6 +1,5 @@
 // The two calls as the tests of Word files make them: by one author at one time, and what they give read back.
-import { change, read, type Change, type ChangeOptions, type Edit, type ReadOptions, type Refused, type WordLine, type WordReading } from "../index.ts";
-import type { ChangedAs, WordChange } from "../types.ts";
+import { change, read, type Change, type ChangeOptions, type Edit, type ReadOptions, type Refused, type WordChanged, type WordLine, type WordReading } from "../index.ts";
 
 export const NOW: Date = new Date("2027-03-02T09:00:00Z");
 export const BY: ChangeOptions = { author: "Ann Teal", now: NOW };
@@ -19,7 +18,7 @@ export async function named(file: Uint8Array, words: string): Promise<string> {
   if (line === undefined) throw new Error(`no line holds ${words}`);
   return line;
 }
-export async function changed(file: Uint8Array, edits: readonly Edit[], more: Partial<ChangeOptions> = {}): Promise<ChangedAs<"word", WordChange>> {
+export async function changed(file: Uint8Array, edits: readonly Edit[], more: Partial<ChangeOptions> = {}): Promise<WordChanged> {
   const r = await change(file, edits, { ...BY, ...more });
   if (!r.ok) throw new Error(JSON.stringify(r.refused));
   if (r.format !== "word") throw new Error(`changed as a ${r.format}`);

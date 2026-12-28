@@ -1,7 +1,6 @@
 // One call's session over a file's bytes: Word's session and the folder session over it, opened as a command's turn
-// opens them (host/session.ts), on a door, a side store and a folder that live in memory and end with the call. Calls
-// share nothing, so any number run at once in one process.
-import { randomBytes } from "node:crypto";
+// opens them (host/session.ts), on a door, a side store and a folder that live in memory and end with the call. It
+// begins with the file's rendering as a folder, which every call on the same bytes shares and none changes.
 import {
   NO_ATTACHMENTS,
   NO_CALCULATOR,
@@ -11,21 +10,22 @@ import {
   NO_RENDERER,
   type DocSession,
 } from "@agentic-office/contracts";
-import type { FolderFile, FolderStore } from "@agentic-office/contracts/folder";
+import type { FolderFile, FolderStore, FolderSwitches } from "@agentic-office/contracts/folder";
 import type { FileId } from "@agentic-office/files";
 import { policyOf, SWITCHES } from "@agentic-office/host/session";
-import { newId, type Clock, type Entropy, type ToolActor } from "@agentic-office/ids";
+import { newId, type Clock, type ToolActor } from "@agentic-office/ids";
 import { SideStore } from "@agentic-office/runtime/ao";
-import { DEFAULT_LIMITS } from "@agentic-office/service/core";
-import { folderFile, openFolderSession, type OpenedFolderSession } from "@agentic-office/service/folder";
+import { attributeValues, DEFAULT_LIMITS, packageParts, revisionsIn, viewOf } from "@agentic-office/service/core";
+import { folderFile, openFolderSession, renderDraft, type OpenedFolderSession, type Rendered } from "@agentic-office/service/folder";
 import { openDocSession } from "@agentic-office/service/session";
 import { regexRunner } from "@agentic-office/tools/regex";
-import type { AnchorMap, TurnId } from "@agentic-office/types";
+import type { AnchorMap, CallId, TurnId } from "@agentic-office/types";
 import { MemoryDoor } from "./door.ts";
+import { ENTROPY, type WordFile } from "./file.ts";
+import { layoutOf, type Layout } from "./layout.ts";
 
 /** What the folder session calls the file: a name of its format. */
 const NAME = "file.docx";
-const ENTROPY: Entropy = { bytes: (n) => new Uint8Array(randomBytes(n)) };
 
 /** The folder's files as the session wrote them, each with the text `over` gives in its place. */
 export class MemoryFolder implements FolderStore {
@@ -72,13 +72,16 @@ export interface Session {
   anchors(): Promise<AnchorMap>;
 }
 
-/** How a file is opened that is only read. */
-export const READING: Writing = { author: "", tracked: false, now: new Date(0), onlyAsked: true };
+interface Turn {
+  readonly doc: DocSession;
+  readonly door: MemoryDoor;
+  readonly sidecar: SideStore;
+}
 
-export async function openSession(bytes: Uint8Array, writing: Writing): Promise<Session> {
+/** Word's session over the file: the one turn of a call. */
+function openTurn(file: WordFile, writing: Omit<Writing, "onlyAsked">): Turn {
   const clock: Clock = { now: () => writing.now };
-  const file = newId<"file">(clock, ENTROPY);
-  const door = new MemoryDoor(file, NAME, bytes);
+  const door = new MemoryDoor(file.id, NAME, file.open);
   const sidecar = new SideStore({ load: () => Promise.resolve(null), save: () => Promise.resolve() }, writing.now);
   const actor: ToolActor = { principal: "local", kind: "person", author: writing.author };
   const doc = openDocSession(
@@ -101,23 +104,62 @@ export async function openSession(bytes: Uint8Array, writing: Writing): Promise<
     "turn-1" as TurnId,
     actor,
   );
-  const store = new MemoryFolder();
-  // One file for the body, however long: nobody reads it as a file.
-  const folder = await openFolderSession(doc, store, {
-    ...SWITCHES,
-    fileChars: Number.POSITIVE_INFINITY,
-    ...(writing.onlyAsked ? { onlyAsked: true as const } : {}),
+  return { doc, door, sidecar };
+}
+
+async function anchorsOf({ door, sidecar }: Turn): Promise<AnchorMap> {
+  const map = await sidecar.anchorMap(door.now().version);
+  if (map === undefined) throw new Error("no anchors are kept of the file as it stands");
+  return map as AnchorMap;
+}
+
+/** One file for the body, however long: nobody reads it as a file. */
+const LAID_OUT: FolderSwitches = { ...SWITCHES, fileChars: Number.POSITIVE_INFINITY };
+
+/** The file as a folder, with its blocks' names. */
+interface Start {
+  readonly rendered: Rendered;
+  readonly anchors: AnchorMap;
+}
+
+/** Whoever has a tracked change in the file, "" for one of nobody's: the folder says "your" of their own to each. */
+const authorsOf = ({ open, doc }: WordFile): ReadonlySet<string> =>
+  open.held("word authors", () => {
+    const named = packageParts(doc).flatMap((p) => (p.xml === null ? [] : attributeValues(p.xml.text, "author")));
+    const oneLine = named.map((x) => x.split(/[\n\r]+/u).join(" ").trim());
+    return new Set([...oneLine, ...revisionsIn(viewOf(doc).wdoc).entries.map((e) => e.author ?? "")]);
   });
-  return {
-    file,
-    doc,
-    folder,
+
+function startOf(file: WordFile, author: string): Promise<Start> {
+  const own = authorsOf(file).has(author) ? ` of ${author}` : "";
+  return file.open.held(`word folder${own}`, async () => {
+    const turn = openTurn(file, { author, tracked: false, now: new Date(0) });
+    const rendered = await renderDraft(turn.doc, file.id, LAID_OUT, () => "folder" as CallId, null);
+    return { rendered, anchors: await anchorsOf(turn) };
+  });
+}
+
+/** The file's lines, which are the same whoever asks. */
+export function linesOf(file: WordFile, author = ""): Promise<Layout> {
+  return file.open.held("word lines", async () => {
+    const { rendered, anchors } = await startOf(file, author);
+    return layoutOf(rendered.files, rendered.base, file.doc, anchors);
+  });
+}
+
+export async function openSession(file: WordFile, writing: Writing): Promise<Session> {
+  const start = await startOf(file, writing.author);
+  const turn = openTurn(file, writing);
+  await turn.sidecar.putAnchorMap(turn.door.now().version, start.anchors);
+  const store = new MemoryFolder();
+  const mode = writing.tracked ? ("tracked" as const) : ("direct" as const);
+  const folder = await openFolderSession(
+    turn.doc,
     store,
-    bytes: () => door.now().bytes,
-    anchors: async () => {
-      const map = await sidecar.anchorMap(door.now().version);
-      if (map === undefined) throw new Error("no anchors are kept of the file as it stands");
-      return map as AnchorMap;
-    },
-  };
+    { ...LAID_OUT, ...(writing.onlyAsked ? { onlyAsked: true as const } : {}) },
+    undefined,
+    undefined,
+    () => ({ ...start.rendered, header: { ...start.rendered.header, mode, editAuthor: writing.author } }),
+  );
+  return { file: file.id, doc: turn.doc, folder, store, bytes: () => turn.door.now().bytes, anchors: () => anchorsOf(turn) };
 }

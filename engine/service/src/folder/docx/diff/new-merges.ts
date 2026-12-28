@@ -27,7 +27,7 @@ export function mergeProblem(rows: readonly RowLine[], i: number, k: number): Re
 export function throughProblem(row: RowLine, through: (k: number) => boolean): Refusal | null {
   const k = row.cells.findIndex((p, at) => through(at) && !above(row, at) && p.some((t) => t.length > 0));
   if (k < 0) return null;
-  const said = `Cell ${k + 1} of this row stands in a merge that goes on in the row below it: write ⟨merged above⟩ for it, and its words in the cell the merge starts with.`;
+  const said = `Cell ${k + 1} of this row continues the vertical merge of the cell above it, which goes on in the row below: write ⟨merged above⟩ for it, and its words in the cell the merge starts with.`;
   return { code: "not_expressible", capability: "table_structure", said };
 }
 

@@ -2,12 +2,13 @@
 // workbook of 40 sheets does not tokenize the sheets no read or write touches.
 import type { PackageRefusal } from "@agentic-office/contracts";
 import type { PartName } from "@agentic-office/types";
+import { madeFrom, tokenizeAgain } from "../xml/again.ts";
 import { decodeXmlBytes, type XmlEncoding } from "../xml/codec.ts";
 import { workMeter, type WorkMeter } from "../xml/meter.ts";
 import { hasOfficeNames, underOfficeNames } from "../xml/office-names.ts";
 import { prologDoctype } from "../xml/prolog.ts";
 import { tokenizeXml, type XmlTokens } from "../xml/tokenize.ts";
-import { namedOtherwise, underWordNames } from "./word-names.ts";
+import { declaresOtherwise, namedOtherwise, underWordNames } from "./word-names.ts";
 
 export interface XmlPart {
   readonly text: string;
@@ -26,6 +27,9 @@ class PartNotWellFormed extends Error {
     this.refusal = refusal;
   }
 }
+
+/** A declared encoding that not every character can be written in. */
+const NARROW = /^[^>]*\bencoding\s*=\s*["'](?!utf)/iu;
 
 export class LazyXml implements XmlPart {
   readonly name: PartName;
@@ -57,6 +61,22 @@ export class LazyXml implements XmlPart {
         refusal: { reason: t.fault.reason, detail: `${this.name}: ${t.fault.detail}` },
       };
     return this.#read;
+  }
+
+  /**
+   * The part with `text` in place of its own, as its bytes would be read (readPart), tokenized only where the two differ;
+   * null where all of it is to be read anew.
+   */
+  withText(text: string, meter: WorkMeter): LazyXml | null {
+    const own = this.#read?.ok === true ? this.#read.xml.tokens : null;
+    if (own === null || NARROW.test(this.text.slice(0, 200))) return null;
+    const again = tokenizeAgain(own, text);
+    if (again === null || again.fresh.some((x) => !x.isWellFormed() || declaresOtherwise(x))) return null;
+    madeFrom(again.tokens, own, again.copied);
+    for (const x of again.fresh) meter.units += x.length;
+    const made = new LazyXml(this.name, text, this.encoding);
+    made.#read = { ok: true, xml: { text, encoding: this.encoding, tokens: again.tokens } };
+    return made;
   }
 
   /** The part under Office's prefixes (office-names.ts): itself where it has them, or is not well formed. */

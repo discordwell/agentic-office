@@ -2,7 +2,6 @@
 // pass.ts), and what each of them changed.
 import type { At } from "@agentic-office/deck/change";
 import type { DeckBase } from "@agentic-office/deck/folder";
-import { laidAsFiled, type FiledLayout } from "@agentic-office/deck/laid-out";
 import { PASSES, savePass, type Before, type PassDone } from "@agentic-office/deck/pass";
 import { PartNotRead } from "../door.ts";
 import { isSigned } from "../file.ts";
@@ -10,50 +9,35 @@ import { faultSaid } from "../said.ts";
 import type { ChangeOptions, Note, Refusal, Refused } from "../types.ts";
 import { changesOf } from "./compare.ts";
 import { written, type Numbered, type Written } from "./edits.ts";
-import { linesOf, type Laid } from "./lines.ts";
+import { openedDeck, type DeckFile, type LaidDeck } from "./open.ts";
 import { placeOf, type MemoryPlace } from "./place.ts";
-import { openedDeck } from "./read.ts";
 import { problemSaid } from "./said.ts";
-import type { DeckChange, DeckEdit } from "./types.ts";
+import type { DeckChange, DeckChanged, DeckEdit } from "./types.ts";
 
-export interface DeckChanged {
-  readonly ok: true;
-  readonly format: "deck";
-  readonly file: Uint8Array;
-  readonly changes: readonly DeckChange[];
-  readonly notes: readonly Note[];
-  readonly refused: readonly Refusal[];
-}
-
-interface Given {
-  readonly file: Uint8Array;
-  readonly layout: FiledLayout;
-  readonly lines: readonly Laid[];
+interface Given extends LaidDeck {
+  readonly file: DeckFile;
   readonly options: ChangeOptions;
 }
 type Outcome =
-  | { readonly ok: true; readonly file: Uint8Array; readonly layout: FiledLayout; readonly asked: Written; readonly notes: readonly Note[] }
+  /** `made`: null where nothing changed. */
+  | { readonly ok: true; readonly made: DeckFile | null; readonly asked: Written; readonly notes: readonly Note[] }
   | { readonly ok: false; readonly refused: readonly Refusal[] };
 
-/** Null for a file that is no deck. */
-export async function changeDeckFile(file: Uint8Array, edits: readonly DeckEdit[], options: ChangeOptions): Promise<DeckChanged | Refused | null> {
+export async function changeDeckFile(file: Uint8Array, edits: readonly DeckEdit[], options: ChangeOptions): Promise<DeckChanged | Refused> {
   const opened = openedDeck(file);
-  if (opened === null) return null;
-  if (opened.refused !== null) return { ok: false, refused: [opened.refused] };
-  // A caller may write into its bytes while the call runs.
-  const own = new Uint8Array(file);
-  const layout = await laidAsFiled(placeOf(own).open());
-  const given: Given = { file: own, layout, lines: linesOf(layout), options };
+  if (!opened.ok) return { ok: false, refused: [opened.refused] };
+  const given: Given = { ...(await opened.file.laid()), file: opened.file, options };
   const refused: Refusal[] = [];
   // The edits that can be made are made without the others, from the file as it was given.
   let left: Numbered = [...edits.entries()];
   while (left.length > 0) {
     const outcome = await tried(given, left);
     if (outcome.ok) {
-      const { notes, asked } = outcome;
-      const changes = changesOf(given, { layout: outcome.layout, lines: linesOf(outcome.layout) }, asked);
-      const broken = isSigned(layout.filed.doc) && outcome.file !== own ? [SIGNATURE_BROKEN] : [];
-      return { ok: true, format: "deck", file: outcome.file === own ? file : outcome.file, changes, notes: [...notes, ...idle(left, changes), ...broken], refused };
+      const { notes, asked, made } = outcome;
+      if (made === null) return { ok: true, format: "deck", file, changes: [], notes: [...notes, ...idle(left, [])], refused };
+      const changes = changesOf(given, await made.laid(), asked);
+      const broken = isSigned(given.layout.filed.doc) ? [SIGNATURE_BROKEN] : [];
+      return { ok: true, format: "deck", file: new Uint8Array(made.open.bytes), changes, notes: [...notes, ...idle(left, changes), ...broken], refused };
     }
     refused.push(...outcome.refused);
     if (options.allOrNothing !== false) return { ok: false, refused };
@@ -80,7 +64,7 @@ const idle = (edits: Numbered, changes: readonly DeckChange[]): Note[] =>
 async function tried({ file, layout, lines, options }: Given, edits: Numbered): Promise<Outcome> {
   const asked = written(layout.base, lines, edits);
   if (asked.refused.length > 0) return { ok: false, refused: asked.refused };
-  const place = placeOf(file, { author: options.author, pictures: asked.pictures, onlyAsked: options.onlyAsked !== false, ...(options.now === undefined ? {} : { now: options.now }) });
+  const place = placeOf(file.open, { author: options.author, pictures: asked.pictures, onlyAsked: options.onlyAsked !== false, ...(options.now === undefined ? {} : { now: options.now }) });
   // The side store of this place names the units of the file as the one the lines were read from did: by the file alone.
   let base: DeckBase = layout.base;
   let files = asked.files;
@@ -106,9 +90,10 @@ async function tried({ file, layout, lines, options }: Given, edits: Numbered): 
     prev = { again, cut: pass.cut };
   }
   const bytes = place.written();
-  if (bytes === null) return { ok: true, file, layout, asked, notes };
-  // Read anew, so that its lines have the names any later call gives them.
-  return { ok: true, file: bytes, layout: await laidAsFiled(placeOf(bytes).open()), asked, notes };
+  if (bytes === null) return { ok: true, made: null, asked, notes };
+  const made = openedDeck(bytes);
+  if (!made.ok) return { ok: false, refused: [{ edit: null, code: "check_failed", said: faultSaid(made.refused.said) }] };
+  return { ok: true, made: made.file, asked, notes };
 }
 
 const bare = (line: string): string => line.replace(/\{[a-z0-9]+\} ?/gu, "").trim();

@@ -32,6 +32,7 @@ import { callRenderer } from "@agentic-office/tools";
 import { regexRunner } from "@agentic-office/tools/regex";
 import type { CallId, TurnId } from "@agentic-office/types";
 import { MemoryDoor } from "../door.ts";
+import type { OpenFile } from "../open.ts";
 
 /** What the session calls the file: a name of its format. */
 const NAME = "file.pptx";
@@ -83,18 +84,16 @@ export interface PlaceOptions {
   readonly pictures?: ReadonlyMap<string, Uint8Array>;
 }
 
-/** `given`: copied, as a caller may write into its bytes while a call runs. */
 export function placeOf(
-  given: Uint8Array,
+  held: OpenFile,
   { author = "", now = new Date(0), onlyAsked = true, pictures = new Map() }: PlaceOptions = {},
 ): MemoryPlace {
-  const bytes = new Uint8Array(given);
   const only = onlyAsked ? ({ onlyAsked: true } as const) : {};
   const clock: Clock = { now: () => now };
   const file = newId<"file">(clock, ENTROPY);
   const session = newId<"session">(clock, ENTROPY);
   const actor: ToolActor = { principal: "local", kind: "person", author };
-  const door = new MemoryDoor(file, NAME, bytes);
+  const door = new MemoryDoor(file, NAME, held);
   const deps: DocSessionDeps = {
     door,
     sidecar: new SideStore({ load: () => Promise.resolve(null), save: () => Promise.resolve() }, now),
@@ -138,6 +137,6 @@ export function placeOf(
     there: (name) => pictures.has(name),
     wrote: () => undefined,
     putBack: (version: VersionId) => Promise.resolve(door.putBack(version)),
-    written: () => (door.now().bytes === bytes ? null : door.now().bytes),
+    written: () => (door.now().bytes === held.bytes ? null : door.now().bytes),
   };
 }

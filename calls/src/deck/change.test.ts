@@ -1,9 +1,8 @@
 // Edits of a deck by line and by what a program has as data: what the file given back holds, what the answer says of it,
 // and that every other part is the same bytes.
 import { expect, test } from "vitest";
-import { change, read, type ChangeOptions, type DeckEdit, type DeckLine, type DeckReading } from "../index.ts";
+import { change, read, type ChangeOptions, type DeckChanged, type DeckEdit, type DeckLine, type DeckReading } from "../index.ts";
 import { bytesOf, content, deckOf, harbour, partsOf, shrunk, textBox, title, withPart } from "../testing/deck.ts";
-import type { DeckChanged } from "./change.ts";
 
 const BY: ChangeOptions = { author: "Ann Teal" };
 
