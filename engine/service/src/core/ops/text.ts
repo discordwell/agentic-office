@@ -11,9 +11,9 @@ const XML = /<\/?[A-Za-z_][\w.-]*(?::[\w.-]+)?(?:\s[^<>]*)?\/?>/u;
 const MARK_TAG = /<\/?(?:u|sup|sub|b|i|s)>/gu;
 const SEARCH_MARK = /«[^»]*»/u;
 
-/** A tag of HTML's or of the file's own XML, which its writer meant for a mark; <Date> is none. */
+/** A tag of HTML's or of the file's own XML, which its writer meant for a mark: one that closes, or one of HTML's by its name. <Date> is none. */
 const HTML =
-  /<\/?(?:a|abbr|b|big|blockquote|br|center|code|div|em|font|h[1-6]|hr|i|img|li|mark|ol|p|pre|s|small|span|strike|strong|sub|sup|table|tbody|td|th|thead|tr|u|ul|\w+:\w+)(?:\s[^<>]*)?\/?>/u;
+  /<\/[A-Za-z][\w:.-]*\s*>|<[A-Za-z][\w:.-]*(?:\s[^<>]*)?\/>|<(?:a|abbr|b|big|blockquote|br|center|code|div|em|font|h[1-6]|hr|i|img|kbd|li|mark|ol|p|pre|s|small|span|strike|strong|sub|sup|table|tbody|td|th|thead|tr|u|ul|\w+:\w+)(?:\s[^<>]*)?>/u;
 
 /** Text whose words are a deck's own but for a tag of HTML's that the words before it, `given`, did not hold. */
 export function tagIn(text: string, index: number, given: string): RefusalReason | null {
