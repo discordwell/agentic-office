@@ -14,7 +14,8 @@ import { bindAnchors } from "../../anchors/bind.ts";
 import { issuedBy, mintForOp } from "../../anchors/mint.ts";
 import type { DocView, ViewBlock } from "../../projection/model.ts";
 import { viewOf } from "../../projection/view.ts";
-import { ordinals, type Survivors } from "./survivors.ts";
+import { placesOf, type Named } from "../../wml/index.ts";
+import { IDENTITY_NAMES, nthOf, type Survivors } from "./survivors.ts";
 
 /** The source of a view block as (element name, token index, what of it the block shows). */
 function identity(b: ViewBlock): readonly [string, number, string] {
@@ -48,10 +49,19 @@ function keys(
     return story.blocks.map((b) => {
       const [name, token, what] = identity(b);
       if (n === undefined) return "";
-      return `${story.part}|${name}|${old(story.part, name, ordinals(n, name).get(token) ?? -1) ?? -1}|${what}`;
+      return `${story.part}|${name}|${old(story.part, name, nthOf(n, name, token)) ?? -1}|${what}`;
     });
   });
 }
+
+/** The elements a block can show that stand elsewhere among the tokens than the ones they were of. */
+const strays = (was: Named, now: Named, left: Survivors | undefined): ReadonlySet<number> =>
+  new Set(
+    IDENTITY_NAMES.flatMap((name) => {
+      const before = placesOf(was, name);
+      return placesOf(now, name).filter((el, nth) => before[left?.old(name, nth) ?? nth] !== el);
+    }),
+  );
 
 /** Whether each block stands where it did and is of the element it was of, as after a decision that takes out no block. */
 function unmoved(before: DocView, after: DocView, survivors: ReadonlyMap<PartName, Survivors>, map: AnchorMap): boolean {
@@ -62,12 +72,14 @@ function unmoved(before: DocView, after: DocView, survivors: ReadonlyMap<PartNam
     if (now === undefined || m === undefined || n === undefined || now.part !== was.part || now.scope !== was.scope || now.blocks.length !== was.blocks.length) return false;
     blocks += was.blocks.length;
     const left = survivors.get(was.part);
+    const strayed = strays(m, n, left);
     return was.blocks.every((b, i) => {
       const c = now.blocks[i];
+      if (b === c && (strayed.size === 0 || !strayed.has(identity(b)[1]))) return true;
       if (c === undefined || b.path.length !== c.path.length || !b.path.every((x, p) => x === c.path[p])) return false;
       const [[name, el, what], [name2, el2, what2]] = [identity(b), identity(c)];
-      const nth = ordinals(n, name2).get(el2) ?? -1;
-      return name === name2 && what === what2 && (ordinals(m, name).get(el) ?? -1) === (left?.old(name2, nth) ?? nth);
+      const nth = nthOf(n, name2, el2);
+      return name === name2 && what === what2 && nthOf(m, name, el) === (left?.old(name2, nth) ?? nth);
     });
   });
   return same && before.stories.length === after.stories.length && blocks === map.entries.length;

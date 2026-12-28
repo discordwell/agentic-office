@@ -26,7 +26,7 @@ import { commentFacts, struckMarks, type CommentFact } from "../comments/threads
 import { rangesPastStruck } from "../comments/visible.ts";
 import { commentStatements, rootIn } from "./comments.ts";
 import { lessKeep } from "./kept.ts";
-import { storyPrints, type Print } from "./structure.ts";
+import { printsBeside, storyPieces, type Print } from "./structure.ts";
 import { mainDocumentPart, relationshipsOf } from "../opc/index.ts";
 import { attr, readDocument, relTypeIs } from "../wml/index.ts";
 
@@ -70,12 +70,11 @@ const SHOWN = 160;
 const cut = (s: string): string => (s.length > SHOWN ? `${s.slice(0, SHOWN)}…` : s);
 
 /**
- * The first print where two lists of a story's prints part, as a statement. A paragraph the engine's keep wrote
- * (`engine`) is compared without its keep with next, which the engine's rule decides and no revision records.
+ * The first print where two drafts of a story part, as a statement. A paragraph the engine's keep wrote (`engine`) is
+ * compared without its keep with next, which the engine's rule decides and no revision records.
  */
 function firstPrintDifference(
-  want: readonly Print[],
-  have: readonly Print[],
+  prints: Iterable<readonly [Print | undefined, Print | undefined]>,
   anchorOf: (p: Print) => AnchorId | null,
   engine: ReadonlySet<AnchorId>,
 ): CheckStatement | null {
@@ -83,9 +82,7 @@ function firstPrintDifference(
     const a = w?.what === "paragraph" ? anchorOf(w) : null;
     return a !== null && engine.has(a);
   };
-  for (let i = 0; i < Math.max(want.length, have.length); i++) {
-    const w = want[i];
-    const h = have[i];
+  for (const [w, h] of prints) {
     if (w?.what === h?.what && w?.text === h?.text) continue;
     if (w?.what === h?.what && ruled(w) && lessKeep(w?.text ?? "") === lessKeep(h?.text ?? ""))
       continue;
@@ -108,13 +105,12 @@ function structureDifferences(
   fresh: ReadonlySet<string>,
   engine: ReadonlySet<AnchorId>,
 ): CheckStatement[] {
-  const have = storyPrints(got, fresh, "links and controls");
-  const index = blockIndex(bindAnchors(viewOf(expected.doc), expected.anchors));
-  return storyPrints(expected, fresh, "links and controls").flatMap((story) => {
+  const have = storyPieces(got, fresh, "links and controls");
+  return storyPieces(expected, fresh, "links and controls").flatMap((story) => {
     if (skip.has(story.scope) || story.scope === "cmt") return [];
-    const other = have.find((h) => h.part === story.part)?.prints ?? [];
-    const anchorOf = (p: Print): AnchorId | null => index.anchorAt(story.part, p.at);
-    const d = firstPrintDifference(story.prints, other, anchorOf, engine);
+    const other = have.find((h) => h.part === story.part);
+    const anchorOf = (p: Print): AnchorId | null => blockIndex(bindAnchors(viewOf(expected.doc), expected.anchors)).anchorAt(story.part, p.at);
+    const d = firstPrintDifference(printsBeside(story, other), anchorOf, engine);
     return d === null ? [] : [d];
   });
 }
