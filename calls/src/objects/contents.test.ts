@@ -246,6 +246,9 @@ test("with onlyAsked false a list made before is brought up to date, and still s
   const r = await changed(file, edits, { onlyAsked: false });
   expect(entries(r.file)).toEqual(["TOC1 Berths→", "TOC2 Fees→", "TOC1 Penalties→"]);
   expect(codes(r)).toEqual([]);
+  expect(told(r)).toEqual([["format", "⟦table of contents · kept as is⟧", "followed"], ["text", "# Berths", 0], ["added", "# Penalties", 1]]);
+  const other = await changed(file, [{ after: await named(file, "Boats pay"), text: "By length." }], { onlyAsked: false });
+  expect(told(other)).toEqual([["added", "By length.", 0]]);
 });
 
 /** A list of the headings with an instruction, its entry typed, in a control that a bookmark goes into from outside, or in a table's cell. */
