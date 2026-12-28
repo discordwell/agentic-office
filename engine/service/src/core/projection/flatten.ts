@@ -32,7 +32,7 @@ import {
 import { boxForms, boxWords, plainParts } from "./box-words.ts";
 import { headingOf, listOf, sectionFacts } from "./describe.ts";
 import { storyLock } from "./lock.ts";
-import type { HeldText, StoryView, ViewBlock, ViewBody, ViewSource, ViewText } from "./model.ts";
+import type { CountedItem, HeldText, StoryView, ViewBlock, ViewBody, ViewSource, ViewText } from "./model.ts";
 import { pendingOf, present, type Presented, type RawPending } from "./present.ts";
 import { rowDeleted, viewTable, type CellContext, type TableHost } from "./table-view.ts";
 
@@ -43,6 +43,7 @@ export function storyEditability(scope: StoryScope): Editability {
 
 class Flattener implements TableHost {
   readonly blocks: ViewBlock[] = [];
+  readonly counted = new Map<number, CountedItem>();
   private ordinal = 0;
   private heading: { readonly under: string; readonly ordinal: number } | null = null;
   private carried: RawPending[] = [];
@@ -186,6 +187,14 @@ class Flattener implements TableHost {
     this.setBody(at, { ...body, pending });
   }
 
+  /** Counts a paragraph in its list. */
+  private countedIn(p: WPara, pStyle: string | null): ViewText["list"] {
+    const item = listOf(this.wdoc, this.counter, p, pStyle);
+    if (item === null) return null;
+    this.counted.set(p.at, item);
+    return { listId: item.listId, level: item.level, label: item.label };
+  }
+
   private paragraph(p: WPara, path: BlockPath, cell: CellContext | null): number[] {
     this.endLook(p);
     const pres = present(p.pieces, this.wdoc);
@@ -295,7 +304,7 @@ class Flattener implements TableHost {
     const joins = joinsNext(p);
     if (joins) this.open ??= this.counter.copy();
     const now = this.open === null ? null : listOf(this.wdoc, this.open, p, pStyle);
-    const list = joins ? null : listOf(this.wdoc, this.counter, p, pStyle);
+    const list = joins ? null : this.countedIn(p, pStyle);
     return now === null || now.label === null || now.label === list?.label ? { list } : { list, labelNow: now.label };
   }
 
@@ -528,6 +537,7 @@ export function flattenStory(story: Story, wdoc: WDoc): StoryView {
     scope: story.scope,
     part: story.part,
     blocks: lock === null ? f.blocks : f.blocks.map((b) => ({ ...b, editable: closed })),
+    counted: f.counted,
     total: f.total,
     editable: lock === null ? storyEditability(story.scope) : closed,
     lock,

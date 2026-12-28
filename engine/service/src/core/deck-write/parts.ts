@@ -159,12 +159,13 @@ export class PartPlan {
     return id;
   }
 
-  /** A relationship of source led to another part under the id its markup names. */
-  retarget(source: PartName | null, r: Pick<Relationship, "id" | "type">, part: PartName): void {
+  /** A relationship of source led to another part, or to an address, under the id its markup names. */
+  retarget(source: PartName | null, r: Pick<Relationship, "id" | "type">, to: PartName | RelTarget): void {
     this.unrelate(source, r.id);
+    this.used(source).add(r.id);
     const key = source === null ? "" : partKey(source);
     const entry = this.adds.get(key) ?? { source, rels: [] };
-    entry.rels.push({ id: r.id, type: r.type, target: { part } });
+    entry.rels.push({ id: r.id, type: r.type, target: typeof to === "string" ? { part: to } : to });
     this.adds.set(key, entry);
   }
 
@@ -238,8 +239,11 @@ export class PartPlan {
         rootChild(t, "Override", `PartName=${q(name)} ContentType="${f.contentType ?? ""}"`),
       )
       .join("");
+    // A file whose every relationships part is listed by its own name gets the type of all, or a new one has none.
+    const isListed = childElements(t, t.root).some((i) => localName(tagName(t, i)) === "Default" && attribute(t, i, "Extension")?.toLowerCase() === "rels");
+    const rels = isListed ? "" : rootChild(t, "Default", 'Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"');
     if (cuts.length === 0 && overrides === "") return null;
-    const add = overrides === "" ? [] : [appendToRoot(t, overrides)];
+    const add = overrides + rels === "" ? [] : [appendToRoot(t, overrides + rels)];
     return { part: CONTENT_TYPES_PART, text: spliceXml(t.source, [...cuts, ...add]) };
   }
 
