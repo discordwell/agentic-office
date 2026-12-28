@@ -9,6 +9,8 @@ import { compareWord } from "./compare/compare.ts";
 import { isOfCut, joinCut } from "./cut/join.ts";
 import { changeDeck } from "./deck/change.ts";
 import { readDeck } from "./deck/read.ts";
+import { compareDeck } from "./deck-pairs/compare.ts";
+import { joinDeck } from "./deck-pairs/join.ts";
 import { joinWord } from "./join/join.ts";
 import { originOf } from "./origin.ts";
 import { changePdf } from "./pdf/change.ts";
@@ -27,7 +29,7 @@ const WORD: Calls = { read: readWord, change: changeWord, compare: compareWord, 
 const SERVED: Readonly<Record<Format, Calls>> = {
   word: WORD,
   workbook: { read: readBook, change: changeBook, compare: compareBooks, join: joinWorkbooks },
-  deck: { read: readDeck, change: changeDeck },
+  deck: { read: readDeck, change: changeDeck, compare: compareDeck, join: joinDeck },
   pdf: { read: readPdf, change: changePdf },
 };
 

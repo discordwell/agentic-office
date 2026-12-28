@@ -288,6 +288,11 @@ export interface WordLine extends LineBase {
   readonly at: number;
   /** Its words as ao's folder writes them: "# " before a heading, "- " before an item, "| a | b |" for a row. */
   readonly text: string;
+  /**
+   * The number that Word shows before it while the tracked changes are open, where that is another than the one in
+   * `text`: Word counts a clause that is struck until its change is accepted. `text` has the number it will have then.
+   */
+  readonly numberNow?: string;
   readonly pending: readonly Pending[];
   readonly comments: readonly Comment[];
   /** The fields its text shows, in their order, also those in a text box or a control that is one line. */

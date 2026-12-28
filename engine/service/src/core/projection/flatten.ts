@@ -53,6 +53,8 @@ class Flattener implements TableHost {
   };
   private readonly attached = new Set<string>();
   private readonly counter: ListCounter;
+  /** The lists as Word counts them while the pending changes are open, from the first item on that one of them deletes. */
+  private open: ListCounter | null = null;
   private readonly story: Story;
   readonly wdoc: WDoc;
   private readonly editable: Editability;
@@ -199,6 +201,7 @@ class Flattener implements TableHost {
     const markPending =
       p.mark === null ? [] : [{ ...pendingOf(p.mark, ""), kind: markKind(p.mark.kind) }];
     if (deletedWhole(p, pres)) {
+      this.countGone([p]);
       this.carry([...pres.pending, ...markPending]);
       this.carryGone([p]);
       return [];
@@ -206,7 +209,7 @@ class Flattener implements TableHost {
     const ordinal = this.nextOrdinal(cell);
     const pStyle = p.styleId ?? this.wdoc.sheet.defaultParagraph;
     const level = cell === null ? headingOf(this.wdoc.sheet, p, pStyle) : null;
-    const list = joinsNext(p) || endsSectionAlone(p, pres) ? null : this.countedIn(p, pStyle);
+    const { list, labelNow } = this.count(p, pres);
     if (level !== null) {
       const label = list?.label ?? null;
       this.heading = { under: label === null ? pres.text : `${label} ${pres.text}`, ordinal };
@@ -214,7 +217,7 @@ class Flattener implements TableHost {
     const at = { path, ordinal, place: cell?.place ?? this.placeOf(ordinal) };
     const out: number[] = [];
     if (pres.content || (pres.units.length === 0 && p.sect < 0)) {
-      const body = this.textBody(p, pres, cell, level, list, markPending);
+      const body = this.textBody(p, pres, cell, level, { list, ...(labelNow === undefined ? {} : { labelNow }) }, markPending);
       const kind = level !== null ? "heading" : list !== null ? "list_item" : "paragraph";
       out.push(this.add(path, kind, ordinal, at.place, body, { k: "p", para: p }, this.editable));
     }
@@ -229,7 +232,7 @@ class Flattener implements TableHost {
     pres: Presented,
     cell: CellContext | null,
     level: number | null,
-    list: ViewText["list"],
+    list: Pick<ViewText, "list" | "labelNow">,
     markPending: readonly RawPending[],
   ): ViewText {
     const body: ViewText = {
@@ -238,7 +241,7 @@ class Flattener implements TableHost {
       inline: pres.inline,
       style: cell?.style ?? paragraphStyleName(this.wdoc.sheet, p.styleId),
       headingLevel: level,
-      list,
+      ...list,
       cell: cell === null ? null : { table: cell.table, row: cell.row, column: cell.column },
       facts: cell?.merged === true ? [...pres.facts, "in_merged_cell"] : pres.facts,
       pending: [...this.carried, ...pres.pending, ...markPending],
@@ -294,6 +297,27 @@ class Flattener implements TableHost {
     return this.add(path, "opaque", ordinal, place, body, source, this.structural("opaque"));
   }
 
+  /** Counts a shown paragraph as an item of its list, where it is one: with the pending changes decided, and open. */
+  private count(p: WPara, pres: Presented): Pick<ViewText, "list" | "labelNow"> {
+    if (endsSectionAlone(p, pres)) return { list: null };
+    const pStyle = p.styleId ?? this.wdoc.sheet.defaultParagraph;
+    const joins = joinsNext(p);
+    if (joins) this.open ??= this.counter.copy();
+    const now = this.open === null ? null : listOf(this.wdoc, this.open, p, pStyle);
+    const list = joins ? null : this.countedIn(p, pStyle);
+    return now === null || now.label === null || now.label === list?.label ? { list } : { list, labelNow: now.label };
+  }
+
+  /** Counts the items that a pending change deletes, as Word does until it is decided. */
+  countGone(blocks: readonly WBlock[]): void {
+    this.open ??= this.counter.copy();
+    for (const b of blocks) {
+      if (b.k === "sdt") this.countGone(b.blocks);
+      else if (b.k === "tbl") for (const row of b.rows) for (const c of row.cells) this.countGone(c.blocks);
+      else if (!endsSectionAlone(b, present(b.pieces, this.wdoc))) listOf(this.wdoc, this.open, b, b.styleId ?? this.wdoc.sheet.defaultParagraph);
+    }
+  }
+
   /**
    * Advances the list counter through blocks shown as one opaque unit, so the items after them keep their numbers;
    * their paragraphs, each with its text and its list label, into `held`.
@@ -303,13 +327,16 @@ class Flattener implements TableHost {
       if (b.k === "sdt") this.countLists(b.blocks, held);
       else if (b.k === "tbl") {
         for (const row of b.rows)
-          if (!rowDeleted(row)) for (const c of row.cells) this.countLists(c.blocks, held);
+          for (const c of row.cells)
+            if (rowDeleted(row)) this.countGone(c.blocks);
+            else this.countLists(c.blocks, held);
       } else {
         const pres = present(b.pieces, this.wdoc);
-        if (deletedWhole(b, pres)) continue;
-        const list = joinsNext(b) || endsSectionAlone(b, pres)
-          ? null
-          : this.countedIn(b, b.styleId ?? this.wdoc.sheet.defaultParagraph);
+        if (deletedWhole(b, pres)) {
+          this.countGone([b]);
+          continue;
+        }
+        const { list } = this.count(b, pres);
         held.push({ para: b, text: pres.text, label: list?.label ?? null });
       }
     }
@@ -397,6 +424,7 @@ function asBefore(p: WPara, body: ViewText): ViewText {
     had.inline === body.inline &&
     had.style === body.style &&
     had.headingLevel === body.headingLevel &&
+    had.labelNow === body.labelNow &&
     (had.list === body.list || (had.list !== null && body.list !== null && alike(had.list, body.list))) &&
     (had.cell === body.cell || (had.cell !== null && body.cell !== null && alike(had.cell, body.cell))) &&
     alike(had.facts, body.facts) &&

@@ -146,8 +146,8 @@ const partHead = (part: string, styled: Styled): Head =>
   anchorHead(lookHead(headless(part), styled));
 
 /** A cell paragraph's marker: as a block line's, but always before words, so a lone "-" or "#" stays words. */
-const CELL_HEADING = /^(#{1,9}) (?=\S)/u;
-const CELL_ITEM = /^((?: {2})*)- (?=\S)/u;
+const CELL_HEADING = /^(#{1,9}) (?= *\S)/u;
+const CELL_ITEM = /^((?: {2})*)- (?= *\S)/u;
 
 /** A cell paragraph's form after its head: its marker and ⟨label⟩, and the words after them. */
 function partForm(head: Head): { readonly form: CellForm | null; readonly rest: string } {

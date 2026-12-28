@@ -188,6 +188,11 @@ export function withParagraph(
     if (xml !== null) out.push({ name, xml });
   };
   if (SPACES.some((k) => set[k] !== undefined)) put("w:spacing", spacingXml(w, n, spacing, set));
+  if (set.close !== undefined)
+    put(
+      "w:contextualSpacing",
+      set.close === null ? null : `<${w.el("contextualSpacing")}${set.close ? "" : ` ${w.el("val")}="0"`}/>`,
+    );
   const toggle = (name: string, on: boolean | null, styled: boolean): string | null =>
     on === true
       ? `<${w.el(name)}/>`

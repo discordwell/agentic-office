@@ -171,6 +171,19 @@ function deletedTargets(ctx: HolderContext, change: SlideChange): HolderResult {
   return { ok: true, edits: gone.map((g) => ({ remove: g })), removed, said: [] };
 }
 
+/** What of a slide's p:timing goes with shapes that leave it, by their ids: each effect of theirs alone, and what is then left empty. */
+export function goneWith(t: XmlTokens, timing: number, ids: ReadonlySet<number>): ReadonlySet<number> {
+  const removed = new Set<number>();
+  const ctx = { removed } as unknown as HolderContext;
+  const named = new Set(descendants(t, timing, "spTgt", P).filter((s) => ids.has(spidOf(t, s) ?? -1)));
+  effectsGone(ctx, t, timing, named);
+  for (const n of nodesGone(t, timing, new Map([...ids].map((id) => [id, "" as AnchorId])))) removed.add(n);
+  partsGone(ctx, t, named);
+  for (const list of descendants(t, timing, "bldLst", P)) for (const b of childElements(t, list)) if (ids.has(spidOf(t, b) ?? -1)) removed.add(b);
+  emptiedNodes(t, timing, removed);
+  return removed;
+}
+
 interface Range {
   readonly spTgt: number;
   readonly pRg: number;

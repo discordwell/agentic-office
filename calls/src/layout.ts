@@ -176,6 +176,9 @@ export function layoutOf(files: readonly FolderFile[], base: FolderBase, doc: Op
   const elements = new Map(
     view.stories.flatMap((x) => x.blocks).map((b) => [placeOf(b.scope, b.path), elementOf(b)] as const),
   );
+  const numbers = new Map(
+    view.stories.flatMap((x) => x.blocks).flatMap((b) => (b.body.k === "text" && b.body.labelNow !== undefined && /[\p{L}\p{N}]/u.test(b.body.labelNow) ? [[placeOf(b.scope, b.path), b.body.labelNow] as const] : [])),
+  );
   const entries = new Map(map.entries.map((e) => [e.anchor, e] as const));
   const places = new Map(view.wdoc.stories.map((x) => [x.scope, { partName: x.part, paragraph: paragraphsOf(x.named) }] as const));
   const lines: Bare[] = [];
@@ -187,6 +190,7 @@ export function layoutOf(files: readonly FolderFile[], base: FolderBase, doc: Op
       const { anchor: line, scope, path, kind } = entry;
       const place = places.get(scope);
       const el = elements.get(placeOf(scope, path));
+      const numberNow = numbers.get(placeOf(scope, path));
       if (place === undefined || el === undefined) continue;
       lines.push({
         line,
@@ -194,6 +198,7 @@ export function layoutOf(files: readonly FolderFile[], base: FolderBase, doc: Op
         partName: place.partName,
         at: place.paragraph(el),
         text,
+        ...(numberNow === undefined ? {} : { numberNow }),
         pending: pendingUnder(line).map((p) => pendingOf(p, revisions)),
         scope,
         path,

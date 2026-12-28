@@ -31,6 +31,11 @@ export interface ViewText {
     readonly level: number;
     readonly label: string | null;
   } | null;
+  /**
+   * The label Word shows on it while the pending changes are open, where that is another: Word counts a paragraph that a
+   * pending change deletes until the change is decided. Left out where it is `list`'s.
+   */
+  readonly labelNow?: string;
   /** The table's index in the story's blocks, and the cell's row and column from 1. */
   readonly cell: { readonly table: number; readonly row: number; readonly column: number } | null;
   readonly facts: readonly BlockFact[];

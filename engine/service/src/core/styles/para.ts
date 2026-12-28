@@ -16,6 +16,8 @@ export interface ParaProps {
   readonly after?: number;
   readonly line?: number;
   readonly lineRule?: LineRule;
+  /** w:contextualSpacing: no space between it and a paragraph of its style beside it. */
+  readonly close?: boolean;
   readonly keepNext?: boolean;
   /** w:keepLines: the paragraph's lines stay on one page. */
   readonly keepLines?: boolean;
@@ -64,6 +66,8 @@ export function readParaProps(n: Named, pPr: number): ParaProps {
     const rule = attr(n, spacing, "w", "lineRule");
     if (rule !== undefined && RULES.has(rule)) out.lineRule = rule as LineRule;
   }
+  const close = child(n, pPr, "w:contextualSpacing");
+  if (close >= 0) out.close = toggleOn(n, close);
   const keep = child(n, pPr, "w:keepNext");
   if (keep >= 0) out.keepNext = toggleOn(n, keep);
   const lines = child(n, pPr, "w:keepLines");
@@ -148,13 +152,14 @@ const KINDS: Readonly<Record<string, ParagraphBorder>> = {
 /** The looks a paragraph format names that `holds` checks; null: the paragraph's own taken off (ownLeft). */
 type LookSet = Pick<
   ParaSetEffect,
-  "before" | "after" | "line" | "keepNext" | "keepLines" | "pageBreak" | "align" | "border" | "shade"
+  "before" | "after" | "line" | "close" | "keepNext" | "keepLines" | "pageBreak" | "align" | "border" | "shade"
 >;
 /** Each look a paragraph format names, by the property its own value is. */
 const OWN: { readonly [K in keyof LookSet]-?: keyof ParaProps } = {
   before: "before",
   after: "after",
   line: "line",
+  close: "close",
   keepNext: "keepNext",
   keepLines: "keepLines",
   pageBreak: "pageBreak",
@@ -197,6 +202,7 @@ export function holds(now: ParaProps, set: LookSet): boolean {
     has(set.before, now.before ?? 0) &&
     has(set.after, now.after ?? 0) &&
     has(set.line, (now.lineRule ?? "auto") === "auto" ? (now.line ?? 240) : -1) &&
+    has(set.close, now.close === true) &&
     has(set.keepNext, now.keepNext === true) &&
     has<string>(set.align, align)
   );
