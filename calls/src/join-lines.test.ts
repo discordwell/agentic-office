@@ -192,3 +192,14 @@ test("a line whose words all go keeps the marks that stood round them, each begi
     }
   }
 });
+
+test("a new comment on words that the other side wrote anew has its marks in their order", async () => {
+  const from = word(para(run("Before the north side of the quay.")));
+  const theirs = word(para(run("Before ") + commented(1, run("the north side")) + run(" of the quay.")), { comments: { 1: "Which one?" } });
+  for (const now of ["Before it.", "Before the south end of the quay."]) {
+    const r = await joined({ base: from, theirs, now: word(para(run(now))) });
+    expect(await said(r.file)).toMatchObject([["Which one?", expect.anything(), false]]);
+    const at = ["RangeStart", "RangeEnd", "Reference"].map((m) => partOf(r.file).indexOf(`<w:comment${m} `));
+    expect(at).toEqual(at.toSorted((x, y) => x - y));
+  }
+});
