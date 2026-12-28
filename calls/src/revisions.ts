@@ -138,8 +138,13 @@ export function newRevisions(
     const holds = (l: Laid, s: Struck): boolean =>
       from !== undefined &&
       from.name.some((name, i) => i > l.el && i < (from.t.pair[l.el] ?? l.el) && name === s.name && wordsIn(from, i, null) === s.words);
+    /** Whether a line of the old file stood in what the line round this one was, as a paragraph of a control may. */
+    const couldBe = (l: Laid, { round }: Struck): boolean => {
+      const shell = round === null ? undefined : was.get(round);
+      return round === null || (shell !== undefined && l.el > shell.el && l.el < (from?.t.pair[shell.el] ?? shell.el));
+    };
     for (const s of struck.values()) {
-      const at = left.findIndex((l) => from?.name[l.el] === s.name && wordsIn(from, l.el, null) === s.words);
+      const at = left.findIndex((l) => couldBe(l, s) && from?.name[l.el] === s.name && wordsIn(from, l.el, null) === s.words);
       const [line] = at < 0 ? [s.round ?? left.find((l) => holds(l, s))] : left.splice(at, 1);
       if (line !== null && line !== undefined) put(line, s.ids);
     }

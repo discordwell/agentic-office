@@ -410,7 +410,8 @@ await change(file, [{ refresh: "contents", pages }], { author: "Ann Teal" });
 ```
 
 The lists take in what changed in the file too. A number that `pages` does not prove is not written, and the note
-`pages_unknown` names its heading. A list whose numbers are all given asks Word for no update on opening.
+`pages_unknown` names its heading. A list whose numbers are all given asks Word for no update on opening. A list that ao
+or Word put in a frame of its own is one line, and the `what` of its change says which entries and numbers are others.
 
 A footnote or an endnote, the first of a file too, is an edit of its own. Its mark goes after the words `on` of the line,
 as the other edits leave them, or after all its words, and Word's numbers count on from it. It looks as most notes of

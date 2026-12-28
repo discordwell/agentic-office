@@ -26,6 +26,7 @@ export {
   contentsRebuilt,
   contentsLists,
   contentsSettled,
+  contentsShow,
   contentsShown,
   contentsUnlisted,
   entriesUnpaged,
@@ -33,7 +34,8 @@ export {
   type ContentsShown,
 } from "./contents/entries.ts";
 export { contentsHeld } from "./contents/held.ts";
-export { pageLabels } from "./contents/pages.ts";
+export { inOrder } from "./contents/kept-pages.ts";
+export { provenNumbers } from "./contents/pages.ts";
 export { typedBeside } from "./ops/caption-typed.ts";
 export { docxStarter } from "./starters/docx.ts";
 export { dateNames, dateOf, type DateNames } from "./constructs/date.ts";

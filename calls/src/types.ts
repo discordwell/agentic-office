@@ -459,7 +459,7 @@ export interface WordChange extends ChangeBase {
   readonly after?: string | null;
   /** Where several edits changed the line, as two by words, or one of its text and one of its picture: all of them. */
   readonly edits?: readonly number[];
-  /** What changed where the two texts do not show it, as "12 pt before → 6 pt before", "picture 200 × 100 pt → 300 × 150 pt" or `chart "Boats": North Q1 120 → 135`. */
+  /** What changed where the two texts do not show it, as "12 pt before → 6 pt before", "picture 200 × 100 pt → 300 × 150 pt" `chart "Boats": North Q1 120 → 135`, or of a list of contents `page of "Quays" 2 → 3`. */
   readonly what?: string;
   /**
    * The w:id of each tracked change in the file that makes it; none for a direct one and for a comment's. A moved line's

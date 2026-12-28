@@ -8,10 +8,9 @@ import { commentChanges, type AskedOf } from "./comments.ts";
 import { lastPageChange, PAGE, stylesBeside, styleTurns } from "./compare/beside.ts";
 import type { Decided, Written } from "./edits.ts";
 import { idOf, placed, unsectioned, unworded, type Laid, type Layout } from "./layout.ts";
-import { drawnOtherwise } from "./objects/drawn.ts";
+import { drawingLines, drawnOtherwise } from "./objects/drawn.ts";
 import { movedLines } from "./objects/moved.ts";
 import { pageEdits, pagesChanged } from "./objects/pages.ts";
-import { picturesOn } from "./objects/pictures.ts";
 import { restyled, unlooked } from "./objects/styles.ts";
 import type { Wrote } from "./objects/write.ts";
 import { lastPageRevisions, newRevisions, pendingBefore, sameMarkup } from "./revisions.ts";
@@ -125,7 +124,7 @@ export function changesOf({ before, after, entries, lineNow, receipts, contents,
   // No receipt names a line whose look alone a rejection takes back.
   const decidedOn = (written?.decided ?? []).flatMap((d) => nowOf.get(d.line) ?? []);
   const styled = restyled(before, after, was, new Set([...touched.keys(), ...decidedOn]));
-  const beside = new Map([...new Set([...styled.keys(), ...picturesOn(after).keys(), ...paged.keys()])].flatMap((now) => {
+  const beside = new Map([...new Set([...styled.keys(), ...drawingLines(after), ...paged.keys()])].flatMap((now) => {
     const old = was.get(now);
     if (old === undefined) return [];
     const what = [styled.get(now) ?? null, drawnOtherwise(before, old, after, now), paged.get(now) ?? null].filter((x) => x !== null);

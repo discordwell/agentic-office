@@ -6,7 +6,7 @@
 // file's own has where files were joined. Any other switch builds a list a save does not make (of TC entries), so such
 // a field is left as it is. Words and breaks beside the field in its first or last paragraph, a page break after its end among them, are kept as they are.
 import { allPieces, type Named, type WBlock, type WPara } from "../wml/index.ts";
-import { attr, children, fieldName } from "../wml/index.ts";
+import { attr, children, fieldName, placesOf } from "../wml/index.ts";
 import { elementRange, textContent, TOKEN } from "../xml/index.ts";
 import { isCaption, seriesIn } from "./captions.ts";
 import { symbolAt } from "./listed.ts";
@@ -151,8 +151,21 @@ function parasOf(blocks: readonly WBlock[], out: Map<number, WPara>): Map<number
   return out;
 }
 
-/** A page number as an entry shows one: digits, roman numerals, or a letter as Word counts pages in letters. */
-const PAGE_LABEL = /^(?:\d+|[ivxlcdm]+|[IVXLCDM]+|([a-z])\1*|([A-Z])\2*)$/u;
+/**
+ * A page number as an entry shows one: digits, roman numerals, or a letter as Word counts pages in letters; "- 3 -", "3rd",
+ * and one after its chapter's, "2-14".
+ */
+const PAGE_LABEL = /^(?:\d+(?:st|nd|rd|th)?|[ivxlcdm]+|[IVXLCDM]+|([a-z])\1*|([A-Z])\2*|- ?\d+ ?-|(?:\d+|[IVXLCDM]+|[A-Z])[-.:\u2013\u2014]\d+)$/u;
+
+/** What the last PAGEREF field of a paragraph shows, which is a page's number in whatever form; null for none. */
+function referred(n: Named, para: WPara): string | null {
+  const [from, to] = [para.at, n.t.pair[para.at] ?? para.at];
+  const code = placesOf(n, "w:instrText").findLast((i) => i > from && i < to && /\bPAGEREF\b/iu.test(textContent(n.t, i)));
+  const marks = code === undefined ? [] : placesOf(n, "w:fldChar").filter((i) => i > code && i < to);
+  const separate = marks.find((i) => attr(n, i, "w", "fldCharType") === "separate");
+  const end = marks.find((i) => attr(n, i, "w", "fldCharType") === "end");
+  return separate === undefined || end === undefined || end < separate ? null : textBetween(n, separate, end, symbolAt);
+}
 
 /** An entry's level from its paragraph style's name, "toc 2", given by `styleName`. */
 function oldEntry(n: Named, para: WPara, from: number, to: number, name: string): OldEntry {
@@ -161,7 +174,7 @@ function oldEntry(n: Named, para: WPara, from: number, to: number, name: string)
   const cut = shown.lastIndexOf("⇥");
   const page = cut < 0 ? "" : shown.slice(cut + 1);
   const blank = cut > 0 && page === "";
-  const words = blank || PAGE_LABEL.test(page) ? shown.slice(0, cut) : shown;
+  const words = blank || PAGE_LABEL.test(page) || (page !== "" && page === referred(n, para)) ? shown.slice(0, cut) : shown;
   return {
     para,
     level: level === undefined ? null : Number(level),
