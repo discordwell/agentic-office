@@ -29,10 +29,12 @@ export const folded = (name: string): string => name.normalize("NFKC").toLowerCa
 const LONGEST = 60;
 /** Words in square brackets that are an editor's, and no place to fill in. */
 const EDITORS = /^(?:sic|recte|emphasis .*|.*\bleft blank|.*\bomitted|deleted|reserved|redacted|(?:signature|signatures?) .*|.*\bfollows?|\.{3}|…)$/iu;
+/** Words with which a clause in square brackets goes on from the sentence round it, as one that somebody may choose does. */
+const CLAUSE = /^(?:and|or|but|if|unless|except|including|excluding|provided|subject to|together with|und|oder|sowie|sofern|wenn|falls|einschließlich|et|ou|si|sauf|y compris|y|o|si no|salvo|incluido|e|se|incluso)\s+\S/iu;
 
 /** Whether a typed mark that nobody gave a value for reads as a place to fill in: a bracket is often a word's. */
 export function isOpen({ name, mark }: Mark): boolean {
   if (/^[●•*_]+$/u.test(name)) return mark.startsWith("[");
   if (!/\p{L}.*\p{L}/su.test(name) || name.length > LONGEST) return false;
-  return !mark.startsWith("[") || !EDITORS.test(name);
+  return !mark.startsWith("[") || !(EDITORS.test(name) || CLAUSE.test(name));
 }

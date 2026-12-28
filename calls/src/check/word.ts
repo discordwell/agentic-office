@@ -27,6 +27,7 @@ import { openedFile, type WordFile } from "../file.ts";
 import type { Laid } from "../layout.ts";
 import { linesOf } from "../session.ts";
 import { counted, insideHeld, leftHeld, nameHeld, pathsHeld, pathsOnce, propertiesHeld, short, type LineAt } from "./office.ts";
+import { DOTS, labelOf } from "../places.ts";
 import type { Held, PlaceKind } from "./types.ts";
 
 /** All but a table's grid as it was (w:tblGridChange), which names nobody and shows nobody anything. */
@@ -103,20 +104,8 @@ function commentsHeld(file: WordFile, stories: readonly Story[], lineOf: LineOf)
   });
 }
 
-/** A row of dots or of low lines, as on paper for a pen; not the dots that lead to a page's number. */
-const DOTS = /(?<![.…_])(?:[.…]{4,}|…{2,}|_{4,})(?![.…_]|\s*\d+\s*$)/gu;
 const KIND = { control: "field", older: "field", merge: "merge", worked: "merge", typed: "typed" } as const;
 const PLACE: Readonly<Record<PlaceKind, string>> = { field: "a field to fill in", merge: "a merge field", typed: "a place to fill in" };
-
-/** The words before a row of dots, which name it: "Date" of "Date: ……". */
-const labelOf = (text: string): string =>
-  text
-    .replace(/^.*(?:[.…_]{4,}|\uFFFC|[,;.?!]\s)/su, "")
-    .replace(/[\s:]+$/u, "")
-    .trim()
-    .split(/\s+/u)
-    .slice(-5)
-    .join(" ");
 
 function placesHeld(stories: readonly Story[], lineOf: LineOf): Held[] {
   const found: { name: string; place: PlaceKind; mark: string; line: string | null }[] = [];

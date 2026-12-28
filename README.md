@@ -331,6 +331,24 @@ A new item has the words of the one it is like, and its fields are empty but for
 whatever their case and spaces. Several after one item stand in the order given. A section keeps one item at least. One
 that its maker locked, or whose items the file keeps as data beside the text, is not `open`.
 
+`facts.places` has what is still to be filled in, once for each name and mark: a field of a form that holds nothing, a
+merge field, and the marks that people type, as `[Client]`, `«Client»`, `<<Client>>`, `{{Client}}`, `{Client}` and a row of
+dots, which goes by the words before it. Square brackets are often words: `sure` is false for `[sic]` and for a clause as
+`[and any guest]`, and who calls decides.
+
+```js
+found.facts.places[0]; // { name: "Client", place: "typed", mark: "[Client]", sure: true, open: true, count: 5, lines: […] }
+await change(
+  file,
+  [
+    { place: "Client", value: "Tove Berg" }, // every place of that name, whatever its brackets, in the look of its mark
+    { place: "Start", value: { date: "2027-05-03" } }, // as the field's pattern or the document writes a day
+    { place: "[Yard]", value: "Alder Quay", line }, // of this mark alone, and on this line alone
+  ],
+  { author: "Ann Teal" },
+);
+```
+
 The text of an edit is in the same notation as the lines of `read`. Words that a person typed go through `plain` first,
 which writes them so that they read as those words: `{ after: line, text: plain("12. March is a Friday") }` adds a
 paragraph and no item 12, and `` `- ${plain("5 * 3")}` `` an item with two figures and a star. It takes the words of one

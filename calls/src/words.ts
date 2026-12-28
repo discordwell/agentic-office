@@ -28,7 +28,7 @@ import type { FindEdit, LineBase, Part, Refusal } from "./types.ts";
 
 type Leaf = Exclude<InlineToken, { t: "link" }>;
 /** A stretch of words in one look, a tab, a line break or an object, and where the link it is in leads. */
-interface Piece {
+export interface Piece {
   readonly own: Leaf;
   readonly link: string | null;
 }
@@ -37,13 +37,13 @@ interface Span {
   readonly to: number;
 }
 /** One paragraph of a line: its place in the line's text, and its words as a reader sees them. */
-interface Passage {
+export interface Passage {
   readonly line: Laid;
   readonly stretch: Stretch;
   readonly shown: string;
 }
 /** Words found, by their offsets in what the passage shows. `named`: with each object as its token. */
-interface Hit extends Span {
+export interface Hit extends Span {
   readonly passage: Passage;
   readonly named: boolean;
 }
@@ -58,6 +58,8 @@ export interface Replaced {
   readonly edit: number;
   readonly hit: Hit;
   readonly regions: readonly Region[];
+  /** It is one of several that the edit finds by itself: where another edit takes the line out, nothing is asked of it. */
+  readonly passes?: true;
 }
 type Why = Omit<Refusal, "edit">;
 
@@ -79,9 +81,9 @@ const piecesIn = (text: string, { boxed }: Stretch): Piece[] =>
   boxed !== true
     ? flat(parseInline(text, true).tokens)
     : linkedWords(text).map((x) => ({ own: { t: "text", text: x.words, marks: [] }, link: x.target }));
-const piecesOf = ({ line, stretch }: Omit<Passage, "shown">): Piece[] => piecesIn(line.text.slice(stretch.from, stretch.to), stretch);
+export const piecesOf = ({ line, stretch }: Omit<Passage, "shown">): Piece[] => piecesIn(line.text.slice(stretch.from, stretch.to), stretch);
 /** What a reader sees of a piece: of an object a form's words or a field's result, else nothing. */
-const seenOf = ({ own }: Piece, named = false): string => {
+export const seenOf = ({ own }: Piece, named = false): string => {
   if (own.t !== "atom" || named) return tokensMatchText([own]);
   return isForm(own.token) ? formText(own.token) : (FIELD.exec(own.token)?.[1] ?? "");
 };
@@ -126,7 +128,7 @@ export function words(text: string): string {
 }
 
 const PASSAGES = new WeakMap<Layout, readonly Passage[]>();
-function passagesOf(layout: Layout): readonly Passage[] {
+export function passagesOf(layout: Layout): readonly Passage[] {
   const had = PASSAGES.get(layout);
   if (had !== undefined) return had;
   const all = layout.lines.flatMap((line) =>
@@ -406,8 +408,33 @@ function heldBy(pieces: readonly Piece[], hit: Hit, region: Region): Piece | nul
   return held?.piece ?? null;
 }
 
+/** Other words for all of a stretch that is known, as a mark that somebody typed for a place to fill in, in its look. */
+export const filledAt = (edit: number, hit: Hit, words: string): Replaced => ({
+  edit,
+  hit,
+  passes: true,
+  regions: [{ from: hit.from, to: hit.to, news: words === "" ? [] : [{ own: { t: "text", text: typed(words), marks: [] }, link: null }], asGiven: false }],
+});
+
+/** An offset in what a passage shows, for one that counts its objects by their tokens. */
+function shownAt({ passage, named }: Hit, at: number): number {
+  if (!named) return at;
+  let [from, shown] = [0, 0];
+  for (const p of piecesOf(passage)) {
+    const [own, seen] = [seenOf(p, true).length, seenOf(p).length];
+    if (at < from + own) return shown + (p.own.t === "atom" ? 0 : at - from);
+    from += own;
+    shown += seen;
+  }
+  return shown;
+}
+
 /** Whether two edits by words are of words that overlap. */
-export const overlap = ({ hit: a }: Replaced, { hit: b }: Replaced): boolean => a.passage === b.passage && a.from < b.to && b.from < a.to;
+export function overlap({ hit: a }: Replaced, { hit: b }: Replaced): boolean {
+  if (a.passage !== b.passage) return false;
+  if (a.named === b.named) return a.from < b.to && b.from < a.to;
+  return shownAt(a, a.from) < shownAt(b, b.to) && shownAt(b, b.from) < shownAt(a, a.to);
+}
 
 /** The pieces with a region's new words in its place. */
 function put(pieces: readonly Piece[], hit: Hit, region: Region): Piece[] {
@@ -470,8 +497,8 @@ export function textWith(line: Laid, all: readonly Replaced[]): string {
   for (const [passage, some] of by) {
     // From the last on, so that each stands where it was found; at one place what is added comes before what is replaced.
     const regions = some
-      .flatMap(({ hit, regions: own }) => own.map((region) => ({ hit, region })))
-      .sort((a, b) => b.region.from - a.region.from || b.region.to - a.region.to || b.hit.from - a.hit.from);
+      .flatMap(({ hit, regions: own }) => own.map((region) => ({ hit, region, from: shownAt(hit, region.from), to: shownAt(hit, region.to) })))
+      .sort((a, b) => b.from - a.from || b.to - a.to || b.hit.from - a.hit.from);
     const pieces = regions.reduce<readonly Piece[]>((now, { hit, region }) => put(now, hit, region), piecesOf(passage));
     text = `${text.slice(0, passage.stretch.from)}${written(pieces, passage.stretch.boxed === true)}${text.slice(passage.stretch.to)}`;
   }

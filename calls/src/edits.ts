@@ -5,7 +5,8 @@ import type { FolderFile, LineAt } from "@agentic-office/contracts/folder";
 import type { Writing } from "./session.ts";
 import { UNDER, within, type Laid, type Layout } from "./layout.ts";
 import type { FindEdit, Part, Refusal } from "./types.ts";
-import { overlap, replacedBy, textWith, type Replaced } from "./words.ts";
+import { placeAsked, placesNamed, wordsFor, type PlaceAsked } from "./places.ts";
+import { filledAt, overlap, replacedBy, textWith, type Replaced } from "./words.ts";
 
 /** A tracked change of the file by the line it is under and its place among that line's. */
 interface Under {
@@ -41,6 +42,7 @@ export interface Written {
 type Asked =
   | { readonly k: "words" | "after"; readonly name: string; readonly text: string }
   | ({ readonly k: "find" } & FindEdit)
+  | { readonly k: "place"; readonly asked: PlaceAsked }
   | { readonly k: "remove"; readonly name: string }
   | { readonly k: "move"; readonly name: string; readonly after: string | null }
   | { readonly k: "accept" | "reject"; readonly name: string };
@@ -84,6 +86,8 @@ function askedBy(edit: unknown): Asked | null {
   if (holds("after", "text")) return { k: "after", name: String(e["after"]), text: String(e["text"]) };
   if (holds("find", "text") || holds("find", "text", "part"))
     return { k: "find", find: String(e["find"]), text: String(e["text"]), ...(e["part"] === undefined ? {} : { part: e["part"] as Part }) };
+  const place = placeAsked(e);
+  if (place !== null) return { k: "place", asked: place };
   for (const k of ["remove", "accept", "reject"] as const) if (holds(k)) return { k, name: String(e[k]) };
   const { move, after } = e;
   if (typeof move === "string" && (typeof after === "string" || after === null) && Object.keys(e).length === 2) return { k: "move", name: move, after };
@@ -124,7 +128,7 @@ export function written(files: readonly FolderFile[], layout: Layout, edits: rea
     const refuse = (code: string, said: string): void => void refused.push({ edit, code, said });
     const e = askedBy(given);
     if (e === null)
-      return refuse("edit_unread", "An edit is one of { line, text }, { after, text }, { find, text }, { remove }, { move, after }, { accept }, { reject }, { comment, text, on, nth }, { answer, text }, { settle }, { reopen }, { reword, text }, { uncomment }, { field, value }, { columnAfter, column, values } and { removeColumn, column }.");
+      return refuse("edit_unread", "An edit is one of { line, text }, { after, text }, { find, text }, { remove }, { move, after }, { accept }, { reject }, { comment, text, on, nth }, { answer, text }, { settle }, { reopen }, { reword, text }, { uncomment }, { field, value }, { place, value, line }, { itemAfter, values }, { removeItem }, { columnAfter, column, values } and { removeColumn, column }.");
     if (e.k === "find") {
       const r = replacedBy(layout, edit, e);
       if ("code" in r) return void refused.push({ edit, ...r });
@@ -132,6 +136,19 @@ export function written(files: readonly FolderFile[], layout: Layout, edits: rea
       const had = byWords.get(line) ?? [];
       if (had.some((x) => overlap(x, r))) return refuse("words_named_twice", `Another edit changes the words "${e.find}" already.`);
       return void byWords.set(line, [...had, r]);
+    }
+    if (e.k === "place") {
+      const on = placesNamed(layout, e.asked);
+      const value = wordsFor(layout, e.asked, e.asked.value);
+      if ("code" in on) return void refused.push({ edit, ...on });
+      if (typeof value !== "string") return void refused.push({ edit, ...value });
+      for (const { line, is, place } of on) {
+        if (place === "field" || !("passage" in is)) continue;
+        const [r, had] = [filledAt(edit, is, value), byWords.get(line) ?? []];
+        if (had.some((x) => overlap(x, r))) return refuse("words_named_twice", `Another edit changes the place "${e.asked.place}" of the line ${line.line} already.`);
+        byWords.set(line, [...had, r]);
+      }
+      return;
     }
     if (e.k === "accept" || e.k === "reject") {
       const some = changesOf(e.name);
@@ -197,8 +214,9 @@ export function written(files: readonly FolderFile[], layout: Layout, edits: rea
   });
   const together = new Map<number, readonly number[]>();
   for (const [l, all] of byWords) {
+    const goes = [...goneBy.keys()].some((x) => x === l || within(l, x));
     // One whose words are the line's already changes nothing, and a note says so.
-    const some = all.filter((r) => r.regions.length > 0);
+    const some = all.filter((r) => r.regions.length > 0 && !(goes && r.passes === true));
     const [first] = some;
     if (first === undefined) continue;
     if (at(l).own !== undefined) refused.push(...some.map(({ edit }) => namedTwice(edit, l)));

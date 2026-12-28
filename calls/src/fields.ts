@@ -37,6 +37,9 @@ export function fieldsBy(doc: OpenDocument, lines: readonly Pick<Laid, "line" | 
   return out;
 }
 
+/** The line that shows a field; undefined for none. */
+export const fieldLine = ({ doc, lineAt }: Pick<Layout, "doc" | "lineAt">, f: FormField): Laid | undefined => lineOf(doc, f, lineAt);
+
 const blockAt = (doc: OpenDocument, { sites: [site] }: FormField) =>
   viewOf(doc).stories.find((s) => s.scope === site?.scope)?.blocks[site?.block ?? -1];
 function lineOf<L extends Pick<Laid, "scope" | "path">>(doc: OpenDocument, f: FormField, lineAt: ReturnType<typeof atPlace<L>>): L | undefined {

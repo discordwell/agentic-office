@@ -7,6 +7,7 @@ import type { Numbered } from "./change.ts";
 import { columnAsked } from "./columns.ts";
 import { askedKey, commentAsked, type AskedOf } from "./comments.ts";
 import { fieldAsked } from "./fields.ts";
+import { fieldsFilled, placeAsked, placesNamed } from "./places.ts";
 import { itemAsked } from "./repeats.ts";
 import type { Written } from "./edits.ts";
 import { openedFile } from "./file.ts";
@@ -64,6 +65,17 @@ export function thingsIn(edits: Numbered, before: Layout, author: string): { rea
   const [things, refused, left]: [Thing[], Refusal[], [number, unknown][]] = [[], [], []];
   for (const [edit, given] of edits) {
     const e = typeof given === "object" && given !== null ? (given as Readonly<Record<string, unknown>>) : {};
+    const place = placeAsked(e);
+    if (place !== null) {
+      const on = placesNamed(before, place);
+      const fields = "code" in on ? on : fieldsFilled(before, place, on);
+      if (fields !== null && "code" in fields) refused.push({ edit, ...fields });
+      else {
+        if (fields !== null) things.push({ ...fields, edit, echoes: false });
+        if (!("code" in on) && on.some((p) => p.place !== "field")) left.push([edit, given]);
+      }
+      continue;
+    }
     const asks = commentAsked(e, before, author) ?? fieldAsked(e, before) ?? columnAsked(e, before, author) ?? itemAsked(e, edit, before);
     if (asks === null) left.push([edit, given]);
     else if ("code" in asks) refused.push({ edit, ...asks });

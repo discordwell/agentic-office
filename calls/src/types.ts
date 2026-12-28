@@ -369,6 +369,29 @@ export interface WordFacts {
   readonly styles: readonly Style[];
   /** The parts of a form that stand once for each thing they list. */
   readonly repeats: readonly Repeat[];
+  /** What is still to be filled in, by its name and its mark. */
+  readonly places: readonly OpenPlace[];
+}
+
+/**
+ * A place to fill in that nobody has filled: a field of a form that holds nothing, a merge field, or a mark that people
+ * type, as "[Client]", "«Client»", "<<Client>>", "{{Client}}", "{Client}" or a row of dots.
+ */
+export interface OpenPlace {
+  /** The words in its brackets, what its maker called a field, or the words before a row of dots; "" for none. */
+  readonly name: string;
+  readonly place: "field" | "merge" | "typed";
+  /** It as it stands: "[Client]", a field's hint, "……". */
+  readonly mark: string;
+  /** False: words in brackets that read as an editor's, "[sic]", or as a clause that somebody may choose. */
+  readonly sure: boolean;
+  readonly count: number;
+  /** The lines it stands on, as `read` names them. */
+  readonly lines: readonly string[];
+  /** False: no edit fills it here, as in a field its maker locked or in a control that is kept as it is. */
+  readonly open: boolean;
+  /** Of fields: their ids, which `{ field, value }` takes. */
+  readonly fields?: readonly string[];
 }
 
 /** A part of a form that stands once for each thing it lists, as a table's row for each boat: Word's repeating section. */
@@ -435,6 +458,12 @@ export type WordEdit =
   | { readonly columnAfter: string; readonly column: number; readonly values: readonly (string | null)[] }
   /** The `column`th column goes, from 1; a joined cell that reaches over it gets narrower. */
   | { readonly removeColumn: string; readonly column: number }
+  /**
+   * Every open place of this name (`facts.places`), whatever its brackets, takes the value in the look of its mark; those
+   * of one mark alone where `place` is that mark, "[Client]", and those of one line where `line` names it. A number and a
+   * day, `{ date: "2027-03-02" }`, are written as the document writes them, and in a field as `{ field, value }` has it.
+   */
+  | { readonly place: string; readonly value: string | number | boolean | { readonly date: string }; readonly line?: string }
   /**
    * A new item of a repeating section right after the one of this id (`facts.repeats`), which it is like, its fields
    * empty but for `values`, by their names, each a value as `{ field, value }` takes it.
