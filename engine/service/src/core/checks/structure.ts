@@ -10,9 +10,9 @@ import type { PartName, StoryScope } from "@agentic-office/types";
 import { relationshipsOf } from "../opc/index.ts";
 import { viewOf } from "../projection/view.ts";
 import { attributesOf, decodeAttribute, TOKEN } from "../xml/index.ts";
-import { linkCodes, type Named } from "../wml/index.ts";
+import { linkCodes, type Named, type WBlock } from "../wml/index.ts";
 import { VML_SHAPES } from "../wml/objects.ts";
-import { attr, children, text } from "../wml/names.ts";
+import { attr, children, placesOf, text } from "../wml/names.ts";
 import { FIELD_STATE, heldByBox, isBoxControl } from "./form-state.ts";
 import { followingReferences } from "../wml/sections.ts";
 
@@ -23,10 +23,23 @@ export interface Print {
   readonly at: number;
   readonly text: string;
 }
-export interface StoryPrint {
+interface StoryPrint {
   readonly scope: StoryScope;
   readonly part: PartName;
   readonly prints: readonly Print[];
+}
+
+/** An element a story's prints are made of, and the block that was read of it alone. */
+interface Piece {
+  readonly at: number;
+  readonly block: WBlock | null;
+}
+/** A story as its pieces, in order, and the prints of each. */
+export interface StoryPieces {
+  readonly scope: StoryScope;
+  readonly part: PartName;
+  readonly pieces: readonly Piece[];
+  readonly printsOf: (piece: Piece) => readonly Print[];
 }
 
 const WRAPPERS = new Set([
@@ -369,40 +382,100 @@ function blocks(
   apart: Apart,
   follows: ReadonlySet<number>,
 ): void {
-  for (const c of children(n, container)) {
-    const name = n.name[c] ?? "";
-    if (name === "w:p") paragraph(n, c, out, fresh, apart, follows);
-    else if (name === "w:tbl") table(n, c, out, fresh, apart, follows);
-    else if (name === "w:sectPr")
-      out.push({ what: "section", at: c, text: sectionText(n, c, fresh, follows) });
-    else if (name !== "w:tc" && n.t.kind[c] === TOKEN.start)
-      blocks(n, c, out, fresh, apart, follows);
-  }
+  for (const c of children(n, container)) block(n, c, out, fresh, apart, follows);
+}
+
+function block(
+  n: Named,
+  c: number,
+  out: Print[],
+  fresh: ReadonlySet<string>,
+  apart: Apart,
+  follows: ReadonlySet<number>,
+): void {
+  const name = n.name[c] ?? "";
+  if (name === "w:p") paragraph(n, c, out, fresh, apart, follows);
+  else if (name === "w:tbl") table(n, c, out, fresh, apart, follows);
+  else if (name === "w:sectPr")
+    out.push({ what: "section", at: c, text: sectionText(n, c, fresh, follows) });
+  else if (name !== "w:tc" && n.t.kind[c] === TOKEN.start)
+    blocks(n, c, out, fresh, apart, follows);
+}
+
+/** The pieces of a part whose story reads as `read`: the elements its blocks were read of, and what stands beside them. */
+function piecesOf(n: Named, read: readonly WBlock[]): Piece[] {
+  const out: Piece[] = [];
+  const sections = placesOf(n, "w:sectPr");
+  let [next, section] = [0, 0];
+  const walk = (container: number): void => {
+    for (const c of children(n, container)) {
+      const start = (b: WBlock | undefined): number => (b === undefined ? n.t.count : b.k === "p" ? (b.held?.at ?? b.at) : b.at);
+      while (start(read[next]) < c) next++;
+      const b = start(read[next]) === c ? (read[next] ?? null) : null;
+      const name = n.name[c] ?? "";
+      if (b === null && name !== "w:p" && name !== "w:tbl" && name !== "w:sectPr") {
+        if (name !== "w:tc") walk(c);
+        continue;
+      }
+      // What a section shows hangs on the ones before it.
+      while ((sections[section] ?? n.t.count) < c) section++;
+      out.push({ at: c, block: (sections[section] ?? n.t.count) < (n.t.pair[c] ?? c) ? null : b });
+    }
+  };
+  walk(n.t.root);
+  return out;
 }
 
 /**
- * Each story's prints, in the view's story order. `fresh`: the w:ids of comments the turn wrote. `apart`: what of
+ * Each story's pieces, in the view's story order. `fresh`: the w:ids of comments the turn wrote. `apart`: what of
  * its paragraphs is left out, for honesty, which compares it apart; a text box's links always are.
  */
-export function storyPrints(
+export function storyPieces(
   state: DocState,
   fresh: ReadonlySet<string> = new Set(),
   apart: Apart = "none",
-): StoryPrint[] {
+): StoryPieces[] {
   const view = viewOf(state.doc);
   const seen = new Set<PartName>();
-  const out: StoryPrint[] = [];
+  const out: StoryPieces[] = [];
   view.stories.forEach((s, k) => {
-    const n = view.wdoc.stories[k]?.named;
-    if (n === undefined || seen.has(s.part)) return;
+    const story = view.wdoc.stories[k];
+    if (story === undefined || seen.has(s.part)) return;
     seen.add(s.part);
-    const prints: Print[] = [];
+    const n = story.named;
     const follows =
       s.scope === "body"
         ? followingReferences(n, relationshipsOf(state.doc, s.part))
         : new Set<number>();
-    blocks(n, n.t.root, prints, fresh, apart, follows);
-    out.push({ scope: s.scope, part: s.part, prints });
+    const printsOf = (piece: Piece): Print[] => {
+      const prints: Print[] = [];
+      block(n, piece.at, prints, fresh, apart, follows);
+      return prints;
+    };
+    out.push({ scope: s.scope, part: s.part, pieces: piecesOf(n, story.blocks), printsOf });
   });
   return out;
+}
+
+/** Each story's prints, in the view's story order. */
+export const storyPrints = (state: DocState): StoryPrint[] =>
+  storyPieces(state).map((s) => ({ scope: s.scope, part: s.part, prints: s.pieces.flatMap(s.printsOf) }));
+
+/**
+ * The prints of two drafts of a story, the first of the one with the first of the other and so on, but those of a block
+ * that stands in both as it was, which say the same.
+ */
+export function* printsBeside(was: StoryPieces, now: StoryPieces | undefined): Generator<readonly [Print | undefined, Print | undefined]> {
+  const [before, after] = [was.pieces, now?.pieces ?? []];
+  let [i, j] = [0, 0];
+  let [a, b]: [readonly Print[], readonly Print[]] = [[], []];
+  let [x, y] = [0, 0];
+  for (;;) {
+    if (x >= a.length && y >= b.length)
+      while (i < before.length && before[i]?.block !== null && before[i]?.block === after[j]?.block) [i, j] = [i + 1, j + 1];
+    while (x >= a.length && i < before.length) [a, x] = [was.printsOf(before[i++] as Piece), 0];
+    while (now !== undefined && y >= b.length && j < after.length) [b, y] = [now.printsOf(after[j++] as Piece), 0];
+    if (x >= a.length && y >= b.length) return;
+    yield [a[x++], b[y++]];
+  }
 }

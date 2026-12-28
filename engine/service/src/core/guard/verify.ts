@@ -7,7 +7,7 @@ import type { DocState, EffectDiff, FormatEffect, OpEffect } from "@agentic-offi
 import { shownFields } from "@agentic-office/contracts/marks";
 import { atOnce, type Steps } from "@agentic-office/contracts/turns";
 import type { AnchorId } from "@agentic-office/types";
-import { AnchorMapMismatch, bindAnchors, type BoundDoc } from "../anchors/bind.ts";
+import { AnchorMapMismatch, bindAnchors, blocksOf, inOrder, type BoundDoc } from "../anchors/bind.ts";
 import { keyedNotes } from "../anchors/note-names.ts";
 import { commentDiffs } from "./comments.ts";
 import { formatProblem } from "./format.ts";
@@ -21,9 +21,7 @@ type Expected =
   | { readonly k: "same"; readonly text: string; readonly sig: string; readonly loose: boolean }
   | { readonly k: "changed" | "inserted"; readonly text: string }
   | { readonly k: "formatted"; readonly text: string; readonly formats: readonly FormatEffect[] }
-  | { readonly k: "deleted" }
-  /** It shows after the write the very body it showed before. */
-  | { readonly k: "still"; readonly block: ViewBlock };
+  | { readonly k: "deleted" };
 
 /** What a block shows besides its text, which an operation on another block must not change. Computed labels,
  * pending changes and places are left out: they follow from blocks elsewhere. Its comments are judged against the
@@ -66,30 +64,13 @@ export function signature(b: ViewBlock, loose = false): string {
 
 const textOf = (b: ViewBlock): string => shownText(b.body);
 
-function blocksOf(bound: BoundDoc): Map<AnchorId, ViewBlock> {
-  const out = new Map<AnchorId, ViewBlock>();
-  for (const s of bound.stories)
-    s.story.blocks.forEach((b, i) => out.set(s.anchors[i] ?? ("" as AnchorId), b));
-  return out;
-}
-
-/** Each block's table, by anchor: a table's own, a row's or a cell's, or a cell paragraph's. */
-function tableOf(bound: BoundDoc): Map<AnchorId, AnchorId> {
-  const out = new Map<AnchorId, AnchorId>();
-  for (const s of bound.stories)
-    s.story.blocks.forEach((b, i) => {
-      const body = b.body;
-      const at =
-        body.k === "row" || body.k === "cell"
-          ? body.table
-          : body.k === "text"
-            ? (body.cell?.table ?? -1)
-            : -1;
-      const own = s.anchors[i];
-      const table = s.anchors[at];
-      if (own !== undefined && table !== undefined) out.set(own, table);
-    });
-  return out;
+/** The table a block is in, by their anchors: a row's or a cell's, or a cell paragraph's. */
+function tableOf(bound: BoundDoc, anchor: AnchorId): AnchorId | undefined {
+  const at = bound.at.get(anchor);
+  const s = at === undefined ? undefined : bound.stories[at.story];
+  const body = s?.story.blocks[at?.block ?? -1]?.body;
+  if (body?.k === "row" || body?.k === "cell") return s?.anchors[body.table];
+  return body?.k === "text" ? s?.anchors[body.cell?.table ?? -1] : undefined;
 }
 
 /**
@@ -98,6 +79,7 @@ function tableOf(bound: BoundDoc): Map<AnchorId, AnchorId> {
  */
 function under(bound: BoundDoc, anchors: ReadonlySet<AnchorId>): AnchorId[] {
   const out: AnchorId[] = [];
+  if (anchors.size === 0) return out;
   for (const s of bound.stories) {
     const gone = s.story.blocks.flatMap((b, i) =>
       anchors.has(s.anchors[i] ?? ("" as AnchorId)) ? [b.path] : [],
@@ -113,32 +95,45 @@ function under(bound: BoundDoc, anchors: ReadonlySet<AnchorId>): AnchorId[] {
   return out;
 }
 
-/** Whether a block shows after the write the very body it showed before, with no object whose number or name may differ. */
-const isStill = (b: ViewBlock, now: ViewBlock | undefined): boolean =>
-  now !== undefined && now.body === b.body && now.kind === b.kind && !textOf(b).includes("⟦");
+/** The blocks an effect names of the draft before it, or of the write. */
+const namedIn = (e: OpEffect): Set<AnchorId> =>
+  new Set([
+    ...(e.reshaped ?? []).map((r) => r.anchor),
+    ...(e.copied ?? []).flatMap((c) => c.anchors),
+    ...(e.made ?? []).map((m) => m.anchor),
+    ...[...e.changed, ...e.inserted, ...e.deleted, ...e.formatted].map((x) => x.anchor),
+    ...e.comments.flatMap((c) => [...(c.block === null ? [] : [c.block]), ...(c.gone ?? [])]),
+  ]);
+
+/** The blocks whose text can name another note after the write, though they show what they showed. */
+const noted = (before: BoundDoc, after: BoundDoc): Set<AnchorId> =>
+  [before, after].every((x) => x.view.wdoc.noteNumbers.size === 0)
+    ? new Set()
+    : new Set([...blocksOf(before)].flatMap(([anchor, b]) => (textOf(b).includes("⟦") ? [anchor] : [])));
 
 /**
- * What each block of `before` should read after the write. `key` names each note token's note alike before and after
- * the write, not by its number or its id (anchors/note-names.ts).
+ * What each block of `before` should read after the write, but for those that nothing names and that `after` shows as
+ * they were. `key` names each note token's note alike before and after the write, not by its number or its id
+ * (anchors/note-names.ts).
  */
 function expectations(
   before: BoundDoc,
   effect: OpEffect,
   key: (text: string) => string,
-  now: ReadonlyMap<AnchorId, ViewBlock>,
+  after: BoundDoc,
 ): Map<AnchorId, Expected> {
   const out = new Map<AnchorId, Expected>();
   const text = (b: ViewBlock): string => key(textOf(b));
   const reshaped = new Set((effect.reshaped ?? []).map((r) => r.anchor));
-  const tables = tableOf(before);
-  const blocks = blocksOf(before);
-  for (const [anchor, b] of blocks) {
-    if (!reshaped.has(anchor) && isStill(b, now.get(anchor))) {
-      out.set(anchor, { k: "still", block: b });
-      continue;
-    }
+  const [blocks, now, notes] = [blocksOf(before), blocksOf(after), noted(before, after)];
+  const deleted = new Set(effect.deleted.map((d) => d.anchor));
+  const inside = under(before, deleted);
+  const named = new Set([...namedIn(effect), ...inside]);
+  for (const anchor of inOrder(before, [...named, ...notes, ...blocks.against(now).map(([a]) => a)])) {
+    const [b, is] = [blocks.get(anchor) as ViewBlock, now.get(anchor)];
+    if (!named.has(anchor) && is?.body === b.body && is.kind === b.kind && !notes.has(anchor)) continue;
     // A reshaped table, row or cell keeps only its text; every other block of its table keeps all but its place.
-    const loose = reshaped.has(tables.get(anchor) ?? ("" as AnchorId));
+    const loose = reshaped.has(tableOf(before, anchor) ?? ("" as AnchorId));
     out.set(
       anchor,
       reshaped.has(anchor)
@@ -160,8 +155,7 @@ function expectations(
   // A block moved whole reads as it did where it stood.
   for (const i of effect.inserted)
     if (i.moved !== true) out.set(i.anchor, { k: "inserted", text: key(i.text) });
-  const deleted = new Set(effect.deleted.map((d) => d.anchor));
-  for (const a of [...deleted, ...under(before, deleted)]) out.set(a, { k: "deleted" });
+  for (const a of [...deleted, ...inside]) out.set(a, { k: "deleted" });
   for (const f of effect.formatted) {
     const was = out.get(f.anchor);
     const formats = was?.k === "formatted" ? [...was.formats, f] : [f];
@@ -191,7 +185,6 @@ function judge(
   textOf: (b: ViewBlock) => string,
   sheet: StyleSheet,
 ): EffectDiff | null {
-  if (want.k === "still") return null;
   if (want.k === "deleted")
     return got === undefined
       ? null
@@ -264,15 +257,16 @@ export function* verifySteps(before: DocState, reopened: DocState, effect: OpEff
   // A form field an op types reads as it shows once made.
   const was = (text: string): string => noteWas(shownFields(text));
   const now = (text: string): string => noteNow(shownFields(text));
-  const got = blocksOf(a);
+  const [had, got] = [blocksOf(b), blocksOf(a)];
   yield;
-  const want = expectations(b, effect, was, got);
+  const want = expectations(b, effect, was, a);
   yield;
   let texts: ReadonlyMap<string | null, AnchorId[]> | null = null;
   const byText = (text: string): readonly AnchorId[] => {
-    texts ??= Map.groupBy(want.keys(), (anchor) => {
-      const w = want.get(anchor) as Expected;
-      return w.k === "deleted" ? null : w.k === "still" ? was(textOf(w.block)) : w.text;
+    texts ??= Map.groupBy([...had.keys(), ...[...want.keys()].filter((anchor) => !had.has(anchor))], (anchor) => {
+      const [w, block] = [want.get(anchor), had.get(anchor)];
+      if (w !== undefined) return w.k === "deleted" ? null : w.text;
+      return block === undefined ? null : was(textOf(block));
     });
     return texts.get(text) ?? [];
   };
@@ -282,8 +276,8 @@ export function* verifySteps(before: DocState, reopened: DocState, effect: OpEff
     const d = judge(anchor, w, got.get(anchor), byText, (x) => now(textOf(x)), a.view.wdoc.sheet);
     if (d !== null) out.push(d);
   }
-  for (const [anchor, block] of got)
-    if (!want.has(anchor))
+  for (const [anchor, block, before] of got.against(had))
+    if (block !== undefined && before === undefined && !want.has(anchor))
       out.push({
         anchor,
         what: "block_unexpected",
@@ -291,8 +285,9 @@ export function* verifySteps(before: DocState, reopened: DocState, effect: OpEff
       });
   const deleted = new Set(effect.deleted.map((d) => d.anchor));
   out.push(...commentDiffs(b, a, effect, new Set([...deleted, ...under(b, deleted)])));
-  out.push(...widthDiffs(b, a, effect, tableOf(a)));
-  for (const e of reopened.anchors.entries)
+  out.push(...widthDiffs(b, a, effect, (anchor) => tableOf(a, anchor)));
+  // Where there are as many entries as blocks, each names one.
+  for (const e of reopened.anchors.entries.length === got.size ? [] : reopened.anchors.entries)
     if (!got.has(e.anchor) && !want.has(e.anchor))
       out.push({
         anchor: e.anchor,

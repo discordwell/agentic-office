@@ -2,11 +2,11 @@
 // references, unclosed markers and unbound prefixes. The revisions are the registry's (core/revisions/registry). A check states only what the
 // draft has and the base lacks, so a defect the file arrived with is never charged to the turn.
 import type { CheckStatement, OpenDocument } from "@agentic-office/contracts";
-import { atOnce, type Steps } from "@agentic-office/contracts/turns";
+import type { Steps } from "@agentic-office/contracts/turns";
 import type { PartName } from "@agentic-office/types";
 import { REVISION_ELEMENTS } from "../revisions/registry/index.ts";
 import { packageParts, relationshipsOf, type PackagePart } from "../opc/index.ts";
-import { attr, namedSteps, tally, type Named } from "../wml/index.ts";
+import { attr, factsBetween, namedSteps, nameElements, tally, type Facts, type Named } from "../wml/index.ts";
 import { attributesOf, tagName } from "../xml/index.ts";
 
 export interface Scan {
@@ -68,7 +68,7 @@ const PAIRS: ReadonlyMap<string, string> = new Map([
 const FIELD: Readonly<Record<string, string>> = { begin: "open|field|", end: "close|field|" };
 
 /** What an element says for the scan, its id last, which may hold any sign: "id|para|0A1B2C3D". */
-const facts = tally((n, i, say) => {
+const saidBy: Facts = (n, i, say) => {
   const name = n.name[i] ?? "";
   if (hasUnbound(n, i, false)) say("unbound");
   if (hasUnbound(n, i, true)) say("unbound|any");
@@ -92,13 +92,13 @@ const facts = tally((n, i, say) => {
   if (pair !== undefined) say(`${pair}|${attr(n, i, "w", "id") ?? ""}`);
   const field = name === "w:fldChar" ? FIELD[attr(n, i, "w", "fldCharType") ?? ""] : undefined;
   if (field !== undefined) say(field);
-});
+};
+const facts = tally(saidBy);
 
-function* scanPart(doc: OpenDocument, { name: part, contentType }: PackagePart, n: Named, into: MutableScan): Steps<void> {
+function scanPart(doc: OpenDocument, { name: part, contentType }: PackagePart, all: Told, only: ReadonlySet<string> | null, into: MutableScan): void {
   const rels = new Set(relationshipsOf(doc, part).map((r) => r.id));
-  const all = yield* facts.steps(n);
   if (all.has(ANY_XML.test(contentType ?? "") ? "unbound|any" : "unbound")) into.unbound.add(part);
-  for (const [fact, times] of all) {
+  for (const [fact, times] of only === null ? all : [...only].flatMap((f) => (all.has(f) ? [[f, all.get(f) ?? 0] as const] : []))) {
     const at = fact.indexOf("|");
     const [what, of] = [fact.slice(0, at), fact.slice(at + 1)];
     if (what === "id") count(into.ids, of, times);
@@ -116,11 +116,46 @@ interface MutableScan {
   readonly outOfRange: Set<string>;
 }
 
-export const scan = (doc: OpenDocument): Scan => cache.get(doc) ?? atOnce(scanSteps(doc));
+/** What a part's elements say, each with how often. */
+type Told = ReadonlyMap<string, number>;
+const told = (doc: OpenDocument): { readonly part: PackagePart; readonly n: Named }[] =>
+  packageParts(doc).flatMap((part) => (part.xml === null || part.name.endsWith(".rels") ? [] : [{ part, n: nameElements(part.xml.tokens) }]));
 
-/** As scan, in steps. */
-export function* scanSteps(doc: OpenDocument): Steps<Scan> {
-  const hit = cache.get(doc);
+/** The facts that one part, or none, says more or less often than another. */
+function between(a: Named | undefined, b: Named | undefined): Iterable<string> {
+  const known = a === undefined || b === undefined ? null : factsBetween(saidBy, a, b);
+  if (known !== null) return known;
+  const [x, y] = [a, b].map((n): Told => (n === undefined ? new Map() : facts(n))) as [Told, Told];
+  return new Set([...x.keys(), ...y.keys()].filter((fact) => x.get(fact) !== y.get(fact)));
+}
+/** A start's fact and its end's: whether a marker is closed hangs on both. */
+const ends = (fact: string): readonly string[] => {
+  const of = fact.slice(fact.indexOf("|") + 1);
+  return /^(?:open|close)\|/u.test(fact) ? [`open|${of}`, `close|${of}`] : [fact];
+};
+
+/** What a part of one package says otherwise, or more or less often, than the same part of the other: all the rest scans alike. */
+export function factsApart(base: OpenDocument, draft: OpenDocument): Set<string> {
+  const out = new Set<string>();
+  const was = new Map(told(base).map((x) => [x.part.name, x.n]));
+  const now = new Map(told(draft).map((x) => [x.part.name, x.n]));
+  for (const name of new Set([...was.keys(), ...now.keys()])) {
+    const [a, b] = [was.get(name), now.get(name)];
+    const [r, s] = [base, draft].map((doc) => relationshipsOf(doc, name).map((x) => x.id).join("\n"));
+    for (const fact of between(a, b)) for (const f of ends(fact)) out.add(f);
+    if (r !== s) for (const n of [a, b]) for (const fact of n === undefined ? [] : facts(n).keys()) if (fact.startsWith("rel|")) out.add(fact);
+  }
+  return out;
+}
+
+/** Counts what the elements of a package's parts say, in steps, for the scans of it. */
+export function* scanSteps(doc: OpenDocument): Steps<void> {
+  for (const part of packageParts(doc)) if (part.xml !== null && !part.name.endsWith(".rels")) yield* facts.steps(yield* namedSteps(part.xml.tokens));
+}
+
+/** `only`: the facts to scan for, all of them where it is null. */
+export function scan(doc: OpenDocument, only: ReadonlySet<string> | null = null): Scan {
+  const hit = only === null ? cache.get(doc) : undefined;
   if (hit !== undefined) return hit;
   const out: MutableScan = {
     ids: new Map(),
@@ -129,10 +164,7 @@ export function* scanSteps(doc: OpenDocument): Steps<Scan> {
     unbound: new Set(),
     outOfRange: new Set(),
   };
-  for (const part of packageParts(doc)) {
-    if (part.xml === null || part.name.endsWith(".rels")) continue;
-    yield* scanPart(doc, part, yield* namedSteps(part.xml.tokens), out);
-  }
-  cache.set(doc, out);
+  for (const { part, n } of told(doc)) scanPart(doc, part, facts(n), only, out);
+  if (only === null) cache.set(doc, out);
   return out;
 }

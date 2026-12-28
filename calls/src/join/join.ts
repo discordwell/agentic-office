@@ -22,7 +22,7 @@ export async function joinWord({ base, theirs, now }: Versions, options: JoinOpt
   if (!(date instanceof Date) || Number.isNaN(date.getTime())) return refusal("date_unread", "`date` is a Date.");
   if (only !== undefined && !(Array.isArray(only) && only.every((id) => typeof id === "string"))) return refusal("only_unread", "`only` is a list of the ids of changes.");
   const b = await laidOut(base);
-  const [t, n] = [await laidOut(theirs, b), await laidOut(now, b)];
+  const [t, n] = [await laidOut(theirs), await laidOut(now)];
   const refused: Refusal[] = [["base", b] as const, ["theirs", t] as const, ["now", n] as const].flatMap(([name, x]) => (x.ok ? [] : [{ ...x.refused, said: `\`${name}\`: ${x.refused.said}` }]));
   if (!b.ok || !t.ok || !n.ok) return { ok: false, refused };
   const [B, T, N] = [b.layout, t.layout, n.layout];
@@ -53,7 +53,7 @@ export async function joinWord({ base, theirs, now }: Versions, options: JoinOpt
   if (!made.ok) return refusal("not_joined", `The files could not be made one: ${made.why}. That is a fault of ao.`);
   const file = made.doc === null ? now : savePackage(made.doc);
   await giveWay();
-  const last = made.doc === null ? n : await laidOut(file, n);
+  const last = made.doc === null ? n : await laidOut(file);
   if (!last.ok) return refusal("not_joined", `The file made of the three does not open: ${last.refused.said} That is a fault of ao.`);
   const F = last.layout;
   const same = await paired(N, F);

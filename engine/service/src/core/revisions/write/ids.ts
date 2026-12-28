@@ -9,33 +9,37 @@ import { LazyXml, packageParts, type XmlPart } from "../../opc/index.ts";
 /** Any attribute whose local name is id, with an integer value: w:id, a bookmark's, a drawing's, under any prefix. */
 const ID_ATTRIBUTE = /(?:^|[\s<])(?:[A-Za-z_][\w.-]*:)?id\s*=\s*(["'])\s*(-?\d{1,15})\s*\1/g;
 
-const highest = (text: string): number => {
-  let max = 0;
-  for (const m of text.matchAll(ID_ATTRIBUTE)) max = Math.max(max, Number(m[2]));
-  return max;
-};
-const HIGHEST = new WeakMap<XmlPart, number>();
+/** How many times a text holds each id. */
+function count(into: Map<number, number>, text: string, by: 1 | -1): void {
+  for (const m of text.matchAll(ID_ATTRIBUTE)) {
+    const id = Number(m[2]);
+    const now = (into.get(id) ?? 0) + by;
+    if (now === 0) into.delete(id);
+    else into.set(id, now);
+  }
+}
+const IDS = new WeakMap<XmlPart, ReadonlyMap<number, number>>();
 
-/** The highest id of a part: that of the draft before, where it is still there, or one of the new text's. */
-function highestIn(xml: XmlPart): number {
-  const had = HIGHEST.get(xml);
+/** The ids of a part, each with how often it stands there: those of the draft before, less what is gone, and what is new. */
+function idsIn(xml: XmlPart): ReadonlyMap<number, number> {
+  const had = IDS.get(xml);
   if (had !== undefined) return had;
   const from = xml instanceof LazyXml ? xml.madeOf : null;
   const before = from?.was.deref();
-  let max: number | null = null;
-  if (from !== null && before !== undefined) {
+  const ids = new Map(before === undefined ? [] : idsIn(before));
+  if (from === null || before === undefined) count(ids, xml.text, 1);
+  else {
     // The text of a stretch goes on from a tag's end, as in the part.
-    const [was, gone, fresh] = [highestIn(before), ...[from.gone, from.fresh].map((x) => Math.max(0, ...x.map((t) => highest(`>${t}`))))];
-    if (gone !== was) max = Math.max(was, fresh ?? 0);
+    for (const t of from.gone) count(ids, `>${t}`, -1);
+    for (const t of from.fresh) count(ids, `>${t}`, 1);
   }
-  max ??= highest(xml.text);
-  HIGHEST.set(xml, max);
-  return max;
+  IDS.set(xml, ids);
+  return ids;
 }
 
 export function maxPackageId(doc: OpenDocument): number {
   let max = 0;
-  for (const part of packageParts(doc)) if (part.xml !== null) max = Math.max(max, highestIn(part.xml));
+  for (const part of packageParts(doc)) if (part.xml !== null) for (const id of idsIn(part.xml).keys()) max = Math.max(max, id);
   return max;
 }
 
