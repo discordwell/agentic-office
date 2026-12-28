@@ -68,6 +68,7 @@ export type DeckCapability =
 /** What a PDF refusal names: a write no served PDF tool does. */
 export type PdfCapability =
   | "rich_text_fill"
+  | "mark_colour"
   | "pdf_annotate"
   | "pdf_pages"
   | "pdf_assemble"
@@ -188,6 +189,7 @@ export const CapabilitySchema: Schema<Capability> = z.enum([
   "rotated_resize",
   "table_merge",
   "rich_text_fill",
+  "mark_colour",
   "pdf_annotate",
   "pdf_pages",
   "pdf_assemble",

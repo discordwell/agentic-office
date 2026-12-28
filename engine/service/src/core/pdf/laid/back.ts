@@ -6,6 +6,7 @@ import { dictOf, pdfRef, PDF_NULL, refOf, refParts, type PdfValue } from "../obj
 import { copier, type Written } from "../pages/copy.ts";
 import { treeNodes } from "../pages/page.ts";
 import { catalogOf, pageTree } from "../read/index.ts";
+import { popupsOf } from "../notes/page-annots.ts";
 import type { Building, LaidOp, LaidStep } from "./build.ts";
 
 type PutBack = LaidStep & { readonly note: Extract<LaidOp, { op: "put_back" }> };
@@ -35,9 +36,21 @@ export function putBack(b: Building, s: PutBack): string | null {
   const own = pageTree(from.doc)[mark.page];
   if (own !== undefined) pages.set(own.ref, page.ref);
   const byName = new Map(b.model.notes.flatMap((n) => (n.nm === null ? [] : [[n.nm, n.ref] as const])));
-  const refs = new Set(b.model.notes.map((n) => n.ref));
-  for (const a of all) if (a.ref !== null && a.ref !== popup) pages.set(a.ref, (a.nm === null ? undefined : byName.get(a.nm)) ?? (refs.has(a.ref) ? a.ref : null));
+  const refs = new Map(b.model.notes.map((n) => [n.ref, n.nm] as const));
+  const back = b.back.get(from.doc) ?? new Map<ObjRef, ObjRef>();
+  b.back.set(from.doc, back);
+  const hereOf = (ref: ObjRef, nm: string | null): ObjRef | null => {
+    const [known, name] = [back.get(ref), refs.get(ref)];
+    if (known !== undefined) return known;
+    if (name !== undefined && (name === nm || name === null || nm === null)) return ref;
+    return (nm === null ? undefined : byName.get(nm)) ?? null;
+  };
+  for (const a of all) if (a.ref !== null && a.ref !== popup) pages.set(a.ref, hereOf(a.ref, a.nm));
   pages.set(note.ref, self);
+  back.set(note.ref, self);
+  // It lies under what lay over it.
+  const same = all.filter((a) => a.page === mark.page);
+  const under = new Set(same.slice(same.indexOf(mark) + 1).flatMap((a) => (a.ref === null || a.ref === popup ? [] : (hereOf(a.ref, a.nm) ?? []))));
   const root = refOf(dictOf(from.doc.trailer)?.get("Root"));
   const c = copier(
     {
@@ -57,18 +70,17 @@ export function putBack(b: Building, s: PutBack): string | null {
   for (const o of [...out.values()].sort((x, y) => x.num - y.num)) b.changes.push({ ref: "new", value: o.value ?? PDF_NULL, why: "note" });
   const shown = popup === null ? null : c.held(popup);
   if (here === undefined) {
-    b.list(page.key, pdfRef(self), ...(shown === null ? [] : [pdfRef(shown)]));
+    b.list(page.key, [pdfRef(self), ...(shown === null ? [] : [pdfRef(shown)])], under);
     b.added.push({ op: s.op, ref: self, page: page.key, nm: mark.nm });
     return null;
   }
   // The one that is there gives way, its popup too, on whatever page it is.
-  const old = refOf(dictOf(b.doc.get(here.ref))?.get("Popup"));
-  if (old !== null) b.left.add(old);
+  for (const old of popupsOf(b.doc, b.model.pages.find((p) => p.key === here.page), here.ref)) b.left.add(old);
   if (here.page !== page.key) {
     b.left.add(here.ref);
-    b.list(page.key, pdfRef(here.ref));
+    b.list(page.key, [pdfRef(here.ref)], under);
   }
-  if (shown !== null) b.list(page.key, pdfRef(shown));
+  if (shown !== null) b.list(page.key, [pdfRef(shown)]);
   b.changes.push({ ref: here.ref, value: now, why: "relay" });
   return null;
 }

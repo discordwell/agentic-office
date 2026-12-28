@@ -2,11 +2,11 @@
 // older picture's v:shape, and on the picture inside (pic:cNvPr) where that said the same. Direct in either mode: Word
 // does not track an alt text. The block's text takes the picture's new token, and the write is a declared construct.
 import { altLabel, altOf } from "@agentic-office/contracts/marks";
-import { layoutOf } from "../ops/layout.ts";
+import { layoutOf, type AtomSeg } from "../ops/layout.ts";
 import { atomToken } from "../projection/coverage.ts";
 import { shownText } from "../projection/box-words.ts";
-import type { Named } from "../wml/index.ts";
-import { descendant } from "../wml/objects.ts";
+import type { Named, WDoc, WPara } from "../wml/index.ts";
+import { descendant, vmlShape } from "../wml/objects.ts";
 import {
   attributesOf,
   decodeAttribute,
@@ -37,7 +37,7 @@ const valueOf = (n: Named, el: number, name: string): string => {
 function splicesOf(n: Named, { el }: PicturePiece, alt: string): XmlSplice[] {
   const docPr = descendant(n, el, "wp:docPr");
   if (docPr < 0) {
-    const shape = descendant(n, el, "v:shape");
+    const shape = vmlShape(n, el);
     return shape < 0 ? [] : [attributeSplice(n, shape, "alt", alt)].filter((s) => s !== null);
   }
   const had = valueOf(n, docPr, "descr");
@@ -52,14 +52,16 @@ function splicesOf(n: Named, { el }: PicturePiece, alt: string): XmlSplice[] {
   ].filter((s) => s !== null);
 }
 
+/** The tokens of a paragraph's pictures in its match text, in reading order. */
+export const pictureAtoms = (para: WPara, wdoc: WDoc, n: Named): readonly AtomSeg[] =>
+  (layoutOf(para, wdoc, (el) => n.name[el] === "w:t")?.segments ?? []).flatMap((x) => (x.k === "atom" && altOf(x.token) !== null ? [x] : []));
+
 export function writeAlt(s: ConstructState, plan: AltPlan): void {
   const { n, para, picture, target } = plan;
   s.host.part(target.story.story.part).splices.push(...splicesOf(n, picture, plan.alt));
   const token = (alt: string): string => atomToken(`${picture.label}, ${altLabel(alt)}`);
   const [was, now] = [token(picture.alt), token(plan.alt)];
-  const layout = para === null ? null : layoutOf(para, s.host.wdoc, (el) => n.name[el] === "w:t");
-  const pictures = layout?.segments.filter((x) => x.k === "atom" && altOf(x.token) !== null);
-  const seg = pictures?.[plan.nth - 1];
+  const seg = para === null ? undefined : pictureAtoms(para, s.host.wdoc, n)[plan.nth - 1];
   s.region(
     target.anchor,
     plan.op,

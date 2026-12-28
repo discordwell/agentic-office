@@ -2,6 +2,7 @@
 // all plain data. First what every format has, then Word's own; the others' are in book, deck and pdf.
 
 import type { RevisionKind } from "@agentic-office/contracts";
+import type { Chart, Head, ObjectEdit, Picture, Style } from "./objects/types.ts";
 import type {
   BookChange,
   BookChanged,
@@ -35,6 +36,8 @@ import type {
   PdfLine,
   PdfReading,
 } from "./pdf/types.ts";
+
+export type * from "./objects/types.ts";
 
 /** Found from the bytes, whatever the file is called. It tells the answers of `read` and `change` apart. */
 export type Format = "word" | "workbook" | "deck" | "pdf";
@@ -293,10 +296,14 @@ export interface WordLine extends LineBase {
    * `text`: Word counts a clause that is struck until its change is accepted. `text` has the number it will have then.
    */
   readonly numberNow?: string;
+  /** The name of its paragraph's style, as Word shows it; null for a table, a row and an object. */
+  readonly style: string | null;
   readonly pending: readonly Pending[];
   readonly comments: readonly Comment[];
   /** The fields its text shows, in their order, also those in a text box or a control that is one line. */
   readonly fields: readonly Field[];
+  readonly pictures: readonly Picture[];
+  readonly charts: readonly Chart[];
 }
 
 /** A section's pages, in points. */
@@ -308,6 +315,9 @@ export interface Section {
   readonly height: number;
   readonly margins: { readonly top: number; readonly right: number; readonly bottom: number; readonly left: number };
   readonly columns: number;
+  /** The number its first page shows; null where its numbers go on from the section before's. */
+  readonly numbersFrom: number | null;
+  readonly heads: readonly Head[];
 }
 
 export interface WordFacts {
@@ -325,6 +335,8 @@ export interface WordFacts {
   /** The language of its words, as "en-GB"; null where the file names none. */
   readonly language: string | null;
   readonly sections: readonly Section[];
+  /** The paragraph styles that the file's paragraphs have, the most used first. */
+  readonly styles: readonly Style[];
 }
 
 export interface WordReading extends ReadingBase {
@@ -369,7 +381,8 @@ export type WordEdit =
    * The field of this id takes a value for its kind: words, one of its choices, true or false for a tick, a number, or
    * a date as "2027-03-02" or in words, which the field writes in its own pattern. "" empties it.
    */
-  | { readonly field: string; readonly value: string | number | boolean };
+  | { readonly field: string; readonly value: string | number | boolean }
+  | ObjectEdit;
 
 export interface ReadOptions {
   /**
@@ -421,10 +434,11 @@ export interface WordChange extends ChangeBase {
    */
   readonly pending: string | null;
   /**
-   * "format": the line shows the same words, and their look, a picture's size or where a link leads changed. "moved":
+   * "format": the line shows the same words, and their look, a picture, a chart or where a link leads changed. "moved":
    * the line stands elsewhere, with the same words or others. "commented", "answered" and so on: a comment or an answer on
-   * the line, which `comment` names; `was` and `now` are its words. "pages": the paper, margins or columns of the section
-   * that the line ends. "style": a style's look. "moved" with a `comment`: that stands on other words, which `what` says.
+   * the line, which `comment` names; `was` and `now` are its words. "pages": the paper, margins, columns or page numbers
+   * of the section that the line ends. "style": a style's look, which `what` says, or a style new to the file or gone from
+   * it; `was` and `now` are its name. "moved" with a `comment`: that stands on other words, which `what` says.
    */
   readonly kind: "text" | "added" | "removed" | "moved" | "format" | "accepted" | "rejected" | CommentKind | "pages" | "style";
   /** Of a change of a comment or an answer, its id in the newer file; for one that is gone, in the older. */
@@ -438,12 +452,14 @@ export interface WordChange extends ChangeBase {
   /** The line in the older file, its paragraph and its place there; null for an added one. */
   readonly oldLine: string | null;
   readonly oldPara: string | null;
+  /** The part that `oldAt` counts in: a program that writes a file anew can give a header another name. */
+  readonly oldPartName: string | null;
   readonly oldAt: number | null;
   /** Of an added or a moved line, the line of the newer file that it stands after; null for the first of its part. */
   readonly after?: string | null;
   /** Where several edits by words changed the line: all of them, of which `edit` is the first. */
   readonly edits?: readonly number[];
-  /** What changed where the two texts do not show it, as "12 pt before → 6 pt before". */
+  /** What changed where the two texts do not show it, as "12 pt before → 6 pt before", "picture 200 × 100 pt → 300 × 150 pt" or `chart "Boats": North Q1 120 → 135`. */
   readonly what?: string;
   /**
    * The w:id of each tracked change in the file that makes it; none for a direct one and for a comment's. A moved line's
@@ -481,8 +497,6 @@ export interface WordChanged extends ChangedBase {
 
 /** Where a stretch of paragraphs of a cut stands in the file it was cut from: those of one line, or of one row or table. */
 export interface Place {
-  /** The line, by its name in the long file. */
-  readonly line: string;
   /** The XML part, the same in both files. */
   readonly partName: string;
   /** The number of its first paragraph in the long file, as a `WordLine.at` counts. */
@@ -507,6 +521,8 @@ export interface Places {
    * in a list of their own, which goes on at their number. `list` is its w:numId, `of` that of the file's list.
    */
   readonly lists: readonly { readonly list: number; readonly of: number }[];
+  /** The section of the long file, from 0, that each section of the cut is; null for one of the cut's own. */
+  readonly sections: readonly (number | null)[];
 }
 
 /** A small Word file of some lines of a long one. */

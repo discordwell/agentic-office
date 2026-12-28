@@ -52,7 +52,9 @@ export async function wordNew({ like, text = "", language, author, now = new Dat
   if (!file.ok) return { ok: false, refused: [file.refused] };
   const [line] = (await linesOf(file.file)).lines.filter((l) => l.part === "body");
   if (line === undefined) throw new Error("a new file has no line to write on");
-  const made = await changeWord(start, [{ line: line.line, text }], { author: author ?? NOBODY, tracked: false, onlyAsked: false, now }, from);
+  // A table in the place of the empty line would take that line's look: it goes after it, and the line goes.
+  const edits = text.startsWith("|") ? [{ after: line.line, text }, { remove: line.line }] : [{ line: line.line, text }];
+  const made = await changeWord(start, edits, { author: author ?? NOBODY, tracked: false, onlyAsked: false, now }, from);
   if (!made.ok) return { ok: false, refused: made.refused.map((r) => ({ ...r, edit: null })) };
   return { ok: true, format: "word", file: made.file, notes: made.notes };
 }

@@ -3,6 +3,7 @@
 import type { FileId, ListedPage, ObjRef, PageTurn } from "@agentic-office/types";
 import type { FormOwn, ObjectDoc } from "../objects/index.ts";
 import { pageTree, type PageNode } from "../read/index.ts";
+import type { About } from "./about.ts";
 
 export interface PagesSource {
   /** The name a receipt gives it: the file's name. */
@@ -12,6 +13,8 @@ export interface PagesSource {
   readonly form?: FormOwn;
   /** A new page with nothing on it (blank.ts), which no receipt names as a file. */
   readonly blank?: true;
+  /** A bookmark of this title leads to its first page, and its own bookmarks stand under that. */
+  readonly bookmark?: string;
 }
 
 export interface PagesInput {
@@ -19,6 +22,8 @@ export interface PagesInput {
   readonly own: PagesSource | null;
   readonly attached: ReadonlyMap<FileId, PagesSource>;
   readonly pages: readonly ListedPage[];
+  /** What a new file says of itself; left out, what its first file says. */
+  readonly about?: About;
 }
 
 /** `at`: the listed page's index. */

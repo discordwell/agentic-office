@@ -53,7 +53,7 @@ export function objectDoc(
     const { num, gen } = refParts(ref);
     if (decrypted !== null) return decrypted.values.get(num) ?? null;
     const entry = chain.repaired ? undefined : chain.live.get(num)?.entry;
-    return entry?.kind === "n" ? atOffset(num, gen, entry.at) : bodies.get(num, gen);
+    return entry?.kind === "n" && bodies.own !== true ? atOffset(num, gen, entry.at) : bodies.get(num, gen);
   };
   /** An encrypted file's object sealed under its key as written; a plain file's as it is. */
   const seal =

@@ -23,7 +23,7 @@ export type Held =
       readonly date: string;
       readonly text: string;
       readonly settled: boolean;
-      readonly answers: number;
+      readonly answers: readonly { readonly author: string; readonly date: string; readonly text: string }[];
     })
   /**
    * A place to fill in that nobody has filled, by its name: a field that shows its hint or nothing, a merge field, or a
@@ -56,7 +56,13 @@ export type Held =
    * What the file's bytes hold and no page shows: words or a picture that somebody took out, the part of a picture that
    * was cut off, a picture of the first page as it was, the other sheets of the workbook behind a chart. `in` says where.
    */
-  | (HeldBase & { readonly kind: "left_in_file"; readonly text: string; readonly in: string });
+  | (HeldBase & { readonly kind: "left_in_file"; readonly text: string; readonly in: string })
+  /** A whole file inside it, as a workbook behind a table: what that one holds is not told here. `file`: its part's name. */
+  | (HeldBase & { readonly kind: "embedded"; readonly file: string })
+  /** Programs of its own, which run when somebody allows them. */
+  | (HeldBase & { readonly kind: "macros" })
+  /** A digital signature, which holds for these very bytes. */
+  | (HeldBase & { readonly kind: "signature" });
 
 export type HeldKind = Held["kind"];
 /** What a place to fill in is: a content control or older form field, a merge field, or a mark typed as words. */
