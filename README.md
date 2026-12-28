@@ -399,7 +399,8 @@ so. A list that the file has is not made twice. One that no longer shows what it
 `contents_left`; `onlyAsked: false` brings it up to date with the edits of a call.
 
 A footnote or an endnote, the first of a file too, is an edit of its own. Its mark goes after the words `on` of the line,
-as the other edits leave them, or after all its words, and Word's numbers count on from it:
+as the other edits leave them, or after all its words, and Word's numbers count on from it. It looks as most notes of
+the file do:
 
 ```js
 await change(file, [
@@ -409,7 +410,8 @@ await change(file, [
 ```
 
 The words of a note have a line among the file's, "[^1]: In *winter*, two.", and are changed there as any others. A note
-goes when its mark is left out of the line it stands on.
+goes when its mark is left out of the line it stands on, or its first line is taken out. A paragraph is not added to a
+note that is there: a new note takes its place.
 
 An edit that cannot be made refuses the whole call, and the answer says which edit, with a code and a sentence. With
 `allOrNothing: false` the others are written. With `onlyAsked: false` a call also does what `ao save` does for an agent
