@@ -1,5 +1,6 @@
 // make: a new file out of what others hold, its maker found by what is asked.
 import type { Refused } from "../types.ts";
+import { cleanCopy } from "./copy.ts";
 import { wordFilled } from "./filled.ts";
 import { wordJoined } from "./joined.ts";
 import { wordNew } from "./new-word.ts";
@@ -20,6 +21,7 @@ export function make(ask: WordNew | BookNew | DeckNew): Promise<MadeBase | Refus
 export async function make(ask: MakeAsk): Promise<Made | Refused> {
   if ("fill" in ask) return wordFilled(ask);
   if ("parts" in ask) return wordJoined(ask);
+  if (ask.as === "copy") return cleanCopy(ask);
   if (ask.as === "word" && !("from" in ask)) return wordNew(ask);
   return notServed(`this kind of file (${ask.as})`);
 }

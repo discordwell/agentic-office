@@ -60,7 +60,7 @@ type Condition = Extract<Place, { k: "if" }>;
 const isList = (v: PlaceValue | readonly ListRow[]): v is readonly ListRow[] => Array.isArray(v);
 
 /** Whether a place nobody gave a value for is still to be filled in. */
-function isBare(n: Named, p: Place): boolean {
+export function isBare(n: Named, p: Place): boolean {
   if (p.k === "merge" || p.k === "if") return true;
   if (p.k === "typed") return marksIn(p.mark).some(isOpen);
   if (isTick(p)) return false;
