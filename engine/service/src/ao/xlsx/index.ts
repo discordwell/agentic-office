@@ -59,7 +59,6 @@ export { formatCalls } from "./format-calls.ts";
 export { offListLines } from "./lists.ts";
 export { xlsxGuide } from "./guide.ts";
 export { sheetPath } from "./sheet-path.ts";
-export { tablesIn } from "./side-lists.ts";
 export { writtenAgain } from "./inserted.ts";
 export { columnPut, newColumns } from "./new-column.ts";
 export { otherHeading } from "./other-heading.ts";

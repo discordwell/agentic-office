@@ -4,12 +4,11 @@
 // one filled cell are headings, and a region's header and totals are not data rows. A row that shares its label's
 // column alone with them and fills one none of them fills is of another kind, as a form's label and figure under its
 // table, and is not held to them. Of two tables side by side each has its own rows.
-import { isFilled, regionsOf } from "../../core/regions/index.ts";
+import { isFilled, regionsOf, tablesIn } from "../../core/regions/index.ts";
 import type { Region, SheetModel, WorkbookModel } from "../../core/sml/index.ts";
 import { columnLetters, formatA1, parseA1 } from "@agentic-office/types";
 import { anchored, placed } from "./changed.ts";
 import type { SheetEdit } from "./edits.ts";
-import { tablesIn } from "./side-lists.ts";
 
 /** The rows of one sheet the save wrote, as the save leaves the sheet. `edits` are that sheet's. */
 function rowsWritten(edits: readonly SheetEdit[]): Set<number> {

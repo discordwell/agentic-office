@@ -226,6 +226,8 @@ export interface BookChange extends ChangeBase {
   /** What those cells held in the file given, and what they hold in the file given back. */
   readonly held: readonly BookCell[];
   readonly holds: readonly BookCell[];
+  /** The list that a new row or cell is in, by its cells in the newer file, "Hires!A1:E9", as `into` takes it; left out for one in none, or in several side by side. */
+  readonly list?: string;
   /** The cell's formula has no value in the file given back, and why. Excel works it out as it opens the file. */
   readonly empty?: Reason;
 }

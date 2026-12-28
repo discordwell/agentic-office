@@ -1,7 +1,6 @@
 // The lists of a sheet: its Excel tables, and rows under headings that are no table.
-import { isCounted, isFilled, regionsOf, shownText, TOTAL_LABEL } from "@agentic-office/service/core/regions";
+import { isCounted, isFilled, regionsOf, shownText, tablesIn, TOTAL_LABEL } from "@agentic-office/service/core/regions";
 import type { Region, SheetModel, TableModel, WorkbookModel } from "@agentic-office/service/core/sml";
-import { tablesIn } from "@agentic-office/service/ao/xlsx";
 import { columnLetters, type Area } from "@agentic-office/types";
 import { addressOf, cellsSaid, meets, type Place } from "./address.ts";
 import type { BookList } from "./types.ts";

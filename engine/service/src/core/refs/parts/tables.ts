@@ -61,7 +61,7 @@ const dataOf = (x: TableModel): { first: number; last: number } => ({
 
 /** Rows inserted right under the table, or those there already that join it. */
 const underIt = (x: TableModel, c: HolderChange): boolean =>
-  c.at === x.range.bottom + 1 || (inPlace(c) && growsIn(x.range.left, x.range.right, c));
+  growsIn(x.range.left, x.range.right, c) && (c.at === x.range.bottom + 1 || inPlace(c));
 
 function rowsMoved(x: TableModel, c: HolderChange): Moved {
   const r = x.range;

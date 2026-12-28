@@ -5,9 +5,8 @@
 import { FAINT } from "@agentic-office/contracts";
 import { formatA1, type Area } from "@agentic-office/types";
 import { printEstimate, runsTo } from "../../core/printing/index.ts";
-import { isFilled } from "../../core/regions/index.ts";
+import { isFilled, tablesIn } from "../../core/regions/index.ts";
 import type { SheetModel, WorkbookModel } from "../../core/sml/index.ts";
-import { tablesIn } from "./side-lists.ts";
 
 /** The list holds at least this many times the cells of all that stands beside it, which is then no list to print too. */
 const MAIN = 4;

@@ -30,6 +30,7 @@ import { invalid } from "./guards.ts";
 import { inTable } from "./new-column.ts";
 import { framed, type EdgeMoved } from "./row-frames.ts";
 import type { HolderBook } from "./types.ts";
+import type { Beside } from "./widen.ts";
 
 /** An insert's new lines, in the coordinates the whole batch leaves. */
 export interface Block {
@@ -43,6 +44,8 @@ export interface Block {
   /** The line whose looks they take: the one before them, or the data below a header or a label (looks-line.ts). */
   readonly looks: number | null;
   readonly region: Region | null;
+  /** The lists beside it that the new rows go past, their columns as the batch found them (widen.ts). */
+  readonly beside: readonly Beside[];
   /** The base column or row as the batch leaves it, for a line the region names. */
   readonly place: (line: number) => number | null;
   /** A base cell as the batch leaves it. */
@@ -107,6 +110,12 @@ function lineBefore(sheet: SheetModel, b: Block, out: ReadonlyMap<string, NewCel
   return [...held, ...made];
 }
 
+/** Whether a column, as the batch leaves it, is one of the lists beside that `which` names. */
+export function columnsBeside(b: Block, which: (l: Beside) => boolean = () => true): (col: number) => boolean {
+  const spans = b.beside.filter(which).map((l) => [b.place(l.left), b.place(l.right)] as const);
+  return (col) => spans.some(([left, right]) => left !== null && right !== null && left <= col && col <= right);
+}
+
 /** Style-only cells: each new line takes the xf of the line before it, cell by cell. */
 function styled(book: HolderBook, b: Block, styles: StyleWriter, out: Map<string, NewCell>): void {
   const sheet = sheetOf(book, b);
@@ -118,7 +127,8 @@ function styled(book: HolderBook, b: Block, styles: StyleWriter, out: Map<string
     const at = { sheet: sheet.key, row, col };
     out.set(newAt(at), { op: b.op, at, xf, input: EMPTY, change: { at, xf }, how: "styled" });
   };
-  const before = lineBefore(sheet, b, out);
+  const past = columnsBeside(b, (l) => l.under);
+  const before = lineBefore(sheet, b, out).filter((c) => !rows || !past(c.n));
   if (rows) {
     for (const c of before) {
       const xf = c.empty ? columnLook(b, c.n, c.xf, styles) : c.xf;
