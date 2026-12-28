@@ -34,6 +34,7 @@ const TAKES: { readonly [Call in CallName]: KindsOf<Options[Call]> } = {
     only: among("facts"),
     part: words,
     slide: whole,
+    fits: flag,
     pages: { ...pages, code: "pages_unread" },
     find: words,
     struck: flag,

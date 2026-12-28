@@ -46,7 +46,7 @@ export interface Measurer {
   /** 100: no shrink; a body's stored fontScale otherwise. */
   readonly scale: number;
   /** The points each run and end mark is measured at, by its own, as `text N pt` writes them; absent: its own. */
-  readonly size?: (pt: number) => number;
+  readonly size?: (pt: number, isEmpty: boolean) => number;
   readonly faces: Map<string, FontShown>;
 }
 
@@ -72,8 +72,8 @@ interface RunFace {
   readonly unsure: boolean;
 }
 
-/** A run's face; `eastern`: its letters are all East Asian ones, which that face does not draw. */
-function runFace(m: Measurer, run: ReturnType<typeof effectiveRun>, eastern = false): RunFace {
+/** A run's face; `eastern`: its letters are all East Asian ones, which that face does not draw; `isEmpty`: it is the end mark of a paragraph with nothing in it. */
+function runFace(m: Measurer, run: ReturnType<typeof effectiveRun>, eastern = false, isEmpty = false): RunFace {
   const answer = m.fonts.face(run.face, run.bold, run.italic, null);
   if (!eastern) m.faces.set(run.face, { name: run.face, drawnWith: answer.drawnWith, status: answer.status });
   const sub = !eastern && answer.status === "substitute";
@@ -83,7 +83,7 @@ function runFace(m: Measurer, run: ReturnType<typeof effectiveRun>, eastern = fa
     name: run.face,
     bold: run.bold,
     italic: run.italic,
-    sizeEmu: ((m.size?.(run.sizePt) ?? run.sizePt) * EMU_PER_PT * m.scale) / 100,
+    sizeEmu: ((m.size?.(run.sizePt, isEmpty) ?? run.sizePt) * EMU_PER_PT * m.scale) / 100,
     caps: run.caps,
     approximate: notComputed || sub,
     unsure:
@@ -191,7 +191,7 @@ export function measureParagraph(
     tall = true;
     approximate ||= narrower(deck, slide, r.props.ea, run.fontRef);
   }
-  const end = runFace(m, effectiveRun(deck, slide, at, index, p.runs.length), tall && !plain);
+  const end = runFace(m, effectiveRun(deck, slide, at, index, p.runs.length), tall && !plain, p.runs.length === 0);
   const lead = first ?? end;
   approximate ||= end.approximate;
   unsure ||= end.unsure;

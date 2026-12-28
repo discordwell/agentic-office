@@ -199,6 +199,8 @@ const sizeWords = (f: { readonly pt?: number | null | undefined; readonly upTo?:
 function sizeWay(size: string | null, line: SizeLine | null): string | null {
   if (size === null) return null;
   if (line === null) return `\`text ${size} pt\``;
+  // Its words have that size: what is larger is an empty cell, which the line does not show.
+  if (line.size === `text ${size} pt`) return null;
   return line.size !== null
     ? `write \`text ${size} pt\` for \`${line.size}\` on the \`${line.head}\` line`
     : line.words

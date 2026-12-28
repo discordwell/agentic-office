@@ -6,7 +6,7 @@ import { cellKey, linePlaces } from "@agentic-office/service/ao/xlsx";
 import { formatA1, MAX_COLS, MAX_ROWS } from "@agentic-office/types";
 import { withIds } from "../change-id.ts";
 import { cellOf, commentsOn } from "../book/cells.ts";
-import { addressOf, blockOrder, cellLine, colsText, lineShowing, orderLine, rowLine, rowsText, sheetLine } from "./lines.ts";
+import { addressOf, blockOrder, cellLine, colLine, colsText, lineShowing, orderLine, rowLine, rowsText, sheetLine } from "./lines.ts";
 import { thingsTold } from "./things.ts";
 import type { BookChange, BookMoved } from "../book/types.ts";
 
@@ -98,9 +98,7 @@ class SheetChanges {
     const lines = new Set(kind === "added" ? this.#s.rowsAdded : this.#s.rowsRemoved);
     const cells = s.cells.rowNumbers().flatMap((r) => (lines.has(r) ? [] : (s.cells.get(r, n) ?? [])));
     const name = colsText(n, n);
-    const held = this.#cells(kind === "added" ? "now" : "old", cells);
-    const text = `${name}: ${held.map((c) => c.shown || (c.formula ?? "")).join(" | ")}`.trimEnd();
-    return this.#line(kind, itemOf[kind](this.#s, "cols", n), 0, name, text, cells);
+    return this.#line(kind, itemOf[kind](this.#s, "cols", n), 0, name, colLine(m, s, n, this.#habits, lines), cells);
   }
 
   /** A row put in or taken out; one that only got its first cells, or lost its last, is told by these where it has no line of its own. */
@@ -176,7 +174,8 @@ class SheetChanges {
   #movedBlock(x: Strip): Placed[] {
     const { rows } = x;
     const { old, now } = this.#s;
-    const went = Array.from({ length: old.used?.bottom ?? 0 }, (_, k) => k + 1).filter((n) => rows.to(n) !== null && rows.to(n) !== n);
+    const fills = (s: SheetModel, n: number, { left, right }: Span): boolean => s.cells.row(n).some((c) => c.at.col >= left && c.at.col <= right && (c.input.kind !== "empty" || c.cached !== null));
+    const went = old.cells.rowNumbers().filter((n) => { const to = rows.to(n); return to !== null && to !== n && fills(old, n, x.old) && fills(now, to, x.now); });
     const isSorted = rows.reordered.length > 0;
     const [first, last] = isSorted ? [least(rows.reordered.map((r) => r.first)), most(rows.reordered.map((r) => r.last))] : [went[0] ?? 0, went.at(-1) ?? -1];
     const to = Array.from({ length: Math.max(0, last - first + 1) }, (_, k) => rows.to(first + k)).filter((n) => n !== null);
@@ -190,6 +189,22 @@ class SheetChanges {
         change: { kind: "moved", part: "cells", line: addressOf(now, cells), oldLine: addressOf(old, oldCells), sheet: now.name, cells, oldCells, was: isSorted ? blockOrder(old, was) : `cells ${oldCells}`, now: isSorted ? blockOrder(now, is) : `cells ${cells}`, held: [], holds: [] },
       },
     ];
+  }
+
+  /** The cells that differ, those of a row that is new or gone in one of two lists side by side as one change. */
+  #cellsTold(): Placed[] {
+    const s = this.#s;
+    return [...Map.groupBy(s.cells, (c) => itemOf.cell(s, c))].map(([item, own]): Placed => {
+      const [first] = own;
+      if (first === undefined || own.length === 1) return this.#cell(first as CellDiff, item);
+      const isNew = first.old === undefined;
+      const [m, sheet] = isNew ? [this.#d.now, s.now] : [this.#d.old, s.old];
+      const cells = own.flatMap((c) => (isNew ? c.now : c.old) ?? []).sort((a, b) => a.at.col - b.at.col);
+      const { row, col } = cells[0]?.at ?? first.is;
+      const line = this.#line(isNew ? "added" : "removed", item, first.is.row, `${cellKey(row, col)}:${cellKey(row, cells.at(-1)?.at.col ?? col)}`, cells.map((c) => cellLine(m, c)).join(" · "), cells);
+      const shown = lineShowing(m, sheet, row, col);
+      return { ...line, change: { ...line.change, line: shown, oldLine: isNew ? null : shown } };
+    });
   }
 
   all(): Told[] {
@@ -213,7 +228,7 @@ class SheetChanges {
       ...s.strips.flatMap((x) => this.#movedBlock(x)),
       ...s.rowsRemoved.flatMap((r) => this.#row("removed", r, gap(r))),
       ...s.rowsAdded.flatMap((r) => this.#row("added", r, r)),
-      ...s.cells.map((c) => this.#cell(c)),
+      ...this.#cellsTold(),
     ];
     return placed.sort((a, b) => a.at - b.at);
   }

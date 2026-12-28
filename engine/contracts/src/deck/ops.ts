@@ -120,6 +120,7 @@ const TextOpSchemas = [
     replace: z.string(),
     occurrence: opt(z.number().int().min(1)),
     exact: opt(z.boolean()),
+    place: opt(z.string()),
   }),
   z.strictObject({
     op: z.literal("insert_paragraphs"),

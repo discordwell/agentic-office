@@ -1,7 +1,7 @@
 // Which line of a newer sheet each filled line of an older one is, by what stands in it and not by its number. Lines that
 // hold the same are the same, two alike in their order; of those left, one that kept most of what it held is that line
 // changed. Lines may come out in another order, as a sort leaves them.
-import { FORMULA, type Line } from "./signs.ts";
+import { FORMULA, isReworded, type Line } from "./signs.ts";
 import { rising } from "./line-map.ts";
 
 /** Places in the two lists, older to newer. */
@@ -165,12 +165,23 @@ export function likeness(a: Line, b: Line, worth: (at: number, sign: string) => 
 
 /** From which share of what it held a line is the same one, changed. */
 const CHANGED = 0.5;
-/** Whether both lines begin with the same words, which no other line has there: a name, by which a reader knows the row. */
+/**
+ * Whether both lines begin with the same words, which no other line has there: a name, by which a reader knows the row. Or
+ * with a name that got words, or lost some, where something else of the row stands as it stood.
+ */
 function isNamesake(a: Line, b: Line, worth: (at: number, sign: string) => number): boolean {
   const k = a.signs.findIndex((s) => s.startsWith("t"));
   const [at, sign] = [a.at[k] ?? 0, a.signs[k] ?? ""];
-  return k >= 0 && b.signs[b.at.indexOf(at)] === sign && b.signs.find((s) => s.startsWith("t")) === sign && worth(at, sign) === 1;
+  const its = k < 0 ? undefined : b.signs[b.at.indexOf(at)];
+  if (its === undefined || b.signs.find((s) => s.startsWith("t")) !== its || worth(at, sign) !== 1) return false;
+  return its === sign || (worth(at, its) === 1 && isReworded(sign, its) && a.at.some((c, i) => c !== at && a.signs[i] !== FORMULA && b.signs[b.at.indexOf(c)] === a.signs[i] && worth(c, a.signs[i] ?? "") === 1));
 }
+/** How much its name counts for which of two lines a line is, one of the name or one that holds the rest of it. */
+const NAME = 0.15;
+const likenessOf = (a: Line, b: Line, worth: (at: number, sign: string) => number): number => {
+  const like = likeness(a, b, worth);
+  return isNamesake(a, b, worth) ? Math.max(like, CHANGED) + NAME : like;
+};
 /** The most cells looked at to hold every line between two known ones against every other. */
 const CELLS_LOOKED_AT = 1_000_000;
 
@@ -183,7 +194,7 @@ function between(p: Pairs, old: readonly Line[], now: readonly Line[], a: readon
   for (let i = 1; i <= n; i++)
     for (let j = 1; j <= m; j++) {
       const [x, y] = [old[a[i - 1] ?? 0], now[b[j - 1] ?? 0]];
-      const s = x === undefined || y === undefined ? 0 : Math.max(likeness(x, y, worth), isNamesake(x, y, worth) ? CHANGED : 0);
+      const s = x === undefined || y === undefined ? 0 : likenessOf(x, y, worth);
       like[(i - 1) * m + j - 1] = s;
       const pair = s >= CHANGED ? (best[(i - 1) * w + j - 1] ?? 0) + s : 0;
       best[i * w + j] = Math.max(best[(i - 1) * w + j] ?? 0, best[i * w + j - 1] ?? 0, pair);
@@ -230,7 +241,7 @@ function anywhere(p: Pairs, old: readonly Line[], now: readonly Line[], worth: (
     for (const x of seen) {
       const y = now[x];
       // Of two as much alike, the one in the same place.
-      const s = y === undefined ? 0 : Math.max(likeness(l, y, worth), isNamesake(l, y, worth) ? CHANGED : 0) + (y.n === l.n ? 0.001 : 0);
+      const s = y === undefined ? 0 : likenessOf(l, y, worth) + (y.n === l.n ? 0.001 : 0);
       if (s > best.s) best = { b: x, s };
     }
     if (best.s < CHANGED) continue;

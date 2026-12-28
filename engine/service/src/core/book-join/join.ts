@@ -112,6 +112,8 @@ interface Part extends PartDiff {
   readonly rows: MergedLines;
   /** The base's rows and columns that `theirs` took out and that stand, as `now` typed on them. */
   readonly kept: Readonly<Record<"rows" | "cols", ReadonlySet<number>>>;
+  /** `theirs` put its rows in an order that does not come over. */
+  readonly isUnordered: boolean;
 }
 /** A sheet all three files have. */
 interface Trio {
@@ -260,7 +262,7 @@ class Joiner {
       if (all === null) throw new Unparted();
       const keptCols = new Set<number>();
       const cols = this.#lines({ block: null, t, n }, { t, n }, "cols", keptCols, STILL.at);
-      const parts = all.map((p): Part => { const kept = new Set<number>(); return { ...p, rows: this.#lines(p, { t, n }, "rows", kept, cols.ofNow), kept: { rows: kept, cols: keptCols } }; });
+      const parts = all.map((p): Part => { const kept = new Set<number>(); const rows = this.#lines(p, { t, n }, "rows", kept, cols.ofNow); return { ...p, rows, kept: { rows: kept, cols: keptCols }, isUnordered: this.#isUnordered(p.t, rows) }; });
       const [first] = parts;
       if (first === undefined) continue;
       const trio = { t, n, rows: first.rows, cols, parts };
@@ -330,6 +332,7 @@ class Joiner {
       if ("code" in r) throw new Stop({ item: this.#named(item), sheet: its.key, at: null, why: r });
       this.#book = r.book;
     }
+    let renames: { readonly item: string; readonly key: SheetKey; readonly to: string }[] = [];
     for (const t of this.#did.sheetsKept) {
       const item = itemOf.sheet(t);
       const its = this.#meanwhile.sheets.get(t.old.key)?.now;
@@ -339,10 +342,19 @@ class Joiner {
         this.#clash({ item, of: "sheet", base: spot(t.old.key), theirs: spot(t.now.key), now: spot(its.key), made: spot(its.key), stands: prefer });
         if (prefer === "now") continue;
       }
-      const to = freeName(this.#book.model, t.now.name);
-      const r = renameStep(this.#book, { op: "rename_sheet", sheet: its.key, to }, { id: OP, index: 0 });
-      if ("code" in r) throw new Stop({ item: this.#named(item), sheet: its.key, at: null, why: r });
+      renames.push({ item, key: its.key, to: t.now.name });
+    }
+    while (renames.length > 0) {
+      // One whose name another has that is to give it up waits for that; of two that trade theirs one goes by a third meanwhile.
+      const names = new Map(this.#book.model.sheets.map((s) => [s.name.toLowerCase(), s.key]));
+      const waits = (x: (typeof renames)[number]): boolean => renames.some((y) => y !== x && names.get(x.to.toLowerCase()) === y.key);
+      const next = renames.find((x) => !waits(x)) ?? renames[0];
+      if (next === undefined) break;
+      const isLast = !waits(next);
+      const r = renameStep(this.#book, { op: "rename_sheet", sheet: next.key, to: freeName(this.#book.model, next.to) }, { id: OP, index: 0 });
+      if ("code" in r) throw new Stop({ item: this.#named(next.item), sheet: next.key, at: null, why: r });
       this.#book = r.book;
+      if (isLast) renames = renames.filter((x) => x !== next);
     }
     const back: SheetModel[] = [];
     for (const t of this.#did.sheetsKept) {
@@ -394,13 +406,21 @@ class Joiner {
 
   // Rows and columns.
 
+  #isUnordered(t: SheetDiff, rows: MergedLines): boolean {
+    const { prefer, wants } = this.#ask;
+    return t.sorts.rows.some((r) => !wants(itemOf.order(t, "rows", r))) || (prefer === "now" && rows.clashes.some((c) => c.kind === "order"));
+  }
+
   /** `whole`: what each side did to the whole sheet; `col`: where a column of `now` stands. */
   #lines({ block, t, n }: PartDiff, whole: Pick<Trio, "t" | "n">, axis: "rows" | "cols", kept: Set<number>, col: Lines["at"]): MergedLines {
     const { prefer, wants } = this.#ask;
     const isRow = axis === "rows";
     // Where `now` typed a cell or two into a blank column, one of `theirs` there comes cell by cell.
     const cellwise = new Set(isRow ? [] : this.#cellwise(t, n));
-    const [added, removed] = isRow ? [t.rowsAdded, t.rowsRemoved] : [t.colsAdded.filter((c) => !cellwise.has(c)), t.colsRemoved];
+    // A column that held its heading alone is told by that cell, and is a column all the same where the other side wrote in it.
+    const [lone, itsLone] = isRow ? [new Map<number, CellDiff>(), new Map<number, CellDiff>()] : [loneIn(t), loneIn(n)];
+    for (const [k, c] of lone) this.#told.set(itemOf.removed(t, "cols", k), [itemOf.cell(t, c)]);
+    const [added, removed] = isRow ? [t.rowsAdded, t.rowsRemoved] : [t.colsAdded.filter((c) => !cellwise.has(c)), [...t.colsRemoved, ...lone.keys()]];
     const [isAdded, isRemoved] = [new Set(added), new Set(removed)];
     const most = isRow ? MAX_ROWS : MAX_COLS;
     const end = (s: SheetModel): number => Math.min(most, (isRow ? s.used?.bottom : s.used?.right) ?? 0);
@@ -431,7 +451,7 @@ class Joiner {
       goneLast: removed.filter((k) => isLastGone(t, k)),
       goneLastNow: (isRow ? n.rowsRemoved : n.colsRemoved).filter((k) => isLastGone(n, k)),
       wantsOrder: (r) => !isStill && wants(itemOf.order(t, axis, t.sorts[axis].find((s) => s.first <= r.first && s.last >= r.last) ?? r)),
-      backNow: (isRow ? n.rowsRemoved : n.colsRemoved).filter((k) => n.map[axis].to(k) !== null && byTheirs.has(k) && !isRemoved.has(k)),
+      backNow: (isRow ? n.rowsRemoved : [...n.colsRemoved, ...itsLone.keys()]).filter((k) => n.map[axis].to(k) !== null && byTheirs.has(k) && !isRemoved.has(k)),
       typedNow: (k) => byNow.has(k),
       typedTheirs: (k) => byTheirs.has(k),
       alike: (a, b) => lineWord(t, a, isRow, n) === lineWord(n, b, isRow, t),
@@ -472,8 +492,9 @@ class Joiner {
           // A comment or a link is told once it is known where it comes to stand; a line that is new on a blank one took nothing's place.
           if (w.of === "thing") this.#notes.push({ sheet: t, item, at: w.at });
           if (w.of === "thing" || w.of === of) continue;
-          const [base, theirs] = w.of === "cell" ? [spot(t.old.key, w.row ?? 0, w.col ?? 0), spot(t.now.key, w.at.row, w.at.col)] : [null, line(t.now, w.of === "row" ? w.at.row : w.at.col)];
-          this.#clash({ item, of: w.of, base, theirs, now: null, made: is === null ? null : line(n.now, m.ofTheirs(is) ?? 0, col), stands: "theirs" });
+          // What stands in a new row there, or a new column, had no cell in base.
+          const [base, theirs] = [w.of === "cell" ? spot(t.old.key, w.row ?? 0, w.col ?? 0) : null, spot(t.now.key, w.at.row, w.at.col)];
+          this.#clash({ item, of: "cell", base, theirs, now: null, made: is === null ? null : line(n.now, m.ofTheirs(is) ?? 0, col), stands: "theirs" });
         }
     }
     return m;
@@ -690,7 +711,7 @@ class Joiner {
       }
       const news = cols.fresh.size === 0 ? [] : t.now.cells.rowNumbers().filter((r) => !rows.fresh.has(r));
       for (const r of news) for (const c of cellsOf(t.now, r)) if (cols.fresh.has(c.at.col)) whole(c, place(r, c.at.col), itemOf.added(t, "cols", c.at.col));
-      const changes = [...t.cells.filter(isDone), ...firstIn(t, this.#cellwise(t, n)), ...emptiedIn(t).filter((c) => !part.kept.rows.has(c.was.row) && !part.kept.cols.has(c.was.col))];
+      const changes = [...t.cells.filter((c) => isDone(c) && !(c.now === undefined && part.kept.cols.has(c.was.col))), ...firstIn(t, this.#cellwise(t, n)), ...emptiedIn(t).filter((c) => !part.kept.rows.has(c.was.row) && !part.kept.cols.has(c.was.col))];
       if (changes.length > 0) this.#changed(part, cols, changes, (c) => place(c.is.row, c.is.col), { theirs, now, base }, looks, add);
     }
     for (const [key, to] of this.#added) {
@@ -703,7 +724,7 @@ class Joiner {
 
   /** The cells `theirs` changed in rows and columns that both files have. */
   #changed(
-    { t, n, rows }: Part,
+    part: Part,
     cols: MergedLines,
     changes: readonly (CellDiff & { readonly item?: string })[],
     place: (c: CellDiff) => CellAt | null,
@@ -711,11 +732,13 @@ class Joiner {
     looks: Looks,
     add: (change: CellChange, item: string, from: Spot) => void,
   ): void {
+    const { t, n, rows } = part;
     const meanwhile = new Map([...n.cells.filter(isDone), ...firstIn(n, n.colsAdded), ...emptiedIn(n)].map((c) => [`${c.was.row},${c.was.col}`, c]));
     const dressed = lookPairs(this.#did);
     for (const c of changes) {
       // An area that lost lines at its end loses them here as well, once it has those of both sides (#formulas).
       if (c.grew === "shorter") continue;
+      if (part.isUnordered && isOfPlace(t, c.now)) continue;
       const item = c.item ?? itemOf.cell(t, c);
       if (!(this.#ask.wants(item) || this.#ask.wants(itemOf.within(item, c.was.col)) || (c.grew !== null && this.#bringsLines())) || rows.fresh.has(c.is.row) || cols.fresh.has(c.is.col)) continue;
       const at = place(c);
@@ -845,7 +868,7 @@ class Joiner {
       const isLeft = (col: number): boolean => [...t.strips, ...n.strips].some((x) => isWithin(x.old, col));
       for (const r of t.now.cells.rowNumbers())
         for (const c of cellsOf(t.now, r)) {
-          if (c.formula === null || c.role !== "own" || isLeft(t.map.cols.from(c.at.col) ?? 0)) continue;
+          if (c.formula === null || c.role !== "own" || isLeft(t.map.cols.from(c.at.col) ?? 0) || (part.isUnordered && did.has(`${r},${c.at.col}`) && isOfPlace(t, c))) continue;
           const [row, col] = there === undefined ? [null, null] : [rowsOn(there, c.at.col).at(r), there.cols.at(c.at.col)];
           if (row === null || col === null) continue;
           const own = did.get(`${r},${c.at.col}`);
@@ -859,9 +882,11 @@ class Joiner {
           const its = nowRow === null || nowCol === null ? undefined : n.now.cells.get(nowRow, nowCol);
           if (nowRow !== null && nowCol !== null) settledNow.add(`${nowRow},${nowCol}`);
           if (own !== undefined && own.grew === null && !this.#ask.wants(itemOf.cell(t, own))) continue;
-          // One that reads as far from its own row in every version is repeated, though the rows round it hold others. On
-          // another sheet its own row is none.
-          const isKept = its?.formula?.relative === c.formula.relative && was?.formula?.relative === c.formula.relative && /RC|R\[/u.test(c.formula.relative) && !c.formula.relative.includes("!") && (!READS_ROWS_OVER_IT.test(c.formula.relative) || repeats(t.now, c));
+          // One that reads its own row alone, or goes on in its own column, reads as far from its row wherever that stands, and
+          // so does one that is filled down a column. Of any other it may be by chance that both sides have it as far, as where
+          // each put a row in between two totals. On another sheet its own row is none.
+          const isFilled = nextRowOf(c)?.every(([, across]) => across === 0) === true || (was?.formula?.relative === c.formula.relative && repeats(t.now, c));
+          const isKept = its?.formula?.relative === c.formula.relative && isFilled && /RC|R\[/u.test(c.formula.relative) && !c.formula.relative.includes("!") && (!READS_ROWS_OVER_IT.test(c.formula.relative) || repeats(t.now, c));
           const isRepeated = isKept || (its?.formula == null && (was !== undefined ? repeats(t.now, c) : goesOnIn(t.now, c, sheet, row, col)));
           const changed = nowRow === null || nowCol === null ? undefined : meanwhile.get(`${nowRow},${nowCol}`);
           const [mine, other] = [led(c, theirs), led(its, now)];
@@ -1001,6 +1026,15 @@ function firstOf(d: { readonly first: number; readonly last: number }, base: (n:
   return base(d.first) ?? 0;
 }
 
+/** The columns that held one word alone, a heading, and hold nothing any more, each with that cell. */
+function loneIn(d: SheetDiff): ReadonlyMap<number, CellDiff> {
+  const isBlank = (s: SheetModel, col: number, but: number): boolean => s.cells.rowNumbers().every((r) => r === but || !holds(s.cells.get(r, col)));
+  return new Map(d.cells.flatMap((c) => {
+    const to = c.now !== undefined || c.followed || c.old?.input.kind !== "text" ? null : d.map.cols.to(c.was.col);
+    return to !== null && !d.colsRemoved.includes(c.was.col) && isBlank(d.old, c.was.col, c.was.row) && isBlank(d.now, to, 0) ? [[c.was.col, c] as const] : [];
+  }));
+}
+
 /** The cells of rows and columns that stand where they stood and hold nothing any more, each as a cell that was emptied. */
 function emptiedIn(s: SheetDiff): (CellDiff & { readonly item: string })[] {
   const out: (CellDiff & { item: string })[] = [];
@@ -1053,6 +1087,12 @@ function underSorted({ t, n, rows }: Part, at: number): Grow | null {
   const first = n.map.rows.place(run.first);
   const top = first === null ? null : rows.ofNow(first);
   return top === null || !isIn(before) || !isIn(after) ? null : { first: top, last: at - 1, header: top - 1, filter: true };
+}
+/** Whether a formula of a sorted list is the one that stood at its place before, as the first of a balance has another than the rest. */
+function isOfPlace(t: SheetDiff, c: CellModel | undefined): boolean {
+  const col = c === undefined ? null : t.map.cols.from(c.at.col);
+  const had = col === null || c === undefined ? undefined : t.old.cells.get(c.at.row, col)?.formula?.relative;
+  return c?.formula != null && had === c.formula.relative;
 }
 /** Whether a line adds up those right before it. */
 const isTotal = (s: SheetModel, n: number, isRow: boolean): boolean =>

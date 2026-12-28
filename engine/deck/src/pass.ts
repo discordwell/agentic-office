@@ -70,6 +70,8 @@ export interface PassDone {
   readonly done: Sent;
   /** The lines no change came from, each by the name its file has now, but for those the next pass writes. */
   readonly problems: readonly Problem[];
+  /** The files that have another name now, as those of new slides not made yet do, by the one each had. */
+  readonly moved: ReadonlyMap<string, string>;
   /** The lines this pass left out for good, with why. */
   readonly leftOut: readonly Pick<Problem, "at" | "why">[];
   readonly noted: readonly Noted[];
@@ -191,6 +193,7 @@ export async function savePass(
     mine,
     done: { ...done, refused: cuts.refused },
     problems,
+    moved,
     leftOut: [...diff.problems.filter((q) => !later.includes(q)), ...cuts.refused.map((r) => ({ at: r.change.at, why: r.why }))],
     noted: [...apart.noted, ...noted],
     touched,

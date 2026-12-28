@@ -1,7 +1,7 @@
 // The lines of a deck held open, by where the comparison finds a thing: a slide's are made when they are asked for, the
 // same that `read` gives.
 import { CONTROL_DECK_VIEW } from "@agentic-office/contracts";
-import { filedSlide, type FiledDeck } from "@agentic-office/deck/as-filed";
+import { filedSlide, type FiledDeck, type FiledSlide } from "@agentic-office/deck/as-filed";
 import { bindDeckAnchors, deckAnchors } from "@agentic-office/service/core/anchors";
 import type { Place } from "@agentic-office/service/core/deck-compare";
 import { slideView, viewEnv } from "@agentic-office/service/core/pieces";
@@ -14,32 +14,39 @@ const SWITCHES = { ...CONTROL_DECK_VIEW, classes: false, geometry: "boxes" as co
 
 /** The lines of a slide, by its number from 0. */
 export type SlideLines = (slide: number) => readonly Laid[];
+/** A slide as its lines are made of it, by its number from 0; null for none. */
+export type SlideFiled = (slide: number) => Pick<FiledSlide, "slide" | "pieces"> | null;
 
-export function linesIn({ open, side }: DeckFile): SlideLines {
-  return open.held("deck lines", (): SlideLines => {
-    const { doc, asRead: deck } = side;
+/** A deck beside another: the file, its slides and their lines. */
+export interface Side {
+  readonly file: DeckFile;
+  readonly filed: SlideFiled;
+  readonly lines: SlideLines;
+}
+
+export const sideIn = (file: DeckFile): Side =>
+  file.open.held("deck lines", (): Side => {
+    const { doc, asRead: deck } = file.side;
     const anchors = deckAnchors(deck);
     bindDeckAnchors(deck, anchors);
     const env = viewEnv({ doc, deck, anchors }, { switches: SWITCHES });
     const filed: FiledDeck = { doc, deck, lang: coreProps(doc)?.language ?? "" };
     const from = linesFrom(doc, deck);
-    const made = new Map<number, readonly Laid[]>();
-    return (n) => {
+    const [slides, made] = [new Map<number, FiledSlide>(), new Map<number, readonly Laid[]>()];
+    const slideAt = (n: number): FiledSlide | null => {
       const slide = deck.slides[n];
-      if (slide === undefined) return [];
-      const lines = made.get(n) ?? linesOfSlide(from, filedSlide(filed, slideView(env, slide, n + 1, new Map()), slide), slide.key, "");
-      made.set(n, lines);
-      return lines;
+      const its = slides.get(n) ?? (slide === undefined ? null : filedSlide(filed, slideView(env, slide, n + 1, new Map()), slide));
+      if (its !== null) slides.set(n, its);
+      return its;
     };
+    const lines = (n: number): readonly Laid[] => {
+      const its = slideAt(n);
+      const all = made.get(n) ?? (its === null ? [] : linesOfSlide(from, its, deck.slides[n]?.key ?? 0, ""));
+      made.set(n, all);
+      return all;
+    };
+    return { file, filed: slideAt, lines };
   });
-}
-
-/** A deck beside another: the file, and its lines. */
-export interface Side {
-  readonly file: DeckFile;
-  readonly lines: SlideLines;
-}
-export const sideIn = (file: DeckFile): Side => ({ file, lines: linesIn(file) });
 
 /** A place's line: its name and its text, and of a cell the cell's own beside its row's. */
 export interface Line {
@@ -85,7 +92,7 @@ const OF_CHART: Partial<Record<Place["unit"], RegExp>> = {
   "chart title": /^title:/u,
   "chart axis": /^[a-z ]*axis title:/u,
   "chart series": /^series "/u,
-  "chart data": /^(?:categories:|series ")/u,
+  "chart data": /^(?:categories:|series "|label ")/u,
 };
 
 /** `whole`: with all that stands in it, as something put in or taken out is said. */
@@ -109,7 +116,11 @@ export function lineAt(of: SlideLines, at: Place, whole = false): Line {
     const said = under("chart").filter((l) => ofChart.test(l.text));
     if (at.at === undefined) return { ...lineOf(box, "", said), text: null };
     const one = said[at.at];
-    return one === undefined ? { ...lineOf(box, "", []), text: null } : lineOf(one);
+    if (one === undefined) return { ...lineOf(box, "", []), text: null };
+    // What somebody typed at a series' points stands in lines under its own.
+    const rest = at.unit === "chart series" ? lines.slice(lines.indexOf(one) + 1) : [];
+    const labels = rest.slice(0, rest.findIndex((l) => !/^label "/u.test(l.text)));
+    return labels.length === 0 ? lineOf(one) : lineOf(one, [one, ...labels].map((l) => l.text).join("\n"), [one, ...labels]);
   }
   const rows = under("row");
   if (at.unit === "row") return lineOf(rows[at.at ?? 0] ?? box);

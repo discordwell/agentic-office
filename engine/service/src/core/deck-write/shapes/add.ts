@@ -28,6 +28,7 @@ import { shapeKind } from "./kinds.ts";
 import { paintOf, textOn, type Drawn } from "./paint.ts";
 import { told, type Item } from "./told.ts";
 import { cxnXml, groupXml, spXml, wordsAlone, type Para, type Px, type SpSpec } from "./xml.ts";
+import { languageBeside, languageOn, spokenBeside } from "../language-beside.ts";
 
 const GAP = 228_600;
 const inches = (e: number): string => (e / 914_400).toFixed(2);
@@ -292,14 +293,15 @@ function itemsOf(c: Ctx): Laid | RefusalReason {
   return cardsOf(c, items, gap);
 }
 
-/** The first language a slide's part names, as planned; undefined when it names none. */
-export const langNamed = (w: DeckWork, part: Placed["slide"]["slide"]["part"]): string | undefined =>
-  /\slang="([^"]+)"/u.exec(w.plan.tokens(part).source)?.[1];
+/** The language of a slide's words, as planned; undefined when its part names none. */
+export const langNamed = (w: DeckWork, part: Placed["slide"]["slide"]["part"]): string | undefined => languageOn(part, (p) => w.plan.tokens(p));
 
-/** The language new words on a slide are marked in: the first the slide's part names, else en-US. */
-export function slideLang(w: DeckWork, part: Placed["slide"]["slide"]["part"]): string {
-  return langNamed(w, part) ?? "en-US";
-}
+/** The language of the words round new ones on a slide, as planned; undefined where none is marked. */
+export const spokenOn = (w: DeckWork, slide: Placed["slide"]["slide"]): string | undefined => spokenBeside({ ...w.state, tokens: (p) => w.plan.tokens(p) }, slide);
+
+/** The language new words on a slide are marked in. */
+export const slideLang = (w: DeckWork, part: Placed["slide"]["slide"]["part"]): string =>
+  languageBeside({ ...w.state, tokens: (p) => w.plan.tokens(p) }, w.state.deck.slides.find((s) => s.part === part) ?? null);
 
 export function planAddShapes(
   w: DeckWork,

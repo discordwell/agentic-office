@@ -689,6 +689,12 @@ one it is like. `{ move: line, after: line }` moves a slide, a box, a row or a p
 a slide, `{ slide, layout }` gives it another layout, and `{ move: slide, section }` puts it last in a section.
 `{ after: null, text }` puts a new slide first of all, also in a deck that has none yet.
 
+`{ find, text }` changes words that stand once in the deck, with no line named, as in a Word file: in a point, a title, a
+cell, the notes, a chart's title and the names in it, or in what a master draws on many slides. `{ find: "£90", text: "£95" }`
+changes that cell and nothing else. `part`, "slide" or "notes", seeks in one of the two alone. Words that stand in several
+places are refused as `words_in_places` with their `lines`, and words that stand in none as `words_not_found` with the
+nearest.
+
 `words` are plain. The words that stay keep their bold, their links and their fields, and new ones take the look of those
 they stand for. A chart whose figures cannot be written says why in `chart.readOnly`. One whose figures come from a workbook
 elsewhere names it in `chart.source`, and `{ chart, workbook }` takes them anew from that workbook's bytes. A cell joined
@@ -713,6 +719,27 @@ else of the kind that PowerPoint writes since 2021. The older kind stands on its
 Two edits that contradict one another, as a cell's value and the end of its row, are refused in either order.
 
 With `onlyAsked`, as it is unless a call says otherwise, no box, column, row or text size changes that no edit names.
+
+A program hears what does not fit on a slide without looking at one. `read(file, { fits: true })` gives `fits` on the line of
+a box where something is wrong with how it stands: its words need more room than it has, it stands over another's words, or
+part of it lies off the slide. The lengths are in points, and `said` has it in words, with what mends it where ao knows:
+
+```js
+const long = await change(file, [{ after: fees.line, text: twelveMorePoints }], { author: "Ann Teal" });
+long.notes[0]; // { code: "words_over", line: "v85c5y", slide: 2, said: "Slide 2, content v85c5y: overflows by 3.10 in (needs 8.00 in): …" }
+
+const { lines } = await read(long.file, { fits: true });
+lines.find((l) => l.fits).fits;
+// { over: { by: 223.2, needs: 576 }, said: "Overflows by 3.10 in (needs 8.00 in): move its last 6 paragraphs to another slide to keep its words inside." }
+// another box may have { covers: [{ line: "v85c5y", wide: 113.6, high: 21.6 }], said } or { outside: { side: "right", by: 36, wholly: false }, said }
+```
+
+The `notes` of `change` and `join` tell what is new of it by that call, as `words_over`, `box_covers` and `off_slide`, each
+with its line and its slide: of what was so before nothing is said, in a join of what either side had. `check` finds all of
+it, and with `against` what is new since. What is meant is not told: a caption on a picture, words on a card, a badge on
+its edge, a shape without words that runs off the slide; nor are words that run past a box nobody sees onto empty slide.
+Where the file names a face whose widths ao does not know, only words that run over in any face are told, with "about".
+Upright words and what a master draws are not measured. `read` measures the slides for it, which is why it is asked for.
 
 ##### PDFs
 
@@ -988,13 +1015,14 @@ seen.moved[0]; // { sheet: "Hires", axis: "rows", from: 2, count: 1, to: 5 }
 tables, names, charts, what a pivot table counts, and how each sheet shows and prints are told the same way, each in the
 words that `change` takes.
 
-A sorted list is one change, also where it stands beside another list that nobody sorted. A cell that only stands
-elsewhere since rows went in above it is none. `followed` is on a cell whose formula is the one it was, with another
-value, and on a sum that got longer with its list. `moved` is for a program that keeps places in a workbook, as notes
-beside it: it says where each row, column and sheet of the older file is in the newer one, with `to: null` for one that
-is gone; of two lists side by side it gives the rows of one alone, with `axis: "cells"` and its `columns`. In `join`,
-`moved` goes from `now` to the file given back, and `movedFromTheirs` from `theirs` to it. Of two rows that are alike in everything, `compare` cannot tell which one went, and says the last; `change`
-knows, and says so.
+A sorted list is one change, also where it stands beside another list that nobody sorted, and so is a row put into one
+of the two or taken out of it. A cell that only stands elsewhere since rows went in above it is none. `followed` is on a
+cell whose formula is the one it was, with another value, and on a sum that got longer with its list. `moved` is for a
+program that keeps places in a workbook, as notes beside it: it says where each row, column and sheet of the older file
+is in the newer one, with `to: null` for one that is gone; of two lists side by side it gives the rows of one alone,
+with `axis: "cells"` and its `columns`. In `join`, `moved` goes from `now` to the file given back, and `movedFromTheirs`
+from `theirs` to it. Of two rows that are alike in everything, `compare` cannot tell which one went, and says the last;
+`change` knows, and says so.
 
 What only another program's spelling changed is no change: its order of styles, a formula in other letters, a figure's
 last digit. `notes` tells what such a program did all over the file: `values_gone` or `values_new`, where one of the two
@@ -1208,7 +1236,12 @@ await make({
   ],
 });
 await make({ as: "deck", like: await readFile("club.pptx") });
+await make({ as: "deck", language: "de-AT" });
 ```
+
+`language` is what a new deck's words are marked in, so that PowerPoint spells and reads them in it. Left out, the first
+words that `change` puts into the deck tell it. In a deck that is there, new slides and boxes take the language that most
+of the words round them have.
 
 Words stay words, whatever they look like, "0042" and "=A1" too. The headings are bold and stay in view, and each column
 is as wide as what stands in it.
@@ -1241,7 +1274,8 @@ for (const h of seen.holds) console.log(h.kind, h.said);
 
 It reads Word files, workbooks, decks and PDFs. With `against`, the file as it was, `found` says also what a change since
 then lost, broke or left as it was, the worst first, by the rules of `ao check` that need nothing but the two files: no
-page is drawn, so what only shows on one, as words that run over their box, is for `ao check` itself.
+page is drawn, so what only shows on one, as a heading alone at the end of a page, is for `ao check` itself. Of a deck
+`found` says also how the boxes do not fit on their slides, and that without `against` too.
 
 ```js
 const { found } = await check(now, { against: before });

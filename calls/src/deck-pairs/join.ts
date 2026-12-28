@@ -3,6 +3,7 @@
 import { actsTogether, deckSaid, placeAcross, type Act, type Place } from "@agentic-office/service/core/deck-compare";
 import { joinDecks, unaccounted, walkedFrom, type Clashed } from "@agentic-office/service/core/deck-join";
 import { unknownIds } from "../change-id.ts";
+import { newMisfits } from "../deck/fits.ts";
 import { openedDeck, type DeckFile } from "../deck/open.ts";
 import type { DeckClash, DeckJoined } from "../deck/types.ts";
 import { signatureNotes } from "../kept.ts";
@@ -94,6 +95,9 @@ export async function joinDeck(versions: Versions, { only, prefer = "now" }: Joi
     if (misplaced.length > 0) return wrong("words_misplaced", `${first(misplaced)} would stand in the file beside other words than in \`theirs\``, misplaced);
   }
   const [into, left] = [differenceOf(sideIn(now), sideIn(file)), differenceOf(sideIn(theirs), sideIn(file))];
+  // What was so in `theirs` its own editor knows of.
+  const wrong = made.bytes === null ? [] : newMisfits(into);
+  const wrongToBoth = wrong.length === 0 ? [] : newMisfits(left).filter((n) => wrong.some((w) => w.said === n.said));
   return {
     ok: true,
     format: "deck",
@@ -109,6 +113,7 @@ export async function joinDeck(versions: Versions, { only, prefer = "now" }: Joi
       ...programNotes(did),
       ...notesFor(into),
       ...made.notes.map(({ code, said, at }): Note => ({ code, line: inFile(into, at)?.line.line ?? null, said })),
+      ...wrongToBoth,
       ...(made.bytes === null ? [] : signatureNotes(now.side.doc, "`now`")),
     ],
   };

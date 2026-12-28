@@ -38,7 +38,7 @@ const BUNDLE: KindsOf<PdfBundle> = {
   ...BASE,
 };
 const NEW_BOOK: KindsOf<BookNew> = { as, sheets: objects("objects, each with a `name` and its `rows`", SHEET), ...BASE };
-const NEW_DECK: KindsOf<DeckNew> = { as, like: file, ...BASE };
+const NEW_DECK: KindsOf<DeckNew> = { as, like: file, language: words, ...BASE };
 const FROM_OLD: KindsOf<FromOld> = { as, from: needed(file), convert: needed({ is: (x) => typeof x === "function", said: "is a function that gets a file and gives a new one" }) };
 
 type As = MakeAsk["as"];

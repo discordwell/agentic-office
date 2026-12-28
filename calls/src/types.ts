@@ -541,6 +541,8 @@ export interface ReadOptions extends CallOptions {
   readonly part?: string;
   /** Of a deck: only the lines of this slide, by its number from 1. */
   readonly slide?: number;
+  /** Of a deck: the lines of its boxes say what is wrong with how these stand on their slides, in `fits`. It takes the time to measure the slides. */
+  readonly fits?: boolean;
   /**
    * Of a PDF: the pages whose words are read, by their numbers from 1; none for an empty list. Fields, marks and pages are
    * given of the whole file all the same, a field without the `label` that stands beside it where its page is not read.
@@ -656,6 +658,8 @@ export interface Note extends Reason {
   readonly code: string;
   /** The line it is about, in the file given back, or null. */
   readonly line: string | null;
+  /** Of a deck, where it is about how a box stands on its slide: the slide's number, from 1. */
+  readonly slide?: number;
 }
 
 export interface Refusal extends Reason {
