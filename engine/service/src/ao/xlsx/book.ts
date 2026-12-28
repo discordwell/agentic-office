@@ -114,7 +114,8 @@ export function namesText(model: WorkbookModel): string {
   );
   const lines = names.map((n) => {
     const ref = n.refs.length === 1 ? n.refs[0] : undefined;
-    const cells = ref !== undefined && (ref.kind === "cell" || ref.kind === "range") ? ref : null;
+    // One without its "$" is another cell for each that uses the name.
+    const cells = ref !== undefined && (ref.kind === "cell" || ref.kind === "range") && !ref.absolute.includes(false) ? ref : null;
     const sheet = model.sheets.find((s) => s.key === cells?.sheet);
     const value = cells === null ? "" : shows(model, sheet, cells.range);
     const scope =

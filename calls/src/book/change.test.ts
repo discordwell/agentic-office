@@ -611,3 +611,57 @@ test("a formula of several cells grows in a sum of its own, reads another one of
   expect(await valuesOf(stopped.file)).toMatchObject({ "Fees!B1": { error: "#SPILL!" }, "Fees!B2": "x" });
   expect(await valuesOf((await changed(stopped.file, [{ remove: "Fees!B2" }])).file)).toMatchObject({ "Fees!B2": 20, "Fees!C2": 21 });
 });
+
+const runs = (form: (row: number) => string, values = [4, 11, 13]): Uint8Array =>
+  book([{ name: "Fees", rows: [["Boat", "Fee", "So far"], ...[4, 7, 2].map((fee, k): Given[] => [`Gig ${k}`, fee, { f: form(k + 2), v: values[k] ?? 0 }])] }]);
+const thirds = async (r: BookChanged): Promise<unknown[]> => {
+  const read_ = await read(r.file);
+  return read_.ok && read_.format === "workbook" ? read_.cells.filter((c) => c.cell.startsWith("C") && c.cell !== "C1").map((c) => [c.formula, c.value]) : [];
+};
+
+test("a running total ends in its own row, wherever a row goes into its list", async () => {
+  const file = runs((row) => `SUM(B$2:B${row})`);
+  expect(await thirds(await changed(file, [{ into: "Fees", rows: [["Yawl", 1]] }]))).toEqual([["=SUM(B$2:B2)", 4], ["=SUM(B$2:B3)", 11], ["=SUM(B$2:B4)", 13], ["=SUM(B$2:B5)", 14]]);
+  expect(await thirds(await changed(file, [{ after: "Fees!1:1", rows: [["Yawl", 1]] }]))).toEqual([["=SUM(B$2:B2)", 1], ["=SUM(B$2:B3)", 5], ["=SUM(B$2:B4)", 12], ["=SUM(B$2:B5)", 14]]);
+  const left = await changed(runs((row) => `SUM(B${row}:B$4)`, [13, 9, 2]), [{ into: "Fees", rows: [["Yawl", 1]] }]);
+  expect(await thirds(left)).toEqual([["=SUM(B2:B$5)", 14], ["=SUM(B3:B$5)", 10], ["=SUM(B4:B$5)", 3], ["=SUM(B5:B$5)", 1]]);
+});
+
+test("a row first in its list opens a balance as the first one did, and one between two days takes the growth since the one above it", async () => {
+  const balance = await changed(runs((row) => (row === 2 ? "B2" : `C${row - 1}+B${row}`)), [{ after: "Fees!1:1", rows: [["Yawl", 1]] }]);
+  expect((await thirds(balance))[0]).toEqual(["=B2", 1]);
+  expect(balance.notes.map((n) => [n.code, n.said.includes("=C2+B3")])).toEqual([["reads_past", true]]);
+  const days = book([{ name: "Fees", rows: [["Day", "In", "More"], [1, 5], [2, 6, { f: "B3-B2", v: 1 }], [3, 9, { f: "B4-B3", v: 3 }]] }]);
+  const r = await changed(days, [{ after: "Fees!2:2", rows: [[1.5, 8]] }]);
+  expect([(await thirds(r))[0], r.notes.map((n) => n.code)]).toEqual([["=B3-B2", 3], ["reads_past"]]);
+});
+
+test("a name for a cell of the row that uses it stays so where rows go in and out", async () => {
+  const file = book([{ name: "Fees", rows: [[0, 4, { f: "Fee*2", v: 8 }], [0, 2, { f: "Fee*2", v: 4 }], [0, 7, { f: "Fee*2", v: 14 }]] }], '<definedName name="Fee">Fees!$B1</definedName>');
+  const r = await changed(file, [{ into: "Fees", text: "insert 1 row before 1" }]);
+  expect(partsOf(r.file).get("/xl/workbook.xml")).toContain(">Fees!$B1</definedName>");
+  expect((await valuesOf((await changed(r.file, [{ cell: "Fees!B3", value: 5 }])).file))["Fees!C3"]).toBe(10);
+  expect((await changed(file, [{ remove: "Fees!1:1" }])).changes).toHaveLength(1);
+});
+
+test("rows go above a sum that no word names as one, and into a table beside which something stands", async () => {
+  const sum = await changed(book([{ name: "Fees", rows: [["Boat", "Fee"], ["Gig", 4], ["Punt", 7], [null, { f: "SUM(B2:B3)", v: 11 }]] }]), [{ into: "Fees", rows: [["Skiff", 5]] }]);
+  expect(await valuesOf(sum.file)).toMatchObject({ "Fees!A4": "Skiff", "Fees!B5": 16 });
+  const twice = (v: number): Given => ({ f: "Boats[[#This Row],[Fee]]*2", v });
+  const table = book([{ name: "Fees", rows: [["Boat", "Fee", "Twice"], ["Gig", 4, twice(8)], ["Punt", 7, twice(14)], [null, null, null, null, "note"]], table: { name: "Boats", ref: "A1:C3", columns: ["Boat", "Fee", "Twice"] } }]);
+  const r = await changed(table, [{ into: "Boats", rows: [["Yawl", 1]] }]);
+  expect(await valuesOf(r.file)).toMatchObject({ "Fees!A4": "Yawl", "Fees!C4": 2, "Fees!E4": "note" });
+});
+
+test("what reads a cell that an answer leaves is worked out anew, and an answer in a table has no room", async () => {
+  const file = (await changed(book([{ name: "Fees", rows: [[3], [1], [2]] }]), [{ cell: "Fees!D1", formula: "=SORT(A1:A3)" }, { cell: "Fees!F1", formula: "=SUM(D2:D3)" }])).file;
+  expect(await valuesOf((await changed(file, [{ remove: "Fees!D1" }])).file)).toMatchObject({ "Fees!F1": 0 });
+  expect(await valuesOf((await changed(file, [{ cell: "Fees!D3", value: "x" }])).file)).toMatchObject({ "Fees!D1": { error: "#SPILL!" }, "Fees!F1": 0 });
+  const table = book([{ name: "Fees", rows: [["Fee"], [1], [2]], table: { name: "Boats", ref: "A1:A3", columns: ["Fee"] } }]);
+  expect(await valuesOf((await changed(table, [{ cell: "Fees!A3", formula: "=SEQUENCE(2)" }])).file)).toMatchObject({ "Fees!A3": { error: "#SPILL!" } });
+});
+
+test("a name for a formula of the day says the day of the call", async () => {
+  const file = book([{ name: "Loft", rows: [[1, { f: "Due", v: 5 }]] }], '<definedName name="Due">TODAY()+2</definedName>');
+  expect(await valuesOf((await changed(file, [{ cell: "Loft!A1", value: 2 }], { timeZone: "UTC" })).file)).toMatchObject({ "Loft!B1": 46450 });
+});

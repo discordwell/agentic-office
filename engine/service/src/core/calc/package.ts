@@ -92,7 +92,7 @@ function probeXml(
     const at = { sheet, row: c.row, col: c.col };
     const [text, cm, kind] =
       c.array === true
-        ? [formulas.array(c.formula, at, null), ' cm="1"', ` t="array" ref="${ref}"`]
+        ? [formulas.array(c.formula, at, null, true), ' cm="1"', ` t="array" ref="${ref}"`]
         : [formulas.formula(c.formula, at), "", ""];
     const f = `<c r="${ref}"${cm}><f${kind}>${escapeText(engineTime(text))}</f></c>`;
     rows.set(c.row, [...(rows.get(c.row) ?? []), f]);

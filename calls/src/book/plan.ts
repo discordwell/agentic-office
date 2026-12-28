@@ -539,7 +539,8 @@ class Plan {
     for (const [n, row] of values.entries()) for (const [col, value] of row) this.#set(at.name, last + 1 + n, col, value, from, "ofList");
     for (let col = left; col <= right; col++) {
       const range = cellsSaid({ top: last + 1, bottom: last + values.length, left: col, right: col });
-      const formula = at.cells.get(last, col)?.formula?.stored;
+      // A table fills its formula columns itself, as its rows join it.
+      const formula = list.table === null ? at.cells.get(last, col)?.formula?.stored : undefined;
       if (list.headings[col - left]?.formula != null && formula !== undefined)
         for (const [n, row] of values.entries()) {
           const own = row.has(col) ? null : translateFormula(formula, { row: last, col }, { row: last + 1 + n, col });

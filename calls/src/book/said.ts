@@ -74,10 +74,16 @@ export function refusalSaid(r: RefusalReason, typed?: { readonly formula: string
       return r.free === undefined
         ? `The sheet ${r.sheet} is protected, and its owner left no cell open: turn Protect Sheet off in Excel first.`
         : `The sheet ${r.sheet} is protected: only the values of the cells its owner left open are written, ${r.free.join(", ")}${(r.more ?? 0) > 0 ? ` and ${r.more ?? 0} more places` : ""}.`;
+    case "formula_invalid":
+      return r.problem === "fills_whole_lines"
+        ? `${r.formula} would fill as many cells as a whole column or row has: name the cells that hold something, as A2:A500 in the place of A:A.`
+        : sentence(whyNot(r, typed));
     case "unsupported_in_v1":
       return r.capability === "strict_write"
         ? "The workbook is a Strict one, which is read and not written here: saved in Excel as an ordinary .xlsx it is."
-        : sentence(whyNot(r, typed));
+        : r.capability === "dynamic_array_write" && typed?.at.includes(":") === true
+          ? `The answer of ${typed.formula} fills several cells by itself: write it in the first of them alone, as { cell, formula }.`
+          : sentence(whyNot(r, typed));
     case "limit_exceeded":
       return r.max === MAX_ROWS
         ? `Something stands in the sheet's last rows, up to row ${MAX_ROWS.toLocaleString("en-US")}, and would go past its end: empty those rows first, or write the new ones where there is room.`

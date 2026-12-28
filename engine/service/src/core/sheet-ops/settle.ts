@@ -4,7 +4,7 @@
 import type { CalcOutcome, CellValue, RecalcFacts, RefusalReason } from "@agentic-office/contracts";
 import type { CellAt, PartName } from "@agentic-office/types";
 import { addressOf, formulaCells, keyOf, recalculate, type BatchInput } from "../calc/index.ts";
-import { asCellValue } from "../calc/cells.ts";
+import { asCellValue, sheetOf } from "../calc/cells.ts";
 import { replaceParts, withoutParts, type PartEdit } from "../opc/index.ts";
 import { readWorkbook } from "../sml/index.ts";
 import { chainDrop, type EngineWrites } from "../sheet-write/index.ts";
@@ -107,7 +107,8 @@ export async function settle(
   const read = readWorkbook(doc);
   if (!read.ok) return fault(`reread: ${read.refusal.reason}: ${read.refusal.detail}`);
   const own = new Set([...writes.filter((w) => w.content !== undefined).map((w) => w.at), ...recalc.recalculated].map(keyOf));
-  const emptied = cleared.filter((at) => !own.has(keyOf(at)));
+  const stands = (at: CellAt): boolean => sheetOf(after.model, at.sheet)?.cells.get(at.row, at.col)?.formula != null;
+  const emptied = cleared.filter((at) => !own.has(keyOf(at)) && !stands(at));
   return {
     next: { doc, model: read.model },
     edits,

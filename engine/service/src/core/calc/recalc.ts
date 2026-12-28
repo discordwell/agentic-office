@@ -9,15 +9,17 @@ import type {
   RecalcFacts,
   Trust,
 } from "@agentic-office/contracts";
-import type { Area, CellAt, XfIndex } from "@agentic-office/types";
+import type { Area, CellAt, RangeAt, XfIndex } from "@agentic-office/types";
 import type { DependencyGraph } from "../formula/index.ts";
 import type { PartEdit } from "../opc/index.ts";
 import type { CellModel, SheetModel, WorkbookModel } from "../sml/index.ts";
 import { affectedSet, graphOf } from "./affected.ts";
-import { asCellValue, formulaCells, keyOf, sameValue, sheetOf } from "./cells.ts";
+import { asCellValue, formulaCells, keyOf, sameValue, sheetOf, withCells } from "./cells.ts";
+import { toldAs } from "./made-told.ts";
 import { addressOf, recalcFacts, type Decided, type ValueDecision } from "./facts.ts";
 import { bookFacts, formulaFacts, type BookFacts } from "./features.ts";
 import { nameOf } from "./named.ts";
+import { spelled } from "./spelled-names.ts";
 import { partOfBook } from "./part-of-book.ts";
 import { evaluateBook } from "./readings.ts";
 import type { Whose } from "./region.ts";
@@ -31,6 +33,8 @@ export interface BatchInput {
   readonly model: WorkbookModel;
   /** Every cell the batch set. */
   readonly set: readonly CellAt[];
+  /** Those whose answer has no room where it would lie, as an evaluation before told. */
+  readonly blocked?: readonly CellAt[];
   /** Those of them whose formula may fill several cells or one: one that fills just its own is a plain formula. */
   readonly untold?: readonly CellAt[];
   /** Every formula a shift or a sheet rename rewrote. */
@@ -114,6 +118,8 @@ interface Context {
   readonly own: ReadonlySet<string>;
   /** `named` and what reads them. */
   readonly anew: ReadonlySet<string>;
+  /** Formulas found to have no room for their answer, which the engine laid out all the same. */
+  readonly blocked: CellAt[];
 }
 
 function fromEngine(x: Context, c: CellModel, volatile: boolean): ValueDecision | "keep" {
@@ -188,7 +194,7 @@ function cellAt(sheet: SheetModel, row: number, col: number): CellModel {
  * A formula of several values whose answer lies over other cells than it did: its own value with those cells, a value for
  * each of them, and those it leaves. Null where the engine tells no size, or a joined cell or a table stands in its way.
  */
-function respilled(x: Context, c: CellModel): Decided[] | null {
+function respilled(x: Context, c: CellModel): Decided[] | "blocked" | null {
   const f = c.formula;
   const key = keyOf(c.at);
   const [to, own] = [x.outcome.spills?.get(key), x.outcome.values.get(key)];
@@ -196,7 +202,10 @@ function respilled(x: Context, c: CellModel): Decided[] | null {
   if (f?.storage !== "dynamic_array" || to === undefined || own === undefined || sheet === undefined) return null;
   if (to.top !== c.at.row || to.left !== c.at.col) return null;
   const meets = (a: Area): boolean => a.top <= to.bottom && to.top <= a.bottom && a.left <= to.right && to.left <= a.right;
-  if ((to.bottom > to.top || to.right > to.left) && [...sheet.merges, ...sheet.tables.map((t) => t.range)].some(meets)) return null;
+  const members = [...membersOf(x.input.model, c)].filter((m) => m.cached !== null);
+  // In a table, or over joined cells, an answer of several values has no room.
+  if ((to.bottom > to.top || to.right > to.left) && [...sheet.merges, ...sheet.tables.map((t) => t.range)].some(meets))
+    return "blocked";
   const out: Decided[] = [{ cell: c, decision: { kind: "write", value: asCellValue(own), volatile: false, over: to } }];
   for (let row = to.top; row <= to.bottom; row++)
     for (let col = to.left; col <= to.right; col++) {
@@ -206,18 +215,18 @@ function respilled(x: Context, c: CellModel): Decided[] | null {
       if (v === undefined || cell.formula !== null || (cell.role === "own" && cell.input.kind !== "empty")) return null;
       if (cell.cached === null || !sameValue(v, cell.cached)) out.push({ cell, decision: { kind: "write", value: asCellValue(v), volatile: false } });
     }
-  for (const m of membersOf(x.input.model, c))
-    if (m.cached !== null && (m.at.row > to.bottom || m.at.col > to.right)) out.push({ cell: m, decision: { kind: "gone" } });
+  for (const m of members) if (m.at.row > to.bottom || m.at.col > to.right) out.push({ cell: m, decision: { kind: "gone" } });
   return out;
 }
 
 function decideAll(x: Context, affected: readonly CellAt[]): Map<string, Decided> {
   const out = new Map<string, Decided>();
   const put = (cell: CellModel, decision: ValueDecision | "keep"): void => {
-    // A cell that one answer leaves another may lie over now.
-    if (decision !== "keep" && !(decision.kind === "gone" && out.has(keyOf(cell.at)))) out.set(keyOf(cell.at), { cell, decision });
+    if (decision !== "keep") out.set(keyOf(cell.at), { cell, decision });
   };
+  const [left, laid]: [Decided[], RangeAt[]] = [[], []];
   const untold = new Set((x.input.untold ?? []).map(keyOf));
+  const blocked = new Set((x.input.blocked ?? []).map(keyOf));
   for (const at of affected) {
     const c = sheetOf(x.input.model, at.sheet)?.cells.get(at.row, at.col);
     if (c === undefined) continue;
@@ -225,6 +234,11 @@ function decideAll(x: Context, affected: readonly CellAt[]): Map<string, Decided
     if (to !== undefined && to.top === to.bottom && to.left === to.right) {
       const d = formulaDecision(x, c);
       put(c, d === "keep" ? d : d.kind === "write" ? { ...d, over: null } : d);
+      continue;
+    }
+    if (blocked.has(keyOf(at))) {
+      put(c, { kind: "write", value: { kind: "error", e: "#SPILL!" }, volatile: false, over: { top: at.row, bottom: at.row, left: at.col, right: at.col } });
+      for (const m of membersOf(x.input.model, c)) if (m.cached !== null) left.push({ cell: m, decision: { kind: "gone" } });
       continue;
     }
     if (c.role === "data_table_member") {
@@ -239,8 +253,16 @@ function decideAll(x: Context, affected: readonly CellAt[]): Map<string, Decided
       for (const m of members) if (m.cached !== null) put(m, d);
     } else if (!spillKept(x, c)) {
       const anew = d !== "keep" && d.kind === "blank" ? null : respilled(x, c);
+      if (anew === "blocked") {
+        x.blocked.push(c.at);
+        continue;
+      }
       if (anew !== null) {
-        for (const r of anew) put(r.cell, r.decision);
+        for (const r of anew) {
+          if (r.decision.kind === "gone") left.push(r);
+          else put(r.cell, r.decision);
+          if (r.decision.kind === "write" && r.decision.over != null) laid.push({ sheet: at.sheet, ...r.decision.over });
+        }
         continue;
       }
       d = { kind: "blank", why: "spill_resized", detail: "its spill would change size" };
@@ -253,6 +275,8 @@ function decideAll(x: Context, affected: readonly CellAt[]): Map<string, Decided
       }
     put(c, d);
   }
+  // A cell that one answer leaves another may lie over now, or hold what the batch wrote.
+  for (const g of left) if (!out.has(keyOf(g.cell.at)) && !laid.some((a) => a.sheet === g.cell.at.sheet && a.top <= g.cell.at.row && g.cell.at.row <= a.bottom && a.left <= g.cell.at.col && g.cell.at.col <= a.right)) put(g.cell, g.decision);
   return out;
 }
 
@@ -320,7 +344,7 @@ const ONE_BY_ONE = 200;
 function withItsDay(model: WorkbookModel, graph: DependencyGraph, seeds: readonly CellAt[], opaque: readonly CellAt[], isDayGiven: boolean): readonly CellAt[] {
   const affected = affectedSet(model, graph, seeds, opaque);
   const reached = new Set(affected.map(keyOf));
-  const days = formulaCells(model).filter((c) => !reached.has(keyOf(c.at)) && c.formula?.functions.some((f) => BY_THE_DAY.has(f))).map((c) => c.at);
+  const days = formulaCells(model).filter((c) => !reached.has(keyOf(c.at)) && spelled(c, model).formula?.functions.some((f) => BY_THE_DAY.has(f))).map((c) => c.at);
   const isRead = (of: readonly CellAt[]): boolean => graph.closure(of).some((at) => reached.has(keyOf(at)));
   if (days.length === 0) return affected;
   // Where the day is given, every cell that says it says that one, as Excel has it after any change.
@@ -354,6 +378,15 @@ function flagEdits(input: BatchInput, uncached: boolean): { edits: PartEdit[]; o
   return { edits: edit === null ? [] : [edit], on };
 }
 
+/** The workbook with #SPILL! in the place of formulas whose answer has no room. */
+function withoutRoom(model: WorkbookModel, blocked: readonly CellAt[]): WorkbookModel {
+  const cells = blocked.flatMap((at): [CellModel, CellModel][] => {
+    const c = sheetOf(model, at.sheet)?.cells.get(at.row, at.col);
+    return c?.formula == null ? [] : [[c, { ...c, cm: null, formula: { ...c.formula, storage: "plain", spill: null, stored: "#SPILL!", refs: [], functions: [], volatile: "none" } }]];
+  });
+  return cells.length === 0 ? model : toldAs(withCells(model, new Map(cells)), model);
+}
+
 /** So often, at most, an answer that lies over other cells than before has what reads those worked out with it. */
 const ROUNDS = 4;
 
@@ -378,7 +411,7 @@ export async function recalculate(input: BatchInput, round = 1): Promise<BatchRe
   const { outcome, texts } = await evaluateBook(
     input.calculator,
     input.doc,
-    part.model,
+    withoutRoom(part.model, input.blocked ?? []),
     Math.max(0, Math.round(input.deadlineMs - (performance.now() - started))),
     input.whose,
   );
@@ -430,8 +463,12 @@ export async function recalculate(input: BatchInput, round = 1): Promise<BatchRe
     circular: new Set(outcome.circular),
     own,
     anew,
+    blocked: [],
   };
   const out = decideAll(x, affected);
+  // The engine knows of no table and no joined cells: it is told which answers have no room there, and works on.
+  if (x.blocked.length > 0 && round < ROUNDS)
+    return recalculate({ ...input, blocked: [...(input.blocked ?? []), ...x.blocked], deadlineMs: Math.max(1, input.deadlineMs - (performance.now() - started)) }, round + 1);
   spread(x, graph, affected, part.beside, out);
   for (const [key, d] of out)
     if (d.decision.kind === "blank" && !reached.has(key) && d.cell.cached !== null && !cameOtherwise(x, d.cell.at)) {

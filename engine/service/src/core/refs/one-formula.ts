@@ -1,5 +1,5 @@
-// A column that carries a value from row to row, as a running total =E3+C4 does or an opening balance =D3 beside the
-// closing one, takes rows put into its block as Excel does: each reference moves with the cell it names, and a row that
+// A column whose formula reads the row above, as a running total =E3+C4 does, an opening balance =D3 beside the closing
+// one or the growth since the day before =B4-B3, takes rows put into its block as Excel does: each reference moves with the cell it names, and a row that
 // nobody edited keeps its formula. So the row under the new ones reads past them, =E4+C6 in E6, and what they hold is
 // in no balance below; the receipt names it, with the formula that goes on from the row above it. A new row's cell in
 // such a column takes that formula, as it stands beside it.
@@ -24,7 +24,7 @@ export interface Again {
 }
 
 /** The columns a formula reads `up` rows above its own, of its own sheet, by a row that moves with it. */
-const readsAt = (c: CellModel, up: 0 | 1): number[] =>
+const readsAt = (c: CellModel, up: 1): number[] =>
   (c.formula?.refs ?? []).flatMap((r) =>
     (r.kind === "cell" || r.kind === "range") &&
     (r.sheet === null || r.sheet === c.at.sheet) &&
@@ -37,22 +37,10 @@ const readsAt = (c: CellModel, up: 0 | 1): number[] =>
 /** A column of one formula down the rows, by a cell that holds it. */
 type Column = ReadonlyMap<number, CellModel>;
 
-/**
- * The columns that column `col` reads the row above in and that read `col` in their turn, each by its own row or the
- * row above it: what the row above comes to goes into every row below.
- */
-function carriedFrom(col: number, columns: Column): ReadonlySet<number> {
+/** The columns that the formula down column `col` reads the row above in. */
+function readsAbove(col: number, columns: Column): ReadonlySet<number> {
   const own = columns.get(col);
-  const reaches = (from: number): boolean => {
-    const seen = new Set([from]);
-    for (const at of seen) {
-      if (at === col) return true;
-      const c = columns.get(at);
-      if (c !== undefined) for (const x of [...readsAt(c, 0), ...readsAt(c, 1)]) seen.add(x);
-    }
-    return false;
-  };
-  return new Set(own === undefined ? [] : readsAt(own, 1).filter(reaches));
+  return new Set(own === undefined ? [] : readsAt(own, 1));
 }
 
 /**
@@ -84,6 +72,20 @@ function newRows(d: Insert, done: readonly Done[]): number[] {
   );
 }
 
+/**
+ * The first row of a list whose column goes on from the row above holds another formula, its opening one, =B2 over
+ * =C2+B3. Under rows put in before it, it opens the list no more, and is named as one that reads past them.
+ */
+function opened(r: Region, was: SheetModel, now: SheetModel, col: number, next: { readonly at: CellAt; readonly stored: string } | undefined, rows: readonly { readonly op: OpId; readonly rows: readonly number[] }[], changes: readonly Done["change"][]): Again[] {
+  const first = was.cells.get(r.data.first, col);
+  const at = first?.formula == null || first.role !== "own" ? null : cellThrough(first.at, changes);
+  const over = at === null ? undefined : rows.find((x) => x.rows.at(-1) === at.row - 1);
+  const held = at === null ? null : (now.cells.get(at.row, at.col)?.formula ?? null);
+  if (at === null || over === undefined || held === null || next === undefined || next.at.row <= at.row) return [];
+  const stored = translateFormula(next.stored, next.at, at);
+  return stored === null || stored.offGrid > 0 || stored.text === held.stored ? [] : [{ op: over.op, at, stored: stored.text, array: false, fresh: false }];
+}
+
 /** One region's columns: the new rows' cells that go on from the row above, and those that read past them. */
 function ofRegion(
   r: Region,
@@ -106,7 +108,7 @@ function ofRegion(
   const columns: Column = new Map(held.flatMap(([col, [first]]) => (first === undefined ? [] : [[col, first]])));
   const rows = inserts.map((d) => ({ op: d.change.op, rows: newRows(d, done) }));
   return held.flatMap(([col, cells]): Again[] => {
-    const from = carriedFrom(col, columns);
+    const from = readsAbove(col, columns);
     const to = column(col);
     if (from.size === 0 || to === null) return [];
     // Each cell as the batch leaves it, with the formula it then has.
@@ -118,9 +120,11 @@ function ofRegion(
       return [{ at: moved.at, stored: on ?? moved.formula.stored, array: moved.formula.spill !== null, on: on !== null }];
     });
     return [
+      ...opened(r, was, now, col, left[0], rows, changes),
       ...rows.flatMap((x) =>
         x.rows.flatMap((row): Again[] => {
-          const beside = left.findLast((c) => c.at.row < row) ?? left[0];
+          // A row before the first that holds it has none to go on from (fill.ts).
+          const beside = left.findLast((c) => c.at.row < row);
           const at = { sheet: was.key, row, col: to };
           const stored = beside === undefined ? undefined : translateFormula(beside.stored, beside.at, at)?.text;
           return stored === undefined ? [] : [{ op: x.op, at, stored, array: beside?.array === true, fresh: true }];

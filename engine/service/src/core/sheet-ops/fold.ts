@@ -21,7 +21,7 @@ export interface Folded {
 interface Work {
   /** The cells the batch writes or empties. */
   readonly written: Area[];
-  /** What a line operation or a sort takes hold of: it may cut through. */
+  /** What a line operation takes hold of: it may cut through. */
   readonly cut: Area[];
 }
 
@@ -43,7 +43,6 @@ function workOf(ops: readonly SheetOp[]): Map<SheetKey, Work> {
     else if (op.op === "fill") for (const f of op.fills) on(f.range.sheet).written.push(f.range);
     else if (op.op === "insert") on(op.sheet).cut.push(lines(op.axis, op.before, op.before));
     else if (op.op === "delete") for (const s of op.spans) on(op.sheet).cut.push(lines(op.axis, s.first, s.last));
-    else if (op.op === "sort_rows") on(op.sheet).cut.push({ top: op.rows[0], bottom: op.rows[1], left: op.cols[0], right: op.cols[1] });
   }
   return out;
 }

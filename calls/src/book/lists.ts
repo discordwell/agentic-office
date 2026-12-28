@@ -41,6 +41,20 @@ function ofTable(model: WorkbookModel, sheet: SheetModel, t: TableModel): List {
   return listOf(model, sheet, { header: t.header ? top : null, first, last: bottom - (t.totals ? 1 : 0), total: t.totals ? bottom : null }, { left, right }, t);
 }
 
+/** Functions that make one figure of the rows over them. */
+const OVER_ALL = /^=(?:SUM|SUBTOTAL|AGGREGATE|AVERAGE|COUNT|COUNTA|MAX|MIN|MEDIAN|PRODUCT)\(/iu;
+
+/** Whether a list's last row is its total by what it holds, where no word says so: each cell a figure of the rows over it. */
+function sumsUp(sheet: SheetModel, row: number, first: number, cols: readonly number[]): boolean {
+  const held = cols.flatMap((col) => sheet.cells.get(row, col) ?? []).filter(isFilled);
+  return (
+    row - first > 1 &&
+    held.length > 0 &&
+    held.length < cols.length &&
+    held.every((c) => c.input.kind === "formula" && OVER_ALL.test(c.input.text) && c.formula?.refs.some((r) => r.kind === "range" && r.sheet === null && r.range.left === c.at.col && r.range.right === c.at.col && r.range.top <= first && r.range.bottom === row - 1) === true)
+  );
+}
+
 /** The lists of a region that is no table: one for each that stands beside another in its rows. */
 function ofRegion(model: WorkbookModel, sheet: SheetModel, r: Region): List[] {
   const { headerRow: header, totalRow: total, data } = r;
@@ -49,13 +63,17 @@ function ofRegion(model: WorkbookModel, sheet: SheetModel, r: Region): List[] {
   return tables.flatMap((cols) => {
     const [left, right] = [cols[0], cols.at(-1)];
     if (left === undefined || right === undefined) return [];
-    if (tables.length < 2) return [listOf(model, sheet, { header, first: data.first, last: data.last, total }, { left, right }, null)];
+    const sums = (row: number): boolean => sumsUp(sheet, row, data.first, cols);
+    if (tables.length < 2) {
+      const rows = total === null && sums(data.last) ? { last: data.last - 1, total: data.last } : { last: data.last, total };
+      return [listOf(model, sheet, { header, first: data.first, ...rows }, { left, right }, null)];
+    }
     // One of several side by side ends where its own columns do, and has a total of its own or none.
     const filled = (row: number): boolean => cols.some((col) => isFilled(sheet.cells.get(row, col)));
     let last = data.first;
     while (filled(last + 1)) last++;
     const own = cols.map((col) => sheet.cells.get(last, col)).find(isFilled);
-    const totalled = last > data.first && own !== undefined && TOTAL_LABEL.test(shownText(own, model).shown);
+    const totalled = last > data.first && ((own !== undefined && TOTAL_LABEL.test(shownText(own, model).shown)) || sums(last));
     return [listOf(model, sheet, { header, first: data.first, last: totalled ? last - 1 : last, total: totalled ? last : null }, { left, right }, null)];
   });
 }

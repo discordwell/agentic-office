@@ -17,7 +17,7 @@ import {
 } from "@agentic-office/types";
 import { shownFormula } from "../formula/index.ts";
 import type { XmlTokens } from "../xml/index.ts";
-import { shiftStored, siteOf, type FormulaShift } from "./formulas.ts";
+import { shiftNamed, siteOf, type FormulaShift } from "./formulas.ts";
 import { changedName, namesSheet, readsUnnamed, tableSheets, tabFormula } from "./parts/sheet-change.ts";
 import { moved } from "./parts/tables.ts";
 import { formulaUnparsed, threeD } from "./refusals.ts";
@@ -118,7 +118,7 @@ function nameEdit(p: NamesPass, el: number, scope: SheetKey | null): RefusalReas
   const c = "kind" in p.c || name.toLowerCase() !== "_xlnm._filterdatabase" ? p.c : forFilter(p.c);
   const site = siteOf(p.book.model, scope);
   const r: FormulaShift =
-    "kind" in c ? tabFormula(body.text, site, c, p.tables) : shiftStored(body.text, site, c);
+    "kind" in c ? tabFormula(body.text, site, c, p.tables) : shiftNamed(body.text, site, c);
   if (!r.ok) {
     if (r.why === "three_d_reference")
       return threeD(c, [`name ${name}: =${shownFormula(body.text)}`]);

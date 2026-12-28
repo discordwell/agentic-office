@@ -23,7 +23,7 @@ import type { DefinedName, SheetModel, WorkbookModel } from "../sml/index.ts";
 import { miscounted } from "./argument-counts.ts";
 import { pastLimit } from "./formula-limits.ts";
 import { lookupsOf } from "./lookup-shape.ts";
-import { fillsSeveral, givesOneValue } from "./one-value.ts";
+import { fillsSeveral, givesOneValue, wholeLineGiven } from "./one-value.ts";
 import { Tables, type TablesComing } from "./own-table.ts";
 import { tableReferences } from "./table-refs.ts";
 import { takenAsOne } from "./taken-as-one.ts";
@@ -358,7 +358,7 @@ export function checkFormula(
     ok: false,
     reason: { code: "formula_invalid", at: address, formula, position: k.start + 1, problem },
   });
-  if (lookups.refused !== null && !(maySpill && lookups.refused.problem === "lookup_of_several_values")) return invalid(lookups.refused.at, lookups.refused.problem);
+  if (lookups.refused !== null && !(maySpill && ["lookup_of_several_values", "lookup_gives_several_cells"].includes(lookups.refused.problem))) return invalid(lookups.refused.at, lookups.refused.problem);
   const wrong = argumentsWrong(t.tokens, address, formula);
   if (wrong !== null) return { ok: false, reason: wrong };
   const range = takenAsOne(t.tokens, many, lookups.calls);
@@ -366,6 +366,8 @@ export function checkFormula(
   const array = range !== null || spills !== null || lookups.array;
   if (maySpill) {
     const spills = fillsSeveral(t.tokens, model, at);
+    const line = spills === false ? null : wholeLineGiven(t.tokens);
+    if (line !== null) return invalid(line, "fills_whole_lines");
     notes.push(...tableReferences(t.tokens, model, host, address));
     return { ok: true, stored: storedFormula(t.tokens.text), array, spills, notes };
   }

@@ -19,6 +19,9 @@ const filledIn: Rule = (call, r) => {
   return `${call.name}(${[own, taken(own), ...more.map((a) => (a === null ? "" : r.text(a)))].join(",")})`;
 };
 
+/** Whether a made address names cells: the engine says so of any. */
+const ofMade: Rule = (call, r) => (/\b(?:INDIRECT|OFFSET)\s*\(/iu.test(r.written(call, new Map())) ? r.refuse("ISREF of an address a formula makes") : null);
+
 /** `isAbroad`: another country's Excel says a formula with the functions' names there. */
 const formulaText = (isAbroad: boolean): Rule => (call, r) => {
   const [of] = call.args;
@@ -29,4 +32,4 @@ const formulaText = (isAbroad: boolean): Rule => (call, r) => {
   return isAbroad ? r.refuse("it says the words of a formula, which another country's Excel says in its own") : `"${c.input.text.replaceAll('"', '""')}"`;
 };
 
-export const leftOutRules = (isAbroad: boolean): readonly (readonly [string, Rule])[] => [...[...TAKEN.keys()].map((fn) => [fn, filledIn] as const), ["FORMULATEXT", formulaText(isAbroad)]];
+export const leftOutRules = (isAbroad: boolean): readonly (readonly [string, Rule])[] => [...[...TAKEN.keys()].map((fn) => [fn, filledIn] as const), ["FORMULATEXT", formulaText(isAbroad)], ["ISREF", ofMade]];

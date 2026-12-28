@@ -117,9 +117,10 @@ export class EngineFormulas {
    * The formula the engine computes for an array formula at `at`: one entered over the cells `over`, or one whose answer
    * spills (null). It is worked out as an argument of SUMPRODUCT is, each part of it over all its values. One of several
    * that ao does not tell how to work out so is the engine's own, but for an IF that gives a range, and for a function of
-   * one value handed several, of which the engine takes the first alone.
+   * one value handed several, of which the engine takes the first alone. `isProbe`: a formula ao makes to learn a part of
+   * another one, in a form the engine works out.
    */
-  array(given: string, at: CellAt, over: RangeAt | null): string {
+  array(given: string, at: CellAt, over: RangeAt | null, isProbe = false): string {
     if (deepFormula(given)) return this.#deep(at);
     const stored = withoutNamedRows(withoutChosenTables(given, this.#places, at));
     const read = parsed(stored);
@@ -132,10 +133,10 @@ export class EngineFormulas {
     const text = engineText(this.columns.formula(r.whole(read.root, "whole")));
     if (over !== null) return this.#settled(overCells(text, answer, r, over), r, at);
     const branch = rangeFromIf(read.t, callsOf(read.t.list), wideOf(this.#places.model));
-    if (r.refused === null ? answer === null || branch === null : answer === null && branch !== null) return this.#settled(text, r, at);
+    if (r.refused === null ? answer === null || (branch === null && !isProbe) : answer === null && branch !== null) return this.#settled(text, r, at);
     const spilling = this.#rewriting(read, at, true);
     if (branch !== null) spilling.refuse(`it uses ${branch.what}`);
-    if (r.refused !== null && takesOneOfSeveral(read.root, r)) spilling.refuse(r.refused);
+    if (!isProbe && r.refused !== null && takesOneOfSeveral(read.root, r)) spilling.refuse(r.refused);
     return this.#settled(this.columns.formula(spilling.whole(read.root, "spill")), spilling, at);
   }
 

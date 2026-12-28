@@ -36,3 +36,25 @@ export function fillsSeveral(t: Tokens, model: WorkbookModel, at: CellAt): boole
   if (severalOf(root, { t, array: true, source: (n) => places.source(n, t, at) }, true) !== null) return true;
   return refersByValue(root) ? "maybe" : false;
 }
+
+/** Functions that give as many cells as they are handed. */
+const KEEPS_SIZE: ReadonlySet<string> = new Set(["SORT", "SORTBY", "TRANSPOSE", "TAKE", "DROP", "VSTACK", "HSTACK", "TOCOL", "TOROW", "CHOOSECOLS", "CHOOSEROWS"]);
+
+/**
+ * A whole column or row that a formula's answer is as long as, =A:A*2 or =SORT(A:A): a million cells, most of them
+ * empty. Null where none is, as in =FILTER(A:A,C:C>200).
+ */
+export function wholeLineGiven(t: Tokens): Token | null {
+  const root = expressionOf(t);
+  const find = (n: FormulaNode): Token | null => {
+    const token = t.list[n.from];
+    if (n.kind === "leaf") return token?.kind === "ref" && (token.target.kind === "cols" || token.target.kind === "rows") ? token : null;
+    if (n.kind === "call" && !KEEPS_SIZE.has(functionName(n.name)) && !GIVES.has(functionName(n.name))) return null;
+    for (const c of childrenOf(n)) {
+      const found = find(c);
+      if (found !== null) return found;
+    }
+    return null;
+  };
+  return root === null ? null : find(root);
+}

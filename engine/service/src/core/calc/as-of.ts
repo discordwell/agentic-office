@@ -7,6 +7,7 @@ import { readWorkbook, type CellModel, type WorkbookModel } from "../sml/index.t
 import { formulaCells } from "./cells.ts";
 import { addressOf } from "./facts.ts";
 import { nameOf } from "./named.ts";
+import { spelled } from "./spelled-names.ts";
 import { recalculate } from "./recalc.ts";
 import type { Whose } from "./region.ts";
 import { AMERICAN } from "./region.ts";
@@ -30,7 +31,7 @@ export type AsOfWhat = "day" | "missing" | "links" | "all";
 
 const isExternal = (r: { readonly kind: string }): boolean => r.kind === "external";
 const isAsked: Record<AsOfWhat, (c: CellModel, model: WorkbookModel) => boolean> = {
-  day: (c) => c.formula?.functions.some((f) => BY_THE_DAY.has(f)) === true,
+  day: (c, model) => spelled(c, model).formula?.functions.some((f) => BY_THE_DAY.has(f)) === true,
   missing: (c) => c.cached === null,
   links: (c, model) => c.cached === null || c.formula?.refs.some((r) => isExternal(r) || (r.kind === "name" && nameOf(model, r.name, r.sheet ?? c.at.sheet)?.refs.some(isExternal) === true)) === true,
   all: () => true,

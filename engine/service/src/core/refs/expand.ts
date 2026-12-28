@@ -51,11 +51,11 @@ const placeAfter = (m: CellModel, edited: boolean, c: Change): { row: number; co
 
 /** The change keeps the group whole: every member's shifted formula, rule 6 included, is the master's translated. */
 function keptWhole(g: Group, site: FormulaSite, edited: boolean, c: Change): boolean {
-  const master = shiftStored(g.master.formula?.stored ?? "", site, c);
+  const master = shiftStored(g.master.formula?.stored ?? "", site, c, g.master.at.row);
   if (!master.ok) return false;
   const from = placeAfter(g.master, edited, c);
   return g.members.every((m) => {
-    const own = shiftStored(m.formula?.stored ?? "", site, c);
+    const own = shiftStored(m.formula?.stored ?? "", site, c, m.at.row);
     return (
       !own.ok || translateFormula(master.text, from, placeAfter(m, edited, c))?.text === own.text
     );
