@@ -3,7 +3,7 @@
 // FINDERS, which make up a part together.
 import type { FileNames } from "@agentic-office/service/ao";
 import type { Finding } from "@agentic-office/service/ao/check";
-import { foundBy as ruled, type BookLook as BookFiles, type DeckLook as DeckFiles, type FileKind, type Finder, type PdfLook as PdfFiles, type WordLook as WordFiles } from "@agentic-office/service/ao/found";
+import type { BookLook as BookFiles, DeckLook as DeckFiles, FileKind, PdfLook as PdfFiles, WordLook as WordFiles } from "@agentic-office/service/ao/found";
 import type { Limit } from "../limit.ts";
 import type { DeckLaid } from "./deck-laid.ts";
 
@@ -53,7 +53,3 @@ export interface DeckLook extends DeckFiles, OnMachine {
   /** The deck laid out and measured, once for all that ask; null where it cannot be. */
   readonly laid: () => Promise<DeckLaid | null>;
 }
-
-/** What the rules say, in their order. One that fails says so on standard error, and the others go on. */
-export const foundBy = <L>(finders: readonly Finder<L>[], at: L): Promise<Finding[]> =>
-  ruled(finders, at, (rule, error) => console.error(`ao check: ${rule} failed: ${String(error)}`));

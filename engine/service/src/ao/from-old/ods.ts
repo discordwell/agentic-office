@@ -77,6 +77,7 @@ class OdsReader {
   #col = 0;
   #cell: Open | null = null;
   #inNote = false;
+  #inWords = 0;
   #shapes = 0;
   #framed = 0;
   /** Cells of the row being read, put down once for each time it stands there. */
@@ -95,7 +96,10 @@ class OdsReader {
     else if (name === "table:table-cell" || name === "table:covered-table-cell")
       this.#cell = { attr, times: times("columns"), lines: [], note: null };
     else if (name === "office:annotation") [this.#cell, this.#inNote] = [this.#cell === null ? null : { ...this.#cell, note: [] }, true];
-    else if (name === "text:p") this.#line();
+    else if (name === "text:p") {
+      this.#inWords++;
+      this.#line();
+    }
     else if (name === "text:s") this.text(" ".repeat(Number(attr("text:c") ?? 1)));
     else if (name === "text:line-break") this.text("\n");
     else if (name === "table:named-range") this.#name(attr);
@@ -143,6 +147,8 @@ class OdsReader {
   }
 
   text(s: string): void {
+    // Between two elements a file set in lines for a person has blanks.
+    if (this.#inWords === 0) return;
     if (this.#shapes > 0) {
       this.boxes.push(s);
       return;
@@ -152,6 +158,7 @@ class OdsReader {
   }
 
   close(name: string): void {
+    if (name === "text:p") this.#inWords--;
     if (SHAPE.test(name)) this.#shapes--;
     else if (name === "office:annotation") this.#inNote = false;
     else if (name === "table:table-cell" || name === "table:covered-table-cell") this.#putCell();

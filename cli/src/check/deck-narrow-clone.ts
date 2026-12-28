@@ -5,7 +5,7 @@ import type { Finding } from "@agentic-office/service/ao/check";
 import { effectiveRun, type DeckModel } from "@agentic-office/service/core/pml";
 import type { StillFault } from "@agentic-office/service/ao/found";
 import { ownOf } from "./deck-once.ts";
-import type { Slide } from "./drawn-slide.ts";
+import type { Slide } from "@agentic-office/deck/found/drawn-slide";
 
 const RUNS = /^its words run [\d.]+ in past /u;
 

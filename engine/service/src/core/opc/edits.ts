@@ -178,7 +178,7 @@ export function registryEdits(
   const bySource = new Map<PartName | null, { fresh: FreshPart[]; also: NewRelationship[] }>();
   for (const g of groups) {
     const had = bySource.get(g.source) ?? { fresh: [], also: [] };
-    had.fresh.push(...g.fresh);
+    for (const x of g.fresh) had.fresh.push(x);
     had.also.push(...(g.also ?? []));
     bySource.set(g.source, had);
   }

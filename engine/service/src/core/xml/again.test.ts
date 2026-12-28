@@ -52,6 +52,15 @@ describe("a part tokenized again where its text changed", () => {
     expect(again === null ? null : read(again.tokens)).toEqual(read(whole(now)));
   });
 
+  it("reads only what is new, however many of the elements changed", () => {
+    const old = whole(was);
+    const now = all(400, (k) => (k % 4 === 1 ? p(k, `New ${k}.`) : k % 40 === 2 ? "" : p(k)));
+    const again = tokenizeAgain(old, now);
+    if (again === null) throw new Error("the change is inside the root");
+    expect(read(again.tokens)).toEqual(read(whole(now)));
+    expect(again.fresh.join("")).not.toContain("as it was agreed");
+  });
+
   it("leaves the blocks after an edit at the tokens they were at", () => {
     const old = whole(was);
     const struck = was.replace("Clause 7 stands", "Clause 7 </w:t></w:r><w:del><w:r><w:delText>stands</w:delText></w:r></w:del><w:r><w:t>");

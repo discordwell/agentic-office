@@ -10,7 +10,7 @@ const LONG = 1 << 20;
 /** What a piece can end with, a paragraph or a sheet's row, and about how many of them it has. */
 const ENDS: readonly Buffer[] = ["</w:p>", "</row>"].map((x) => Buffer.from(x));
 const EVERY = 256;
-/** So many bytes before an end say whether a piece ends there. */
+/** So many bytes on each side of an end say whether a piece ends there: the rows of a list may all end in the same words. */
 const SAYING = 24;
 
 interface Piece {
@@ -21,6 +21,9 @@ interface Piece {
 /** The pieces of each part's bytes, for as long as something holds these. */
 const PACKED = new WeakMap<Uint8Array, readonly Piece[]>();
 
+/** Whether a write packed these bytes in pieces, which the next one can take. */
+export const isInPieces = (bytes: Uint8Array): boolean => PACKED.has(bytes);
+
 const viewOf = (bytes: Uint8Array): Buffer => Buffer.from(bytes.buffer, bytes.byteOffset, bytes.length);
 
 function endsIn(bytes: Buffer): number[] {
@@ -28,7 +31,7 @@ function endsIn(bytes: Buffer): number[] {
   const out: number[] = [];
   for (let i = end === undefined ? -1 : bytes.indexOf(end); i >= 0 && end !== undefined; i = bytes.indexOf(end, i + end.length)) {
     let hash = 0x811c9dc5;
-    for (let k = Math.max(0, i - SAYING); k < i; k++) hash = Math.imul(hash ^ (bytes[k] ?? 0), 0x01000193);
+    for (let k = Math.max(0, i - SAYING); k < Math.min(bytes.length, i + end.length + SAYING); k++) hash = Math.imul(hash ^ (bytes[k] ?? 0), 0x01000193);
     if (((hash >>> 8) & 0xffff) % EVERY === 0) out.push(i + end.length);
   }
   return out.at(-1) === bytes.length ? out : [...out, bytes.length];

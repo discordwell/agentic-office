@@ -1,7 +1,7 @@
 // A workbook's bytes opened, or why they are not.
 import type { OpenDocument, PackageRefusal } from "@agentic-office/contracts";
 import { atOnce, inTurns, type Steps } from "@agentic-office/contracts/turns";
-import { DEFAULT_LIMITS, openSteps } from "@agentic-office/service/core";
+import { besideSteps, DEFAULT_LIMITS, openSteps, ownSteps } from "@agentic-office/service/core";
 import { workbookSteps, type WorkbookModel } from "@agentic-office/service/core/sml";
 import { openFile, type OpenFile } from "../open.ts";
 import type { Refusal } from "../types.ts";
@@ -24,29 +24,59 @@ const WHY: Partial<Record<PackageRefusal["reason"], readonly [code: string, said
   ],
 };
 
-/** A file's workbook, read once for as long as the file is held. */
-export const bookIn = (bytes: Uint8Array): Opened & { readonly file: OpenFile } => bookOf(openFile(bytes), atOnce);
+const KINDS = ["spreadsheet"] as const;
+/** The most a file weighs of which nearly every row is another's. */
+const KIN_SHARE = 0.5;
 
-/** As bookIn, opened in steps where it is not held. */
-export async function bookReady(bytes: Uint8Array): Promise<Opened & { readonly file: OpenFile }> {
-  const file = openFile(bytes);
-  if (file.has("workbook")) return bookOf(file, atOnce);
-  const read = await inTurns(openedNow(file.bytes));
-  return bookOf(file, () => read);
+/** The workbook that a file was written from here, for as long as the file is held. */
+const WRITTEN = new WeakMap<OpenFile, Book>();
+
+/** Holds a file written here, made from `from`: who goes on with it has it read beside the workbook it was written from. */
+export function written(bytes: Uint8Array, book: Book, from: OpenFile): void {
+  WRITTEN.set(openFile(bytes, from), book);
 }
 
-function bookOf(file: OpenFile, run: (steps: Steps<Opened>) => Opened): Opened & { readonly file: OpenFile } {
+type InFile = Opened & { readonly file: OpenFile };
+/** A file's workbook, read once for as long as the file is held; `near`: one it was made from, or that, read before it. */
+export const bookIn = (bytes: Uint8Array, near?: InFile): InFile => bookOf(openFile(bytes, near?.file), near, atOnce);
+
+/** As bookIn, opened in steps where it is not held. */
+export async function bookReady(bytes: Uint8Array, near?: InFile): Promise<InFile> {
+  const file = openFile(bytes, near?.file);
+  if (file.has("workbook")) return bookOf(file, near, atOnce);
+  const read = await inTurns(openedNow(file, near));
+  return bookOf(file, near, () => read);
+}
+
+function bookOf(file: OpenFile, near: InFile | undefined, run: (steps: Steps<Opened>) => Opened): InFile {
   const opened = file.held("workbook", () => {
-    const read = run(openedNow(file.bytes));
+    const read = run(openedNow(file, near));
+    WRITTEN.delete(file);
+    if (read.ok && near?.ok === true && near.file !== file && sharedIn(read.book.model, near.book.model) <= KIN_SHARE) file.family = {};
     if (read.ok) file.weight += read.book.model.sheets.reduce((n, s) => n + s.cells.count, 0) * CELL_BYTES;
     return read;
   });
   return { ...opened, file };
 }
 
-function* openedNow(bytes: Uint8Array): Steps<Opened> {
+/** The share of a workbook's rows that are another's. */
+function sharedIn(m: WorkbookModel, near: WorkbookModel): number {
+  let [all, same] = [0, 0];
+  for (const s of m.sheets) {
+    const other = near.sheets.find((x) => x.key === s.key)?.cells;
+    for (const r of s.cells.rowNumbers()) {
+      all++;
+      const own = s.cells.same(r);
+      if (own !== undefined && own === other?.same(r)) same++;
+    }
+  }
+  return all === 0 ? 0 : same / all;
+}
+
+function* openedNow(file: OpenFile, near: InFile | undefined): Steps<Opened> {
   const refused = (code: string, said: string): Opened => ({ ok: false, refused: { edit: null, code, said } });
-  const opened = yield* openSteps(bytes, DEFAULT_LIMITS, ["spreadsheet"]);
+  const own = WRITTEN.get(file);
+  const opened = own !== undefined ? yield* ownSteps(own.doc, DEFAULT_LIMITS) : near?.ok === true ? yield* besideSteps(file.bytes, DEFAULT_LIMITS, KINDS, near.book.doc) : yield* openSteps(file.bytes, DEFAULT_LIMITS, KINDS);
   const read = opened.ok ? yield* workbookSteps(opened.doc) : opened;
   if (opened.ok && read.ok) return { ok: true, book: { doc: opened.doc, model: read.model } };
   const { reason, detail } = read.ok ? { reason: "unsupported_main_part", detail: "" } as const : read.refusal;

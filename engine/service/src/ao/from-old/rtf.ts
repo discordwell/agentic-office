@@ -49,6 +49,8 @@ interface Group {
   readonly inTable: boolean;
   /** An embedded object's, whose picture is what it looks like. */
   readonly object: boolean;
+  /** In a drawing's properties, which hold a picture and no words: the name of the one that the group is of. */
+  readonly property: { name: string } | null;
   /** The field the group stands in. */
   readonly field: Field | null;
   /** The group is that field's instruction. */
@@ -61,7 +63,7 @@ interface Field {
 
 class RtfCount {
   readonly tally = new DocTally();
-  #now: Group = { story: "text", passed: false, starred: false, inserted: false, deleted: false, inTable: false, object: false, field: null, asking: false };
+  #now: Group = { story: "text", passed: false, starred: false, inserted: false, deleted: false, inTable: false, object: false, property: null, field: null, asking: false };
   readonly #outer: Group[] = [];
   /** The place is in a table of the text: from a row's first cell to the first paragraph that is in none. */
   #table = false;
@@ -85,7 +87,8 @@ class RtfCount {
   }
 
   #word(s: string): void {
-    const { passed, asking, field } = this.#now;
+    const { passed, asking, field, property } = this.#now;
+    if (property !== null) property.name += s.trim();
     if (asking && field !== null) field.asks += s;
     if (passed || asking || (field !== null && drawnAnew(field.asks))) return;
     if (this.#now.story === "text" && !this.#now.inTable) this.#leaveTable();
@@ -100,7 +103,14 @@ class RtfCount {
   #control(word: string, value: number | null): void {
     const { starred, passed } = this.#now;
     if (starred) this.#now = { ...this.#now, starred: false, passed: passed || !SEEN.has(word) };
+    // A picture that text runs round is a property of its shape, {\\sp{\\sn pib}{\\sv {\\pict …}}}: "pib" is it, and not what fills or lines the shape.
+    if (word === "pict" && this.#now.property?.name === "pib") {
+      this.#now = { ...this.#now, property: null };
+      if (this.#now.story !== "headers") this.tally.things.pictures++;
+    }
+    if (word === "moMath") this.#equation();
     if (this.#now.passed) return;
+    if (word === "sp") this.#now = { ...this.#now, property: { name: "" } };
     const story = STORIES[word];
     if (word === "pict") this.#picture();
     else if (word === "object") this.#object();
@@ -112,6 +122,12 @@ class RtfCount {
     else if (GAPS.has(word)) this.#gap(word);
     else if (word in SIGNS) this.#word(SIGNS[word] ?? "");
     else this.#property(word, value !== 0);
+  }
+
+  /** Its letters are drawn as signs, and stand in a form of their own in the new file. */
+  #equation(): void {
+    if (this.#now.story === "text" && !this.#outer.some((g) => g.object)) this.tally.things.objects++;
+    this.#now = { ...this.#now, passed: true };
   }
 
   #object(): void {

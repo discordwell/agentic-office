@@ -4,6 +4,7 @@
 import { putOnto, savePackage, viewOf, type Only, type PartKin, type PlacedMet } from "@agentic-office/service/core";
 import { tracksChanges } from "@agentic-office/service/ao";
 import { giveWay } from "@agentic-office/contracts/turns";
+import type { TurnStamp } from "@agentic-office/types";
 import { unknownIds } from "../change-id.ts";
 import { changesBetween, laidOut, paired, pairsOf, renamedIn, type Pairs } from "../compare/compare.ts";
 import { signatureNotes } from "../kept.ts";
@@ -41,7 +42,7 @@ export async function joinWord({ base, theirs, now }: Versions, options: JoinOpt
     now: N.doc,
     parts,
     prefer,
-    stamp: tracked ? { author, date: date.toISOString().replace(/\.\d+Z$/u, "Z") } : null,
+    stamp: tracked ? stampOf(author, date) : null,
     habit: did.habit,
     anew: did.anew,
     styles: new Map([...did.styles].filter(([name, turns]) => turns.length > 0 && (chosen === null || chosen.styles.has(name)))),
@@ -92,6 +93,9 @@ export async function joinWord({ base, theirs, now }: Versions, options: JoinOpt
   ];
   return { ok: true, format: "word", file, changes: into.changes, renamed: renamedIn(same), clashes, differs: differs.changes, notes };
 }
+
+/** Whose tracked changes are written, and when. */
+export const stampOf = (author: string, date: Date): TurnStamp => ({ author, date: date.toISOString().replace(/\.\d+Z$/u, "Z") });
 
 const listed = (some: readonly string[], last: "and" | "or"): string => (some.length < 2 ? (some[0] ?? "") : `${some.slice(0, -1).join(", ")} ${last} ${some.at(-1) ?? ""}`);
 

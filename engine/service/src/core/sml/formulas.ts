@@ -51,6 +51,7 @@ function info(
     functions: reading.functions,
     volatile: reading.volatile,
     parsed: reading.parsed && stored !== "",
+    ...(reading.beyond === undefined ? {} : { beyond: reading.beyond }),
   };
 }
 

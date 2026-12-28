@@ -80,7 +80,7 @@ export function onNewRows(c: Ctx, run: readonly NewRow[], after: number | null, 
     plus,
     from: { file: c.path, lines: run.map((p) => p.line), before: "", after: lines },
   });
-  c.edits.push(...over);
+  for (const x of over) c.edits.push(x);
   return true;
 }
 

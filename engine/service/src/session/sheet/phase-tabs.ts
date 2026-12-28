@@ -24,8 +24,9 @@ export interface TabPhaseOut {
   readonly removed: readonly SheetRemovedShift[];
   readonly added: readonly SheetKey[];
   readonly structure: readonly StructureFact[];
-  /** Formula cells whose value can follow a sheet's name or place, where the phase leaves them. */
+  /** The formulas of a copy that are worked out with it, and those whose value can follow a sheet's name or place. */
   readonly seeds: readonly CellAt[];
+  readonly placed: readonly CellAt[];
   /** What each sheet made as a copy of another, and each sorted block, must hold once saved, by the op that made it. */
   readonly held: readonly {
     readonly op: OpId;
@@ -109,6 +110,7 @@ const NO_TABS = (book: SheetDraft): TabPhaseOut => ({
   added: [],
   structure: [],
   seeds: [],
+  placed: [],
   held: [],
 });
 
@@ -127,7 +129,7 @@ export function tabsPhase(book: SheetDraft, ops: readonly SheetOp[], first: OpId
         renames: [...out.renames, ...s.renames],
         removed: [...out.removed, ...s.removed],
         structure: [...out.structure, ...s.structure],
-        seeds: [...out.seeds, ...s.seeds],
+        placed: s.placed,
       };
     } else if (isPlanned(op)) {
       const s = planned(out, op, id, index);
