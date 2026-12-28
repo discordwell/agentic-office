@@ -263,13 +263,14 @@ export function propertiesOf(n: Named, el: number, props: PropertiesName): numbe
 }
 
 /**
- * Where a missing properties element goes: first in its element, but a row's after its table property exceptions.
+ * Where a missing properties element goes: first in its element, but a row's after its table property exceptions, and a
+ * table's grid after its properties.
  * The caller writes `<w:xPr/>` there first, then calls propertyChange on the part as written.
  */
 export function newPropertiesSplice(n: Named, el: number, props: PropertiesName): XmlSplice {
   const w = wAt(n.t, el);
-  const ex =
-    props === "w:trPr" ? children(n, el).find((c) => n.name[c] === "w:tblPrEx") : undefined;
+  const first = props === "w:trPr" ? "w:tblPrEx" : props === "w:tblGrid" ? "w:tblPr" : null;
+  const ex = first === null ? undefined : children(n, el).find((c) => n.name[c] === first);
   const at = ex === undefined ? (n.t.start[el + 1] ?? 0) : elementRange(n.t, ex).to;
   return { from: at, to: at, text: `<${w.el(props.slice(2))}/>` };
 }

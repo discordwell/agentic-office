@@ -14,7 +14,7 @@ import type { TableDrop } from "./table-delete.ts";
 import { widthsOf } from "./table-insert.ts";
 import { gridMarkup } from "./table-props.ts";
 import { gridWithout, sized, type Placed, type Sized } from "./table-widths.ts";
-import { minter, reshape, tableProperties, uneven, writeLeftOut, writeWidths } from "./table-write.ts";
+import { minter, reshape, reshapeGrid, tableProperties, uneven, writeLeftOut, writeWidths } from "./table-write.ts";
 import { ownBy } from "./targets.ts";
 import { partOf, type Writer } from "./writer.ts";
 
@@ -190,7 +190,7 @@ function writeColumnDrop(
   );
   if (!grid.ok) throw new RangeError(`the table's grid: ${grid.why}`);
   splices.push(grid.splice);
-  reshape(w, op, d.t.grid.anchor);
+  reshapeGrid(w, n, op, d.t, widths);
 }
 
 /** The table drops of one delete op. */

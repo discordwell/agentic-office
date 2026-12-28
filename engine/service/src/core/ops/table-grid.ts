@@ -108,9 +108,15 @@ export function tableTarget(c: Context, t: Target): Found<TableTarget> {
   return found({ target: t, grid, row, cell });
 }
 
-/** The target with each cell's column counted among its table's, for an edit of a column: a row may leave out the first. */
+/**
+ * The target with each cell's column counted among its table's, for an edit of a column: a row may leave out the first,
+ * and a struck cell is of none, as the grid and the joined cells of other rows went on without it.
+ */
 export function amongColumns(t: TableTarget): TableTarget {
-  const rows = t.grid.rows.map((r) => (r.skipped === 0 ? r : { ...r, cells: r.cells.map((s) => ({ ...s, column: s.column + r.skipped })) }));
+  const rows = t.grid.rows.map((r) => {
+    let column = r.skipped + 1;
+    return { ...r, cells: r.cells.flatMap((s) => (s.w.mark?.kind === "del" ? [] : [{ ...s, column: (column += s.span) - s.span }])) };
+  });
   const row = rows[t.row === null ? -1 : t.grid.rows.indexOf(t.row)] ?? null;
   return { ...t, grid: { ...t.grid, rows }, row, cell: row?.cells.find((s) => s.w === t.cell?.w) ?? null };
 }

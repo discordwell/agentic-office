@@ -17,11 +17,10 @@ const WRITTEN = ["w:gridBefore", "w:gridAfter", "w:wBefore", "w:wAfter", "w:ins"
 const FIRST = ["w:cnfStyle", "w:divId"];
 
 /**
- * What a row's w:trPr holds once the row leaves out `next`, or null where that is what it leaves out already; `grid`:
- * the widths of the table's columns then, which its fixed widths follow.
+ * What a row's w:trPr holds once the row leaves out `next`, or null where it says that already; `grid`: the widths of
+ * the table's columns then, which its fixed widths follow.
  */
 export function leftOutProps(n: Named, row: GridRow, next: LeftOut, grid: readonly number[]): string | null {
-  if (next.before === row.skipped && next.after === row.after) return null;
   const trPr = child(n, row.w.at, "w:trPr");
   const w = wAt(n.t, row.w.at);
   const kept = trPr < 0 ? [] : children(n, trPr).filter((c) => !WRITTEN.includes(n.name[c] ?? ""));
@@ -36,13 +35,15 @@ export function leftOutProps(n: Named, row: GridRow, next: LeftOut, grid: readon
     return attr(n, had, "w", "type") === "dxa" ? `<${w.el(name)} ${w.el("w")}="${sum(columns)}" ${w.el("type")}="dxa"/>` : source(had);
   };
   const { before, after } = next;
+  const widths = [width("wBefore", before, grid.slice(0, before)), width("wAfter", after, after === 0 ? [] : grid.slice(-after))];
+  const had = ["w:wBefore", "w:wAfter"].map((name) => (trPr < 0 ? -1 : child(n, trPr, name))).map((el) => (el < 0 ? "" : source(el)));
+  if (before === row.skipped && after === row.after && widths.every((x, k) => x === had[k] || had[k] === "")) return null;
   const [first, rest] = [true, false].map((x) => kept.filter((c) => FIRST.includes(n.name[c] ?? "") === x).map(source));
   return [
     ...(first ?? []),
     count("gridBefore", before),
     count("gridAfter", after),
-    width("wBefore", before, grid.slice(0, before)),
-    width("wAfter", after, after === 0 ? [] : grid.slice(-after)),
+    ...widths,
     ...(rest ?? []),
   ].join("");
 }

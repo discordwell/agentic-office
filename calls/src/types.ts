@@ -386,6 +386,7 @@ export type WordEdit =
    * A new column of the table of this line, its own or one of its rows: right after the `column`th, from 0 for the first
    * place, as a row's line counts them, a ⟨merged⟩ cell among them. `values`: for each row from the top the plain words
    * of its cell; null for a row that takes none, as one whose joined cell reaches over that place and grows with it.
+   * Both go by the table as the file given has it; a row that the same call puts in gets an empty cell.
    */
   | { readonly columnAfter: string; readonly column: number; readonly values: readonly (string | null)[] }
   /** The `column`th column goes, from 1; a joined cell that reaches over it gets narrower. */

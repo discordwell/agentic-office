@@ -14,7 +14,7 @@ import { movedLines } from "./objects/moved.ts";
 import { pageEdits, pagesChanged } from "./objects/pages.ts";
 import { restyled, unlooked } from "./objects/styles.ts";
 import type { Wrote } from "./objects/write.ts";
-import { lastPageRevisions, newRevisions, pendingBefore, sameMarkup } from "./revisions.ts";
+import { columnRevisions, hasColumnPending, lastPageRevisions, newRevisions, pendingBefore, sameMarkup, storiesOf } from "./revisions.ts";
 import type { WordChange } from "./types.ts";
 
 export interface Saved {
@@ -175,7 +175,7 @@ export function changesOf({ before, after, entries, lineNow, receipts, contents,
           ? []
           : [
               {
-                kind: isGone ? "removed" : old === undefined ? "added" : moved.has(l) ? "moved" : pageAlone(l, old) ? "pages" : t.words && old.text !== l.text ? "text" : "format",
+                kind: isGone ? "removed" : old === undefined ? "added" : moved.has(l) ? "moved" : pageAlone(l, old) ? "pages" : t.words && l.kind !== "table" && old.text !== l.text ? "text" : "format",
                 ...place,
                 revisions: revisions.get(l) ?? [],
                 ...(beside.has(l) ? { what: beside.get(l) ?? "" } : {}),
@@ -186,7 +186,7 @@ export function changesOf({ before, after, entries, lineNow, receipts, contents,
       if (own.length > 0) for (const x of edits) had.add(x);
       return [...own, ...Map.groupBy(decisions, (d) => d.edit).values().map((of) => decision(of, place)), ...(comments.get(l) ?? [])];
     });
-  const wide = widened(all, before, lines);
+  const wide = widened(all, before, after, lines, author);
   const told = written === null ? wide : movesTold(wide, { written, before, after, nowOf });
   const by = (edit: number | undefined): Pick<SaidChange, "edit" | "followed"> => (edit === undefined ? { followed: true } : { edit });
   const lastPage = lastPageChange(before, after);
@@ -200,14 +200,22 @@ export function changesOf({ before, after, entries, lineNow, receipts, contents,
   return { changes: [...told, ...ofNoLine], made: new Set([...did, ...took]), was };
 }
 
-/** The change of a table's own line, where a column came or went, with the revisions of its rows: one decision takes all. */
-function widened(changes: readonly SaidChange[], { lines: all }: Layout, lines: Saved["lines"]): SaidChange[] {
+/**
+ * The change of a table's own line, where a column came or went, with the revisions of its rows, and of an earlier
+ * column that is pending: one decision takes all.
+ */
+function widened(changes: readonly SaidChange[], before: Layout, after: Layout, lines: Saved["lines"], author: string): SaidChange[] {
+  const all = before.lines;
   return changes.map((c) => {
     const table = all.find((l) => l.kind === "table" && l.line === c.oldLine);
     const edits = table === undefined ? undefined : lines.get(table);
     if (table === undefined || edits === undefined || c.comment !== undefined) return c;
     const rows = new Set(all.filter((l) => within(l, table)).map((l) => l.line as string));
-    return { ...c, revisions: [...new Set([c, ...changes.filter((x) => rows.has(x.oldLine ?? ""))].flatMap((x) => x.revisions))].sort((a, b) => a - b) };
+    const own = [c, ...changes.filter((x) => rows.has(x.oldLine ?? ""))].flatMap((x) => x.revisions);
+    const now = after.lines.find((l) => l.line === c.line);
+    const n = now === undefined ? undefined : storiesOf(after.doc).get(now.scope);
+    const earlier = n === undefined || now === undefined || own.length === 0 || !hasColumnPending(before, table, author) ? [] : columnRevisions(n, now.el, author);
+    return { ...c, revisions: [...new Set([...own, ...earlier])].sort((a, b) => a - b) };
   });
 }
 

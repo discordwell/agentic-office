@@ -39,7 +39,7 @@ export function movesTold(changes: readonly SaidChange[], m: Moves): SaidChange[
     const [edit = 0] = edits;
     const now = nowOf.get(l);
     const blank = worded(l.text) === "";
-    const come = now === undefined || worded(now.text) === "" ? cameAs(parts("added"), l, edit) : undefined;
+    const come = now === undefined || worded(now.text) === "" ? cameAs(parts("added").filter((c) => byName.get(c.line ?? "")?.kind === l.kind), l, edit) : undefined;
     const head = come === undefined ? undefined : byName.get(come.line ?? "");
     // An empty last line that stays where it is, and stands there too: a line more, which the change says.
     if (now !== undefined && blank && come !== undefined && stood(m, l, now)) continue;
@@ -81,9 +81,15 @@ export function movesTold(changes: readonly SaidChange[], m: Moves): SaidChange[
   return inOrder([...left], withFollowed(told, [...left], m), after);
 }
 
-/** The line that a moved one came as: the edit's own, or where no save says whose it is, the first with its words. */
-const cameAs = (added: readonly SaidChange[], l: Laid, edit: number): SaidChange | undefined =>
-  added.find((c) => c.edit === edit && (worded(c.now) !== "" || worded(l.text) === "")) ?? added.find((c) => c.edit === undefined && bare(c.now) === bare(l.text));
+/**
+ * The line that a moved one came as, of those of its kind: the edit's own, or where no save says whose it is, the first
+ * with its words, or the only one, as a row that a column of the same call changed.
+ */
+function cameAs(added: readonly SaidChange[], l: Laid, edit: number): SaidChange | undefined {
+  const own = added.find((c) => c.edit === edit && (worded(c.now) !== "" || worded(l.text) === ""));
+  const ofNone = added.filter((c) => c.edit === undefined);
+  return own ?? ofNone.find((c) => bare(c.now) === bare(l.text)) ?? (l.kind === "row" && ofNone.length === 1 ? ofNone[0] : undefined);
+}
 
 /** Whether a line stands after the same line as before. */
 function stood({ before, after, nowOf }: Moves, l: Laid, now: Laid): boolean {

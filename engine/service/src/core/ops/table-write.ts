@@ -20,13 +20,13 @@ import {
 import type { MarkedPieces } from "../revisions/write/blocks.ts";
 import { wAt } from "../revisions/write/xml.ts";
 import type { StyleSheet } from "../styles/index.ts";
-import type { Named, WDoc } from "../wml/index.ts";
+import { gridWidths, type Named, type WDoc } from "../wml/index.ts";
 import { escapeAttribute, type XmlSplice } from "../xml/index.ts";
 import { alignOf, columnAligns } from "./table-follow.ts";
 import { placeSaid, type Place } from "./place.ts";
 import { ownColumns, placedAfter, wideCells } from "./table-across.ts";
 import { columnSlot, isCell } from "./table-column.ts";
-import type { GridRow } from "./table-grid.ts";
+import type { GridRow, TableTarget } from "./table-grid.ts";
 import { leftOutProps, type LeftOut } from "./table-left-out.ts";
 import { formatFor, runsOf } from "./marked.ts";
 import { cellProps, downMarkup, gridMarkup, spanMarkup } from "./table-props.ts";
@@ -65,6 +65,12 @@ export function declare(
   text = "",
 ): void {
   w.effect.inserted.push({ op, anchor, afterAnchor: place.after, text, kind, ...placeSaid(place) });
+}
+
+/** A table whose grid is written: `was` with columns that its grid had left out is wider by those. */
+export function reshapeGrid(w: Writer, n: Named, op: OpId, t: TableTarget, was: readonly number[]): void {
+  if (gridWidths(n, t.grid.w.at).length < was.length) w.effect.reshaped.push({ op, anchor: t.grid.anchor, widths: true });
+  else reshape(w, op, t.grid.anchor);
 }
 
 export const reshape = (w: Writer, op: OpId, anchor: AnchorId | null): void => {
@@ -173,7 +179,8 @@ function writeColumns(w: Writer, n: Named, splices: XmlSplice[], plan: ColumnsPl
   let shown = 0;
   for (const row of plan.t.grid.rows) {
     const k = row.anchor === null ? -1 : shown++;
-    const slot = columnSlot(row, plan.at, plan.leaves?.[k]);
+    // A struck row that ends before the column stays as it is, so that it can come back so.
+    const slot = columnSlot(row, plan.at, k < 0 ? plan.at > endOf(row) : plan.leaves?.[k]);
     if (slot === null) continue;
     const own = ownColumns(plan, k);
     const cells = sized(n, row.cells, placedAfter(row, plan, slot, own), plan.grid, uneven(row, was.length) ? was : undefined);
@@ -241,14 +248,14 @@ function writeColumns(w: Writer, n: Named, splices: XmlSplice[], plan: ColumnsPl
   );
   if (!grid.ok) throw new RangeError(`the table's grid: ${grid.why}`);
   splices.push(grid.splice);
-  reshape(w, plan.op, plan.t.grid.anchor);
+  reshapeGrid(w, n, plan.op, plan.t, was);
 }
 
+/** The column after a row's last cell. */
+const endOf = ({ cells }: GridRow): number => (cells.at(-1)?.column ?? 1) + (cells.at(-1)?.span ?? 0);
+
 /** Whether a row leaves columns of its table out, or ends before the last of its `columns`. */
-export function uneven(row: GridRow, columns: number): boolean {
-  const last = row.cells.at(-1);
-  return row.skipped > 0 || last === undefined || last.column + last.span - 1 < columns;
-}
+export const uneven = (row: GridRow, columns: number): boolean => row.skipped > 0 || endOf(row) <= columns;
 
 /** The columns a row leaves out before its first cell and after its last, once some went or came among them. */
 export function writeLeftOut(w: Writer, n: Named, splices: XmlSplice[], op: OpId, row: GridRow, next: LeftOut, grid: readonly number[]): void {

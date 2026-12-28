@@ -3,7 +3,7 @@
 import type { ReceiptNote, RefusalReason } from "@agentic-office/contracts";
 import type { AnchorId, InsertBlocks, MarkSpan, NewBlock, OpId, PartName } from "@agentic-office/types";
 import type { TableLook } from "../revisions/write/index.ts";
-import { gridWidths, type WDoc } from "../wml/index.ts";
+import { cellWidth, gridWidths, type WDoc } from "../wml/index.ts";
 import { found, locateTarget, refuse, type Context, type Found, type Target } from "./targets.ts";
 import { anchorAtPath, placeBefore, type Place } from "./place.ts";
 import { columnProblem, columnTexts, coveredProblem } from "./table-column.ts";
@@ -273,10 +273,30 @@ function newGrid(
 }
 
 /** The widths of a table's grid columns, from its w:tblGrid. */
-export function widthsOf(wdoc: WDoc, t: TableTarget): number[] {
-  const n = wdoc.stories.find((s) => s.part === t.target.story.story.part)?.named;
-  return n === undefined ? [] : gridWidths(n, t.grid.w.at);
+/**
+ * The widths of a table's columns: its grid's, and of those that a program's grid leaves out what a cell asks for, else
+ * an even share.
+ */
+export function widthsOf(wdoc: WDoc, { target, grid: { w, rows } }: TableTarget): number[] {
+  const n = wdoc.stories.find((s) => s.part === target.story.story.part)?.named;
+  if (n === undefined) return [];
+  const grid = gridWidths(n, w.at);
+  const live = rows.map((r) => ({ ...r, cells: r.cells.filter((s) => s.w.mark?.kind !== "del") }));
+  const wide = Math.max(0, ...live.map((r) => r.skipped + r.cells.reduce((all, s) => all + s.span, 0) + r.after));
+  const asked = (column: number): number | undefined =>
+    live
+      .flatMap((r) => {
+        let at = r.skipped;
+        const cell = r.cells.find((s) => (at += s.span) > column);
+        const own = cell?.span !== 1 ? null : cellWidth(n, cell.w.at);
+        return own?.unit === "dxa" && own.value > 0 ? [own.value] : [];
+      })
+      .at(0);
+  const even = Math.round(grid.length === 0 ? A4_TEXT / wide : grid.reduce((a, b) => a + b, 0) / grid.length);
+  return [...grid, ...Array.from({ length: Math.max(0, wide - grid.length) }, (_, k) => asked(grid.length + k) ?? even)];
 }
+/** The width of the text on an A4 page with Word's margins, in twentieths of a point. */
+const A4_TEXT = 9026;
 
 function resolveTable(
   c: Context,
