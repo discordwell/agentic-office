@@ -1,4 +1,4 @@
-// change: edits by line made in a Word file by the save the command makes, and what each of them changed.
+// changeWord: edits by line made in a Word file by the save the command makes, and what each of them changed.
 import type { FolderProblem } from "@agentic-office/contracts/folder";
 import { headerLinesPlaced, tracksChanges } from "@agentic-office/service/ao";
 import type { AnchorId, CallId } from "@agentic-office/types";
@@ -10,7 +10,7 @@ import { layoutOf, type Laid, type Layout } from "./layout.ts";
 import { notesOf, type Told } from "./notes.ts";
 import { faultSaid, problemSaid } from "./said.ts";
 import { openSession, PartNotRead, READING, type Session, type Writing } from "./session.ts";
-import type { Changed, ChangeOptions, Edit, Note, Refusal, Refused, WordChange } from "./types.ts";
+import type { ChangeOptions, Edit, Note, Refusal, Refused, WordChange, WordChanged } from "./types.ts";
 import { untrackedNotes } from "./untracked.ts";
 
 const CALL = "change" as CallId;
@@ -31,7 +31,7 @@ type Outcome =
   /** `beside`: the edits of the lines that one is of (edits.ts). */
   | (Refused & { readonly beside?: Written["beside"] });
 
-export async function change(file: Uint8Array, edits: readonly Edit[], options: ChangeOptions): Promise<Changed | Refused> {
+export async function changeWord(file: Uint8Array, edits: readonly Edit[], options: ChangeOptions): Promise<WordChanged | Refused> {
   const unread = callUnread(edits, options);
   if (unread !== null) return { ok: false, refused: [unread] };
   const { author, allOrNothing = true, onlyAsked = true, now = new Date() } = options;

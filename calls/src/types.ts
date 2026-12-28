@@ -1,13 +1,20 @@
-// What a program that calls ao gives and gets: a file's bytes, its lines and facts, edits by line, and what each edit
-// changed, all plain data. What holds for every format and Word's own stand here, a deck's own in deck/types.ts,
-// a PDF's in pdf/types.ts.
+// What a program that calls ao gives and gets: a file's bytes, its lines and facts, edits, and what each edit changed,
+// all plain data. First what every format has, then Word's own; the others' are in book, deck and pdf.
 
 import type { RevisionKind } from "@agentic-office/contracts";
-import type { DeckChange, DeckEdit, DeckFacts, DeckLine, DeckReading } from "./deck/types.ts";
+import type { BookChange, BookChanged, BookEdit, BookFacts, BookLine, BookReading } from "./book/types.ts";
+import type { DeckChange, DeckChanged, DeckEdit, DeckFacts, DeckLine, DeckReading } from "./deck/types.ts";
 import type { PdfChange, PdfChanged, PdfEdit, PdfFacts, PdfLine, PdfReading } from "./pdf/types.ts";
 
-/** Found from the bytes, whatever the file is called. */
-export type Format = "word" | "deck" | "pdf";
+/** Found from the bytes, whatever the file is called. It tells the answers of `read` and `change` apart. */
+export type Format = "word" | "workbook" | "deck" | "pdf";
+
+export type Line = WordLine | BookLine | DeckLine | PdfLine;
+export type Facts = WordFacts | BookFacts | DeckFacts | PdfFacts;
+export type Reading = WordReading | BookReading | DeckReading | PdfReading;
+export type Edit = WordEdit | BookEdit | DeckEdit | PdfEdit;
+export type Change = WordChange | BookChange | DeckChange | PdfChange;
+export type Changed = WordChanged | BookChanged | DeckChanged | PdfChanged;
 
 /** What each line has, whatever the format. */
 export interface LineBase {
@@ -17,6 +24,25 @@ export interface LineBase {
   /** Its words as ao's folder writes them, which `change` takes back for the line and for a new one of its kind. */
   readonly text: string;
 }
+
+export interface ReadingBase {
+  readonly ok: true;
+  readonly format: Format;
+  readonly lines: readonly LineBase[];
+}
+
+/** The edits by line, the same in a Word file and a workbook. */
+export type LineEdit =
+  /**
+   * The line's new text, as a `Line` writes it; each further line of `text` is a new one after it. Words that a person
+   * typed go through `plain`, or what they look like is read: "12. March" as an item, "5 * 3 * 2" as slanted.
+   */
+  | { readonly line: string; readonly text: string }
+  /** New lines after a line of the file, one for each line of `text`. */
+  | { readonly after: string; readonly text: string }
+  /** The line goes; a table's own line takes its rows with it. */
+  | { readonly remove: string };
+
 /** What each change has, whatever the format. */
 export interface ChangeBase {
   readonly id: string;
@@ -40,13 +66,23 @@ export interface ChangeBase {
 /** Left, top, width and height in points, from the top left corner of the slide or page. */
 export type Box = readonly [x: number, y: number, width: number, height: number];
 
-export type Line = WordLine | DeckLine | PdfLine;
-export type Facts = WordFacts | DeckFacts | PdfFacts;
-export type Reading = WordReading | DeckReading | PdfReading;
-export type Edit = WordEdit | DeckEdit | PdfEdit;
-export type Change = WordChange | DeckChange | PdfChange;
+export interface ChangedBase {
+  readonly ok: true;
+  readonly format: Format;
+  /** The file with the changes; the bytes given where nothing changed. */
+  readonly file: Uint8Array;
+  readonly changes: readonly ChangeBase[];
+  readonly notes: readonly Note[];
+  readonly refused: readonly Refusal[];
+}
 
-/** Where a line stands in the document. */
+/** Why something is so: `code` for a program, `said` for a person or a model. */
+export interface Reason {
+  readonly code: string;
+  readonly said: string;
+}
+
+/** Where a line stands in a Word document. */
 export type Part = "body" | "header" | "footer" | "footnotes" | "endnotes";
 
 /** A tracked change nobody has decided yet. */
@@ -105,29 +141,21 @@ export interface WordFacts {
   readonly sections: readonly Section[];
 }
 
-export interface WordReading {
-  readonly ok: true;
+export interface WordReading extends ReadingBase {
   readonly format: "word";
   readonly lines: readonly WordLine[];
   readonly facts: WordFacts;
 }
 
-export type WordEdit =
-  /**
-   * The line's new text, as a `Line` writes it; each further line of `text` is a new one after it. Words that a person
-   * typed go through `plain`, or what they look like is read: "12. March" as an item, "5 * 3 * 2" as slanted.
-   */
-  | { readonly line: string; readonly text: string }
-  /** New lines after a line of the file, one for each line of `text`. */
-  | { readonly after: string; readonly text: string }
-  /** The line goes; a table's own line takes its rows with it. */
-  | { readonly remove: string }
-  | { readonly accept: string }
-  | { readonly reject: string };
+/** `accept` and `reject` take the id of a pending change. */
+export type WordEdit = LineEdit | { readonly accept: string } | { readonly reject: string };
 
 export interface ReadOptions {
-  /** Only the lines of this part. */
-  readonly part?: Line["part"];
+  /**
+   * Only the lines of this part: of a Word file "body", "header" and so on, of a deck "notes", of a PDF "fields"; of a
+   * workbook the lines about a sheet, "Hires", or about some of its cells, "Hires!A1:D20".
+   */
+  readonly part?: string;
   /** Of a deck: only the lines of this slide, by its number from 1. */
   readonly slide?: number;
   /** Of a PDF: only the lines of this page, by its number from 1. */
@@ -137,7 +165,7 @@ export interface ReadOptions {
 }
 
 export interface ChangeOptions {
-  /** Whose name the tracked changes carry, and the marks put on a PDF. */
+  /** Whose name the tracked changes, the comments and the marks on a PDF carry. */
   readonly author: string;
   /** Whether the edits are tracked. Left out, they are where the file tracks changes. */
   readonly tracked?: boolean;
@@ -149,6 +177,13 @@ export interface ChangeOptions {
   readonly onlyAsked?: boolean;
   /** The date they carry; now where it is left out. */
   readonly now?: Date;
+  /**
+   * The country, as "DE", by whose habits a workbook reads words: "03.04.2027" and "1.234,50" in a line, and in what a
+   * formula makes of them. Left out, they are read as in the United States.
+   */
+  readonly country?: string;
+  /** The most milliseconds a workbook's formulas may take; those not reached by then are `empty`. */
+  readonly limitMs?: number;
 }
 
 /**
@@ -184,19 +219,16 @@ export interface WordChange extends ChangeBase {
   readonly revisions: readonly number[];
 }
 
-export interface Note {
+export interface Note extends Reason {
   /** "nothing_to_change": an edit that made no change. "not_tracked": a part of a tracked one that `reject` leaves. */
   readonly code: string;
   /** The line it is about, in the file given back, or null. */
   readonly line: string | null;
-  readonly said: string;
 }
 
-export interface Refusal {
+export interface Refusal extends Reason {
   /** The edit, by its place in `edits`, from 0; null where the file or the whole call is refused. */
   readonly edit: number | null;
-  readonly code: string;
-  readonly said: string;
 }
 
 export interface Refused {
@@ -204,17 +236,9 @@ export interface Refused {
   readonly refused: readonly Refusal[];
 }
 
-/** `format`: found from the bytes given. */
-export type Changed = ChangedAs<"word", WordChange> | ChangedAs<"deck", DeckChange> | PdfChanged;
-
-export interface ChangedAs<F extends Format, C extends ChangeBase> {
-  readonly ok: true;
-  readonly format: F;
-  /** The file with the changes; the bytes given where nothing changed. */
-  readonly file: Uint8Array;
-  readonly changes: readonly C[];
-  readonly notes: readonly Note[];
-  readonly refused: readonly Refusal[];
+export interface WordChanged extends ChangedBase {
+  readonly format: "word";
+  readonly changes: readonly WordChange[];
 }
 
 /** What two files differ in, whoever made one of the other: of a file `change` gave back, the changes it gave. */

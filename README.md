@@ -190,7 +190,7 @@ import vitest, fast-check, yauzl and saxes, which the package names as optional 
 
 `agentic-office/calls` reads and changes a file that a program holds as bytes. It writes nothing to disk and starts no
 process, and any number of calls may run at once. The format is found from the bytes, and `format` in the answer says
-it: `"word"`, `"deck"` or `"pdf"`. `Line`, `Edit`, `Change` and `Facts` differ by it over a common part.
+it: `"word"`, `"workbook"`, `"deck"` or `"pdf"`. `Line`, `Edit`, `Change` and `Facts` differ by it over a common part.
 
 ##### Word files
 
@@ -240,6 +240,45 @@ An edit that cannot be made refuses the whole call, and the answer says which ed
 `allOrNothing: false` the others are written. With `onlyAsked: false` a call also does what `ao save` does for an agent
 beside its edits, such as keeping a caption on the page of its table. A file that is no Word document answers with the
 code `format_not_served`.
+
+##### Workbooks
+
+The types below stand. Until a version serves them, a workbook is answered with the code `format_not_served`.
+
+`read` gives the lines of each sheet as `ao open` writes them, for an agent, and the same cells as data, for a program:
+
+```js
+const found = await read(file, { part: "Hires" }); // or "Hires!A1:D20"; with none, the whole workbook
+if (!found.ok || found.format !== "workbook") throw new Error("no workbook");
+
+found.lines[2]; // { line: "Hires!3:3", part: "cells", text: "3 | Gig 4 | 2027-04-04 | 3 | 27 | →", sheet: "Hires", cells: "A3:E3" }
+found.cells.find((c) => c.cell === "B3"); // { sheet: "Hires", cell: "B3", value: { date: "2027-04-04" }, shown: "4 Apr", formula: null, comments: [] }
+found.lists[0].headings.map((h) => h.text); // ["Boat", "Day", "Hours", "Fee", "Total"]
+```
+
+A line's name is its address in Excel's notation, so a program can name a cell it has not read. Edits come by line, as
+with a Word file, and by address, with values:
+
+```js
+const done = await change(
+  file,
+  [
+    { line: "Hires!3:3", text: "3 | Gig 4 | 2027-04-04 | 5 | 27 | →" },
+    { cell: "Hires!D2", value: 30 },
+    { rows: [{ Boat: "Gig 7", Day: { date: "2027-04-08" }, Hours: 2, Fee: 27 }], into: "Hires" },
+  ],
+  { author: "Ann Teal" },
+);
+if (!done.ok || done.format !== "workbook") throw new Error("not written");
+
+for (const c of done.changes) console.log(c.kind, c.was, "→", c.now, c.followed ? "(follows)" : "");
+// text D2: 27 → D2: 30
+// text E2: =C2*D2 → 54 → E2: =C2*D2 → 60 (follows)
+// …
+```
+
+Every formula is worked out again. The answer lists each cell whose value is another one now, also where only a formula
+changed it, and each formula left with no value, with the reason. `held` and `holds` are its data before and after.
 
 ##### Decks
 

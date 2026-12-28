@@ -1,6 +1,6 @@
 // What a program gives and gets of a PDF. What is in one has a place and not only an order: each line stands on a page, in
 // a box, and carries its data; and the edits say where a person clicked, dragged or typed.
-import type { Box, ChangeBase, ChangedAs, LineBase } from "../types.ts";
+import type { Box, ChangeBase, ChangedBase, LineBase, ReadingBase } from "../types.ts";
 
 /** A place in points from the top left corner of the page as a viewer shows it, turned as the file turns it. */
 export type Point = readonly [x: number, y: number];
@@ -207,8 +207,7 @@ export interface PdfFacts {
   readonly earlier: number;
 }
 
-export interface PdfReading {
-  readonly ok: true;
+export interface PdfReading extends ReadingBase {
   readonly format: "pdf";
   readonly lines: readonly PdfLine[];
   readonly facts: PdfFacts;
@@ -288,7 +287,9 @@ export interface PdfChange extends ChangeBase {
   readonly from?: { readonly page: number; readonly box: Box | null };
 }
 
-export interface PdfChanged extends ChangedAs<"pdf", PdfChange> {
+export interface PdfChanged extends ChangedBase {
+  readonly format: "pdf";
+  readonly changes: readonly PdfChange[];
   /**
    * "whole": the file was written anew, and nothing the edits replaced or took out is left in it. "added": the bytes
    * given stand first, as they were, and the changes after them, so that signatures hold; what was replaced can still
