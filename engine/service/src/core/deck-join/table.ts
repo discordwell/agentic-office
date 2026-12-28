@@ -211,16 +211,19 @@ export function mergeTable(m: Merge, d: TableDiff, n: TableDiff | null, format: 
     if (to === null) e.before(gn.rows[0] ?? gn.tbl, xml);
     else e.after(gn.rows[to] ?? gn.tbl, xml);
   };
+  const placed: { readonly b: number; readonly set: () => void }[] = [];
   for (const a of d.rows.moved) {
     const [act, to] = [m.act(d.rows, `moved ${a}`), rowNow(a)];
     if (act === null || to === null || (n?.rows.moved.has(a) === true && !m.clash(act, { slide, unit: "row", path: now[1].path, at: to }))) continue;
     goneRows.add(to);
-    putRow(d.rows.pairs.get(a) ?? 0, e.cut(gn.rows[to] ?? -1), goneRows);
+    const [b, xml] = [d.rows.pairs.get(a) ?? 0, e.cut(gn.rows[to] ?? -1)];
+    placed.push({ b, set: () => putRow(b, xml, goneRows) });
   }
   for (const b of d.rows.added) {
     if (m.act(d.rows, `added ${b}`) === null || ownRows.has(rowSaid(gt, b, 0))) continue;
-    putRow(b, rowOf(b), goneRows);
+    placed.push({ b, set: () => putRow(b, rowOf(b), goneRows) });
   }
+  for (const p of placed.sort((x, y) => x.b - y.b)) p.set();
 }
 
 const wordsOf = (g: Grid, r: number, c: number): string => (g.table.rows[r]?.cells[c]?.text.paragraphs ?? []).map(plainText).join("\n");

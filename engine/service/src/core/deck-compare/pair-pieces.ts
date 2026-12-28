@@ -101,6 +101,13 @@ export function pairPieces(a: SideCtx, b: SideCtx, xs: readonly PieceAt[], ys: r
       if (y !== undefined && restB.has(y)) take(x, y);
     }
   }
+  // Two that are alike to the letter but for their ids, and no third, are one, whatever other piece has such an id.
+  const bare = (side: SideCtx, p: PieceAt): string => side.tokens(p.piece.src.part).source.slice(p.piece.src.from, p.piece.src.to).replace(/<p:cNvPr id="\d+"/gu, "");
+  const [as, bs] = [Map.groupBy(restA, (p) => bare(a, p)), Map.groupBy(restB, (p) => bare(b, p))];
+  for (const [said, [x, ...more]] of as) {
+    const [y, ...others] = bs.get(said) ?? [];
+    if (x !== undefined && y !== undefined && more.length + others.length === 0) take(x, y);
+  }
   const [left, right] = [[...restA].map((p) => traitsOf(a, p)), [...restB].map((p) => traitsOf(b, p))];
   const scored = left.flatMap((x, i) =>
     right.flatMap((y, j) => {

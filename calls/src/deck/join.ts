@@ -1,6 +1,7 @@
 // joinDeck: what `theirs` did to `base` put onto `now`, with what clashed, what came over, and what somebody who has
 // `theirs` open has still to take in.
 import { joinDecks, walkedFrom } from "@agentic-office/service/core/deck-join";
+import { deckSaid } from "@agentic-office/service/core/deck-compare";
 import type { JoinOptions, Refusal, Refused, Versions } from "../types.ts";
 import { changesOf, differenceOf, notesFor, type Difference } from "./compare.ts";
 import { openedDeck, type DeckFile } from "./open.ts";
@@ -14,6 +15,8 @@ function clashOf(c: Clashed, d: Difference, base: DeckFile, theirs: DeckFile, no
   const [inBase, inTheirs] = d.turned ? [c.act.b, c.act.a] : [c.act.a, c.act.b];
   const [b, t] = [inBase === null ? null : lineAt(base, inBase), inTheirs === null ? null : lineAt(theirs, inTheirs)];
   const n = c.now === null ? null : lineAt(now, c.now);
+  // What no line holds has its words beside it.
+  const { words, key } = c.act;
   const what = c.act.what?.[d.turned ? 1 : 0];
   const [place, here] = [c.now ?? inTheirs ?? inBase, n ?? t ?? b];
   return {
@@ -24,9 +27,9 @@ function clashOf(c: Clashed, d: Difference, base: DeckFile, theirs: DeckFile, no
     slide: place === null || place.slide === null ? null : place.slide + 1,
     slideId: here?.slideId ?? null,
     shape: here?.shape ?? null,
-    base: b?.text ?? null,
-    theirs: t?.text ?? null,
-    now: n?.text ?? null,
+    base: b?.text ?? words?.[d.turned ? 1 : 0] ?? null,
+    theirs: t?.text ?? words?.[d.turned ? 0 : 1] ?? null,
+    now: n?.text ?? (key === undefined ? null : deckSaid(now.side, key)),
     stands: c.stands,
     ...(what === undefined ? {} : { what }),
   };

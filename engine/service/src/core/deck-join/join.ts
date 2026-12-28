@@ -116,7 +116,7 @@ export function joinDecks(t: Walked, base: DeckSide, now: DeckSide, ask: JoinAsk
   if (!built.ok) return { ok: false, why: built.refusal.detail };
   const apart = new Set<PartName>();
   const spans = withWholeSpans(built.doc, m.tables, (part) => void apart.add(part));
-  for (const part of apart) m.notes.push({ code: "cells_parted", said: `Cells that one of the two joined stand apart on slide ${now.deck.slides.findIndex((s) => s.part === part) + 1}: the other put words between them.` });
+  for (const part of apart) m.notes.push({ code: "cells_parted", said: `Cells that one of the two joined stand apart on slide ${now.deck.slides.findIndex((s) => s.part === part) + 1}: what the other did there came between them.` });
   if (!spans.ok) return { ok: false, why: spans.refusal.detail };
   const done = withFigures(spans.doc, slides.charts);
   if ("why" in done) return { ok: false, why: done.why };

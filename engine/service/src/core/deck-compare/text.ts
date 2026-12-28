@@ -123,8 +123,8 @@ const runOf = (starts: readonly number[], at: number): number => {
   return i;
 };
 
-/** The looks of the words between the regions, run by run of both. */
-function looksOf(ctx: Ctx, x: BodyAt, y: BodyAt, a: number, b: number, regions: readonly Region[]): LookDiff[] {
+/** The looks of the words between the regions, run by run of both. `asStated`: also where they look alike, as what they take from round them is about to change. */
+export function looksOf(ctx: Ctx, x: BodyAt, y: BodyAt, a: number, b: number, regions: readonly Region[], asStated = false): LookDiff[] {
   const [p, q] = [x.body.paragraphs[a], y.body.paragraphs[b]];
   if (p === undefined || q === undefined) return [];
   const [sa, sb] = [runStarts(p), runStarts(q)];
@@ -132,7 +132,8 @@ function looksOf(ctx: Ctx, x: BodyAt, y: BodyAt, a: number, b: number, regions: 
   const between = (i: number, j: number): PropDiff[] => {
     const had = all.get(`${i} ${j}`);
     if (had !== undefined) return had;
-    const made = ctx.differing("run", runProperties(x, a, i), runProperties(y, b, j));
+    const plain = (r: Properties): Properties => (asStated ? { stated: r.stated, seen: new Map() } : r);
+    const made = ctx.differing("run", plain(runProperties(x, a, i)), plain(runProperties(y, b, j)));
     all.set(`${i} ${j}`, made);
     return made;
   };

@@ -248,6 +248,7 @@ export class Slides {
       while (this.#order[at]?.now === null) at++;
       this.#order.splice(at, 0, own);
     };
+    const placed: { readonly b: number; readonly set: () => void }[] = [];
     const news = [...this.#news, ...this.#back].sort((x, y) => x - y);
     for (const b of [...diff.slidePairs].filter(([a]) => diff.slides.some((s) => s.a === a && s.moved)).map(([, x]) => x)) {
       const a = back.get(b) ?? 0;
@@ -255,10 +256,10 @@ export class Slides {
       const [act, to] = [d === undefined ? null : m.act(d, "moved"), this.nowOf(a)];
       if (act === null || to === null || cut.has(to)) continue;
       if (m.n.diff.slides.some((s) => s.a === a && s.moved) && !m.clash(act, { slide: to, unit: "slide", path: [] })) continue;
-      const entry = e.cut(entries[to]?.el ?? -1);
+      const [entry, slide] = [e.cut(entries[to]?.el ?? -1), String(this.slideOf("now", to).key)];
       this.#order.splice(this.#order.findIndex((o) => o.now === to), 1);
       cut.add(to);
-      put(b, entry, String(this.slideOf("now", to).key));
+      placed.push({ b, set: () => put(b, entry, slide) });
     }
     for (const b of news) {
       const slide = this.slideOf("theirs", b);
@@ -269,10 +270,12 @@ export class Slides {
       const id = used.has(Number(slide.key)) ? ++top : Number(slide.key);
       top = Math.max(top, id);
       used.add(id);
-      put(b, `<p:sldId id="${id}" r:id="${m.plan.relate(deck.part, type, { part: name })}"/>`, String(id));
+      const entry = `<p:sldId id="${id}" r:id="${m.plan.relate(deck.part, type, { part: name })}"/>`;
+      placed.push({ b, set: () => put(b, entry, String(id)) });
       const theirs = commentsOf(m.theirs, slide, this.#authors[0]);
       for (const c of theirs) if (c.answers === null || c.kind === "old") this.comments.bring(c, name, id);
     }
+    for (const p of placed.sort((x, y) => x.b - y.b)) p.set();
   }
 
   /** The sections over the slides as they stand now, each slide in its own or, where it is new there or moved, in that of the one before it. */

@@ -1,5 +1,6 @@
 // core/deck-compare: two decks compared by what a reader sees of them, whoever wrote either.
 export { sideOf, type DeckSide, type SideRead } from "./side.ts";
 export { compareDecks, type DeckDiff } from "./deck.ts";
+export { deckSaid } from "./ground.ts";
 export { actsOf, type Act, type ActKind, type Acts, type Place, type Unit } from "./acts.ts";
 export { notesOf, type DeckNote } from "./notes.ts";

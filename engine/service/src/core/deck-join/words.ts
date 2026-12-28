@@ -50,8 +50,21 @@ function placeIn(regions: readonly Region[], at: number, past: boolean): number 
   return at + shift;
 }
 
+const LETTER = /[\p{L}\p{N}]/u;
+/** Whether words of now hold those of theirs, whole: theirs came over before, and more was written beside them. */
+export function holds(now: string, theirs: string): boolean {
+  if (theirs.trim() === "") return now === theirs;
+  for (let at = now.indexOf(theirs); at >= 0; at = now.indexOf(theirs, at + 1)) {
+    const cuts = (x: string, y: string): boolean => LETTER.test(x) && LETTER.test(y);
+    const end = at + theirs.length;
+    if (!cuts(now.charAt(at - 1), theirs.charAt(0)) && !cuts(theirs.at(-1) ?? "", now.charAt(end))) return true;
+  }
+  return false;
+}
+
 const touch = (r: Region, n: Region): boolean => {
-  if (r.from === r.to && n.from === n.to) return r.from === n.from;
+  // Words that both put in at one place stand there both.
+  if (r.from === r.to && n.from === n.to) return false;
   if (r.from === r.to) return n.from < r.from && r.from < n.to;
   if (n.from === n.to) return r.from < n.from && n.from < r.to;
   return r.from < n.to && n.from < r.to;
@@ -102,6 +115,8 @@ function swapsOf(m: Merge, act: Act | null, base: string, theirs: readonly Regio
     }
     for (const x of mine) done.add(x.r);
     const [from, to] = [Math.min(...mine.map((x) => x.r.from), ...others.map((n) => n.from)), Math.max(...mine.map((x) => x.r.to), ...others.map((n) => n.to))];
+    const there = now.find((n) => n.from === n.to && p.r.from === p.r.to && n.from === p.r.from);
+    if (p.r.from === p.r.to && now.some((n) => n.from <= p.r.from && p.r.from <= n.to && n.text !== "" && holds(n.text, p.r.text) && !base.slice(n.from, n.to).includes(p.r.text))) continue;
     const besideOf = (a: number, b: number): number => (a < b ? a : Math.max(0, a - 1));
     if (others.length === 0) {
       // Clashes are told by whole words. Written are the letters that differ, where the word has several looks in now
@@ -110,7 +125,8 @@ function swapsOf(m: Merge, act: Act | null, base: string, theirs: readonly Regio
       const isPlain = looks.isOne(placeIn(now, p.r.from, true), placeIn(now, p.r.to, false)) || !looks.isKept(p.r.from, p.fromB) || !looks.isKept(p.r.to - 1, p.toB - 1);
       const { from: a, to: b, fromB, toB } = isPlain ? { from: p.r.from, to: p.r.to, fromB: p.fromB, toB: p.toB } : cut;
       const isNew = a === b;
-      const start = placeIn(now, a, true);
+      // Theirs stand first where now put in words too: who writes on finds their words where they left them.
+      const start = placeIn(now, a, there === undefined);
       out.push({ from: start, to: isNew ? start : placeIn(now, b, false), fromB, toB, beside: besideOf(a, b) });
       continue;
     }
@@ -120,7 +136,7 @@ function swapsOf(m: Merge, act: Act | null, base: string, theirs: readonly Regio
       for (const r of [...rs].sort((x, y) => x.from - y.from)) [text, k] = [text + base.slice(k, r.from) + r.text, r.to];
       return text + base.slice(k, to);
     };
-    if (made(mine.map((x) => x.r)) === made(others) || !m.clash(act, at)) continue;
+    if (holds(made(others), made(mine.map((x) => x.r))) || !m.clash(act, at)) continue;
     const first = mine.reduce((x, y) => (x.r.from <= y.r.from ? x : y));
     const last = mine.reduce((x, y) => (x.r.to >= y.r.to ? x : y));
     out.push({ from: placeIn(now, from, false), to: placeIn(now, to, true), fromB: first.fromB - (first.r.from - from), toB: last.toB + (to - last.r.to), beside });

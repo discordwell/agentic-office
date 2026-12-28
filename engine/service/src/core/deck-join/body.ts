@@ -64,7 +64,8 @@ export function mergeBody(m: Merge, t: BodyDiff, n: BodyDiff | null, base: BodyA
   const nowOf = (a: number): number | null => (n === null ? a : (own.get(a)?.b ?? null));
   const el = (k: number): number => now.body.paragraphs[k]?.src.token ?? -1;
   const back = new Map(t.pairs.map((k) => [k.b, k.a] as const));
-  let left = now.body.paragraphs.length;
+  // Lines that come over leave the body with one, whatever goes.
+  let left = now.body.paragraphs.length + t.added.filter((b) => acts.added(b) !== null).length;
   /** Paragraphs that theirs joined to the one before and that stay, as now wrote in them. */
   const kept = new Set<number>();
 
@@ -140,26 +141,28 @@ export function mergeBody(m: Merge, t: BodyDiff, n: BodyDiff | null, base: BodyA
     left--;
     cut.add(a);
   }
-  for (const k of t.pairs) {
-    if (!k.moved) continue;
-    const [act, to] = [acts.pair(k, "moved"), nowOf(k.a)];
-    if (act === null || to === null || (own.get(k.a)?.moved === true && !m.clash(act, at(to)))) continue;
-    cut.add(k.a);
-    put(k.b, e.cut(el(to)));
-  }
   // Lines that now put in by itself, each by its words and, where it has none, by the line before it.
   // The line before is one that all three have.
   const inTheirs = new Set(t.pairs.map((k) => k.a));
   const behindOwn = new Map((n?.pairs ?? []).flatMap((k): [number, number][] => (inTheirs.has(k.a) ? [[k.b, k.a]] : [])));
   const behindTheirs = new Map(t.pairs.flatMap((k): [number, number][] => (nowOf(k.a) === null ? [] : [[k.b, k.a]])));
-  const said = (x: BodyAt, k: number, baseOf: ReadonlyMap<number, number>): string => {
-    const words = wordsAt(x, k);
-    if (words.trim() !== "") return words;
+  const lineBefore = (k: number, baseOf: ReadonlyMap<number, number>): number => {
     let before = k - 1;
     while (before >= 0 && !baseOf.has(before)) before--;
-    return `\u0000${baseOf.get(before) ?? -1}`;
+    return baseOf.get(before) ?? -1;
   };
+  const said = (x: BodyAt, k: number, baseOf: ReadonlyMap<number, number>): string => (wordsAt(x, k).trim() === "" ? `\u0000${lineBefore(k, baseOf)}` : wordsAt(x, k));
   const added = (n?.added ?? []).map((k) => said(now, k, behindOwn));
+  // What theirs moved and what it put in goes to its place in the order it has there.
+  const placed: { readonly b: number; readonly set: () => void }[] = [];
+  for (const k of t.pairs) {
+    if (!k.moved) continue;
+    const [act, to] = [acts.pair(k, "moved"), nowOf(k.a)];
+    if (act === null || to === null || (own.get(k.a)?.moved === true && !m.clash(act, at(to)))) continue;
+    cut.add(k.a);
+    const xml = e.cut(el(to));
+    placed.push({ b: k.b, set: () => put(k.b, xml) });
+  }
   for (const b of t.added) {
     if (skipped.has(b)) continue;
     const act = acts.added(b);
@@ -170,11 +173,17 @@ export function mergeBody(m: Merge, t: BodyDiff, n: BodyDiff | null, base: BodyA
       added.splice(there, 1);
       continue;
     }
+    // A line that came over before and that theirs wrote on in: it is that line.
+    const begun = (n?.added ?? []).find((k) => wordsAt(now, k).trim() !== "" && wordsAt(theirs, b) !== wordsAt(now, k) && wordsAt(theirs, b).startsWith(wordsAt(now, k)) && lineBefore(k, behindOwn) === lineBefore(b, behindTheirs));
+    if (begun !== undefined) {
+      e.replace(el(begun), paragraphOf(m, theirs, now, b, null));
+      continue;
+    }
     const near = [...Array(b).keys()].reverse().find((k) => back.has(k)) ?? t.pairs.find((k) => k.b > b)?.b;
     const of = near === undefined ? null : nowOf(back.get(near) ?? -1);
-    put(b, paragraphOf(m, theirs, now, b, near === undefined || of === null ? null : [near, of]));
-    left++;
+    placed.push({ b, set: () => put(b, paragraphOf(m, theirs, now, b, near === undefined || of === null ? null : [near, of])) });
   }
+  for (const p of placed.sort((x, y) => x.b - y.b)) p.set();
   const stands = new Map<number, number>();
   const gone = new Set([...cut].map(nowOf));
   const theirsOf = new Map(

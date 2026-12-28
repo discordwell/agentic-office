@@ -9,15 +9,16 @@ import { canon } from "../deck-compare/canon.ts";
 import { chartPart } from "../deck-compare/chart.ts";
 import { heldSaid, shiftOf, type PieceDiff, type Sheet, type SheetDiff } from "../deck-compare/pieces.ts";
 import { BODY, PICTURE, SHAPE, type Bag } from "../deck-compare/stated.ts";
-import type { BodyAt } from "../deck-compare/text.ts";
+import { looksOf, type BodyAt } from "../deck-compare/text.ts";
 import type { PieceModel } from "../pml/index.ts";
 import type { Xfrm } from "../pml/model.ts";
 import { attr, descendants, isEl, MC, P } from "../pml/xml.ts";
 import { childElements, elementRange, localName, tagName } from "../xml/access.ts";
 import { escapeAttribute } from "../xml/escape.ts";
-import { mergeBody, ownActs } from "./body.ts";
+import { mergeBody, ownActs, type BodyActs } from "./body.ts";
 import { mergeChart, type ChartAsk } from "./chart.ts";
 import { childNamed, elAt, withKeys, writeEl, type PartEdit } from "./edit.ts";
+import { innerPlane, ownPlace, planeOf, type Plane } from "../deck-compare/plane.ts";
 import type { Merge } from "./merge.ts";
 import { mergeTable } from "./table.ts";
 import { wantedKeys } from "./words.ts";
@@ -55,22 +56,6 @@ function xfrmOf(t: PartEdit["t"], el: number): number | undefined {
   return pr === undefined ? childNamed(t, el, "xfrm") : childNamed(t, pr, "xfrm");
 }
 
-/** A piece's place as its own group counts it, whatever states it. */
-const ownPlace = (p: PieceModel): Xfrm => p.xfrm ?? { x: p.box.x, y: p.box.y, cx: p.box.w, cy: p.box.h, rot: 0, flipH: false, flipV: false, child: null };
-interface Plane {
-  readonly x: number;
-  readonly y: number;
-  readonly kx: number;
-  readonly ky: number;
-}
-/** From a group's own count to the slide's: x on the slide is x0 + kx * x. */
-function planeOf(p: PieceAt | null): Plane {
-  if (p === null) return { x: 0, y: 0, kx: 1, ky: 1 };
-  const [up, x] = [planeOf(p.parent), ownPlace(p.piece)];
-  const c = x.child ?? { x: x.x, y: x.y, cx: x.cx, cy: x.cy };
-  const [kx, ky] = [c.cx === 0 ? 1 : x.cx / c.cx, c.cy === 0 ? 1 : x.cy / c.cy];
-  return { x: up.x + up.kx * (x.x - kx * c.x), y: up.y + up.ky * (x.y - ky * c.y), kx: up.kx * kx, ky: up.ky * ky };
-}
 /** A place counted in one group as another counts it. */
 function inPlane(x: Xfrm, from: Plane, to: Plane): Xfrm {
   const [sx, sy] = [from.kx / (to.kx || 1), from.ky / (to.ky || 1)];
@@ -157,7 +142,6 @@ class SheetMerge {
 
   run(): void {
     for (const d of this.t.pieces) this.merge(d);
-    for (const p of this.t.gone) if (this.m.act(p, "gone") !== null) this.release(p);
     const news = this.t.added.filter((q) => this.m.act(q, "added") !== null && !this.#has(q));
     // Every new piece's id is known before any connector or movement names it.
     for (const q of news)
@@ -165,8 +149,13 @@ class SheetMerge {
         this.#name(p);
         if (!this.#back.has(pathOf(p))) this.came.add(p.piece.fileId);
       }
-    for (const q of news) this.put(q, this.#whole(q));
-    for (const d of this.t.pieces) if (d.moved !== null) this.move(d);
+    // What theirs put in and what it moved goes to its place in the order it has there, each behind the one before.
+    const placed = [...news.map((q) => ({ at: q, set: () => this.put(q, this.#whole(q)) })), ...this.t.pieces.filter((d) => d.moved !== null).map((d) => ({ at: d.b, set: () => this.move(d) }))];
+    const before = (x: PieceAt, y: PieceAt): number => {
+      const k = x.path.findIndex((n, i) => n !== y.path[i]);
+      return k < 0 ? x.path.length - y.path.length : (x.path[k] ?? 0) - (y.path[k] ?? -1);
+    };
+    for (const p of placed.sort((x, y) => before(x.at, y.at))) p.set();
     for (const p of this.t.gone) if (this.m.act(p, "gone") !== null) this.remove(p);
     this.countOwn();
   }
@@ -274,14 +263,6 @@ class SheetMerge {
     this.setPlace(to, from, PARTS);
   }
 
-  /** The members of a group theirs dissolved leave it before it goes. */
-  release(group: PieceAt): void {
-    for (const c of piecesIn(group.piece.children, group)) {
-      const d = this.t.pieces.find((x) => pathOf(x.a) === pathOf(c));
-      if (d !== undefined && d.moved === "group" && this.m.act(d, "moved") !== null) this.move(d);
-    }
-  }
-
   move(d: PieceDiff): void {
     const [act, to] = [this.m.act(d, "moved"), this.nowOf(d.a)];
     if (act === null || to === null || this.#cut.has(to.piece.src.token)) return;
@@ -315,6 +296,11 @@ class SheetMerge {
     if (to === null) {
       // Now took the piece out: what theirs did to it has nowhere to go.
       const acts = this.m.actsIn(d);
+      // A group whose boxes now has still, by themselves: it cannot come back round them.
+      if (d.b.piece.kind === "group" && piecesIn(d.a.piece.children, d.a).some((x) => this.nowOf(x) !== null)) {
+        for (const a of acts) this.m.lost(a);
+        return;
+      }
       if (acts.map((a) => this.m.clash(a, null)).includes(true) && d.b.parent === null) {
         this.#name(d.b);
         this.ids.set(d.b.piece.fileId, ++this.#top);
@@ -328,9 +314,11 @@ class SheetMerge {
     const isDiagram = (p: PropDiff): boolean => p.key === "box diagram";
     const keys = wantedKeys(this.m, format, d.props.filter((p) => !p.key.startsWith("table ") && !(isDiagram(p) && d.diagram !== null)), own?.props ?? [], this.place(to));
     if (d.diagram !== null) for (const key of wantedKeys(this.m, part("diagram"), d.props.filter(isDiagram), own?.props ?? [], this.place(to))) keys.add(key);
+    // What a box takes from its style and what it states itself make one look: with the style come both.
+    if (keys.has("style")) for (const key of ["fill", "line", "effects"]) if (!(own?.props ?? []).some((p) => p.key === `box ${key}`)) keys.add(key);
     if (keys.size > 0) this.setLooks(d, to, keys);
     if (d.alt) this.mergeAlt(d, own, to, part("alt"));
-    this.mergeInside(d, own, to, format);
+    this.mergeInside(d, own, to, format, ["style", "placeholder", "listStyle"].some((k) => keys.has(k)));
     const ask = d.chart === null ? null : mergeChart(this.m, d.chart, own?.chart ?? null, { figures: part("chart"), look: format }, to, this.key, this.place(to, "chart"));
     if (ask !== null) this.charts.push(ask);
   }
@@ -351,10 +339,16 @@ class SheetMerge {
     }
     const [plane, planeTheirs] = [planeOf(to.parent), planeOf(d.b.parent)];
     const by = this.m.rule.rewritten ? 18_000 : 800;
-    // Base, theirs and now, each as now's own group counts it.
-    const b = inPlane(ownPlace(d.a.piece), planeOf(d.a.parent), plane);
-    const t = inPlane(ownPlace(d.b.piece), planeTheirs, plane);
     const n = ownPlace(to.piece);
+    if (to.piece.kind === "group") {
+      this.#mergeGroup(d, own, to, act);
+      return;
+    }
+    // Base, theirs and now, each as now's own group counts it. In one group of a program that keeps its count they are
+    // counted alike.
+    const isOne = !this.m.rule.rewritten && d.moved !== "group" && own?.moved !== "group";
+    const b = isOne ? ownPlace(d.a.piece) : inPlane(ownPlace(d.a.piece), planeOf(d.a.parent), plane);
+    const t = isOne ? ownPlace(d.b.piece) : inPlane(ownPlace(d.b.piece), planeTheirs, plane);
     const isTogether = to.parent !== null && this.own(d.a.parent ?? d.a)?.place === true;
     const base = isTogether ? n : b;
     const parts = PARTS.filter((p) => !same(p, b, t, by)).filter((p) => {
@@ -367,6 +361,17 @@ class SheetMerge {
       return;
     }
     this.setPlace(to, t, parts);
+  }
+
+  /** Lays now's group as theirs lies, whatever frame either has: what is in it goes along. */
+  #mergeGroup(d: PieceDiff, own: PieceDiff | null, to: PieceAt, act: Act): void {
+    const [b, t, n] = [ownPlace(d.a.piece), ownPlace(d.b.piece), ownPlace(to.piece)];
+    if (own?.place === true && !this.m.clash(act, this.place(to))) return;
+    const frame = n.child ?? { x: n.x, y: n.y, cx: n.cx, cy: n.cy };
+    const q = innerPlane(t);
+    const whole = (v: number): Xfrm["x"] => Math.round(v) as Xfrm["x"];
+    const x = { ...t, x: whole(q.x + q.kx * frame.x), y: whole(q.y + q.ky * frame.y), cx: whole(q.kx * frame.cx), cy: whole(q.ky * frame.cy) };
+    this.setPlace(to, x, PARTS.filter((p) => p === "at" || p === "size" || !same(p, b, t, 0)));
   }
 
   /** Gives a piece of now these parts of a place, counted as its own group does. */
@@ -386,11 +391,7 @@ class SheetMerge {
     const look = lookOf(this.e, to.piece.src.token);
     const xml = placeXml(made, look === undefined ? "p:xfrm" : "a:xfrm");
     if (el !== undefined) this.e.replace(el, xml);
-    else if (look !== undefined) {
-      const first = childElements(t, look)[0];
-      if (first === undefined) this.e.append(look, xml);
-      else this.e.before(first, xml);
-    }
+    else if (look !== undefined) this.#asFirst(look, xml);
   }
 
   /** Gives a piece of now the looks of theirs that these keys name. */
@@ -406,6 +407,12 @@ class SheetMerge {
     const looks = new Set([...keys].filter((k) => !PICTURE_KEYS.has(k) && !NAMED_KEYS.has(k) && !this.isBody(k, d.props)));
     inBag(lookOf(this.e, el), lookOf({ t: tt }, el2), SHAPE, looks);
     inBag(childNamed(t, el, "blipFill"), childNamed(tt, el2, "blipFill"), PICTURE, new Set([...keys].filter((k) => PICTURE_KEYS.has(k))));
+    if (keys.has("placeholder")) {
+      // What a box is to its layout.
+      const [own, theirs] = [nonVisual(t, el).nv, nonVisual(tt, el2).nv];
+      const [pr, pr2] = [own === undefined ? undefined : childNamed(t, own, "nvPr"), theirs === undefined ? undefined : childNamed(tt, theirs, "nvPr")];
+      if (pr !== undefined && pr2 !== undefined) this.swap(childNamed(t, pr, "ph"), childNamed(tt, pr2, "ph"), carried, (xml) => this.#asFirst(pr, xml));
+    }
     const inBody = new Set([...keys].filter((k) => this.isBody(k, d.props)));
     const [body, body2] = [childNamed(t, el, "txBody"), childNamed(tt, el2, "txBody")];
     if (inBody.size > 0 && body !== undefined && body2 !== undefined) {
@@ -416,6 +423,12 @@ class SheetMerge {
     if (keys.has("style")) this.swap(childNamed(t, el, "style"), childNamed(tt, el2, "style"), carried, (xml) => this.e.after(lookOf(this.e, el) ?? el, xml));
     if (keys.has("diagram") || keys.has("object")) this.swap(childNamed(t, el, "graphic"), childNamed(tt, el2, "graphic"), carried, () => undefined);
     this.setNames(d, to, keys, carried);
+  }
+
+  #asFirst(el: number, xml: string): void {
+    const first = childElements(this.e.t, el)[0];
+    if (first === undefined) this.e.append(el, xml);
+    else this.e.before(first, xml);
   }
 
   /** An element with other properties, its a:xfrm as the edits so far have it. */
@@ -473,12 +486,16 @@ class SheetMerge {
     }
   }
 
-  mergeInside(d: PieceDiff, own: PieceDiff | null, to: PieceAt, format: Act | null): void {
+  /** `restyled`: what its words take from round them comes from theirs now, so what they state themselves does too. */
+  mergeInside(d: PieceDiff, own: PieceDiff | null, to: PieceAt, format: Act | null, restyled: boolean): void {
     const at = (sheet: Sheet, p: PieceAt): BodyAt | null => (p.piece.text === null ? null : { side: sheet.side, part: sheet.part, slide: sheet.slide, at: { piece: p.path }, body: p.piece.text });
     if (d.body !== null) {
       const [b, t, n] = [at(this.base, d.a), at(this.theirs, d.b), at(this.now, to)];
       if (b !== null && t !== null && n !== null) {
-        const order = mergeBody(this.m, d.body, own?.body ?? null, b, t, n, ownActs(this.m, d.body), (k) => ({ slide: this.slide, unit: "paragraph", path: to.path, at: k }));
+        const acts = ownActs(this.m, d.body);
+        const whole = { ...d.body, pairs: d.body.pairs.map((k) => ({ ...k, looks: looksOf(this.m.rule, b, t, k.a, k.b, k.regions, true) })) };
+        const all: BodyActs = { ...acts, pair: (k, part) => (part === "format" ? format : this.m.act(d.body?.pairs.find((x) => x.a === k.a) ?? k, part)) };
+        const order = mergeBody(this.m, restyled ? whole : d.body, own?.body ?? null, b, t, n, restyled ? all : acts, (k) => ({ slide: this.slide, unit: "paragraph", path: to.path, at: k }));
         if ([...order].some(([x, y]) => x !== y)) this.paragraphs.set(to.piece.fileId, order);
       }
     }

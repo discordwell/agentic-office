@@ -154,3 +154,9 @@ test("a column put into cells that the other hand joined is under them", async (
   const [head = ""] = partOf(both.file, SLIDE(1)).match(/<a:tr .*?<\/a:tr>/su) ?? [];
   expect([...head.matchAll(/<a:tc\b([^>]*)>/gu)].map((m) => m[1]?.trim())).toEqual(['gridSpan="3"', 'hMerge="1"', 'hMerge="1"']);
 });
+
+test("words that both hands write on at the end of one line stand there both, theirs where they were typed, and once when joined again", async () => {
+  const both = await joined(club, said(club, 3, "North pier", "North pier in June"), said(club, 3, "North pier", "North pier (see map)"));
+  expect([both.clashes, partOf(both.file, SLIDE(3)).includes("North pier in June (see map)")]).toEqual([[], true]);
+  expect((await joined(club, said(club, 3, "North pier", "North pier in June"), both.file)).changes).toEqual([]);
+});

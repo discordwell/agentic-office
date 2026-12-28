@@ -66,7 +66,7 @@ function wholeSpans(rows: readonly (readonly Cell[])[]): Spans[][] {
 
 const same = (a: Spans, b: Spans): boolean => a.across === b.across && a.down === b.down && a.left === b.left && a.up === b.up;
 
-/** `parted` is told where a cell that spanned others spans none any more. */
+/** `parted` is told where a cell that lay under another stands by itself. */
 function splicesOf(t: XmlTokens, shape: number, parted: () => void): XmlSplice[] {
   const frame = descendants(t, t.root, "graphicFrame", P).find((f) => descendants(t, f, "cNvPr", P).some((c) => Number(attr(t, c, "id")) === shape));
   const tbl = frame === undefined ? undefined : descendants(t, frame, "tbl", A)[0];
@@ -78,7 +78,7 @@ function splicesOf(t: XmlTokens, shape: number, parted: () => void): XmlSplice[]
     row.flatMap((cell, c): XmlSplice[] => {
       const now = whole[r]?.[c];
       if (now === undefined || same(cell, now)) return [];
-      if (cell.across * cell.down > 1 && now.across * now.down === 1) parted();
+      if ((cell.left || cell.up) && !now.left && !now.up) parted();
       const tag = tokenText(t, cell.el);
       const attrs = [now.across > 1 ? ` gridSpan="${now.across}"` : "", now.down > 1 ? ` rowSpan="${now.down}"` : "", now.left ? ' hMerge="1"' : "", now.up ? ' vMerge="1"' : ""].join("");
       const from = t.start[cell.el] ?? 0;

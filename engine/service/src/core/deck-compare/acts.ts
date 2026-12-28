@@ -4,7 +4,7 @@ import type { Box } from "@agentic-office/types";
 import type { CommentAt } from "./comments.ts";
 import type { Ctx, PropDiff } from "./ctx.ts";
 import type { DeckDiff } from "./deck.ts";
-import type { GroundDiff } from "./ground.ts";
+import { deckSaid, type GroundDiff } from "./ground.ts";
 import type { SlideModel } from "../pml/index.ts";
 import { plainText } from "../pieces/text.ts";
 import { piecesIn, wordsIn, type PieceAt } from "./pair-pieces.ts";
@@ -37,6 +37,8 @@ export interface Act {
   readonly what: readonly [there: string, back: string] | null;
   /** The words of what no line holds, as a comment's. */
   readonly words?: readonly [a: string | null, b: string | null];
+  /** The property of the deck that it is of. */
+  readonly key?: string;
 }
 
 export class Acts {
@@ -293,7 +295,7 @@ export function actsOf(d: DeckDiff): Acts {
   const deck: Place = { slide: null, unit: "deck", path: [] };
   for (const p of d.props) {
     const what = whatOf(d.ctx, [p]);
-    if (what !== null) acts.add(p, "deck", { kind: "format", a: deck, b: deck, what });
+    if (what !== null) acts.add(p, "deck", { kind: "format", a: deck, b: deck, what, words: [deckSaid(d.ctx.a.s, p.key), deckSaid(d.ctx.b.s, p.key)], key: p.key });
   }
   return acts;
 }

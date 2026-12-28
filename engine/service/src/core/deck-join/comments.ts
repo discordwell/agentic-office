@@ -1,7 +1,7 @@
 // Comments of theirs brought onto now's slides, each under its own author and date, of the kind it was written in, an
 // answer under the one it answers. An author now does not know is listed there.
 import type { PartName } from "@agentic-office/types";
-import type { CommentAt, CommentDiff } from "../deck-compare/comments.ts";
+import { isSame, type CommentAt, type CommentDiff } from "../deck-compare/comments.ts";
 import { relKind, type DeckSide } from "../deck-compare/side.ts";
 import { XML_DECLARATION } from "../opc/edits.ts";
 import { relationshipsOf } from "../opc/index.ts";
@@ -35,7 +35,7 @@ export class Comments {
     const act = this.#m.act(c, "comment");
     if (act === null) return;
     const find = (x: CommentAt | null): CommentAt | undefined =>
-      x === null ? undefined : (all.now.find((n) => n.key === x.key && n.author === x.author) ?? all.now.find((n) => n.author === x.author && n.text === x.text));
+      x === null ? undefined : (all.now.find((n) => isSame(n, x)) ?? all.now.find((n) => n.author === x.author && n.text === x.text));
     const [had, there] = [find(c.a), find(c.b)];
     const e = (x: CommentAt) => this.#m.edit(x.part);
     if (c.b === null) {

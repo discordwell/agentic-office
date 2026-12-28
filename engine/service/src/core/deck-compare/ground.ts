@@ -10,7 +10,7 @@ import { canon } from "./canon.ts";
 import type { Ctx, PropDiff, Properties, SideCtx } from "./ctx.ts";
 import { piecesIn } from "./pair-pieces.ts";
 import { compareSheets, type SheetDiff } from "./pieces.ts";
-import { sameBytes } from "./side.ts";
+import { sameBytes, type DeckSide } from "./side.ts";
 import type { Seen } from "./seen.ts";
 
 export type Ground = "master" | "layout" | "theme";
@@ -157,6 +157,10 @@ export function compareGrounds(ctx: Ctx, pairs: GroundPairs): GroundDiff[] {
   });
   return [...masters, ...layouts].filter(isDiff);
 }
+
+/** What a deck says of itself under one of the keys of its properties, in words. */
+export const deckSaid = (s: DeckSide, key: string): string | null =>
+  key === "deck sections" ? s.deck.sections.map((x) => x.name).join(", ") || null : key === "deck size" ? `${(s.deck.size.cx / 914_400).toFixed(2)} × ${(s.deck.size.cy / 914_400).toFixed(2)} in` : (Object.entries(coreProps(s.doc) ?? {}).find(([k]) => `deck ${k}` === key)?.[1] ?? null);
 
 /** The size of the slides, the sections by the slides both decks know, and what the file says of itself. */
 export function deckProperties(side: SideCtx): Properties {
