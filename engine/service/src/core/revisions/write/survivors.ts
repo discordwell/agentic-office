@@ -76,6 +76,11 @@ export class Survivors {
     }
   }
 
+  /** Whether each element of the name is there still, where it was among them. */
+  all(name: string): boolean {
+    return !this.byName.has(name);
+  }
+
   /** The old ordinal of the element that is now the `current`-th of its name. */
   old(name: string, current: number): number | undefined {
     const list = this.byName.get(name);

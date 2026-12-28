@@ -33,6 +33,7 @@ import {
   type WSdtBlock,
   type WTable,
 } from "../wml/index.ts";
+import { alike as saysTheSame } from "../kept.ts";
 import { boxForms, boxWords, plainParts } from "./box-words.ts";
 import { headingOf, listOf, sectionFacts } from "./describe.ts";
 import { storyLock } from "./lock.ts";
@@ -141,36 +142,34 @@ class Flattener implements TableHost {
   *run(was: Flat | null): Steps<Flat> {
     const { blocks } = this.story;
     const marks: Mark[] = [];
-    let k = 0;
+    const old = new Map((was?.marks ?? []).map((m) => [m.at, m] as const));
+    /** The first block from `k` on that is another than the earlier draft's at its place. */
+    const otherFrom = (k: number): number => {
+      while (k < blocks.length && (blocks[k] === was?.story.blocks[k] || isMoved(blocks[k], was?.story.blocks[k]))) k++;
+      return k;
+    };
+    let other = was === null ? 0 : otherFrom(0);
     let j = 0;
-    if (was !== null) {
-      while (k < blocks.length && blocks[k] === was.story.blocks[k]) k++;
-      const from = was.marks.findLast((m) => m.clean && m.at <= k && m.view <= was.late);
-      k = from?.at ?? 0;
-      if (from !== undefined) {
-        this.goOn(was, from);
-        j = from.j;
-        marks.push(...was.marks.slice(0, was.marks.indexOf(from)));
-      }
-    }
-    // The blocks from here on are the earlier draft's, where the two have as many.
-    let same = blocks.length;
-    if (was !== null && was.late === Number.POSITIVE_INFINITY && was.story.blocks.length === blocks.length)
-      while (same > k && isMoved(blocks[same - 1], was.story.blocks[same - 1])) same--;
-    const old = new Map(k < same && was !== null ? was.marks.map((m) => [m.at, m] as const) : []);
-    for (; k < blocks.length; k++) {
+    for (let k = 0; k < blocks.length; k++) {
       yield;
       if (k % STEP === 0) {
-        const there = k >= same ? old.get(k) : undefined;
-        if (was !== null && there !== undefined && this.isAt(there, j)) {
-          // An item of a list that became plain before the mark, or a plain paragraph an item, is one less or more before each later one.
-          const more = this.counted.size - there.counted;
-          const now = movedOf(was, this.story, there);
-          this.blocks.push(...movedBlocks(was, there, now));
-          const at = new Map([...now].flatMap(([a, b]) => (isPara(a) && isPara(b) ? [[a.at, b.at]] : [])));
-          for (const [p, item] of [...was.counted].slice(there.counted)) this.counted.set(at.get(p) ?? p, item);
-          this.ordinal = was.total;
-          return this.flat([...marks, ...was.marks.slice(was.marks.indexOf(there)).map((m) => ({ ...m, counted: m.counted + more }))]);
+        if (was !== null && other < k) other = otherFrom(k);
+        const there = old.get(k);
+        if (was !== null && there !== undefined && other > k && this.isAt(there, j)) {
+          // The earlier draft's blocks are taken over to its end, or to the last mark before a block that is another.
+          if (other === blocks.length && was.story.blocks.length === blocks.length && was.late === Number.POSITIVE_INFINITY) {
+            marks.push(...this.takeOver(was, there, null));
+            this.ordinal = was.total;
+            return this.flat(was, marks);
+          }
+          // Its last block is read anew, since one that ends the story can say more.
+          const to = was.marks.findLast((m) => m.clean && m.at <= other && m.at < blocks.length && m.view <= was.late);
+          if (to !== undefined && to.at > k) {
+            marks.push(...this.takeOver(was, there, to));
+            this.goOn(to);
+            j = to.j;
+            k = to.at;
+          }
         }
         marks.push(this.mark(k, j));
       }
@@ -179,11 +178,16 @@ class Flattener implements TableHost {
       if (this.shown(b, [j], null).length > 0) j++;
     }
     this.settleCarry();
-    return this.flat(marks);
+    return this.flat(was, marks);
   }
 
-  private flat(marks: readonly Mark[]): Flat {
+  private flat(was: Flat | null, marks: readonly Mark[]): Flat {
     const { wdoc, story, late, ordinal: total } = this;
+    // A block made anew that says what the earlier draft's says at its place is that one.
+    was?.blocks.forEach((old, i) => {
+      const now = this.blocks[i];
+      if (now !== undefined && old !== now && isSame(old, now)) this.blocks[i] = old;
+    });
     return { wdoc, story, blocks: this.blocks, counted: this.counted, marks, late, total };
   }
 
@@ -194,14 +198,25 @@ class Flattener implements TableHost {
     return { at, j, view: this.blocks.length, ordinal, heading, clean, attached: [...this.attached], ...counters };
   }
 
-  private goOn(was: Flat, m: Mark): void {
-    this.blocks.push(...was.blocks.slice(0, m.view));
+  /** Takes over the blocks and the counted items of an earlier draft from one mark to another, or to its end; and gives its marks there. */
+  private takeOver(was: Flat, from: Mark, to: Mark | null): Mark[] {
+    // An edit before the mark can have made an item of a list a plain paragraph, or one of a paragraph.
+    const more = this.counted.size - from.counted;
+    const now = movedOf(was, this.story, from.at, to?.at ?? this.story.blocks.length);
+    for (const b of movedBlocks(was.blocks.slice(from.view, to?.view), now)) this.blocks.push(b);
+    const at = new Map([...now].flatMap(([a, b]) => (isPara(a) && isPara(b) ? [[a.at, b.at]] : [])));
+    for (const [p, item] of [...was.counted].slice(from.counted, to?.counted)) this.counted.set(at.get(p) ?? p, item);
+    const marks = was.marks.slice(was.marks.indexOf(from), to === null ? undefined : was.marks.indexOf(to));
+    return more === 0 ? marks : marks.map((m) => ({ ...m, counted: m.counted + more }));
+  }
+
+  /** Goes on as the blocks before a mark leave it. */
+  private goOn(m: Mark): void {
     this.ordinal = m.ordinal;
     this.heading = m.heading;
     for (const id of m.attached) this.attached.add(id);
     this.counter = m.counter.copy();
     this.open = m.open?.copy() ?? null;
-    for (const [at, item] of [...was.counted].slice(0, m.counted)) this.counted.set(at, item);
   }
 
   private isAt(m: Mark, j: number): boolean {
@@ -682,13 +697,13 @@ interface Flat {
   readonly total: number;
 }
 /** So many of a story's blocks from one mark to the next. */
-const STEP = 256;
+const STEP = 128;
 const FLATS = new WeakMap<Story["named"]["t"], Flat>();
 
 const isPara = (x: object): x is WPara => "k" in x && x.k === "p";
 
-/** What the earlier draft's story holds from a mark on, each by what stands in the story in its place now, where that is another. */
-function movedOf(was: Flat, story: Story, from: Mark): ReadonlyMap<object, object> {
+/** What blocks [from, to) of the earlier draft's story hold, each by what stands in the story in its place now, where that is another. */
+function movedOf(was: Flat, story: Story, from: number, to: number): ReadonlyMap<object, object> {
   const now = new Map<object, object>();
   const pair = (a: WBlock, b: WBlock): void => {
     now.set(a, b);
@@ -709,18 +724,34 @@ function movedOf(was: Flat, story: Story, from: Mark): ReadonlyMap<object, objec
         });
       });
   };
-  for (let k = from.at; k < story.blocks.length; k++) {
+  for (let k = from; k < to; k++) {
     const [a, b] = [was.story.blocks[k], story.blocks[k]];
     if (a !== undefined && b !== undefined && a !== b) pair(a, b);
   }
   return now;
 }
 
-/** The earlier draft's blocks from a mark on, each of the element that stands in the story now. */
-function movedBlocks(was: Flat, from: Mark, now: ReadonlyMap<object, object>): ViewBlock[] {
-  if (now.size === 0) return was.blocks.slice(from.view);
+/** What of the story's model a block names. */
+function elementsOf({ source: s, body }: ViewBlock): readonly object[] {
+  const own = s.k === "p" || s.k === "sect" ? [s.para] : s.k === "tbl" ? [s.table] : s.k === "sdt" ? [s.sdt] : s.k === "object" ? [s.piece, s.para] : [s.row, s.table, ...(s.cell === undefined ? [] : [s.cell])];
+  if (body.k === "text" && body.gone !== undefined) return [...own, ...body.gone];
+  return body.k === "opaque" && body.held !== undefined ? [...own, ...body.held.map((h) => h.para)] : own;
+}
+
+function isSame(a: ViewBlock, b: ViewBlock): boolean {
+  if (a.source.k !== b.source.k || !samePath(a.path, b.path)) return false;
+  const [x, y] = [elementsOf(a), elementsOf(b)];
+  if (x.length !== y.length || x.some((e, i) => e !== y[i])) return false;
+  return a.kind === b.kind && a.ordinal === b.ordinal && saysTheSame(a.place, b.place) && saysTheSame(a.editable, b.editable) && saysTheSame(a.body, b.body);
+}
+const samePath = (a: BlockPath, b: BlockPath): boolean => a.length === b.length && a.every((x, i) => x === b[i]);
+
+/** An earlier draft's blocks, each of the element that stands in the story now. */
+function movedBlocks(were: readonly ViewBlock[], now: ReadonlyMap<object, object>): readonly ViewBlock[] {
+  if (now.size === 0) return were;
   const of = <T extends object>(x: T): T => (now.get(x) as T | undefined) ?? x;
-  return was.blocks.slice(from.view).map((v): ViewBlock => {
+  return were.map((v): ViewBlock => {
+    if (!elementsOf(v).some((x) => now.has(x))) return v;
     const s = v.source;
     const source = ((): ViewSource => {
       switch (s.k) {

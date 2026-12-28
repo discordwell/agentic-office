@@ -41,4 +41,14 @@ describe("the view of a long story after a change", () => {
     const alone = opened(body(900).replace(p(2, 1), p(2)).replace("Clause 100 stands.", "Clause 100 goes."));
     expect(read(last)).toEqual(read(alone));
   });
+
+  it("is that of the file read alone where two changes stand far apart", () => {
+    const first = opened(body(1200));
+    viewOf(first);
+    const [a, b] = ["Clause 5 stands.", "Clause 1100 stands."];
+    const last = written(written(first, a, "Clause 5 goes."), b, "Clause 1100 goes.");
+    const at = [first, last].map((doc) => viewOf(doc).stories[0]?.blocks[700]);
+    expect(at[0]).toBe(at[1]);
+    expect(read(last)).toEqual(read(opened(body(1200).replace(a, "Clause 5 goes.").replace(b, "Clause 1100 goes."))));
+  });
 });
