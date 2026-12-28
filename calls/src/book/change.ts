@@ -1,0 +1,162 @@
+// change on a workbook: the edits written by the save the command makes, in memory, every formula worked out again, and
+// everything that is different then.
+import { whyNot, type Problem, type SheetEdit } from "@agentic-office/service/ao/xlsx";
+import { saveBook, type Files, type Saved } from "@agentic-office/service/folder/xlsx";
+import type { ChangeOptions, Note, Refusal, Refused, Reason } from "../types.ts";
+import { isSigned } from "../file.ts";
+import { faultSaid } from "../said.ts";
+import { changesOf } from "./changes.ts";
+import { linesOf, type Laid } from "./lines.ts";
+import { openedBook } from "./open.ts";
+import { planned, type Numbered, type Planned } from "./plan.ts";
+import { sentence } from "./said.ts";
+import { CheckFailed, inMemory, openTurn, type InMemory, type Writing } from "./session.ts";
+import type { BookChange, BookChanged, BookEdit } from "./types.ts";
+
+/** The formulas' time where the caller sets none. */
+const LIMIT_MS = 20_000;
+/** A save here is cut short by nothing: only its formulas have a limit. */
+const NO_LIMIT = { seconds: Number.POSITIVE_INFINITY, left: () => Number.POSITIVE_INFINITY };
+
+interface Made {
+  readonly file: Uint8Array;
+  readonly changes: readonly BookChange[];
+  readonly notes: readonly Note[];
+}
+type Outcome = { readonly ok: true; readonly made: Made } | { readonly ok: false; readonly refused: readonly Refusal[] };
+
+export async function changeBook(file: Uint8Array, edits: readonly BookEdit[], options: ChangeOptions): Promise<BookChanged | Refused> {
+  const { author, allOrNothing = true, onlyAsked = true, now = new Date(), tracked, limitMs = LIMIT_MS } = options;
+  const opened = openedBook(file);
+  if (!opened.ok) return { ok: false, refused: [opened.refused] };
+  const end = performance.now() + limitMs;
+  const writing: Writing = { author, now, onlyAsked, left: () => Math.max(0, Math.floor(end - performance.now())) };
+  const given: Given = { at: inMemory(file, opened.book), lines: linesOf(opened.book).lines, writing };
+  const refused: Refusal[] = [];
+  // The edits that can be made are made without the others, from the file as it was given: no edit is half done.
+  let left: Numbered = [...edits.entries()];
+  while (left.length > 0) {
+    const outcome = await tried(given, left);
+    if (outcome.ok) {
+      const { file: bytes, changes, notes } = outcome.made;
+      const more = [...(tracked === true ? [NOT_TRACKED] : []), ...(bytes !== file && isSigned(opened.book.doc) ? [SIGNATURE_BROKEN] : [])];
+      return { ok: true, format: "workbook", file: bytes, changes, notes: [...notes, ...more], refused: inOrder(refused) };
+    }
+    const why = outcome.refused.length > 0 ? outcome.refused : [await failing(given, left)];
+    refused.push(...why);
+    if (allOrNothing || why.some((r) => r.edit === null)) return { ok: false, refused: inOrder(refused) };
+    const not = new Set(refused.map((r) => r.edit));
+    left = left.filter(([k]) => !not.has(k));
+  }
+  return { ok: true, format: "workbook", file, changes: [], notes: [], refused: inOrder(refused) };
+}
+
+const inOrder = (refused: readonly Refusal[]): Refusal[] => [...refused].sort((a, b) => (a.edit ?? -1) - (b.edit ?? -1));
+
+const NOT_TRACKED: Note = { code: "not_tracked", line: null, said: "A workbook tracks no changes: these are written directly." };
+const SIGNATURE_BROKEN: Note = {
+  code: "signature_broken",
+  line: null,
+  said: "The file was signed, and its signature does not hold for the file with these changes.",
+};
+
+interface Given {
+  readonly at: InMemory;
+  readonly lines: readonly Laid[];
+  readonly writing: Writing;
+}
+
+/** The edits written in a save of their own; or why nothing of them stands, with none named where a check of the file failed. */
+async function tried(given: Given, edits: Numbered): Promise<Outcome> {
+  const { at: now, writing } = given;
+  const plan = planned(now, given.lines, edits);
+  if (plan.refused.length > 0) return { ok: false, refused: plan.refused };
+  const files = (at: InMemory, changed: ReadonlyMap<string, string>): Files => ({
+    changed: [...changed].flatMap(([path, text]) => (at.layout.files.get(path)?.text === text ? [] : [path])),
+    text: (path) => changed.get(path) ?? at.layout.files.get(path)?.text ?? null,
+  });
+  let saved: Saved<InMemory>;
+  try {
+    saved = await saveBook<InMemory>({
+      now,
+      limit: NO_LIMIT,
+      layoutMs: 0,
+      onlyAsked: writing.onlyAsked,
+      files: files(now, plan.files),
+      beside: plan.beside,
+      open: (from) => openTurn(writing, from),
+      stepped: (after, kept) => files(after, kept),
+    });
+  } catch (error) {
+    if (error instanceof CheckFailed) return { ok: false, refused: [] };
+    throw error;
+  }
+  const refused = refusedBy(saved, plan);
+  if (refused.length > 0) return { ok: false, refused };
+  if (saved.end.bytes === now.bytes) return { ok: true, made: { file: now.bytes, changes: [], notes: idle(edits, new Set()) } };
+  const written = saved.sent.applied.flatMap((a) => a.edits);
+  const changes = changesOf({
+    before: { at: now, lines: given.lines },
+    after: { at: saved.end, lines: linesOf(saved.end.book).lines },
+    written,
+    editOf: (e) => plan.editOf(e.from),
+    empty: emptyIn(saved),
+  });
+  const notes = [...saved.notes, ...saved.sent.said].map((words): Note => ({ code: "said", line: null, said: sentence(words) }));
+  // What was written on a sheet the call adds is told with the sheet.
+  const fresh = new Set(changes.flatMap((c) => (c.part === "sheets" && c.kind === "added" ? [c.sheet] : [])));
+  const told = [...changes.map((c) => c.edit), ...written.flatMap((e) => (e.kind !== "tab" && fresh.has(e.sheet) ? [plan.editOf(e.from)] : []))];
+  return { ok: true, made: { file: saved.end.bytes, changes, notes: [...notes, ...idle(edits, new Set(told))] } };
+}
+
+/** The last of the fewest first edits that fail without the others, where a check of the file names none. */
+async function failing(given: Given, edits: Numbered): Promise<Refusal> {
+  let [passes, fails] = [0, edits.length];
+  while (fails - passes > 1) {
+    const half = (passes + fails) >> 1;
+    const r = await tried(given, edits.slice(0, half));
+    if (r.ok || r.refused.length > 0) passes = half;
+    else fails = half;
+  }
+  return {
+    edit: edits[fails - 1]?.[0] ?? null,
+    code: "check_failed",
+    said: faultSaid(null),
+  };
+}
+
+/** What the save refused, by the edit it comes from. */
+function refusedBy(saved: Saved<InMemory>, plan: Planned): Refusal[] {
+  const out = new Map<string, Refusal>();
+  const put = (edit: number | undefined, code: string, words: string): void => {
+    const r = { edit: edit ?? null, code, said: sentence(words) };
+    out.set(`${r.edit} ${r.said}`, r);
+  };
+  for (const { edit, reason } of saved.sent.refused)
+    put(plan.editOf(edit.from), reason.code, reason.code === "core_fault" ? faultSaid(reason.id) : whyNot(reason, typedIn(edit)));
+  for (const p of saved.problems) put(problemOf(p, plan), "line_unread", p.why);
+  return [...out.values()];
+}
+
+/** The formula an edit types, for the words of a refusal that names what to write in its place. */
+function typedIn(e: SheetEdit): { readonly formula: string; readonly at: string } | undefined {
+  if (e.kind === "fill") return { formula: e.formula, at: e.range };
+  return e.kind === "set" && typeof e.value === "string" && e.value.startsWith("=") ? { formula: e.value, at: e.at } : undefined;
+}
+
+const problemOf = (p: Problem, plan: Planned): number | undefined =>
+  p.line === null ? undefined : (plan.editOf({ file: p.file, lines: [p.line], ...(p.anew === true ? { gone: true as const } : {}) }) ?? plan.editOf({ file: p.file, lines: [p.line], gone: true }));
+
+/** Why each formula with no value has none, by its cell, "Hires!E7". */
+function emptyIn(saved: Saved<InMemory>): Map<string, Reason> {
+  const out = new Map<string, Reason>();
+  for (const { result } of saved.sent.applied)
+    if (result.recalc.ran) for (const c of result.recalc.notComputed) out.set(c.at, { code: c.why, said: sentence(c.detail) });
+  return out;
+}
+
+/** A note for each edit that left the file as it was; `did`: those that changed something. */
+const idle = (edits: Numbered, did: ReadonlySet<number | undefined>): Note[] =>
+  edits.flatMap(([k]) =>
+    did.has(k) ? [] : [{ code: "nothing_to_change", line: null, said: `Edit ${k} changed nothing: the file has already what it asks for.` }],
+  );

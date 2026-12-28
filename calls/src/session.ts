@@ -46,12 +46,14 @@ export class PartNotRead extends Error {
 }
 
 /** The file given and the versions the call's saves write, the last of which is its head. */
-class MemoryDoor implements FileVersionDoor {
+export class MemoryDoor implements FileVersionDoor {
   readonly #file: FileId;
+  readonly #name: string;
   readonly #versions: Version[];
 
-  constructor(file: FileId, bytes: Uint8Array) {
+  constructor(file: FileId, bytes: Uint8Array, name: string = NAME) {
     this.#file = file;
+    this.#name = name;
     this.#versions = [versionOf(bytes)];
   }
 
@@ -60,7 +62,7 @@ class MemoryDoor implements FileVersionDoor {
   }
 
   list(): ReturnType<FileVersionDoor["list"]> {
-    return Promise.resolve([{ file: this.#file, name: NAME, head: this.now().version }]);
+    return Promise.resolve([{ file: this.#file, name: this.#name, head: this.now().version }]);
   }
 
   head(): ReturnType<FileVersionDoor["head"]> {
