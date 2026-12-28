@@ -106,6 +106,8 @@ export function elementsOf(kind: Kind, turns: readonly Turn[]): Set<string> {
     for (const e of own ?? (kind === "rPr" && (FONTS.has(name) || / font$|^font /u.test(name)) ? ["rFonts"] : [])) out.add(`w:${e}`);
   }
   if (kind === "tblPr" && turns.some((t) => t.name === "lines")) out.add("w:tblBorders");
+  // Which of a run's fonts, sizes and languages its words show follows from these.
+  if (kind === "rPr" && out.size > 0) for (const e of ["w:rtl", "w:cs", ...(out.has("w:lang") ? ["w:rFonts"] : [])]) out.add(e);
   return out;
 }
 
@@ -134,7 +136,17 @@ export function propsIn(xml: string): Prop[] {
 const attrsOf = (xml: string): Map<string, string> =>
   new Map([...(/^<[^>]*>/u.exec(xml)?.[0] ?? "").matchAll(/\s([^\s=]+)=(?:"([^"]*)"|'([^']*)')/gu)].map((m) => [m[1] ?? "", m[2] ?? m[3] ?? ""] as const));
 const said = (xml: string | undefined): string =>
-  xml === undefined ? "none" : `${[...attrsOf(xml)].filter(([k]) => !/rsid/u.test(k)).sort().join()}${xml.replace(/^<[^>]*>/u, "")}`;
+  xml === undefined ? "none" : `${[...attrsOf(xml)].filter(([k]) => !/rsid/u.test(k) && !(k === "w:id" && STATE.test(xml))).sort().join()}${xml.replace(/^<[^>]*>/u, "")}`;
+
+/** The tracked changes that stand among properties, of a look or of a row or cell put in or struck, whose ids each saving counts anew. */
+const STATE = /^<w:(?:(?:rPr|pPr|tblPr|trPr|tcPr)Change|ins|del|cellIns|cellDel|cellMerge)\b/u;
+/** The names of the tracked changes among properties that one of `base` and `theirs` has and the other not. `only`: their ids; null for all. */
+export function decidedIn(base: string, theirs: string, only: ReadonlySet<string> | null = null): Set<string> {
+  const [b, t] = [base, theirs].map((x) => new Map(propsIn(x).flatMap((p) => (STATE.test(p.xml) ? [[p.name, p.xml] as const] : [])))) as [Map<string, string>, Map<string, string>];
+  const by = (xml: string | undefined): string => (xml === undefined ? "" : ["w:author", "w:date"].map((k) => attrsOf(xml).get(k) ?? "").join("\u0000"));
+  const asked = (xml: string | undefined): boolean => only === null || only.has(attrsOf(xml ?? "").get("w:id") ?? "");
+  return new Set([...b.keys(), ...t.keys()].filter((name) => by(b.get(name)) !== by(t.get(name)) && (asked(b.get(name)) || asked(t.get(name)))));
+}
 
 /** Properties whose attributes are each a value of its own. */
 const BY_VALUE: ReadonlySet<string> = new Set(["w:spacing", "w:ind", "w:rFonts", "w:lang"]);

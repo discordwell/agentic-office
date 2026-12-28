@@ -51,7 +51,8 @@ const WITHIN = 10;
 const FEW = 12;
 
 /** The lines beside the stretches of a cut in one part of the long file. */
-export function besideOf(n: Named, part: PartName, blocks: readonly Pick<Block, "at" | "count">[]): LineBeside[] {
+export function besideOf(n: Named, part: PartName, places: readonly Pick<Block, "at" | "count">[]): LineBeside[] {
+  const blocks = places.filter((b) => b.count > 0);
   const all = paragraphsOf(n);
   const own = new Set(blocks.flatMap(({ at, count }) => Array.from({ length: count }, (_, k) => at + k)));
   const ends = blocks.flatMap(({ at, count }) => [...(own.has(at - 1) ? [] : [{ from: at - 1, by: -1 }]), ...(own.has(at + count) ? [] : [{ from: at + count, by: 1 }])]);

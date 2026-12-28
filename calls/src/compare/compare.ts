@@ -10,9 +10,9 @@ import { lastPageRevisions, newRevisions } from "../revisions.ts";
 import { drawnOtherwise } from "../objects/drawn.ts";
 import { picturesOn } from "../objects/pictures.ts";
 import { linesOf } from "../session.ts";
-import type { Note, Pending, Refusal, Refused, WordChange, WordCompared } from "../types.ts";
+import type { Note, Pending, Refusal, Refused, Renamed, WordChange, WordCompared } from "../types.ts";
 import { among, lastPageChange, PAGE, stylesBeside, styleTurns, type StyleTurns } from "./beside.ts";
-import { byHand, habitsOf, NO_HABITS, rebuilt, writtenAnewBy } from "./habits.ts";
+import { byHand, habitsOf, NO_HABITS, rebuilt, ownAnew, writtenAnewBy } from "./habits.ts";
 import { standing, toldMoves } from "./moves.ts";
 import { numbersBetween } from "./numbers.ts";
 import { deciderOf, freshIn, revisionsKept, tracks, wordsWith } from "./pending.ts";
@@ -173,12 +173,13 @@ export interface Difference {
   /** What each style's look is otherwise, by its name. */
   readonly styles: StyleTurns;
 }
-export function changesBetween(before: Layout, after: Layout, all: Pairs): Difference {
+/** `known`: what is known to be a program's doing before the two are looked at. */
+export function changesBetween(before: Layout, after: Layout, all: Pairs, known: (t: Turn) => boolean = () => false): Difference {
   const pairs = standing(all);
   const { was, nowOf, units } = pairs;
   const program = writtenAnewBy(before, after, pairs);
   const defined = styleTurns(before, after);
-  const styles = program === null ? defined : shown(defined, turnsBetween(before, after, pairs, new Map()), pairs);
+  const styles = program === null || ownAnew(before, after) ? defined : shown(defined, turnsBetween(before, after, pairs, new Map()), pairs);
   const found = turnsBetween(before, after, pairs, styles);
   const habits = program === null ? NO_HABITS : habitsOf(found, before, after, pairs, program);
   // What the pictures and charts of a line show otherwise, whichever way the file writes them.
@@ -192,7 +193,7 @@ export function changesBetween(before: Layout, after: Layout, all: Pairs): Diffe
   const other = (l: Laid): boolean => (found.get(l) ?? []).length > 0 || units.get(l)?.words !== units.get(was.get(l) as Laid)?.words;
   const floats = new Set([...found].some(([, some]) => some.some(ofObject)) ? [...was.keys()].flatMap((l) => (l.kind === "opaque" && other(l) ? [`${l.scope} ${l.el}`] : [])) : []);
   const beside = (l: Laid): boolean => l.kind !== "opaque" && floats.has(`${l.scope} ${l.el}`) && !drawings.has(l);
-  const turns = new Map([...found].map(([l, some]) => [l, some.filter((t) => !habits.is(t) && !(ofObject(t) && beside(l)))] as const));
+  const turns = new Map([...found].map(([l, some]) => [l, some.filter((t) => !habits.is(t) && !known(t) && !(ofObject(t) && beside(l)))] as const));
   const gone = before.lines.filter((l) => !nowOf.has(l));
   const kept = revisionsKept(before, after);
   const revisions = tracks(after) ? newRevisions(before, after, was, gone, true, kept.there) : new Map<Laid, number[]>();
@@ -282,20 +283,26 @@ function ownKind(
   return { kind: x.kind === "pages" ? "pages" : "format", ...what };
 }
 
-/** A file laid out as its lines. */
-export async function laidOut(file: Uint8Array): Promise<{ readonly ok: true; readonly layout: Layout } | { readonly ok: false; readonly refused: Refusal }> {
-  const opened = openedFile(file);
+/** A file laid out as its lines; `like`: another version of it that is laid out, whose blocks are read once for both. */
+export async function laidOut(file: Uint8Array, like?: LaidOut): Promise<LaidOut> {
+  const opened = openedFile(file, like?.ok === true ? like.layout.doc : undefined);
   return opened.ok ? { ok: true, layout: await linesOf(opened.file) } : opened;
 }
+export type LaidOut = { readonly ok: true; readonly layout: Layout } | { readonly ok: false; readonly refused: Refusal };
+
+/** The lines that the newer file calls otherwise. */
+export const renamedIn = ({ was }: Pairs): Renamed[] => [...was].flatMap(([now, old]) => (now.line === old.line ? [] : [{ from: old.line, to: now.line }]));
 
 /** What `now` has otherwise than `old`. */
 export async function compareWord(old: Uint8Array, now: Uint8Array): Promise<WordCompared | Refused> {
-  const [a, b] = [await laidOut(old), await laidOut(now)];
+  const a = await laidOut(old);
+  const b = await laidOut(now, a);
   const refused = [
     ...(a.ok ? [] : [{ ...a.refused, said: `The older file: ${a.refused.said}` }]),
     ...(b.ok ? [] : [{ ...b.refused, said: `The newer file: ${b.refused.said}` }]),
   ];
   if (!a.ok || !b.ok) return { ok: false, refused };
-  const { changes, notes } = changesBetween(a.layout, b.layout, pairsOf(a.layout, b.layout));
-  return { ok: true, format: "word", changes, notes };
+  const pairs = pairsOf(a.layout, b.layout);
+  const { changes, notes } = changesBetween(a.layout, b.layout, pairs);
+  return { ok: true, format: "word", changes, renamed: renamedIn(pairs), notes };
 }

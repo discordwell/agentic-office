@@ -40,8 +40,12 @@ const TELLING = 12;
 
 const readsAlone = (x: Item): string | null => (x.words === "" ? null : `${x.kind} ${x.words}`);
 
-/** A sign is one word, but for a field that shows some, as an entry of a list of contents: those are the line's. */
-const WORD = /[\p{L}\p{N}]+|⟦[^⟧"]*⟧/gu;
+const OWN = String.raw`\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}`;
+/**
+ * A word; each sign of a script that sets no space between them; an object's token, but for a field that shows some
+ * words, as an entry of a list of contents: those are the line's.
+ */
+const WORD = new RegExp(String.raw`[${OWN}]|(?:(?![${OWN}])[\p{L}\p{N}])+|⟦[^⟧"]*⟧`, "gu");
 interface Bag {
   readonly words: ReadonlyMap<string, number>;
   readonly size: number;

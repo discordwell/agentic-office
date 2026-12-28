@@ -1,6 +1,7 @@
 // joinDeck: what `theirs` did to `base` put onto `now`, with what clashed, what came over, and what somebody who has
 // `theirs` open has still to take in.
 import { joinDecks, walkedFrom } from "@agentic-office/service/core/deck-join";
+import { unknownIds } from "../change-id.ts";
 import type { DeckClash, DeckJoined } from "../deck/types.ts";
 import { signatureNotes } from "../kept.ts";
 import type { JoinOptions, Refusal, Refused, Versions } from "../types.ts";
@@ -41,8 +42,6 @@ export async function joinDeck(versions: Versions, options: JoinOptions): Promis
   const d = differenceOf(base, theirs);
   const { only, prefer = "now" } = options;
   const known = new Set(d.ids.values());
-  const unknown = only?.filter((id) => !known.has(id)) ?? [];
-  if (unknown.length > 0) return refuse("change_not_found", `\`only\` names ${unknown.join(", ")}, which is no change between \`base\` and \`theirs\`: take the ids from compare(base, theirs).`);
   const wanted = only === undefined ? null : new Set(only);
   const made = joinDecks(walkedFrom(d.diff, d.acts, d.turned), base.side, now.side, { prefer, wanted: (act) => wanted === null || wanted.has(d.ids.get(act) ?? "") });
   if (!made.ok) return refuse("core_fault", `The two versions could not be written as one deck: ${made.why}. Nothing was changed.`);
@@ -56,6 +55,6 @@ export async function joinDeck(versions: Versions, options: JoinOptions): Promis
     changes: made.bytes === null ? [] : changesOf(differenceOf(now, file), now, file),
     clashes: made.clashes.map((c) => clashOf(c, d, base, theirs, now)),
     differs: changesOf(differenceOf(theirs, file), theirs, file),
-    notes: [...notesFor(d), ...made.notes.map((n) => ({ ...n, line: null })), ...(made.bytes === null ? [] : signatureNotes(now.side.doc, "`now`"))],
+    notes: [...notesFor(d), ...unknownIds((only ?? []).filter((id) => !known.has(id))), ...made.notes.map((n) => ({ ...n, line: null })), ...(made.bytes === null ? [] : signatureNotes(now.side.doc, "`now`"))],
   };
 }
