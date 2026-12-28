@@ -169,6 +169,38 @@ test("words are blacked out in the file as the other edits of the call leave it"
   expect((await texts(r.file))[0]).toMatch(/^keeps the keys/u);
 });
 
+/** A page that is a picture, with a name in the title of the file and in a bookmark, and a page with words. */
+const SCAN = pdf([{ drawn: "q 595 0 0 842 0 0 cm /Im0 Do Q", keys: "/Resources << /XObject << /Im0 {o0} >> >>" }, { text: [{ at: [72, 100], words: "Berths" }] }], {
+  catalog: "/Outlines {o1} /Metadata {o3}",
+  objects: [
+    stream("/Type /XObject /Subtype /Image /Width 8 /Height 8 /ColorSpace /DeviceGray /BitsPerComponent 8", "a".repeat(64)),
+    "<< /Type /Outlines /First {o2} /Last {o2} /Count 1 >>",
+    "<< /Title (Absence of Karl Wren) /Parent {o1} /Dest [{p0} /Fit] >>",
+    stream("/Type /Metadata /Subtype /XML", "<x><title>Absence of Karl Wren</title></x>"),
+  ],
+});
+
+test("words go from the title and the bookmarks of a file with a scan, which is told as not searched", async () => {
+  const box: PdfEdit = { blackOut: [[60, 95, 120, 20]], page: 1 };
+  for (const edits of [[box, { blackOut: "Karl Wren" }], [{ blackOut: "Karl Wren" }]] satisfies PdfEdit[][]) {
+    const r = await changed(SCAN, edits);
+    expect([all(r.file).includes("Wren"), r.written, (await reading(r.file)).facts.outline.map((o) => o.title)]).toEqual([false, "whole", ["\u2026"]]);
+    expect(r.notes.map((n) => [n.code, n.line])).toEqual([["page_unsearched", "p1"], ["properties_out", null], ["bookmarks_out", null]]);
+    expect(r.changes.map((c) => [c.kind, c.page, c.edit])).toEqual(edits.length === 1 ? [] : [["blacked_out", 1, 0]]);
+  }
+  // The box alone takes what is under it, and says that nobody has read it.
+  const r = await changed(SCAN, [box]);
+  expect([all(r.file).includes("Absence of Karl Wren"), r.notes.map((n) => [n.code, n.line])]).toEqual([true, [["picture_unread", "p1"]]]);
+});
+
+test("words that stand in the properties alone, or in a field, are gone from the file that is given back", async () => {
+  const file = pdf([{ text: [{ at: [72, 100], words: "Berths" }], on: [{ box: [120, 88, 200, 16], keys: textField("owner", "Karl Wren") }] }]);
+  const author = await changed(file, [{ blackOut: "Ann Teal" }]);
+  expect([all(author.file).includes("Teal"), author.changes, author.written, author.notes.map((n) => n.code)]).toEqual([false, [], "whole", ["properties_out"]]);
+  const owner = await changed(file, [{ blackOut: "Ann Teal" }, { blackOut: "Karl Wren" }]);
+  expect([/Teal|Wren/u.test(all(owner.file)), owner.changes.map((c) => [c.field, c.edit])]).toEqual([false, [["owner", 1]]]);
+});
+
 test("what cannot be found, searched or placed is refused with why", async () => {
   const code = async (edit: unknown, file = FILE): Promise<string | undefined> => (await refused(file, [edit as PdfEdit]))[0]?.code;
   expect(await code({ blackOut: "Ann Teal of the club" })).toBe("words_not_found");
@@ -176,6 +208,8 @@ test("what cannot be found, searched or placed is refused with why", async () =>
   expect(await code({ blackOut: [[700, 10, 20, 20]], page: 1 })).toBe("place_outside");
   expect(await code({ blackOut: [[10, 10, 20, 20]] })).toBe("edit_unread");
   expect(await code({ blackOut: " " })).toBe("text_empty");
-  const scan = pdf([{ drawn: "q 595 0 0 842 0 0 cm /Im0 Do Q", keys: "/Resources << /XObject << /Im0 {o0} >> >>" }], { objects: [stream("/Type /XObject /Subtype /Image /Width 8 /Height 8 /ColorSpace /DeviceGray /BitsPerComponent 8", "a".repeat(64))] });
-  expect(await code({ blackOut: "Karl Wren" }, scan)).toBe("page_unsearched");
+  // What another program keeps in the file goes with what is blacked out, and is no sign that the words were there.
+  expect(await code({ blackOut: "Karl Wrne" }, pdf([{ text: [{ at: [72, 100], words: "Karl Wren" }] }], { catalog: "/PieceInfo << /X << /Private (x) >> >>" }))).toBe("words_not_found");
+  expect(await code({ blackOut: "Ida Quill" }, SCAN)).toBe("page_unsearched");
+  expect(await code({ blackOut: "Karl Wren", page: 1 }, SCAN)).toBe("page_unsearched");
 });

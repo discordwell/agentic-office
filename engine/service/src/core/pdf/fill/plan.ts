@@ -25,7 +25,7 @@ import {
   type FillStep,
   type Stored,
 } from "./types.ts";
-import { sharerStored, xfaContext, type NodeWrite, type XfaContext } from "./xfa.ts";
+import { sharerStored, withNamesakes, xfaContext, type NodeWrite, type XfaContext } from "./xfa.ts";
 
 export interface FillContext {
   readonly base: FillBase;
@@ -325,7 +325,7 @@ export function planFill(
     writes,
     computed: t.computed,
     notComputed: t.notComputed,
-    nodes: xfaOut ? [] : [...nodes.values()],
+    nodes: xfaOut ? [] : withNamesakes(x, [...nodes.values()], ic.fields, ic.now),
     notes: notesOf(items, shared),
     x,
     xfaOut,

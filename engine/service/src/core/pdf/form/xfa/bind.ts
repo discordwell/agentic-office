@@ -84,10 +84,15 @@ class Binder {
   readonly t: XmlTokens;
   readonly data: XmlTokens | null;
   readonly root: Scope;
-  constructor(t: XmlTokens, data: XmlTokens | null, root: Scope) {
+  /** The name of the form's own subform, which is the record's. */
+  readonly form: string | null;
+  /** Where the data will have the global fields that it lacks, by name: the first of a name makes the node, and the rest find it. */
+  readonly lacking = new Map<string, string>();
+  constructor(t: XmlTokens, data: XmlTokens | null, root: Scope, form: string | null) {
     this.t = t;
     this.data = data;
     this.root = root;
+    this.form = form;
   }
 
   bindOf(el: number): Bind {
@@ -120,10 +125,12 @@ class Binder {
     const here = this.childNamed(scope.el, name, 0);
     const found =
       here !== null ? { el: here, path: `${scope.path}/${name}` } : this.anywhere(this.root, name);
+    const path = found?.path ?? this.lacking.get(name) ?? `${scope.path}/${name}`;
+    if (found === null) this.lacking.set(name, path);
     return {
       kind: "bound",
       rule: "global",
-      path: found?.path ?? `${scope.path}/${name}`,
+      path,
       exists: found !== null,
       node: found?.el ?? null,
     };
@@ -160,12 +167,13 @@ class Binder {
     return at;
   }
 
-  /** The record: the data root's first data group. */
+  /** The record: the data root's first data group; in data with nothing in it yet, the one that the form will make. */
   record(): Scope {
     const first =
       this.root.el === null || this.data === null
         ? undefined
         : childElements(this.data, this.root.el)[0];
+    if (first === undefined && this.form !== null) return { el: null, path: `${this.root.path}/${this.form}` };
     return first === undefined || this.data === null
       ? this.root
       : { el: first, path: `${this.root.path}/${localName(tagName(this.data, first))}` };
@@ -280,10 +288,12 @@ export function bindTemplate(
           (c) => localName(tagName(datasets.tokens, c)) === "data",
         ) ?? null);
   const root = { el: data, path: "data" };
+  const form = childElements(template.tokens, template.element).find((c) => localName(tagName(template.tokens, c)) === "subform");
   const binder = new Binder(
     template.tokens,
     data === null ? null : (datasets?.tokens ?? null),
     root,
+    form === undefined ? null : (attribute(template.tokens, form, "name") ?? null),
   );
   binder.walk(template.element, { som: "", scope: root, master: false, counts: new Map() }, 0);
   return binder.out;
