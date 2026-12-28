@@ -32,7 +32,7 @@ import { compareWord } from "../compare/compare.ts";
 import { holdFile, openedFile, type WordFile } from "../file.ts";
 import { joinWord, stampOf } from "../join/join.ts";
 import { signatureNotes } from "../kept.ts";
-import type { CutFile, CutVersions, JoinOptions, Note, Places, Refused, Versions, WordJoined } from "../types.ts";
+import type { CutFile, CutVersions, JoinOptions, Note, Places, Refused, Versions, WordChange, WordJoined } from "../types.ts";
 import { placesOf } from "./cut.ts";
 
 const refusal = (code: string, said: string): Refused => ({ ok: false, refused: [{ edit: null, code, said }] });
@@ -188,6 +188,12 @@ async function joinedLines(base: CutFile, theirs: Uint8Array, here: Here, option
   return file === null ? plainly() : { ...r, file };
 }
 
+/** The changes without the blank paragraphs that a cut has for itself, as for the mark of a comment: they are no lines of the file. */
+function ofLines(changes: readonly WordChange[], was: Standing, now: Standing): readonly WordChange[] {
+  const isLine = ({ blocks }: Standing, part: string | null | undefined, at: number | null | undefined): boolean => blocks.some((b) => b.part === part && at != null && b.cutAt <= at && at < b.cutAt + b.count);
+  return changes.filter((c) => !(c.kind === "added" && c.now === "" && !isLine(now, c.partName, c.at)) && !(c.kind === "removed" && c.was === "" && !isLine(was, c.oldPartName, c.oldAt)));
+}
+
 export async function joinCut({ base, theirs: given, now }: CutVersions, options: JoinOptions): Promise<WordJoined | Refused> {
   if (!(base.file instanceof Uint8Array) || !(base.shown === undefined || base.shown instanceof Uint8Array) || !arePlaces(base.places)) return refusal("places_unread", "`base` is a cut: { file, places }, as `cut` or an earlier `join` gave them.");
   const long = await openedFile(now);
@@ -241,7 +247,8 @@ export async function joinCut({ base, theirs: given, now }: CutVersions, options
   if (r.changes.some((c) => c.kind === "uncommented") && commentsIn(made.doc) === commentsIn(long.file.doc)) r = { ...r, changes: r.changes.filter((c) => c.kind !== "uncommented") };
   // The small file shows a number or a comment as the whole one has it now.
   const again = inside > 0 || made.left || newly(is.file.doc, was.file.doc).length > 0 ? await cutAgain(made.doc, made.stands, is.file.doc, alongOf(is.file.doc, placesOf(hash, made.stands))) : null;
-  if (again === null) return as(made.bytes, hash, r.file, made.stands, more);
+  if (again === null) return { ...as(made.bytes, hash, r.file, made.stands, more), changes: ofLines(r.changes, here.stands, made.stands) };
   const into = await compareWord(here.file, again.file);
-  return { ...as(made.bytes, hash, again.file, again.stands, more), ...(into.ok ? { changes: into.changes } : {}) };
+  const known = into.ok ? into.changes : r.changes;
+  return { ...as(made.bytes, hash, again.file, again.stands, more), changes: ofLines(known, here.stands, again.stands) };
 }

@@ -63,6 +63,20 @@ test("a line typed after one of the cut and another taken out in the next step: 
   expect(await texts(back.file)).toEqual(await texts(file));
 });
 
+test("a line stands right behind the one it was typed after, though a line further on was taken out before; that one comes back to its own place, also with the words it had before it was changed", async () => {
+  const names = ["The gate is shut at dusk.", "Dogs are kept on a lead.", "The slip is swept each week.", "Boats are washed after use.", "Keys hang by the office door."];
+  const file = word(names.map((t) => para(run(t))).join(""));
+  const [, dogs = "", , boats = ""] = names;
+  const base = await cutOf(file, dogs, boats);
+  const changedLine = await joined({ base, theirs: swap(base.file, "washed after use", "washed after each use"), now: file });
+  const out = await joined({ base: asKept(changedLine.cut), theirs: swap(changedLine.cut.file, para(run("Boats are washed after each use.")), ""), now: changedLine.file });
+  const typed = await joined({ base: asKept(out.cut), theirs: swap(out.cut.file, para(run(dogs)), para(run(dogs)) + para(run("Cats go where they like."))), now: out.file });
+  expect(await texts(typed.file)).toEqual([names[0], dogs, "Cats go where they like.", names[2], names[4]]);
+  // Both undone at once, past the change.
+  const back = await joined({ base: asKept(typed.cut), theirs: base.file, now: typed.file });
+  expect(await texts(back.file)).toEqual(names);
+});
+
 test("where a line of a cut goes as a tracked change its paragraph does, one that is emptied stays, and a row goes with its words", async () => {
   const file = word(para(run("One.")) + para(run("Two.")) + para(run("Three.")) + table([["Berth", "Length"], ["Tern", "9 m"]]) + para(run("End.")));
   const two = await cutOf(file, "Two.", "Three.");
