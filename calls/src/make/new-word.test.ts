@@ -1,6 +1,6 @@
 // make, a new Word file: like another one, with none of its words, and plain, with the words given.
 import { expect, test } from "vitest";
-import { make, read, type MadeBase, type WordNew } from "../index.ts";
+import { change, make, read, type MadeBase, type WordNew } from "../index.ts";
 import { HEADING, ITEM, para, partOf, run, table, word } from "../testing/word.ts";
 
 const NOW = new Date("2027-03-02T09:00:00Z");
@@ -124,4 +124,13 @@ test("a paragraph with more letters than a call takes arguments is written", asy
   const long = Array.from({ length: 50_000 }, (_, k) => k.toString(36)).join(" ");
   const { file } = await made({ language: "en-GB", text: long });
   expect((await texts(file))[0] === long).toBe(true);
+});
+
+test("headings and lines that are a number alone stay words, in a new file and in new lines of an open one", async () => {
+  const lines = ["Terms", "# Part 1", "The slip is shut.", "# Part 2", "# Part 3", "1.1", "1.2", "Signed"];
+  const { file } = await made({ language: "en-GB", text: lines.join("\n") });
+  expect(await texts(file)).toEqual(lines);
+  const first = await read(file);
+  const more = await change(file, [{ after: (first.ok && first.lines[0]?.line) || "", text: "# Article 1\nOars are dried.\n# Article 2" }], { author: "Ann Teal", now: NOW });
+  expect(more.ok && (await texts(more.file)).slice(1, 4)).toEqual(["# Article 1", "Oars are dried.", "# Article 2"]);
 });

@@ -242,7 +242,9 @@ export function readOutlines(seq: Seq, read: Outlined, out: Sink): void {
     for (; isNew(seq.entries[k]); k++) {
       const line = seq.entries[k]?.line as BlockLine;
       const lead = headingTagged(line) ? null : leadOf(line.text);
-      if (lead !== null && labelPrefix(lead.clause.prefix, own)) marked.push({ k, ...lead });
+      // "# Part 2" and nothing after it: a list would take the number and leave a line with no words.
+      const alone = lead?.rest.length === 0 && line.marker?.m !== "item";
+      if (lead !== null && !alone && labelPrefix(lead.clause.prefix, own)) marked.push({ k, ...lead });
     }
     // Lines of one prefix in a row are one outline; another prefix starts the next.
     const groups: Marked[][] = [];
