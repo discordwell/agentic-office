@@ -178,7 +178,8 @@ export function brokenMarks(doc: OpenDocument): Broken[] {
         while (el >= 0 && n.name[el] !== "w:p") el = n.t.parent[el] ?? -1;
         return el >= 0;
       };
-      const whole = m.length === 1 && m.every(inLine) && s.length === e.length && s.length <= 1 && (s[0] ?? 0) <= (e[0] ?? 0) && (e[0] ?? 0) <= (m[0] ?? 0);
+      // Its reference can stand before the end: where that is in a line that waits to be put in, it is outside of the change.
+      const whole = m.length === 1 && m.every(inLine) && s.length === e.length && s.length <= 1 && (s[0] ?? 0) <= (e[0] ?? 0) && (s[0] ?? 0) <= (m[0] ?? 0);
       if (!whole || !comments.has(id)) out.push({ key: `comment ${said(id)}`, said: said(id) });
     }
     for (const [name, what] of RANGES) {
