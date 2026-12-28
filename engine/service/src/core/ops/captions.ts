@@ -157,9 +157,9 @@ export interface Recounted {
   readonly splices: ReadonlyMap<PartName, readonly XmlSplice[]>;
 }
 
-/** The splices that give each caption of the draft the number its place gives it, where the base's had theirs. */
+/** The splices that give each caption of the draft the number its place gives it, where those of a state before it had theirs. */
 export function recounted(
-  base: DocState,
+  before: readonly DocState[],
   draft: DocState,
   ids: RevisionIds,
   { mode, stamp }: Pick<ApplyContext, "mode" | "stamp">,
@@ -168,12 +168,15 @@ export function recounted(
   const wrong = [...bodySeries(draft)].flatMap(([of, all]) => (all.every(isRight) ? [] : [{ of, all }]));
   const story = viewOf(draft.doc).wdoc.stories.find((s) => s.scope === "body");
   if (wrong.length === 0 || story === undefined) return { sources, splices: new Map() };
-  const before = bodySeries(base);
-  const held = seriesIn(viewOf(base.doc).wdoc.stories.find((s) => s.scope === "body")?.named ?? story.named);
+  const had = before.map((state) => ({
+    series: bodySeries(state),
+    held: seriesIn(viewOf(state.doc).wdoc.stories.find((s) => s.scope === "body")?.named ?? story.named),
+  }));
+  const wasRight = (of: string): boolean =>
+    had.some(({ series, held }) => series.get(of)?.every(isRight) ?? !held.has(of));
   const splices: XmlSplice[] = [];
   for (const { of, all } of wrong) {
-    const was = before.get(of);
-    if (was === undefined ? held.has(of) : !was.every(isRight)) continue;
+    if (!wasRight(of)) continue;
     for (const x of all) {
       const put = isRight(x) ? [] : resultSplices(story.named, x.f, x.want, ids, stamp, mode === "direct");
       if (put.length === 0) continue;

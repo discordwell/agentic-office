@@ -18,6 +18,7 @@ import { blockIndex } from "../revisions/registry/blocks.ts";
 import { newRevisions, revisionsOf, stillAs } from "../revisions/registry/index.ts";
 import { decideAll, decideRevisions } from "../revisions/write/index.ts";
 import { bindAnchors } from "../anchors/bind.ts";
+import { withRefsDecided } from "../ops/refs.ts";
 import { viewOf } from "../projection/view.ts";
 import { byAnchor, keyedStories, noteKeys, shownStories, type Shown } from "./blocks.ts";
 import { constructStatements } from "./constructs.ts";
@@ -119,10 +120,10 @@ function structureDifferences(
 }
 
 /**
- * The base with the turn's decisions applied, op by op, as the review ops made them. A merge's words go up where they
+ * The base with the turn's decisions applied, op by op, as the review ops made them, and the numbers that follow. A merge's words go up where they
  * did when it was accepted: the same save may have struck them, or taken their row out.
  */
-export function withDecisions(base: DocState, decisions: readonly ReviewDecision[]): DocState {
+export function withDecisions(base: DocState, { decisions, stamp }: Pick<CheckContext, "decisions" | "stamp">): DocState {
   const byOp = new Map<OpId, ReviewDecision[]>();
   for (const d of decisions) byOp.set(d.op, [...(byOp.get(d.op) ?? []), d]);
   let state = base;
@@ -134,7 +135,10 @@ export function withDecisions(base: DocState, decisions: readonly ReviewDecision
     );
     if (r.ok) state = r.state;
   }
-  return state;
+  const [first] = decisions;
+  if (first === undefined) return base;
+  const accepted = decisions.flatMap((d) => (d.choice === "accept" ? [d.key] : []));
+  return withRefsDecided(base, state, accepted, { stamp }, first.op)?.state ?? state;
 }
 
 /** The changes of the session's earlier own turns that a state holds (ownStamp less the turn's own date). */
@@ -329,7 +333,7 @@ export function checkHonesty(
   const keys = own.map((e) => e.key);
   const rejected = decideRevisions(draft, [...keys, ...earlierOwn(draft, ctx)], "reject");
   const accepted = decideRevisions(draft, keys, "accept");
-  const expected = withDecisions(base, ctx.decisions);
+  const expected = withDecisions(base, ctx);
   const prior = decideRevisions(expected, earlierOwn(expected, ctx), "reject");
   if (!rejected.ok || !accepted.ok || !prior.ok)
     return { check: "honesty", state: "silent", statements: [] };

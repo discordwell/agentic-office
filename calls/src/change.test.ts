@@ -146,6 +146,22 @@ test("the number in a reference follows a clause that goes, and is told as nobod
   }
 });
 
+test("the number in a reference follows a clause that is rejected, and leaves no revision of its own", async () => {
+  const theirs = '<w:rPr><w:ins w:id="22" w:author="Tove Berg" w:date="2027-03-02T09:00:00Z"/></w:rPr>';
+  const file = word(
+    para(tracked("ins", 21, "Dues are paid monthly."), { props: `${ITEM}${theirs}` }) +
+      para(marked("_Ref1", 1, run("A berth may not be let.")), { props: ITEM }) +
+      para(run("A breach of clause ") + field("REF _Ref1 \\r \\h", "2") + run(" ends the licence.")),
+  );
+  const r = await changed(file, [{ reject: "21" }, { reject: "22" }], { tracked: true });
+  const ref = r.changes.filter((c) => c.followed === true);
+  expect(r.changes.map((c) => c.kind)).toEqual(["rejected", "rejected", "text"]);
+  expect(ref).toHaveLength(1);
+  expect(ref[0]).toMatchObject({ kind: "text", revisions: [] });
+  expect(ref[0]?.now).toContain('"1"');
+  expect(partOf(r.file)).not.toMatch(/<w:(?:ins|del)\b/u);
+});
+
 test("one edit that cannot be made refuses them all, and nothing is given back", async () => {
   const sweep = await named(rules, "swept");
   const r = await refused(rules, [

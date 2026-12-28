@@ -30,7 +30,7 @@ import { foreignTaken } from "./foreign-kept.ts";
 import { withMoveCut } from "./own-moves.ts";
 import { planBatch, type Numbered, type Plan } from "./plan.ts";
 import { withDirections } from "./directions.ts";
-import { withRefs } from "./refs.ts";
+import { NO_EFFECT, withRefs, withRefsDecided } from "./refs.ts";
 import { applyReviews } from "./review.ts";
 import { writePlans } from "./write.ts";
 
@@ -41,17 +41,6 @@ export interface NumberedOutcome {
   /** What each review_revisions operation decided. */
   readonly decisions: ReadonlyMap<OpId, readonly ReviewDecision[]>;
 }
-
-const NOTHING: OpEffect = {
-  changed: [],
-  inserted: [],
-  deleted: [],
-  revisions: [],
-  comments: [],
-  formatted: [],
-  constructs: [],
-  parts: [],
-};
 
 const fault = (id: string): RefusalReason => ({
   code: "core_fault",
@@ -257,8 +246,13 @@ function reviewed(
   const r = applyReviews(base, reviews, ctx);
   if (!r.ok) return refused(r.reason, r.index);
   if (!binds(r.next)) return refused(fault("the reviewed draft and its anchors differ"), null);
+  const accepted = [...r.decisions.values()].flat().flatMap((d) => (d.choice === "accept" ? [d.key] : []));
+  const refs = withRefsDecided(base, r.next, accepted, ctx, reviews[0]?.id ?? ctx.firstOp, r.effect);
+  if (refs === null) return refused(fault("the cross-references' part no longer reads"), null);
+  if (!binds(refs.state)) return refused(fault("the reviewed draft's references and its anchors differ"), null);
+  const notes = [...takenThreads(base, r.next, false), ...refs.notes];
   return {
-    outcome: { ok: true, next: r.next, effect: r.effect, notes: takenThreads(base, r.next, false) },
+    outcome: { ok: true, next: refs.state, effect: refs.effect, notes },
     perOp: new Map(reviews.map((o) => [o.id, []])),
     decisions: new Map(r.decisions),
   };
@@ -410,7 +404,7 @@ function written(base: DocState, ops: readonly Numbered[], ctx: ApplyContext): N
       ? tracked.anchors
       : inheritAnchors(
           tracked.anchors,
-          { ...NOTHING, deleted: gone },
+          { ...NO_EFFECT, deleted: gone },
           ctx.draft,
           storyParts(viewOf(tracked.doc), accepted.doc),
         );

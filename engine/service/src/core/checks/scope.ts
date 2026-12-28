@@ -140,7 +140,7 @@ function renumberedOnly(base: DocState, draft: DocState, anchors: AnchorId[]): A
 export function checkScope(base: DocState, draft: DocState, ctx: CheckContext): CheckResult {
   // A declared review decision is no unreceipted change, a rejected format change included: compare with the base as
   // the decisions left it.
-  const changed = changedAnchors(withDecisions(base, ctx.decisions), draft);
+  const changed = changedAnchors(withDecisions(base, ctx), draft);
   if (changed === null) return { check: "scope", state: "silent", statements: [] };
   const named = new Set(ctx.declared.map((x) => x.anchor));
   const commented = new Set(ctx.comments.map((c) => c.on));

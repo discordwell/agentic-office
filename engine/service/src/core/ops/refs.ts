@@ -15,7 +15,7 @@ import { bindAnchors } from "../anchors/bind.ts";
 import { replaceParts } from "../opc/index.ts";
 import type { ViewBlock } from "../projection/model.ts";
 import { viewOf } from "../projection/view.ts";
-import { idFloor, RevisionIds } from "../revisions/write/index.ts";
+import { acceptRevisions, idFloor, rejectRevisions, RevisionIds } from "../revisions/write/index.ts";
 import { revisionsOf } from "../revisions/registry/index.ts";
 import {
   attr,
@@ -202,7 +202,8 @@ function withResults(base: DocState, w: Draft, first: OpId, ids: RevisionIds, r:
 
 /**
  * A written draft with the numbers of its captions and then its cross-references refreshed, each a revision of the
- * batch's first operation, and a note of the fields left as they were. Null when a part no longer reads.
+ * batch's first operation, and a note of the fields left as they were. Null when a part no longer reads. `other`: a
+ * state besides the base whose numbers a field may show, as Word leaves one until it is updated.
  */
 export function withRefs(
   base: DocState,
@@ -210,21 +211,60 @@ export function withRefs(
   w: Written,
   first: OpId,
   ctx: Pick<ApplyContext, "mode" | "stamp" | "floor">,
+  other: DocState | null = null,
 ): (Draft & { readonly notes: ReceiptNote[] }) | null {
   const idsOf = (state: DocState): RevisionIds => new RevisionIds(idFloor(state.doc, ctx.floor));
   const some = idsOf(draft);
-  const numbered = withResults(base, { ...w, state: draft }, first, some, recounted(base, draft, some, ctx));
+  const before = other === null ? [base] : [base, other];
+  const numbered = withResults(base, { ...w, state: draft }, first, some, recounted(before, draft, some, ctx));
   if (numbered === null) return null;
   const more = idsOf(numbered.state);
-  const r = refreshRefs(base, numbered.state, more, ctx);
+  const r = refreshRefs(before, numbered.state, more, ctx);
   const out = withResults(base, numbered, first, more, r);
   const notes: ReceiptNote[] = r.left.length === 0 ? [] : [{ note: "fields_left", fields: r.left }];
   return out === null ? null : { ...out, notes };
 }
 
+/** The effect of a write that did nothing. */
+export const NO_EFFECT: OpEffect = {
+  changed: [],
+  inserted: [],
+  deleted: [],
+  revisions: [],
+  comments: [],
+  formatted: [],
+  constructs: [],
+  parts: [],
+};
+
+const COUNTS = /\b(?:REF|PAGEREF|STYLEREF|SEQ|TOC)\b/u;
+
+/**
+ * The draft that decisions on pending changes left, with the numbers of its captions and references as its clauses have
+ * them now. They stand as the decisions do, in a tracked session too: a file with every change accepted holds none.
+ * `accepted`: the changes accepted, as Word leaves a field on the number it had without them until it is updated. Null
+ * when a part no longer reads.
+ */
+export function withRefsDecided(
+  base: DocState,
+  draft: DocState,
+  accepted: readonly RevisionKey[],
+  ctx: Pick<ApplyContext, "stamp" | "floor">,
+  first: OpId,
+  effect: OpEffect = NO_EFFECT,
+): { readonly state: DocState; readonly effect: OpEffect; readonly notes: readonly ReceiptNote[] } | null {
+  if (!viewOf(draft.doc).wdoc.stories.some((s) => COUNTS.test(s.named.t.source))) return { state: draft, effect, notes: [] };
+  const before = accepted.length === 0 ? null : rejectRevisions(base, accepted);
+  const done = withRefs(base, draft, { effect, perOp: new Map() }, first, { ...ctx, mode: "direct" }, before);
+  if (done === null) return null;
+  const { doc } = acceptRevisions(done.state, done.effect.revisions);
+  return { state: { doc, anchors: done.state.anchors }, effect: { ...done.effect, revisions: [] }, notes: done.notes };
+}
+
 /** What a write changed for the references: what each bookmark stood for and stands for, and its copy's name. */
 interface Changes {
-  readonly was: ReadonlyMap<string, Target>;
+  /** Each state a field may show the bookmarks of: the one before the write, and what else withRefs was given. */
+  readonly was: readonly ReadonlyMap<string, Target>[];
   readonly now: ReadonlyMap<string, Target>;
   readonly copies: ReadonlyMap<string, string>;
   /** The paragraphs a pending move put where they stand. */
@@ -247,12 +287,14 @@ function refreshed(
   references: ReadonlySet<number>,
 ): { readonly splices: readonly XmlSplice[]; readonly left: boolean } {
   const name = (f.instr.trim().split(/\s+/u)[1] ?? "").replace(/^"|"$/gu, "");
-  const [a, b] = [c.was.get(name), c.now.get(name)];
+  const b = c.now.get(name);
   const place = { at: p.at, moved: c.movedHere.has(p.at) };
-  const next =
-    a === undefined || b === undefined ? null : shownNow(f.instr, shown(f.result), a, b, place);
-  const left = next === "left";
-  const text = next === null || next === "left" ? null : next.text;
+  const nexts = c.was.map((was) => {
+    const a = was.get(name);
+    return a === undefined || b === undefined ? null : shownNow(f.instr, shown(f.result), a, b, place);
+  });
+  const text = nexts.find((x) => x !== null && x !== "left")?.text ?? null;
+  const left = text === null && nexts.includes("left");
   const copy = references.has(f.at) ? c.copies.get(name) : undefined;
   if (copy !== undefined)
     return { splices: fieldSplices(n, f, ` ${f.instr.replace(name, copy)} `, text, c.ids, c.stamp), left };
@@ -261,20 +303,20 @@ function refreshed(
 
 /** The REF fields of every story that show what the write changed, each written as Word would show it now. */
 function refreshRefs(
-  base: DocState,
+  before: readonly DocState[],
   draft: DocState,
   ids: RevisionIds,
   ctx: Pick<ApplyContext, "mode" | "stamp">,
 ): RefsDone {
   const { stamp } = ctx;
   const view = viewOf(draft.doc);
-  const was = targets(base);
+  const was = before.map((state) => targets(state));
   const now = targets(draft);
   const made = ctx.mode === "tracked" ? markCopies(draft, view.wdoc, ids, stamp) : NO_COPIES;
   const movedHere = new Set(movedTo(draft).values());
   const changes = { was, now, copies: made.names, movedHere, ids, stamp, direct: ctx.mode === "direct" };
   const own = (t: Target | undefined): string | undefined => t?.numbers.at(-1);
-  const renumbered = [...was].some(
+  const renumbered = [...(was[0] ?? [])].some(
     ([name, t]) => own(t) !== undefined && own(now.get(name)) !== own(t),
   );
   const sources = new Set<ViewBlock["source"]>();
