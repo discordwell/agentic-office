@@ -184,13 +184,26 @@ const markAuthorsOf = ({ open, doc }: WordFile): ReadonlySet<string | undefined>
     return new Set(viewOf(doc).wdoc.stories.flatMap(({ named: n }) => placesOf(n, "w:rPrChange").flatMap((i) => (inMark(n, i) ? [attr(n, i, "w", "author")] : []))));
   });
 
+/** For whom the lines of a file were laid out last. */
+const ASKED = new WeakMap<WordFile, string>();
+
 /** The file's lines, which are the same whoever asks but for the looks of their own that they are told. */
 export function linesOf(file: WordFile, author = ""): Promise<Layout> {
   const own = markAuthorsOf(file).has(author) ? ` of ${author}` : "";
   return file.open.held(`word lines${own}`, async () => {
+    ASKED.set(file, author);
     const { rendered, anchors } = await startOf(file, author);
     return inTurns(layoutOf(rendered.files, rendered.base, file.doc, anchors));
   });
+}
+
+/**
+ * Lays out the lines that a read of `file` tells, where somebody has those of `was`, which it was made of: under the name
+ * those were laid out for, as what was made for a name serves it again, but for nobody who would be told more than others.
+ */
+export async function linesOnFrom(was: WordFile, file: WordFile): Promise<void> {
+  const author = ASKED.get(was);
+  if (author !== undefined) await linesOf(file, markAuthorsOf(file).has(author) ? "" : author);
 }
 
 export async function openSession(file: WordFile, writing: Writing): Promise<Session> {
