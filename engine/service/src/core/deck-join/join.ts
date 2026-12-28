@@ -14,6 +14,7 @@ import { applyDeckWrites } from "../deck-write/apply.ts";
 import { PartPlan } from "../deck-write/parts.ts";
 import { packMetrics } from "../fit/index.ts";
 import { savePackage } from "../opc/index.ts";
+import { deckRecorded } from "../own-record.ts";
 import { readDeck } from "../pml/index.ts";
 import { plainText } from "../pieces/text.ts";
 import { pieceLabel } from "../pieces/views.ts";
@@ -138,5 +139,5 @@ export function joinDecks(t: Walked, base: DeckSide, now: DeckSide, ask: JoinAsk
   if ("why" in last) return { ok: false, why: last.why };
   const read = readDeck(last.doc);
   if (!read.ok) return { ok: false, why: read.refusal.detail };
-  return { ok: true, bytes: last.doc === now.doc ? null : savePackage(last.doc), clashes: m.clashes, notes: m.notes, own: n.acts.all, went: slides.went };
+  return { ok: true, bytes: last.doc === now.doc ? null : savePackage(deckRecorded(last.doc, read.model)), clashes: m.clashes, notes: m.notes, own: n.acts.all, went: slides.went };
 }

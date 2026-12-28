@@ -63,6 +63,7 @@ export { joinDocuments, type Behind, type JoinFile, type JoinOutcome } from "./j
 export { xlsxStarter } from "./starters/xlsx.ts";
 export { picturesOf } from "./constructs/alt.ts";
 export { chartPartOf } from "./constructs/chart.ts";
+export { bookRecorded, recordedFile, wordRecorded } from "./own-record.ts";
 export { allStay, besideOf, chartShown, figuresKept, figuresSource, formulasRead, hiddenNames, pointsByX, readChart, standsFor, type Beside, type ChartRead } from "./charts/index.ts";
 export { pictureFile, type NoPicture } from "./pictures/file.ts";
 export { increasing } from "./compare/align.ts";
