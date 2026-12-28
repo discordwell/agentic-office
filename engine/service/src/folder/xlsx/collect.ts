@@ -2,7 +2,7 @@
 // fills the sheet book.md adds with its name; a removed sheet file is no delete. A sheet book.md renames is the same
 // sheet under either name: a new file under its new name, its old file removed, is read against its old file's
 // layout, and a line of format.md or charts.md under its new name is its own. `beside`: edits that no line asks.
-// With `onlyAsked` no look is given and no table widened that no edit asks for.
+// With `onlyAsked` no look is given and no table widened that no edit asks for; `asGiven`: as lateLooks says.
 import {
   aboveYields,
   countLooks,
@@ -73,6 +73,7 @@ export function collectEdits(
   now: (path: string) => string | null,
   beside: readonly SheetEdit[] = [],
   onlyAsked = false,
+  asGiven = false,
 ): Required<Collected> & { readonly states: readonly StateGiven[] } {
   const edits: SheetEdit[] = [];
   const problems: Problem[] = [];
@@ -186,7 +187,7 @@ export function collectEdits(
       why: `no sheet ${name}: add its line \`${name}\` to book.md to make it`,
     });
   const kept = fromFirstRow(layout.model, ready.filter((e) => e.kind === "tab" || !orphans.has(e.sheet)), problems, notes);
-  const late = lateLooks(plusFormulas(layout.model, aboveYields(kept), problems, notes), layout.model);
+  const late = lateLooks(plusFormulas(layout.model, aboveYields(kept), problems, notes), layout.model, asGiven);
   const states = onlyAsked ? { looks: [], given: [] } : stateLooks(layout.model, layout.sheets.values(), kept);
   const all = onlyAsked ? late : countLooks([...late, ...states.looks, ...tablesWidened(layout.model, kept)], layout.model);
   return {

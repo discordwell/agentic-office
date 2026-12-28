@@ -32,7 +32,7 @@ const sameLook = (a: Piece | undefined, b: Piece | undefined): boolean =>
   a !== undefined && b !== undefined && a.link === b.link && [...a.marks].sort().join() === [...b.marks].sort().join();
 
 /** In the folder's notation, where the letters `<br>` are a line break unless a backslash says otherwise. */
-const asTyped = (text: string): string => oneLine(text).replace(/(?<!\\)<(?=br ?\/?>)/giu, "\\<");
+export const asTyped = (text: string): string => oneLine(text).replace(/(?<!\\)<(?=br ?\/?>)/giu, "\\<");
 
 /** Plain words in the notation of a line: each character a mark is made of stands for itself. */
 export const plain = (words: string): string => asTyped(markedText([{ t: "text", text: words, marks: [] }], []));

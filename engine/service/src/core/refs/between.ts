@@ -13,7 +13,7 @@ import type { CellModel, SheetModel } from "../sml/index.ts";
 import type { CellAt, OpId, XfIndex } from "@agentic-office/types";
 import { shownFormula, translateFormula } from "../formula/index.ts";
 import { isFilled } from "../regions/index.ts";
-import type { Block, NewCell } from "./fill.ts";
+import { columnsBeside, type Block, type NewCell } from "./fill.ts";
 
 /** A new cell's key in the batch's map of them: its sheet, row and column, as two sheets' inserts can share a place. */
 export const newAt = (at: CellAt): string => `${String(at.sheet)}!${at.row},${at.col}`;
@@ -222,13 +222,13 @@ export function between(
   classes: boolean,
 ): Between[] {
   if (b.insert.axis !== "rows" || b.first < 2) return [];
-  const skip = named(b);
+  const [skip, past] = [named(b), columnsBeside(b)];
   const near = [...sheet.cells.row(b.first - 1), ...sheet.cells.row(b.last + 1)];
   const cols = new Set([...near.map((c) => c.at.col), ...(b.around?.keys() ?? [])]);
   const res: Between[] = [];
   for (const col of [...cols].toSorted((x, y) => x - y)) {
     const first = { sheet: sheet.key, row: b.first, col };
-    if (skip.has(col) || out.get(newAt(first))?.how === "filled") continue;
+    if (skip.has(col) || past(col) || out.get(newAt(first))?.how === "filled") continue;
     const r = column(sheet, b, col, out, classes);
     if (r !== null) res.push(r);
   }

@@ -91,7 +91,8 @@ export function bodyWays(
   const own = largest(deck, slide, path, body);
   const sizes = own === null ? [] : smallerSizes(sizedRuns(deck, slide, { piece: path }, body), own);
   const size = sizes.find(({ of }) =>
-    fits(layoutBody(body, box, deck, slide, { piece: path }, fonts, { scale: 100, lnSpcReduction: 0, size: of })),
+    // A size set on a box is its words': its empty lines keep their own.
+    fits(layoutBody(body, box, deck, slide, { piece: path }, fonts, { scale: 100, lnSpcReduction: 0, size: (pt, isEmpty) => (isEmpty ? pt : of(pt)) })),
   );
   const stays = STAYS.has(role ?? "");
   return {

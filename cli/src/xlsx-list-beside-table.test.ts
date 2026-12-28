@@ -37,7 +37,7 @@ const heading = (file: string): string => {
   const at = lines.findIndex((l) => l.startsWith("## "));
   return lines.slice(at, at + 2).join("\n");
 };
-const OWN = "\n# F to G, past the empty column E, are a list of their own: a row put in, deleted or sorted moves its cells too";
+const OWN = "\n# F to G, past the empty column E, are a list of their own: a row put in or deleted moves its cells too, and a sort is of the list whose column it names";
 
 describe("a list beside a table", () => {
   it("is named under the heading of the rows it shares, with where the shorter table goes on", async () => {

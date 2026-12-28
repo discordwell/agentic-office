@@ -25,6 +25,8 @@ import type { Item } from "./para.ts";
 import { wrongUnit } from "./target.ts";
 import { nameOf, unitAt, type Unit } from "./units.ts";
 import type { DeckWork } from "./work.ts";
+import { spokenAs } from "./language-beside.ts";
+import { spokenOn } from "./shapes/add.ts";
 
 const TITLES = new Set(["title", "ctrTitle"]);
 /** A fiftieth of an inch: two edges this close are one edge. */
@@ -164,6 +166,7 @@ function paragraphsOf(
   src: LookSource,
 ): Para[] | RefusalReason {
   const paras: Para[] = [];
+  const lang = spokenOn(w, slide.slide);
   for (const [j, np] of op.paragraphs.entries()) {
     const path = `ops[${index}].paragraphs[${j}].text`;
     const level = np.level ?? 1;
@@ -173,7 +176,7 @@ function paragraphsOf(
     if (markup !== null) return markup;
     const nw = written(w, np.text, path, null);
     if (!nw.ok) return nw.reason;
-    const para = newParagraph(w, `${a}:`, nw.value.text, nw.value.marks, level, src);
+    const para = spokenAs(newParagraph(w, `${a}:`, nw.value.text, nw.value.marks, level, src), lang);
     const { deck } = w.state;
     const hung =
       np.bullet === "•"

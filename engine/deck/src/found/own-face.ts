@@ -1,8 +1,9 @@
 // A piece whose face is not at hand is measured with another's widths, and its own may set a paragraph's words in a line
-// less: the piece as it then stands, for a check that names only what is a fault either way.
+// less, and each line in less of its width: the piece as it then stands, for a check that names only what is a fault
+// either way.
 import type { Box, Emu } from "@agentic-office/types";
 import { union, type BodyFit } from "@agentic-office/service/core/fit";
-import type { Piece, Slide } from "@agentic-office/deck/found/drawn-slide";
+import type { Piece, Slide } from "./drawn-slide.ts";
 
 /** What a face's words take of the width measured with a stand-in, at the narrow end. */
 const NARROWER = 0.9;
@@ -28,14 +29,19 @@ function spare({ layout, box }: BodyFit, words: readonly Box[], broken: readonly
   }));
 }
 
-/** The piece with the fewest lines its own face may set it in; none where that is as it is measured. */
+/** The lines as narrow as the piece's own face may set them, each about its middle, as it is not known which of its ends stays. */
+const narrowed = (words: readonly Box[]): Box[] => words.map((l) => ({ ...l, x: Math.round(l.x + (l.w * (1 - NARROWER)) / 2) as Emu, w: Math.round(l.w * NARROWER) as Emu }));
+const withLines = ({ model, extent }: Piece, words: readonly Box[]): Piece => ({ model, extent: { ...extent, words, text: union(words) } });
+
+/** The piece as its own face may set it, in narrower lines and in the fewest; none where that is as it is measured. */
 export function inOwnFace(s: Slide, piece: Piece): Piece[] {
   const { model, extent } = piece;
   const body = s.fit.fit.bodies.find((b) => isOwn(b, piece));
   if (body === undefined || extent.turned || !mayBeNarrower(body)) return [];
   const broken = (model.text?.paragraphs ?? []).map((p) => p.runs.some((r) => r.kind === "break"));
   const gone = spare(body, extent.words, broken);
-  if (gone.size === 0) return [];
+  const narrow = withLines(piece, narrowed(extent.words));
+  if (gone.size === 0) return [narrow];
   const anchor = body.layout.settings?.anchor ?? "t";
   const lost = [...gone].reduce((h, k) => h + (extent.words[k]?.h ?? 0), 0);
   const down = anchor === "b" ? lost : anchor === "ctr" ? lost / 2 : 0;
@@ -47,5 +53,5 @@ export function inOwnFace(s: Slide, piece: Piece): Piece[] {
     }
     return [{ ...w, y: Math.round(w.y + down - up) as Emu }];
   });
-  return [{ model, extent: { ...extent, words, text: union(words) } }];
+  return [narrow, withLines(piece, words)];
 }

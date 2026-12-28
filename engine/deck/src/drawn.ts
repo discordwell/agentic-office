@@ -128,21 +128,29 @@ const PAST_BAND = /^words run \d+\.\d\d in past the foot of the band they are dr
 /** Words this little past a side of their band are still on it to a viewer, as less than this makes no overlap. */
 const BESIDE = 45_720;
 
+/** Words that run past the foot of the band they are drawn on: by how much, the height they need on it, and what the piece's line says. */
+export interface PastBand {
+  readonly band: string;
+  readonly by: number;
+  readonly needs: number;
+  readonly fact: string;
+}
 /**
  * The fact of piece i's words whose top lies on a wordless filled shape behind them that spans them, their band, and
  * that run past its foot: moving them clears the band, so what keeps them on it is named instead; a taller band only
  * where it would run onto no piece it is clear of now, as the next lane of a lane diagram.
  */
-function bandFact(all: readonly Placed[], i: number, anchorOf: (p: PieceModel) => string | null): string[] {
+export function pastBand(all: readonly Placed[], i: number, anchorOf: (p: PieceModel) => string | null): PastBand | null {
   const words = union(all[i]?.[2]?.words ?? []);
-  if (words === null) return [];
+  if (words === null) return null;
   for (const [m, , e] of all.slice(0, i).reverse()) {
     if (e === undefined || m.kind !== "shape" || !e.opaque || !e.backdrop || e.text !== null || e.content) continue;
     const b = e.box;
     if (words.y < b.y || words.y >= b.y + b.h || b.x - words.x > BESIDE || words.x + words.w - (b.x + b.w) > BESIDE) continue;
     const past = words.y + words.h - (b.y + b.h);
     const name = anchorOf(m);
-    if (past < 9_144 || name === null) return [];
+    if (past < 9_144 || name === null) return null;
+    const told = (fact: string): PastBand => ({ band: name, by: past, needs: words.y + words.h - b.y, fact });
     const runs = `words run ${inch(past)} in past the foot of the band they are drawn on, {${name}}`;
     const foot: Box = { x: b.x, y: (b.y + b.h) as Emu, w: b.w, h: past as Emu };
     const onto = all.find(
@@ -150,13 +158,11 @@ function bandFact(all: readonly Placed[], i: number, anchorOf: (p: PieceModel) =
         k !== i && o !== m && o.kind !== "group" && x !== undefined && meets(x.box, foot) && !meets(x.box, b),
     );
     if (onto === undefined)
-      return [`${runs}; a band ${inch(past)} in taller or a smaller size keeps them on it`];
+      return told(`${runs}; a band ${inch(past)} in taller or a smaller size keeps them on it`);
     const other = anchorOf(onto[0]);
-    return [
-      `${runs}; a smaller size keeps them on it, as a band ${inch(past)} in taller would run onto ${other === null ? "another piece" : `{${other}}`}`,
-    ];
+    return told(`${runs}; a smaller size keeps them on it, as a band ${inch(past)} in taller would run onto ${other === null ? "another piece" : `{${other}}`}`);
   }
-  return [];
+  return null;
 }
 
 /** A slide's fit: its pieces in drawing order, back to front, members after their group, each with its extent. */
@@ -262,10 +268,11 @@ export function drawnFacts(
   for (const [i, [p, path, e]] of all.entries()) {
     const edge = e === undefined ? null : factOf(c, e, p);
     const body = bodies.get(path.join("."));
+    const band = pastBand(all, i, anchorOf);
     const facts = [
       ...rowsFact(p),
       ...(edge === null ? [] : [edge]),
-      ...bandFact(all, i, anchorOf),
+      ...(band === null ? [] : [band.fact]),
       ...(e === undefined ? [] : overFacts(deck, slide, p, e, u.behind)),
       ...underFacts(under, i),
       ...(e === undefined || body === undefined ? [] : unsureFacts(u, p, body, e)),
@@ -293,21 +300,24 @@ export function inkSeen(
   const bands = new Map(
     pairs.map(([v, m]) => [v.anchor, (drawn.get(m) ?? []).map((x) => PAST_BAND.exec(x)?.[1])] as const),
   );
-  const inks = new Map(
-    pairs.flatMap(([v, m]) => {
-      const b = inkApart(deck, ink, m);
-      return b === null ? [] : [[v.anchor, b] as const];
-    }),
-  );
-  const boxes = new Map(pairs.map(([v, m]) => [v.anchor, inks.get(v.anchor) ?? m.box] as const));
+  const models = new Map<string, PieceModel>(pairs.map(([v, m]) => [v.anchor, m] as const));
+  const inks = new Map<string, Box | null>();
+  // A picture is read where a flag asks for its ink.
+  const inkIn = (a: string): Box | null => {
+    const m = models.get(a);
+    if (m !== undefined && !inks.has(a)) inks.set(a, inkApart(deck, ink, m));
+    return inks.get(a) ?? null;
+  };
   const { cx, cy } = deck.size;
   return (v, f) => {
-    const own = inks.get(v.anchor);
+    if (f.flag !== "off_slide" && f.flag !== "overlaps") return true;
+    const own = inkIn(v.anchor);
     if (f.flag === "off_slide")
-      return own === undefined || f.wholly || own.x < 0 || own.y < 0 || own.x + own.w > cx || own.y + own.h > cy;
-    if (f.flag === "overlaps" && (bands.get(v.anchor) ?? []).includes(f.other)) return false;
-    if (f.flag !== "overlaps" || (own === undefined && !inks.has(f.other))) return true;
-    const [a, b] = [boxes.get(v.anchor), boxes.get(f.other)];
+      return own === null || f.wholly || own.x < 0 || own.y < 0 || own.x + own.w > cx || own.y + own.h > cy;
+    if ((bands.get(v.anchor) ?? []).includes(f.other)) return false;
+    const others = inkIn(f.other);
+    if (own === null && others === null) return true;
+    const [a, b] = [own ?? models.get(v.anchor)?.box, others ?? models.get(f.other)?.box];
     return a === undefined || b === undefined || meets(a, b);
   };
 }

@@ -28,6 +28,9 @@ export function masterLines({ masters, files }: FiledLayout): DeckMasterLine[] {
 /** The words behind a line's `: `; null for a line that has none. */
 const wordsIn = (text: string): string | null => (/^words on /u.test(text) ? (/^words on (?:[^":]|"[^"]*")*: ?(.*)$/u.exec(text)?.[1] ?? "") : wordsAt(text) < 0 ? null : text.slice(wordsAt(text) + 2));
 
+/** Where they begin. */
+export const wordsStart = (text: string): number => text.length - (wordsIn(text)?.length ?? 0);
+
 /** A line of master.md with other words, a line break in them a sign. */
 export function withMasterWords(line: string, words: string): string {
   const [, name = "", text = ""] = NAMED.exec(line) ?? [];

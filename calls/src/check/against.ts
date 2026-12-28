@@ -14,6 +14,7 @@ import type { BookReading } from "../book/types.ts";
 import type { DeckReading } from "../deck/types.ts";
 import type { PdfReading } from "../pdf/types.ts";
 import type { Format, Note, Reading, Refused } from "../types.ts";
+import { misfitsFound } from "./deck-fits.ts";
 import type { Checked, Found } from "./types.ts";
 
 /** What the formulas of a workbook may take, where the caller does not say. */
@@ -125,9 +126,10 @@ export async function foundSince(file: Uint8Array, format: Format, was: Uint8Arr
   const failed = (rule: string): void => void notes.push({ code: "rule_failed", line: null, said: `One rule, ${rule}, failed on these files, and what it looks for was not looked at.` });
   const all = await BETWEEN[format]({ was, now: file, today: new Date().toISOString().slice(0, 10), failed }, limitMs, notes);
   if (all === null) return refused("file_unreadable", "The file in `against` does not read.");
-  if (all.length === 0) return { found: [], notes };
+  const misfits = format === "deck" ? misfitsFound(file, was) : [];
+  if (all.length === 0) return { found: misfits, notes };
   const now = await read(file, {});
   const lineOf = now.ok ? lineAt(now) : () => null;
   const once = new Map(all.toSorted((a, b) => a.rank - b.rank).map((f) => [`${f.key} ${f.at}`, f] as const));
-  return { found: [...once.values()].map((f): Found => ({ code: findingCode(f.key), line: lineOf(f), said: `${upper(f.at)}: ${f.seen}.` })), notes };
+  return { found: [...[...once.values()].map((f): Found => ({ code: findingCode(f.key), line: lineOf(f), said: `${upper(f.at)}: ${f.seen}.` })), ...misfits], notes };
 }

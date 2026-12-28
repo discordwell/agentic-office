@@ -13,17 +13,22 @@ interface Cell {
 
 export const isRow = (text: string): boolean => /^\s*\|/u.test(text);
 
-/** The texts between a row's bars. */
-export const between = (row: string): string[] =>
+/** A cell's text without the spaces round it, but for those of a ` ¶ ` that parts an empty paragraph off at either end. */
+const trimmed = (text: string): string => text.trim().replace(/^¶ /u, " ¶ ").replace(/ ¶$/u, " ¶ ");
+
+const parted = (row: string): string[] =>
   row
     .trim()
     .replace(/^\|/u, "")
     .replace(/(?<!\\)\|$/u, "")
-    .split(/(?<!\\)\|/u)
-    .map((c) => c.trim());
+    .split(/(?<!\\)\|/u);
+/** The texts between a row's bars. */
+export const between = (row: string): string[] => parted(row).map(trimmed);
 
+/** The cells of a row as the folder writes it, a space on each side of a bar: any other is the cell's own, and stays. */
 const cellsOf = (entry: Entry): Cell[] =>
-  between(entry.text).map((t) => {
+  parted(entry.text).map((own) => {
+    const t = own.replace(/^ /u, "").replace(/ $/u, "");
     const m = /^\{([a-z0-9]+)\} ?/u.exec(t);
     return m === null ? { cell: null, text: t } : { cell: m[1] ?? null, text: t.slice(m[0].length) };
   });
@@ -62,7 +67,7 @@ export function setCell(entry: Entry, l: Laid, name: string, text: string, step:
 /** A row's own text: each cell whose words are other ones than the row had; by their words where one came or went. */
 export function setRow(entry: Entry, l: Laid, texts: readonly string[], step: Step, claim: Claim): void {
   const own = l.cells ?? [];
-  if (own.length === texts.length) return own.forEach((c, k) => void (texts[k] !== c.text && setCell(entry, l, c.cell, texts[k] ?? "", step, claim)));
+  if (own.length === texts.length) return own.forEach((c, k) => void (texts[k] !== trimmed(c.text) && setCell(entry, l, c.cell, texts[k] ?? "", step, claim)));
   if (entry.by !== undefined) throw new Unmade("line_named_twice", `Another edit changes the row ${l.line} already.`);
   let left = [...own];
   const cells = texts.map((text): Cell => {

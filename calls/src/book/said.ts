@@ -58,7 +58,7 @@ export function sentence(words: string): string {
 
 type ReadOnly = Extract<RefusalReason, { readonly code: "read_only_cell" }>;
 const READ_ONLY: { readonly [K in ReadOnly["why"]]: (r: ReadOnly) => string } = {
-  pivot: (r) => `${r.at} is a cell of a pivot table, which Excel works out from the list it counts: change that list.`,
+  pivot: (r) => `${r.at} is a cell of a pivot table, which Excel works out from the list it counts${r.owner === r.at ? "" : `, ${r.owner}`}: change that list.`,
   spill: (r) => `${r.at} shows a result of the formula over ${r.owner}: change the formula in its first cell, or write outside it.`,
   array: (r) => `${r.at} is a part of the array formula over ${r.owner}, which is written or emptied whole: name all of its cells in one edit.`,
   data_table: (r) => `${r.at} is a cell of the what-if table over ${r.owner}, which Excel works out: change the cells it reads.`,
@@ -72,6 +72,12 @@ export function refusalSaid(r: RefusalReason, typed?: { readonly formula: string
   switch (r.code) {
     case "core_fault":
       return faultSaid(r.id);
+    case "would_break_references": {
+      // A table that would lose its headings or all its rows is no matter of what reads it.
+      const table = r.readers.map((x) => /^table (.+) at (\S+), (its header row|every data row|every column)$/u.exec(x.formula)).find((m) => m !== null);
+      if (table !== undefined) return `The table ${table[1]}, ${table[2]}, would lose ${table[3]} and stand all the same, which no Excel table does: ${table[3] === "its header row" ? "take all its rows out with that one, or leave it" : "leave one of its rows and empty that, or take its header row out too"}.`;
+      return `${sentence(whyNot(r).replace(/\. Change those formulas first$/u, ""))} Change those formulas first, or give the edit \`breaks: true\`: it is done then, and they have #REF! where they named what goes.`;
+    }
     case "read_only_cell":
       return READ_ONLY[r.why](r);
     case "protected_sheet":

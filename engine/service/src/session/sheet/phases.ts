@@ -294,7 +294,7 @@ async function settled(
   const named = [...headings.seeds, ...[...anew].flatMap((name) => tableReaders(tabled.book.model, name))];
   const trusted = askedAt(ctx.trusted, (at) => cellBefore(at, changes));
   const through = (cells: readonly CellAt[]): CellAt[] => cells.flatMap((at) => cellThrough(at, changes) ?? []);
-  const reached = [...re.all, ...joins.seeds, ...tabs.seeds, ...acrossNew(tabled.book.model, tabs.added.length > 0), ...through(ph.fold?.cells ?? []), ...inTheWay(tabled.book.model)];
+  const reached = [...re.all, ...joins.seeds, ...tabs.seeds, ...acrossNew(tabled.book.model, tabs.added.length + tabs.removed.length > 0), ...through(ph.fold?.cells ?? []), ...inTheWay(tabled.book.model)];
   const sheetsOf = (m: WorkbookModel): string => JSON.stringify(m.sheets.map((x) => [x.key, x.name]));
   const moved = later || sheetsOf(draft.model) !== sheetsOf(tabled.book.model) ? { placed: [...re.placed, ...tabs.placed], was: (at: CellAt) => cellBefore(at, changes) } : null;
   const s = await settle({ ...ctx, trusted }, draft, tabled.book, writes, { rewritten: reached, named, moved, cleared: through(ph.fold?.cells ?? []) });
@@ -321,7 +321,7 @@ async function settled(
   ph.notes.push(...cutTexts(next.model, shown));
   const parts = new Set<PartName>([
     ...ph.cellParts,
-    ...(lines?.p4.done.flatMap((d) => d.edits.map((e) => e.part)) ?? []),
+    ...(lines?.p4.done.flatMap((d) => [...d.edits.map((e) => e.part), ...d.parts]) ?? []),
     ...(lines?.p5.edits.map((e) => e.part) ?? []),
     ...headings.parts,
     ...joins.parts,

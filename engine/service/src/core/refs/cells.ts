@@ -35,6 +35,7 @@ import {
   type HolderChange,
   type HolderResult,
   type ReferenceHolder,
+  type RewrittenCell,
   type TabChange,
 } from "./types.ts";
 
@@ -197,18 +198,30 @@ function rewriteCells(book: HolderBook, c: HolderChange): HolderResult {
 
 const holdsFormulas = (sheet: SheetModel): boolean => sheet.cells.parts.some((p) => (p.columns === undefined ? p.rowNumbers().some((r) => p.row(r).some((x) => x.formula !== null)) : p.columns.formulas.size > 0));
 
-/** One formula through a tab change: a splice for a rename, broken references for a delete, or the problem. */
+/** Whether a tab change leaves #REF! where a formula names what goes. */
+const breaks = (c: TabChange): boolean => (c.kind === "delete_sheet" ? c.breaks === true : c.kind === "rename_columns" && c.gone !== undefined);
+/** A formula cell that lost what it named: its new text is no shift of the old one, and its value another. */
+const lostAt = (at: CellAt, stored: string): RewrittenCell => ({ at, stored, grown: true, seed: true, placed: false });
+
+/**
+ * One formula through a tab change: a splice for a rename, broken references for a delete, or the problem. `shared`: the
+ * cells that go by another's text, by their group; `lost`: the groups whose text lost what it named, and that text.
+ */
 function tabCell(
   p: Omit<SheetPass, "c">,
   cell: CellEl,
   c: TabChange,
   tables: (name: string) => SheetKey | null,
+  shared: Map<string, CellAt[]>,
+  lost: Map<string, string>,
 ): string | null {
   const f = cell.f;
   const body =
     f === undefined || attrAt(p.t, f, "t")?.value === "dataTable" ? null : textOf(p.t, f);
-  if (body === null || body.text === "") return null;
   const at: CellAt = { sheet: p.sheet.key, row: cell.row, col: cell.col };
+  const group = f === undefined || attrAt(p.t, f, "t")?.value !== "shared" ? undefined : attrAt(p.t, f, "si")?.value;
+  if (group !== undefined && (body === null || body.text === "")) shared.set(group, [...(shared.get(group) ?? []), at]);
+  if (body === null || body.text === "") return null;
   if (c.kind === "rename_columns" && c.keep.has(`${String(at.sheet)}!${at.row},${at.col}`)) return null;
   const where = addressAt(p.book.model, at);
   const r = tabFormula(body.text, siteOf(p.book.model, p.sheet.key), c, tables);
@@ -229,6 +242,11 @@ function tabCell(
   if (!r.changed) return null;
   p.splices.push(textSplice(body, r.text));
   p.out.rewrites.push({ at: where, holder: "cells", now: `=${shownFormula(r.text)}`, where: null });
+  // One that lost what it named is worked out again, and those that share its text with it.
+  if (breaks(c)) {
+    p.out.cells.push(lostAt(at, r.text));
+    if (group !== undefined) lost.set(group, r.text);
+  }
   return null;
 }
 
@@ -242,11 +260,13 @@ function tabCells(book: HolderBook, c: TabChange): HolderResult {
     if (!holdsFormulas(sheet)) continue;
     const t = tokensOf(book.doc, sheet.part);
     const p = { book, sheet, t, edited: false, out, splices: [] as XmlSplice[] };
+    const [shared, lost] = [new Map<string, CellAt[]>(), new Map<string, string>()];
     for (const row of rowsOf(t, sheetDataOf(t)))
       for (const cell of row.cells) {
-        const problem = tabCell(p, cell, c, tables);
+        const problem = tabCell(p, cell, c, tables, shared, lost);
         if (problem !== null) problems.push(problem);
       }
+    for (const [group, text] of lost) for (const at of shared.get(group) ?? []) out.cells.push(lostAt(at, text));
     out.spliceAll(sheet.part, p.splices);
   }
   return refusedFor(c, problems) ?? out.done();

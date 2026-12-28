@@ -5,7 +5,7 @@ import type { CellModel, SheetModel, WorkbookModel } from "../../core/sml/index.
 import { columnLetters } from "@agentic-office/types";
 import { blockOf, blocksOf } from "./blocks.ts";
 import type { SheetEdit } from "./edits.ts";
-import type { SideList } from "./side-lists.ts";
+import type { SideList } from "../../core/regions/index.ts";
 
 /** Rows named one by one; past this many the rest are counted. */
 const NAMED = 4;

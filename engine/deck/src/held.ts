@@ -15,10 +15,12 @@ import {
   headOf,
   NUMBERS_KEY,
   parseSlide,
+  plainOf,
   rowsOf,
   SIZE_KEY,
   sizeOf,
   unnumbered,
+  type ChartNode,
   type HeadNode,
   type InchBox,
   type ParaNode,
@@ -363,7 +365,7 @@ function rowHeld(s: Sides, table: PieceNode, row: PieceNode["rows"][number]): Fo
   return match === undefined ? not(null) : sameRow(s, row, match);
 }
 
-/** A chart's title, categories or axis title line; a series' values are read back by readback.ts. */
+/** A chart's title, categories, axis title or label line, or a series' name; its values are read back by readback.ts. */
 function chartHeld(s: Sides, p: PieceNode, line: number): Found {
   const mine = p.chart;
   const disk = allPieces(s.disk.pieces);
@@ -377,12 +379,17 @@ function chartHeld(s: Sides, p: PieceNode, line: number): Found {
   if (mine.title?.line === line) return matchText(mine.title.text) === d.title?.text ? HELD : words(mine.title.text, d.title?.text);
   if (mine.categories?.line === line)
     return words(mine.categories.list.join(" · "), d.categories?.list.join(" · "));
+  const series = mine.series.find((x) => x.line === line);
+  if (series !== undefined) {
+    const of = (c: ChartNode): number => c.series.filter((x) => plainOf(x.name) === plainOf(series.name)).length;
+    return is(of(d) >= of(mine), d.series.map((x) => x.name).join(" · "));
+  }
   const label = mine.labels.find((l) => l.line === line);
-  if (label !== undefined)
-    return words(
-      label.text,
-      d.labels.find((l) => l.series === label.series && l.point === label.point)?.text,
-    );
+  // Its line may call it by the name its series had until now.
+  if (label !== undefined) {
+    const at = d.labels.filter((l) => l.point === label.point);
+    return words(label.text, (at.find((l) => l.series === label.series) ?? at.find((l) => plainOf(l.text) === plainOf(label.text)))?.text);
+  }
   const axis = mine.axes.find((a) => a.line === line);
   return axis === undefined
     ? HELD

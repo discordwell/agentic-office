@@ -4,6 +4,7 @@ import type { Side } from "../deck-pairs/places.ts";
 import type { Note } from "../types.ts";
 import { paired } from "./align.ts";
 import type { Written } from "./edits.ts";
+import { newMisfits } from "./fits.ts";
 import type { Laid } from "./lines.ts";
 import type { DeckFile, LaidDeck } from "./open.ts";
 import type { DeckChange, DeckComment, DeckMoved } from "./types.ts";
@@ -17,9 +18,9 @@ export interface Asked extends Written {
 export interface LaidFile extends LaidDeck {
   readonly file: DeckFile;
 }
-function sideWith({ file, lines }: LaidFile): Side {
+export function sideWith({ file, lines, layout: { shown, filed: { pieces } } }: LaidFile): Side {
   const bySlide = Map.groupBy(lines, (l) => l.slide);
-  return { file, lines: (slide) => bySlide.get(slide + 1) ?? [] };
+  return { file, filed: (n) => (shown.slides[n] === undefined ? null : { slide: shown.slides[n], pieces }), lines: (n) => bySlide.get(n + 1) ?? [] };
 }
 
 /** What is different between a deck and what edits made of it, what followed, and which of the edits something came of. */
@@ -29,9 +30,10 @@ export function changesOf(old: LaidFile, now: LaidFile, asked: Asked): { readonl
   const by = editsOf(all, old, now, asked);
   const changes = all.map((c, i): DeckChange => {
     const edit = by[i]?.at(-1);
-    return { ...c, ...(edit === undefined ? { followed: true } : { edit }) };
+    const together = asked.together.get(edit ?? -1);
+    return { ...c, ...(edit === undefined ? { followed: true } : { edit }), ...(together === undefined || together.length < 2 ? {} : { edits: together }) };
   });
-  return { changes, moved: movedOf(d), notes: notesFor(d), made: new Set(by.flat()) };
+  return { changes, moved: movedOf(d), notes: [...notesFor(d), ...newMisfits(d)], made: new Set(by.flat().flatMap((k) => asked.together.get(k) ?? [k])) };
 }
 
 /** The names of a line in the parts of the file that edits ask for, by what a change is of. */
@@ -75,6 +77,10 @@ function editsOf(all: readonly DeckChange[], old: LaidDeck, now: LaidDeck, asked
   const by = all.map((c): readonly number[] => {
     if (c.part === null) return [];
     const [was, is] = [olds.get(c.oldLine ?? ""), c.kind === "removed" ? undefined : news.get(c.line ?? "")];
+    // Several lines of a box that are told together are those of each edit on one of them.
+    const together = c.kind === "text" && c.was?.includes("\n") === true ? c.was.split("\n") : [];
+    const ons = old.lines.flatMap((l) => (l.slideId === c.oldSlideId && (l.line === c.oldLine || l.under === was?.line || l.under === was?.under) && together.includes(l.text) ? (asked.on.get(l.line) ?? []) : []));
+    if (ons.length > 0) return [...new Set(ons)].sort((a, b) => a - b);
     const claim = c.kind === "comment" ? remarked(c, old, now, asked) : claimed(c, old, asked);
     if (claim !== undefined) return [claim];
     if (c.kind === "comment") return [was === undefined ? undefined : takenBy(was, asked)].filter((k) => k !== undefined);

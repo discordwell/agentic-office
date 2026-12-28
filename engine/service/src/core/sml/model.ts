@@ -433,8 +433,16 @@ export interface Note {
   /** When a threaded comment was made, as the file has it, "2027-04-03T09:00:00.00"; "" for a note, which has no date. */
   readonly date: string;
   readonly text: string;
+  /** Of a note, the names that stand on lines of their own over what each wrote (sml/notes.ts); left out for none. */
+  readonly heads?: readonly NoteHead[];
   readonly threaded: boolean;
   readonly part: PartName;
+}
+/** A writer's name over their words in a note, `Ann Teal:` as Excel writes it: where its line begins, and the words under it. */
+export interface NoteHead {
+  readonly author: string;
+  readonly at: number;
+  readonly from: number;
 }
 
 export type SheetArea = { readonly sheet: SheetKey; readonly range: Area };

@@ -5,11 +5,10 @@
 // column is written once for each such run of rows, as a range line, and its cells read `→ value`, whichever of the
 // column's formulas it is; a range line never covers a cell that does not hold its formula. Everything else is a cell
 // a line.
-import { foundBefore, regionsOf } from "../../core/regions/index.ts";
+import { foundBefore, regionsOf, sideLists, type SideList } from "../../core/regions/index.ts";
 import { startXf } from "../../core/sheet-ops/index.ts";
 import { colsHeld, formulasDown, madeOnce, once, type CellModel, type SheetModel, type WorkbookModel } from "../../core/sml/index.ts";
 import { endOf } from "./carried-on.ts";
-import { sideLists, type SideList } from "./side-lists.ts";
 
 /** Two or more data rows in a row of a block whose cells in one column hold one formula: a range line's area. */
 export interface ColumnRun {

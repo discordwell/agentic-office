@@ -41,7 +41,7 @@ function changesOf(ops: readonly LineOp[], firstOp: OpId): Planned[] {
     } else
       for (const s of op.spans)
         out.push({
-          change: { ...base, at: s.first, delta: -(s.last - s.first + 1) },
+          change: { ...base, at: s.first, delta: -(s.last - s.first + 1), ...(op.breaks === undefined ? {} : { breaks: op.breaks, keepsSpans: true as const }) },
           insert: null,
           expect: s.expect,
         });

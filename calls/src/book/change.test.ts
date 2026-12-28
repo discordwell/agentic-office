@@ -386,6 +386,9 @@ test("a list that a pivot table counts takes rows in and out: what it counts goe
   if (!read1.ok || read1.format !== "workbook") throw new Error();
   expect(read1.facts.pivots).toEqual([{ name: "Fees", sheet: "Sums", cells: "A3:B6", counts: "Hires!A1:C4", older: true }]);
   expect((await refused(file, [{ remove: "Hires!C:C" }])).refused[0]?.code).toBe("kept_part_refers");
+  // What it shows is its own, also a cell it leaves empty, and the refusal says where the list stands.
+  const blank = book([{ name: "Hires", rows: [["Boat", "Day", "Fee"], ["Gig 1", 1, 27]] }, { ...sums, rows: [...sums.rows.slice(0, 5), []] }]);
+  for (const [of, cell] of [[file, "Sums!B4"], [blank, "Sums!B6"]] as const) expect((await refused(of, [{ cell, value: 1 }])).refused[0]).toMatchObject({ code: "read_only_cell", said: expect.stringContaining("Hires!A1:C4") });
 });
 
 test("a list beside the pivot table that counts it takes rows under its last one, and a row through the pivot is refused with what works", async () => {

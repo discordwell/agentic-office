@@ -305,7 +305,7 @@ const chartKey = (c: { kind: unknown; title: unknown; series: unknown }): string
 const shapeKey = (c: { kind: unknown; title: string | null; series: readonly unknown[] }): string =>
   JSON.stringify([c.kind, isLinked(c.title) ? "a cell's" : c.title, c.series.length]);
 /** A title that a cell gives, which is held as the cell's reference. */
-const isLinked = (title: string | null): boolean => title?.includes("!") === true && parseA1(title).ok;
+const isLinked = (title: string | null): boolean => title?.includes("!") === true && (title.endsWith("#REF!") || parseA1(title).ok);
 
 /** Each declared chart as declared, a deleted one gone; every other chart still there with its kind, title and number of series. */
 function chartDiffs(

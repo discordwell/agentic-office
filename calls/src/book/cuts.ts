@@ -51,9 +51,10 @@ export interface WithCuts {
   readonly cuts: readonly { readonly k: number; readonly cut: Cut }[];
 }
 
-export async function withCuts(from: InMemory, edits: Numbered, reader: Reader, limitMs: number): Promise<WithCuts | { readonly refused: Refusal[] }> {
+/** `more`: cells that go besides, to make room for rows of an edit. */
+export async function withCuts(from: InMemory, edits: Numbered, reader: Reader, limitMs: number, more: WithCuts["cuts"] = []): Promise<WithCuts | { readonly refused: Refusal[] }> {
   const { doc, model } = from.book;
-  const cuts = cutsIn(model, edits);
+  const cuts = [...cutsIn(model, edits), ...more];
   if (cuts.length === 0) return { at: from, cuts };
   const fault = (): { readonly refused: Refusal[] } => ({ refused: [{ edit: cuts[0]?.k ?? null, code: "core_fault", said: "The cells could not be moved, which is a fault of ao and not of the edit." }] });
   const made = cutCells({ doc, model }, cuts.map((c) => c.cut));

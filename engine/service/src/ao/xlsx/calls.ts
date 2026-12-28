@@ -1,6 +1,6 @@
 // A save's calls: each edit as an item of one of the workbook tools' input lists, and the items gathered into
 // calls under the tools' limit of cells a call.
-import type { ChartLookIn, SheetKey, SheetOp } from "@agentic-office/types";
+import type { ChartLookIn, SetNotes, SheetKey, SheetOp } from "@agentic-office/types";
 import { formulaReads } from "./waiting.ts";
 import type { SheetEdit } from "./edits.ts";
 
@@ -35,15 +35,19 @@ export interface Item {
 const splits = (i: Item | undefined): boolean =>
   (i?.edit.kind === "set" || i?.edit.kind === "fill") && i.edit.split === true;
 
-/** The name an item's new note is signed with, and whether it is a link. */
-const signed = (i: Item | undefined): { author?: string; link?: true } =>
-  i?.edit.kind !== "note"
-    ? {}
-    : { ...(i.edit.author === undefined ? {} : { author: i.edit.author }), ...(i.edit.link === true ? { link: true } : {}) };
+/** Whether an item takes a sheet out whatever reads it. */
+const breaks = (i: Item | undefined): boolean => i?.edit.kind === "tab" && i.edit.breaks === true;
 
-/** Whether a call's items say more than its tool's wire holds: a chart's look, a merge undone, a note's author, a link. */
+/** What an item's note says beside its words: the name it is signed with, who writes it and what for, and whether it is a link. */
+function signed(i: Item | undefined): Partial<Pick<SetNotes["items"][number], "author" | "link" | "by" | "answer">> {
+  if (i?.edit.kind !== "note") return {};
+  const { author, link, by, answer } = i.edit;
+  return { ...(author === undefined ? {} : { author }), ...(link === undefined ? {} : { link }), ...(by === undefined ? {} : { by }), ...(answer === undefined ? {} : { answer }) };
+}
+
+/** Whether a call's items say more than its tool's wire holds: a chart's look, a merge undone, a note's author, a link, a sheet out for good. */
 export const saysMore = (items: readonly Item[]): boolean =>
-  items.some((i) => i.look !== undefined || splits(i) || Object.keys(signed(i)).length > 0);
+  items.some((i) => i.look !== undefined || splits(i) || breaks(i) || Object.keys(signed(i)).length > 0);
 
 /**
  * A call's ops with what its items say and the wire lacks: each chart op with its legend and labels, as a call's
@@ -59,6 +63,7 @@ export const withMore = (ops: readonly SheetOp[], items: readonly Item[]): Sheet
       const notes = items.filter((i) => i.field === "notes");
       return { ...op, items: op.items.map((x, j) => ({ ...x, ...signed(notes[j]) })) };
     }
+    if (op.op === "delete_sheet") return breaks(items[k]) ? { ...op, breaks: true } : op;
     const look = items[k]?.look;
     return look === undefined || (op.op !== "add_chart" && op.op !== "edit_chart")
       ? op

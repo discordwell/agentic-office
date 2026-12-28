@@ -61,7 +61,7 @@ const dataOf = (x: TableModel): { first: number; last: number } => ({
 
 /** Rows inserted right under the table, or those there already that join it. */
 const underIt = (x: TableModel, c: HolderChange): boolean =>
-  c.at === x.range.bottom + 1 || (inPlace(c) && growsIn(x.range.left, x.range.right, c));
+  growsIn(x.range.left, x.range.right, c) && (c.at === x.range.bottom + 1 || inPlace(c));
 
 function rowsMoved(x: TableModel, c: HolderChange): Moved {
   const r = x.range;
@@ -145,12 +145,10 @@ function lines(p: TablePass, c: HolderChange): RefusalReason | null {
   const m = moved(x, c);
   const at = `table ${x.name}`;
   if ("broken" in m) {
-    p.out.broken.push({
-      at,
-      formula: `table ${x.name} at ${areaText(x.range)}, ${m.broken}`,
-      reads: `${quoteSheet(p.sheet.name)}!${areaText(x.range)}`,
-      label: null,
-    });
+    const own = { at, formula: `table ${x.name} at ${areaText(x.range)}, ${m.broken}`, reads: `${quoteSheet(p.sheet.name)}!${areaText(x.range)}`, label: null };
+    // No table stands without them, whatever may break: one that goes whole is off the sheet by now (tables-gone.ts).
+    if (c.breaks === true) return wouldBreak(c, [own]);
+    p.out.broken.push(own);
     return null;
   }
   if (!sameArea(m.range, x.range)) {

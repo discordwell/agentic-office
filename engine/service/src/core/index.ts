@@ -46,6 +46,7 @@ export { fieldsOf, formFields, formSections, heldFor, nthOf, numberOf, numberSho
 export { LANGUAGES, languageOfProse, languageOfWords, leansTo, SMALL_WORDS, smallWordHits } from "./starters/language.ts";
 export { otherScript, paperOfLanguage } from "./starters/paper.ts";
 export { pptxStarter } from "./starters/pptx.ts";
+export { deckInLanguage, inOwnLanguage, tellsLanguage, type SpokenDeck } from "./deck-ops/look/in-language.ts";
 export { docxLike, type MadeLike } from "./starters/like.ts";
 export { pptxLike, type MadeLikeDeck } from "./starters/deck-like.ts";
 export { askedAt, type Asked, type AskedBy } from "./cut/asked.ts";

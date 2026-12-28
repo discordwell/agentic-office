@@ -264,3 +264,17 @@ test("a chart of a workbook elsewhere names it, and takes its figures as that wo
   const own = (await reading(harbour())).lines.find((l) => l.chart !== undefined);
   expect([own?.chart?.source, await codes(harbour(), [{ chart: own?.line ?? "", workbook }])]).toEqual([null, ["0 not_linked"]]);
 });
+
+test("of several new slides a refusal names the wrong one, wherever it stands, and the others go in without it", async () => {
+  const slide = (layout: string, words: string): string => `# slide · layout "${layout}"\ntitle: ${words}`;
+  const first = (await reading(harbour())).lines[0]?.line ?? "";
+  const good = [{ after: null, text: slide("Title Only", "One") }, { after: first, text: slide("Title Only", "Two") }];
+  const wrong = { after: first, text: slide("Titel", "Three") };
+  for (const [edits, at] of [[[wrong, ...good], 0], [[good[0], wrong, good[1]], 1], [[...good, wrong], 2]] as const) {
+    const given = edits.flatMap((e) => e ?? []);
+    const r = await change(harbour(), given, { author: "Ann Lark" });
+    expect(r.ok ? [] : r.refused).toMatchObject([{ edit: at, said: expect.stringContaining('No layout is named "Titel"') }]);
+    const some = await change(harbour(), given, { author: "Ann Lark", allOrNothing: false });
+    expect(some.ok && [some.refused.map((x) => x.edit), some.changes.filter((c) => c.kind === "added").length]).toEqual([[at], 2]);
+  }
+});

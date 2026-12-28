@@ -5,9 +5,8 @@
 import { FAINT } from "@agentic-office/contracts";
 import { formatA1, type Area } from "@agentic-office/types";
 import { printEstimate, runsTo } from "../../core/printing/index.ts";
-import { isFilled } from "../../core/regions/index.ts";
+import { isFilled, tablesIn } from "../../core/regions/index.ts";
 import type { SheetModel, WorkbookModel } from "../../core/sml/index.ts";
-import { tablesIn } from "./side-lists.ts";
 
 /** The list holds at least this many times the cells of all that stands beside it, which is then no list to print too. */
 const MAIN = 4;
@@ -37,7 +36,7 @@ function filledOf(s: SheetModel, cols: readonly number[]): { readonly area: Area
 export function listAlone(model: WorkbookModel, s: SheetModel): Alone | null {
   if (s.used === null || s.print.page.area !== null) return null;
   const used = { top: 1, bottom: s.used.bottom, left: s.used.left, right: s.used.right };
-  const tables = tablesIn(s, { ...used, data: { first: 1, last: used.bottom } }).map((cols) => filledOf(s, cols));
+  const tables = tablesIn(s, model, { ...used, data: { first: 1, last: used.bottom } }).map((cols) => filledOf(s, cols));
   const [list, ...rest] = tables.toSorted((a, b) => b.count - a.count);
   if (list === undefined || rest.length === 0 || list.count < MAIN * rest.reduce((n, t) => n + t.count, 0)) return null;
   const { left, right, bottom } = list.area;

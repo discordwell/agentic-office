@@ -21,6 +21,8 @@ export interface ChartFigures {
     readonly values: readonly (string | number | null)[];
     /** Of a scatter or a bubble chart: where each point stands across and how large it is, as one word. */
     readonly points?: string;
+    /** The words that somebody typed at its points, as one word; absent where there are none, and where another program wrote the chart anew. */
+    readonly labels?: string;
   }[];
 }
 /**
@@ -45,12 +47,13 @@ export interface ChartDiff {
 
 export const chartPart = (p: PieceModel): PartName | null => (p.kind === "chart" ? (p.kept?.parts[0] ?? null) : null);
 
-function figuresOf(r: ChartRead): ChartFigures {
+function figuresOf(r: ChartRead, isAnew: boolean): ChartFigures {
   const [title, axes] = [r.titleDeleted ? null : (r.title?.text ?? null), r.axes.map((a) => a.title?.text ?? null)];
   // Points that a chart names by words instead of figures stand at 1, 2, 3 across.
   const across = (points: readonly (string | number | null)[]): readonly (string | number | null)[] => (points.some((p) => typeof p === "string") ? points.map((_, k) => k + 1) : points);
+  const typed = ({ labels }: ChartRead["series"][number]): { labels?: string } => (isAnew || labels.length === 0 ? {} : { labels: JSON.stringify(labels.map((l) => [l.point, l.text.text])) });
   if (r.plots.some((p) => /^(?:scatter|bubble)/u.test(p.local)))
-    return { title, axes, categories: [], series: r.series.map((s) => ({ name: s.name?.text ?? "", values: s.values.points, points: JSON.stringify([across(s.categories.points), s.sizes?.points ?? []]) })) };
+    return { title, axes, categories: [], series: r.series.map((s) => ({ name: s.name?.text ?? "", values: s.values.points, points: JSON.stringify([across(s.categories.points), s.sizes?.points ?? []]), ...typed(s) })) };
   const labels = r.series[0]?.categories.points ?? [];
   // A point for each category, and a category for each point, whatever the chart states of them.
   const count = Math.max(labels.length, ...r.series.map((s) => s.values.points.length));
@@ -59,7 +62,7 @@ function figuresOf(r: ChartRead): ChartFigures {
     title,
     axes,
     categories: whole<string | number>(labels),
-    series: r.series.map((s) => ({ name: s.name?.text ?? "", values: whole<string | number>(s.values.points) })),
+    series: r.series.map((s) => ({ name: s.name?.text ?? "", values: whole<string | number>(s.values.points), ...typed(s) })),
   };
 }
 
@@ -100,7 +103,7 @@ function figuresBetween(a: ChartFigures, b: ChartFigures): FigureDiff[] {
     ...a.series.flatMap((s, i): FigureDiff[] => {
       const j = pairs[i] ?? null;
       const other = j === null ? undefined : b.series[j];
-      return other !== undefined && s.name === other.name && s.points === other.points && sameList(s.values, other.values) ? [] : [{ of: "series", a: i, b: j }];
+      return other !== undefined && s.name === other.name && s.points === other.points && s.labels === other.labels && sameList(s.values, other.values) ? [] : [{ of: "series", a: i, b: j }];
     }),
     ...b.series.flatMap((_, j): FigureDiff[] => (pairs.includes(j) ? [] : [{ of: "series", a: null, b: j }])),
   ];
@@ -213,7 +216,7 @@ export function compareCharts(ctx: Ctx, x: { readonly slide: SlideModel | null; 
   };
   const [p, q] = [read(ctx.a, x.slide, part), read(ctx.b, y.slide, partB)];
   if (p.t.source === q.t.source) return null;
-  const [a, b] = [figuresOf(p.r), figuresOf(q.r)];
+  const [a, b] = [figuresOf(p.r, ctx.rewritten), figuresOf(q.r, ctx.rewritten)];
   const figures = figuresBetween(ctx.rewritten ? { ...a, ...unsaid(a, b, drawnTitle(p) === drawnTitle(q)) } : a, b);
   const names = new Set(a.series.map((s) => s.name).filter((n) => b.series.some((s) => s.name === n)));
   // A title that came or went is told by its words.

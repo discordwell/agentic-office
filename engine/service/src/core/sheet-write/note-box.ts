@@ -39,20 +39,26 @@ function onward(size: (i: number) => number, first: number, at: number, px: numb
   return [i, Math.round(left)];
 }
 
+const downIn = (sheet: SheetModel) => (r: number): number => {
+  const x = sheet.rows.get(r + 1);
+  return x?.hidden === true ? 0 : (x?.size ?? ROW_PT) * PX_PER_PT;
+};
+/** The height a note's words need in a box so wide, in pixels. */
+export const heightOf = (text: string, width: number): number => linesOf(text, width) * LINE_PX + PAD_PX;
+/** The row, from 0, and the pixels past its start `px` further down. */
+export const furtherDown = (sheet: SheetModel, row: number, at: number, px: number): [number, number] => onward(downIn(sheet), row, at, px);
+
 /** The box of a note of `text` on the cell of row `row` and column `col`, both from 1. */
 export function noteBox(sheet: SheetModel, row: number, col: number, text: string): NoteBox {
   const across = (c: number): number => columnPoints(sheet, c + 1, DIGIT_PX) * PX_PER_PT;
-  const down = (r: number): number => {
-    const x = sheet.rows.get(r + 1);
-    return x?.hidden === true ? 0 : (x?.size ?? ROW_PT) * PX_PER_PT;
-  };
+  const down = downIn(sheet);
   const top = Math.max(row - 2, 0);
   const usual = {
     width: across(col) + across(col + 1),
     height: Array.from({ length: row + 2 - top }, (_, k) => down(top + k)).reduce((a, b) => a + b, 0) - 6,
   };
   const width = Math.max(usual.width, text.length > LONG ? WIDE_PX : LEAST_PX);
-  const height = Math.max(usual.height, linesOf(text, width) * LINE_PX + PAD_PX);
+  const height = Math.max(usual.height, heightOf(text, width));
   const [right, x] = width === usual.width ? [col + 2, 15] : onward(across, col, 15, width);
   const [bottom, y] = height === usual.height ? [row + 2, 4] : onward(down, top, 10, height);
   return {
