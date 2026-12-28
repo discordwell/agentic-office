@@ -6,6 +6,7 @@ import type { ParaSetEffect } from "@agentic-office/contracts";
 import type { ParagraphBorder } from "@agentic-office/types";
 import { attr, child, intAttr, toggleOn, type Named } from "../wml/names.ts";
 import { readBorders, type Borders } from "./borders.ts";
+import { hexOf } from "./hex.ts";
 
 export type LineRule = "auto" | "exact" | "atLeast";
 
@@ -103,7 +104,7 @@ export const edgeOf = <T extends string>(jc: T, bidi: boolean | undefined): T | 
 
 /** A w:shd's fill, upper-case hex; auto or none is no fill: "none". A paragraph's and a cell's alike. */
 function fillOf(n: Named, shd: number): string {
-  const fill = (attr(n, shd, "w", "fill") ?? "auto").toUpperCase();
+  const fill = (hexOf(attr(n, shd, "w", "fill")) ?? "auto").toUpperCase();
   return fill === "AUTO" || attr(n, shd, "w", "val") === "nil" ? "none" : fill;
 }
 
