@@ -89,6 +89,8 @@ function sitesOf(model: WorkbookModel, c: CellModel): { readonly sites: readonly
   const f = c.formula;
   // An array formula's address may be several.
   if (f === null || f.spill !== null || !isPlaced(model, c)) return null;
+  // Of a range that ends in one, A1:OFFSET(A1,2,0), the cells between are read too.
+  if ((f.beyond?.between.length ?? 0) > 0) return null;
   const read = tokenizeFormula(f.stored);
   const root = read.ok ? expressionOf(read.tokens) : null;
   if (!read.ok || root === null || f.functions.includes("LET") || f.functions.includes("LAMBDA")) return null;

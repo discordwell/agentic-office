@@ -339,6 +339,13 @@ test("a formula that uses a name for its own row of a table follows what changes
   expect([values["Fees!C5"], values["Fees!C6"]]).toEqual([8, 200]);
 });
 
+test("a range that ends in OFFSET follows the cells between its ends too", async () => {
+  const fees = [2, 3, 4, 5, 6];
+  const file = book([{ name: "Fees", rows: fees.map((fee, k): Given[] => [fee, null, { f: `SUM(A${k + 1}:OFFSET(A${k + 1},2,0))`, v: fees.slice(k, k + 3).reduce((a, b) => a + b, 0) }]) }]);
+  const values = await valuesOf((await changed(file, [{ cell: "Fees!A2", value: 11 }])).file);
+  expect(["C1", "C2", "C3"].map((c) => values[`Fees!${c}`])).toEqual([17, 20, 15]);
+});
+
 test("a SUMIF whose range to add up is written shorter than the one it looks at follows every cell it adds up", async () => {
   const rows = Array.from({ length: 6 }, (_, k): Given[] => [k % 2 === 0 ? "gig" : "punt", k + 1]);
   const file = book([{ name: "Fees", rows: [...rows, ["Gigs", { f: 'SUMIF(A1:A6,"gig",B1)', v: 9 }], ["Punts", { f: 'AVERAGEIF(A:A,"punt",B1:B2)', v: 4 }]] }]);
