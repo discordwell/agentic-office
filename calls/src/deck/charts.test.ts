@@ -98,3 +98,12 @@ test("other words at a point of a chart come over in a join, beside another titl
   const shut = await edited(at("label"), 'label "Weston" 1: Shut in May');
   expect(await said(label, shut)).toEqual([["title: Boats of Weston", 'label "Weston" 1: Shut in May'], 1, 1]);
 });
+
+test("a name with an asterisk is another one after a call, by its line and as data, and keeps the asterisk it is given", async () => {
+  const file = boats((xml) => xml.replaceAll(">Upper lock<", ">Upper lock*<"));
+  const lines = await reading(file);
+  const [categories, chart] = [lines.lines.find((l) => l.text.trim().startsWith("categories:")), lines.lines.find((l) => l.chart !== undefined)];
+  const given = ["Weston quay", "Weston", "Lower lock*"];
+  for (const edit of [{ line: categories?.line ?? "", text: `categories: ${given.join(" · ")}` }, { chart: chart?.line ?? "", categories: given }] satisfies DeckEdit[])
+    expect((await reading((await changed(file, [edit])).file)).lines.find((l) => l.chart !== undefined)?.chart?.categories).toEqual(given);
+});

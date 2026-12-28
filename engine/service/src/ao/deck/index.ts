@@ -44,6 +44,7 @@ export {
   plainOf,
   STACK_LINES,
   wordsAt,
+  wordsIn,
   type PieceHead,
 } from "./parse-line.ts";
 export { isShapeName } from "../../core/pieces/labels.ts";
