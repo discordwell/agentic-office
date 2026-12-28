@@ -189,8 +189,11 @@ import vitest, fast-check, yauzl and saxes, which the package names as optional 
 #### Files from a program
 
 `agentic-office/calls` reads and changes a file that a program holds as bytes. It writes nothing to disk and starts no
-process, and any number of calls may run at once. The format is found from the bytes, and `format` in the answer says
-it: `"word"`, `"workbook"`, `"deck"` or `"pdf"`. `Line`, `Edit`, `Change` and `Facts` differ by it over a common part.
+process, and any number of calls may run at once. The few files opened last stay in memory, so a call on the bytes of
+one before, or on those it gave back, takes a part of the time; no answer depends on it, and `forget()` lets go of them.
+
+The format is found from the bytes, and `format` in the answer says it: `"word"`, `"workbook"`, `"deck"` or `"pdf"`.
+`Line`, `Edit`, `Change` and `Facts` differ by it over a common part.
 
 ##### Word files
 

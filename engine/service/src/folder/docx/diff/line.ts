@@ -5,11 +5,10 @@ import type { InlineToken } from "@agentic-office/contracts";
 import type { CellForm, FolderLine } from "@agentic-office/contracts/folder";
 import type { AnchorId } from "@agentic-office/types";
 import { MERGED_ABOVE } from "../parse/cell.ts";
-import { END_LINE, readContent, SECTION_LINE } from "../parse/line.ts";
-import { INDENT, partLead } from "../render/lines.ts";
+import { END_LINE, SECTION_LINE } from "../parse/line.ts";
+import { escapedBlock, escapedRow, INDENT, partLead } from "../render/lines.ts";
 import {
   faceWords,
-  minimalEscapes,
   renderMarked,
   type FaceOf,
 } from "@agentic-office/contracts/marks";
@@ -26,7 +25,6 @@ export interface BlockParts {
   readonly text: readonly InlineToken[];
 }
 
-const read = (content: string): string => JSON.stringify(readContent(content, true));
 const MERGED = "⟨merged⟩";
 
 function markerText(marker: BlockLine["marker"]): string | null {
@@ -45,7 +43,7 @@ export function blockContent(p: BlockParts, face?: FaceOf): string {
     p.label === null ? null : `⟨${p.label}⟩`,
     renderMarked(p.text, [], face),
   ].filter((x): x is string => x !== null && x !== "");
-  return minimalEscapes(pieces.join(" "), read);
+  return escapedBlock(pieces.join(" "));
 }
 
 export const blockText = (anchor: AnchorId | null, p: BlockParts, face?: FaceOf): string =>
@@ -101,7 +99,7 @@ export function rowText(
   const places = cells.map((c, k) =>
     placeText(c, face, heads[k] ?? [], looks.fills?.[k] ?? null, looks.above?.[k] === true),
   );
-  return withAnchor(anchor, minimalEscapes(`| ${places.join(" | ")} |`, read));
+  return withAnchor(anchor, escapedRow(`| ${places.join(" | ")} |`));
 }
 
 /** A line of a table in a cell, its content indented after its anchor (render/body.ts). */

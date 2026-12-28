@@ -2,6 +2,7 @@
 // as the command brings them (cli/contents.ts). No layout is made here, so an entry keeps the page number it had.
 import { contentsBefore, updateContents } from "@agentic-office/service/ao";
 import type { AnchorId, AnchorMap, CallId } from "@agentic-office/types";
+import type { WordFile } from "./file.ts";
 import { openSession, type Writing } from "./session.ts";
 
 export interface Brought {
@@ -16,7 +17,7 @@ const placeOf = ({ scope, path }: Brought["wrote"][number]): string => `${scope}
 /** `given`: the file the call was given, `written`: with its edits, its blocks as `map` names them. Null: nothing to do. */
 export async function contentsBrought(
   given: Uint8Array,
-  written: Uint8Array,
+  written: WordFile,
   map: AnchorMap,
   writing: Writing,
 ): Promise<Brought | null> {
