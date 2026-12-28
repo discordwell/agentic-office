@@ -20,6 +20,7 @@ import {
   withoutLine,
   withoutLines,
   type Along,
+  type Broken,
   type CutOutcome,
   type Standing,
 } from "@agentic-office/service/core";
@@ -218,8 +219,12 @@ export async function joinCut({ base, theirs, now }: CutVersions, options: JoinO
     return refusal("not_joined", `The lines could not be written into the whole file: ${made.why.detail}. That is a fault of ao.`);
   }
   // Never a file with half a mark that neither side had so.
-  const known = new Set([long.file.doc, brought.file.doc].flatMap(brokenMarks).map((b) => b.key));
-  const broken = brokenMarks(made.doc).filter((b) => !known.has(b.key));
+  const newly = (doc: OpenDocument, ...had: readonly OpenDocument[]): Broken[] => {
+    if (!made.marked) return [];
+    const known = new Set(had.flatMap(brokenMarks).map((b) => b.key));
+    return brokenMarks(doc).filter((b) => !known.has(b.key));
+  };
+  const broken = newly(made.doc, long.file.doc, brought.file.doc);
   if (broken[0] !== undefined) return refusal("marks_broken", `The whole file would have a mark without its other half, of ${broken[0].said}, so nothing was written. That is a fault of ao and not of the files.`);
   const { hash } = holdFile(made.bytes, made.doc);
   const { inside, outside } = made.renewed;
@@ -228,7 +233,7 @@ export async function joinCut({ base, theirs, now }: CutVersions, options: JoinO
   // A comment on more lines than the cut has goes from the small file with the one it had, and stays in the whole one.
   if (r.changes.some((c) => c.kind === "uncommented") && commentsIn(made.doc) === commentsIn(long.file.doc)) r = { ...r, changes: r.changes.filter((c) => c.kind !== "uncommented") };
   // The small file shows a number or a comment as the whole one has it now.
-  const again = inside > 0 || brokenMarks(is.file.doc).length > 0 ? await cutAgain(made.doc, made.stands, is.file.doc, alongOf(is.file.doc, placesOf(hash, made.stands))) : null;
+  const again = inside > 0 || newly(is.file.doc, was.file.doc).length > 0 ? await cutAgain(made.doc, made.stands, is.file.doc, alongOf(is.file.doc, placesOf(hash, made.stands))) : null;
   if (again === null) return as(made.bytes, hash, r.file, made.stands, more);
   const into = await compareWord(here.file, again.file);
   return { ...as(made.bytes, hash, again.file, again.stands, more), ...(into.ok ? { changes: into.changes } : {}) };

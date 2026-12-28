@@ -69,6 +69,8 @@ export type PasteOutcome =
       readonly stands: Standing;
       /** How many lines name a number that is another one now, of the cut, where `now` shows the older one, and beside it. */
       readonly renewed: { readonly inside: number; readonly outside: number };
+      /** The edits have marks of comments, bookmarks or moves in them, or took such out: only then can one be without its other half. */
+      readonly marked: boolean;
     }
   /** "places": it does not stand where it says; `words`: those that would be lost, or stand there though nobody wrote them, in their order. */
   | { readonly ok: false; readonly why: "places" | { readonly words: readonly string[] } | PackageRefusal };
@@ -108,7 +110,9 @@ export function pasteCut(long: OpenDocument, small: OpenDocument, stood: Standin
   if (!made.ok) return { ok: false, why: made.refusal };
   const { doc: laid } = withoutLostLinks(long, made.doc);
   // What comes or goes gives the lines after it other numbers, which references and captions name in all the file.
-  const doc = renumbers(long, now, [...stories.values()].flatMap((s) => s.rewritten())) ? recounted({ now: long, theirs: now, stamp }, laid) : laid;
+  const rewritten = [...stories.values()].flatMap((s) => s.rewritten());
+  const marked = [...stories.values()].some((s) => s.touchesMarks(remarked));
+  const doc = renumbers(long, now, rewritten) ? recounted({ now: long, theirs: now, stamp }, laid) : laid;
   const [blocks, before] = [[...stories].flatMap(([, story]) => story.places()), [...stories].flatMap(([, story]) => story.beside(stood.beside))];
   const own = new Set(blocks.flatMap((b) => range(b.at, b.at + b.count).map((at) => `${b.part} ${at}`)));
   const apart = doc === laid ? [] : packageParts(doc).flatMap(({ name }) => linesApart(namedOf(laid, name), namedOf(doc, name)).map((at) => `${name} ${at}`));
@@ -122,7 +126,7 @@ export function pasteCut(long: OpenDocument, small: OpenDocument, stood: Standin
     beside.push(...besideOf(now, part, own));
   }
   const sections = stories.get(main)?.sectionsIn(namedOf(doc, main), blocks) ?? stood.sections;
-  return { ok: true, doc, bytes: savePackage(doc), stands: { blocks, lists: carry.others(), sections, renamed: carry.renamed(), beside }, renewed: { inside, outside: apart.length - inside } };
+  return { ok: true, doc, bytes: savePackage(doc), stands: { blocks, lists: carry.others(), sections, renamed: carry.renamed(), beside }, renewed: { inside, outside: apart.length - inside }, marked };
 }
 
 const namedOf = (doc: OpenDocument, name: string): Named | undefined => {
@@ -614,7 +618,7 @@ class Story {
       this.edits = this.edits.map((e) => (e.gone === undefined ? { ...e, text: withoutLoneMarks(e.text, whole) } : e));
     }
     const edited = spliceXml(source, [...(this.more === "" && this.edits.every((e) => e.text === "") ? [] : this.root.splices()), ...this.edits.filter((e) => !isPlace(e))]);
-    const text = withMarks(edited, source, remarked);
+    const text = this.touchesMarks(remarked) ? withMarks(edited, source, remarked) : edited;
     this.carry.fill.put({ part: this.part, text }, null);
     return text;
   }
@@ -622,6 +626,11 @@ class Story {
   /** The markup of the long file that the edits write anew, and what they write. */
   rewritten(): { readonly was: string; readonly now: string }[] {
     return this.edits.flatMap((e) => (isPlace(e) ? [] : [{ was: this.n.t.source.slice(e.from, e.to), now: e.text }]));
+  }
+
+  /** Whether marks of comments, bookmarks or moves came, went or were written anew. */
+  touchesMarks({ taken, answers, again }: Remarked): boolean {
+    return taken.length + answers.length + again.length > 0 || this.rewritten().some((e) => MARKS.test(e.was) || MARKS.test(e.now));
   }
 
   /** The words that the long file would lose with the edits, by how many more or fewer the small one has now; else those it would have too often. */
@@ -713,6 +722,8 @@ class Story {
     return out.sort((a, b) => a.cutAt - b.cutAt || a.count - b.count || a.at - b.at);
   }
 }
+
+const MARKS = /<(?:[\w.-]+:)?(?:bookmark(?:Start|End)|comment(?:Range|Reference)|move(?:From|To)Range)/u;
 
 /** The element of a part that holds its blocks. */
 const topOf = (n: Named): number => (n.name[n.t.root] === "w:document" ? bodyOf(n) : n.t.root);

@@ -55,7 +55,7 @@ export { cutThin, thinSteps } from "./cut/thin.ts";
 export { foundIn, type LineBeside } from "./cut/found.ts";
 export type { Renamed } from "./cut/carry.ts";
 export { blankOf, withLine, withoutLine, withoutLines } from "./cut/emptied.ts";
-export { brokenMarks } from "./cut/comments.ts";
+export { brokenMarks, type Broken } from "./cut/comments.ts";
 export { commentsIn } from "./cut/halves.ts";
 export { withLists } from "./cut/known-lists.ts";
 export { hasBlankLine, pasteCut, type PasteOutcome, type Standing } from "./cut/paste.ts";
