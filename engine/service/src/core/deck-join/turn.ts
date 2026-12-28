@@ -58,6 +58,7 @@ export function walked(d: DeckDiff, acts: Acts, turned: boolean, words: (d: Body
       }),
       gone: turned ? b.added : b.gone,
       added: turned ? b.gone : b.added,
+      cuts: turned ? b.cuts.map((c) => ({ a: c.b, b: c.a })) : b.cuts,
     };
     numbered(b, made, b.gone, b.added);
     return made;

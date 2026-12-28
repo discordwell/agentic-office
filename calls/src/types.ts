@@ -592,11 +592,11 @@ export interface Place {
   /** The number of its first paragraph in the cut. */
   readonly cutAt: number;
   /**
-   * How many paragraphs it has, in both. 0 in the answer of a `join`: lines that were taken out stood there, and lines
-   * that come back between the same two of the cut go there.
+   * How many paragraphs it has, in both. 0 in the answer of a `join`: lines that were taken out stood there, and each goes
+   * there when it comes back; so does what is typed between the same two lines of the cut.
    */
   readonly count: number;
-  /** Where `count` is 0: by which `join` knows the lines that stood there, should they come back. */
+  /** Where `count` is 0: by which `join` knows the lines that stood there, in their order, should they come back. */
   readonly gone?: readonly string[];
 }
 
