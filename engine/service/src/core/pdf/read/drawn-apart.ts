@@ -52,7 +52,7 @@ function drawnApart(line: readonly PlacedChar[]): readonly (readonly PlacedChar[
 export function linesDrawnApart(
   chars: readonly EngineChar[],
   placed: readonly PlacedChar[],
-  fonts: ReadonlyMap<ObjRef, string>,
+  fonts: ReadonlyMap<ObjRef, string> | null,
   mixed: (line: LineInfo) => boolean = () => true,
 ): LineInfo[] {
   return linesOf(chars, placed, fonts).flatMap((l) => {

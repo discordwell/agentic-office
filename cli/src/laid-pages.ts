@@ -107,21 +107,51 @@ interface PagesRead {
   readonly off: readonly FaceOff[];
 }
 
+/** The engines the last layout read its pages with, kept warm for the save's next one: the file as it was opened. */
+let warm: PdfiumEngine[] = [];
+let ending: ReturnType<typeof setTimeout> | undefined;
+/** How long they are kept once no layout is at work: a server may be asked for none for hours. */
+const WARM_MS = 5_000;
+
+const ended = async (engines: readonly PdfiumEngine[]): Promise<void> => {
+  await Promise.all(engines.map((e) => e.close()));
+};
+
+/** What `read` gives, with engines no other layout uses, the k-th made as it first asks for it. */
+async function withEngines<T>(read: (engine: (k: number) => PdfiumEngine) => Promise<T>): Promise<T> {
+  clearTimeout(ending);
+  const engines = warm;
+  warm = [];
+  try {
+    return await read((k) => (engines[k] ??= pdfiumEngine()));
+  } finally {
+    // Those of a layout that was at work beside this one.
+    const others = warm;
+    warm = engines;
+    clearTimeout(ending);
+    ending = setTimeout(() => void ended(warm.splice(0)), WARM_MS).unref();
+    await ended(others);
+  }
+}
+
 /** The lines of a Word file's pages, every one, and the faces its words were not drawn in; or why there are none. */
 export async function pagesRead(
   file: ConvertInput,
   converter: OfficeConverter,
   ms: number,
 ): Promise<PagesRead | string> {
-  const engines: PdfiumEngine[] = [];
-  const engine = (k: number): PdfiumEngine => (engines[k] ??= pdfiumEngine());
   try {
-    const drawn = await linesOfPages(file, { converter, engine }, ms);
+    const drawing = withEngines((engine) => {
+      engine(0).start();
+      return linesOfPages(file, { converter, engine }, ms);
+    });
+    // Counted while the converter draws, which this thread waits for; what fails of it is told after the drawing's own.
+    const counting = Promise.try(() => wordFacesOff(file.bytes));
+    counting.catch(() => undefined);
+    const drawn = await drawing;
     if (!drawn.ok) return drawn.refusal.code;
-    return { pages: drawn.value.pages, off: wordFacesOff(file.bytes, drawn.value.fonts) };
+    return { pages: drawn.value.pages, off: (await counting)(drawn.value.fonts) };
   } catch (error) {
     return error instanceof Error ? error.message : String(error);
-  } finally {
-    await Promise.all(engines.map((e) => e.close()));
   }
 }

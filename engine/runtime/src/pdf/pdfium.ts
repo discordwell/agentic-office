@@ -38,6 +38,8 @@ export class PdfiumCallFailed extends Error {
 }
 
 export interface PdfiumEngine extends PdfEngine {
+  /** Starts the worker for a file still to come, which its first call would else wait for. */
+  start(): void;
   /** Ends the worker; a later call starts another. */
   close(): Promise<void>;
 }
@@ -49,6 +51,11 @@ interface Reads {
 }
 /** The files whose reads are kept: the versions one save reads, before it, with its words and with its pages. */
 const KEPT = 4;
+
+/** How long a worker may take to start: past it the first call starts another. */
+const START_MS = 10_000;
+/** No document's. */
+const NO_ID = 0;
 
 /** `read` asked once for each page; one that failed is asked again. */
 function once<T>(kept: Map<number, Promise<T>>, read: (page: number) => Promise<T>): (page: number) => Promise<T> {
@@ -76,6 +83,8 @@ export function pdfiumEngine(
     return reads;
   };
   return {
+    // One that cannot start is told of by the first call, which starts another.
+    start: () => void host.call({ kind: "close", id: NO_ID }, START_MS).catch(() => undefined),
     async open(bytes, deadlineMs) {
       const id = ++ids;
       const r = await host.call({ kind: "open", id, pdf: bytes }, deadlineMs);
@@ -133,6 +142,7 @@ function engineDoc(
     objects: async (page) =>
       (await ahead.of(page))?.objects ?? expect(await ask({ kind: "objects", id, page }), "objects").objects,
     ahead: (pages) => ahead.read(pages),
+    lined: async (page, shown) => expect(await ask({ kind: "lined", id, page, shown }), "lined").lines,
     formFields: async () => expect(await ask({ kind: "fields", id }), "fields").fields,
     annots: async (page) => expect(await ask({ kind: "annots", id, page }), "annots").annots,
     render: async (page, o) =>

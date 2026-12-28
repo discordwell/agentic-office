@@ -6,7 +6,9 @@ import { scriptOf } from "./raised.ts";
 
 const SPACE_GAP_EM = 0.22;
 
-export const isSpace = (ch: string): boolean => /^\s*$/u.test(ch);
+/** Whether it is one of the letters, figures and marks of ASCII, as most of a page's are: none is a blank. */
+const isPlain = (ch: string): boolean => ch.length === 1 && ch > " " && ch < "\u007f";
+export const isSpace = (ch: string): boolean => !isPlain(ch) && /^\s*$/u.test(ch);
 /** PDFium's own characters between lines carry no object and no render mode. */
 export const isGenerated = (c: EngineChar): boolean => c.obj === -1 && c.mode === -1;
 
@@ -25,6 +27,13 @@ function blankBetween(a: PlacedChar, b: PlacedChar, all: readonly EngineChar[]):
   });
 }
 
+/** Whether a letter that runs to the left stands between two characters in PDFium's order, or up to two from them. */
+function besideLeft(a: PlacedChar, b: PlacedChar, all: readonly EngineChar[]): boolean {
+  const last = Math.min(all.length - 1, Math.max(a.i, b.i) + 2);
+  for (let k = Math.max(0, Math.min(a.i, b.i) - 2); k <= last; k++) if (runsLeft(all[k]?.ch ?? "")) return true;
+  return false;
+}
+
 /**
  * Whether a space separates two neighbours. Next to each other in PDFium's order, only a blank between them, which
  * PDFium generates for a word gap the content draws without one: a tight glyph box makes gaps unreliable. Out of
@@ -40,8 +49,7 @@ export function spaced(a: PlacedChar, b: PlacedChar, all: readonly EngineChar[])
     if (generated || blankBetween(a, b, all)) return true;
     return b.from - a.to > (next ? 0.8 : SPACE_GAP_EM) * Math.max(a.c.size, b.c.size);
   }
-  if (all.slice(Math.max(0, Math.min(a.i, b.i) - 2), Math.max(a.i, b.i) + 3).some((c) => runsLeft(c.ch)) && blankBetween(a, b, all))
-    return true;
+  if (besideLeft(a, b, all) && blankBetween(a, b, all)) return true;
   // PDFium ends a line where a script leaves the baseline or the words go back to it: no space.
   const script = scriptOf(a, b) || scriptOf(b, a);
   if (step >= 1 && step <= 3 && !(script && all.slice(a.i + 1, b.i).every((c) => /^[\r\n]$/u.test(c.ch)))) {

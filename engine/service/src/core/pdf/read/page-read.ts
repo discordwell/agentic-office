@@ -4,7 +4,8 @@
 import type { EngineDoc, PdfHiddenFact, PdfTextKind } from "@agentic-office/contracts";
 import type { ObjRef, Rect } from "@agentic-office/types";
 import type { ObjectDoc } from "../objects/index.ts";
-import { fontNamed, fontRefs } from "./fonts.ts";
+import { fontNamed } from "./font-name.ts";
+import { fontRefs } from "./fonts.ts";
 import { lettersUnder, pictureUnder } from "./covers.ts";
 import { darkBoxes, hasScan, pageTextFacts, pastEdge, textFacts, unseen, unseenWords } from "./hidden.ts";
 import { marksOf } from "./marks.ts";

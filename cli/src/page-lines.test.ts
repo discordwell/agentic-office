@@ -3,7 +3,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { bodyLinesOf, changedPages, folderLines, pageAnchors } from "./page-lines.ts";
+import { bodyLinesIn, bodyLinesOf, changedPages, folderLines, pageAnchors } from "./page-lines.ts";
 import { removeCopies, written } from "./testing/files.ts";
 
 afterEach(removeCopies);
@@ -88,5 +88,17 @@ describe("ao look's pages", () => {
       body[2] ?? [],
     ];
     expect(changedPages(state, later, true)).toEqual([false, true, false]);
+  });
+});
+
+describe("the folder's lines", () => {
+  const BODY = ["{aaaaa1} # Tides", "{aaaaa2} The slack lasts an hour."];
+
+  it("are read once from the same texts, and anew once a word or a style of theirs changes", () => {
+    const lines = bodyLinesIn(BODY, "# page break before");
+    expect(bodyLinesIn([...BODY], "# page break before")).toBe(lines);
+    expect(lines.map((l) => l.pageBreak === true)).toEqual([true, false]);
+    expect(bodyLinesIn(BODY, "# keep with next").map((l) => l.pageBreak === true)).toEqual([false, false]);
+    expect(bodyLinesIn([BODY[0] ?? "", "{aaaaa2} The slack lasts two hours."])[1]?.words).toBe("the slack lasts two hours");
   });
 });

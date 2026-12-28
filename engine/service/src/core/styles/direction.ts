@@ -3,8 +3,12 @@
 // and its words' runs do (w:rtl), and checks them in the language of w:lang's w:bidi.
 import { languageSlot } from "./slots.ts";
 
+/** The first letter of those scripts: a page asks this of every character several times, and most stand before it. */
+const FIRST_LEFT = 0x0590;
+
 /** A letter of a script written to the left, as Hebrew's and Arabic's are. */
 export const runsLeft = (ch: string): boolean =>
+  !(ch.length === 1 && ch.charCodeAt(0) < FIRST_LEFT) &&
   /[\p{Script=Hebrew}\p{Script=Arabic}\p{Script=Syriac}\p{Script=Thaana}\p{Script=Nko}]/u.test(ch) &&
   /\p{L}/u.test(ch);
 const LETTER = /\p{L}/u;

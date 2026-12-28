@@ -5,7 +5,7 @@
 import type { EngineDoc } from "@agentic-office/contracts";
 import type { ObjRef, Rect } from "@agentic-office/types";
 import { isBold } from "./bold.ts";
-import { fontNamed } from "./fonts.ts";
+import { fontNamed } from "./font-name.ts";
 import { guttersOf, type Gutter } from "./gutters.ts";
 import { withInitials } from "./initials.ts";
 import { stretched } from "./justified.ts";
@@ -69,7 +69,7 @@ export function outsideCrop(r: Rect, w: number, h: number): boolean {
   return r.x1 <= 0 || r.x0 >= w || r.bottom <= 0 || r.top >= h;
 }
 
-function place(i: number, c: EngineChar, rotate: number): PlacedChar {
+function place(i: number, c: EngineChar, rotate: number, bold: boolean): PlacedChar {
   const dir = dirOf(c.angle < 0 ? 0 : c.angle, rotate);
   const across = dir === 0 || dir === 180;
   const r = c.rect;
@@ -89,7 +89,7 @@ function place(i: number, c: EngineChar, rotate: number): PlacedChar {
     from,
     to,
     invisible: c.mode === 3 || c.mode === 7 || c.alpha === 0,
-    bold: isBold(c.font, c.weight),
+    bold,
   };
 }
 
@@ -99,10 +99,12 @@ export function placedChars(
   page: { readonly w: number; readonly h: number; readonly rotate: number },
 ): PlacedChar[] {
   const out: PlacedChar[] = [];
+  let set = { font: "", weight: 0, bold: isBold("", 0) };
   chars.forEach((c, i) => {
     if (isGenerated(c) || isSpace(c.ch) || outsideCrop(c.rect, page.w, page.h)) return;
+    if (set.font !== c.font || set.weight !== c.weight) set = { font: c.font, weight: c.weight, bold: isBold(c.font, c.weight) };
     // PDFium reports a hyphen that ends a line as U+0002.
-    out.push(place(i, c.ch === "\u0002" ? { ...c, ch: "-" } : c, page.rotate));
+    out.push(place(i, c.ch === "\u0002" ? { ...c, ch: "-" } : c, page.rotate, set.bold));
   });
   return out;
 }
@@ -222,17 +224,23 @@ function cutAt(run: readonly PlacedChar[], all: readonly EngineChar[], apart: (a
   return out;
 }
 
-/** One baseline group cut at the gutters between columns, then at each wide gap that is a gutter to the lines beside. */
-function splitAtGaps(group: readonly PlacedChar[], all: readonly EngineChar[], near: readonly (readonly PlacedChar[])[], gutters: readonly Gutter[]): PlacedChar[][] {
+/**
+ * One baseline group of `groups` cut at the gutters between columns, then at each wide gap that is a gutter to the lines
+ * beside. Those lines are looked for where a gap is wide: most lines have none.
+ */
+function splitAtGaps(group: readonly PlacedChar[], all: readonly EngineChar[], groups: readonly (readonly PlacedChar[])[], gutters: readonly Gutter[]): PlacedChar[][] {
+  let beside: readonly (readonly PlacedChar[])[] | null = null;
+  const near = (): readonly (readonly PlacedChar[])[] => (beside ??= neighbours(group, groups));
   return cutAt(group, all, (a, b) => across(a, b, gutters)).flatMap((part) => {
-    const goes = stretched(part, near);
-    return cutAt(part, all, (a, b) => a.initial === undefined && wide(a, b) && !goes.has(a.i) && gutter(a.to, b.from, near, 0.6 * b.c.size));
+    let on: ReadonlySet<number> | null = null;
+    const goes = (): ReadonlySet<number> => (on ??= stretched(part, near()));
+    return cutAt(part, all, (a, b) => a.initial === undefined && wide(a, b) && !goes().has(a.i) && gutter(a.to, b.from, near(), 0.6 * b.c.size));
   });
 }
 
 /** A line's largest size: small capitals and superscripts do not shrink their line. */
 const lineSize = (run: readonly PlacedChar[]): number =>
-  Math.max(...run.map((p) => Math.round(p.c.size * 10) / 10));
+  run.reduce((most, p) => Math.max(most, Math.round(p.c.size * 10) / 10), -Infinity);
 
 function words(run: readonly PlacedChar[], all: readonly EngineChar[]): string[] {
   let text = "";
@@ -269,12 +277,27 @@ export function coveredSpans(
   return out;
 }
 
-const union = (rects: readonly Rect[]): Rect => ({
-  x0: Math.min(...rects.map((r) => r.x0)),
-  top: Math.min(...rects.map((r) => r.top)),
-  x1: Math.max(...rects.map((r) => r.x1)),
-  bottom: Math.max(...rects.map((r) => r.bottom)),
-});
+/** The box round the characters of a run. */
+function boxOf(run: readonly PlacedChar[]): Rect {
+  let [x0, top, x1, bottom] = [Infinity, Infinity, -Infinity, -Infinity];
+  for (const { c } of run) {
+    x0 = Math.min(x0, c.rect.x0);
+    top = Math.min(top, c.rect.top);
+    x1 = Math.max(x1, c.rect.x1);
+    bottom = Math.max(bottom, c.rect.bottom);
+  }
+  return { x0, top, x1, bottom };
+}
+
+/** How many of a run's characters stand in a font named italic or oblique. */
+function italics(run: readonly PlacedChar[]): number {
+  let [count, font, is] = [0, "", false];
+  for (const { c } of run) {
+    if (c.font !== font) [font, is] = [c.font, ITALIC_NAME.test(c.font)];
+    if (is) count++;
+  }
+  return count;
+}
 
 const spanKey = (p: PlacedChar): string =>
   `${p.c.font}|${Math.round(p.c.size * 10)}|${p.bold ? 1 : 0}|${p.c.color}`;
@@ -307,7 +330,7 @@ function spansOf(
       size: Math.round(head.c.size * 100) / 100,
       bold: head.bold,
       color: head.c.color,
-      rect: union(cur.map((p) => p.c.rect)),
+      rect: boxOf(cur),
       chars: { first, count: Math.max(...idx) - first + 1 },
       xs,
       rise: (head.dir === 0 || head.dir === 270 ? 1 : -1) * (base - head.base),
@@ -333,20 +356,20 @@ function spansOf(
   return spans;
 }
 
-/** A page's lines, in no particular order: blocks.ts orders them. */
+/** A page's lines, in no particular order: blocks.ts orders them. `fonts`: null where no span is asked, and each line has none. */
 export function linesOf(
   chars: readonly EngineChar[],
   placed: readonly PlacedChar[],
-  fonts: ReadonlyMap<ObjRef, string>,
+  fonts: ReadonlyMap<ObjRef, string> | null,
 ): LineInfo[] {
   const groups = withScripts(baselineGroups(withInitials(placed, chars)));
   const gutters = guttersOf(groups.filter((g) => g[0] !== undefined && !isAcross(g[0].c)));
   return groups.flatMap((group) =>
-    splitAtGaps(group, chars, neighbours(group, groups), gutters).map((run): LineInfo => {
-      const spans = spansOf(run, chars, fonts);
+    splitAtGaps(group, chars, groups, gutters).map((run): LineInfo => {
+      const spans = fonts === null ? [] : spansOf(run, chars, fonts);
       const head = run[0] as PlacedChar;
       return {
-        rect: union(run.map((p) => p.c.rect)),
+        rect: boxOf(run),
         dir: head.dir,
         ...(run.some((p) => isAslant(p.c)) ? { aslant: true as const } : {}),
         invisible: head.invisible,
@@ -360,7 +383,7 @@ export function linesOf(
         // Bold only when every letter is: a body line that sets a term in bold capitals stays a body line.
         bold:
           run.some((p) => LETTER.test(p.c.ch)) && run.every((p) => p.bold || !LETTER.test(p.c.ch)),
-        italic: run.filter((p) => ITALIC_NAME.test(p.c.font)).length * 2 > run.length,
+        italic: italics(run) * 2 > run.length,
       };
     }),
   );

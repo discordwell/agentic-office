@@ -1,7 +1,7 @@
 // What the main thread asks PDFium's worker (pdfium-worker.ts) and what it answers. Pages are 0-based, as PDFium
 // counts them. An open document lives in the worker under the id its open gave it; a worker started again after a
 // deadline or a crash holds none, and answers `gone` so the caller opens the document again.
-import type { EngineDoc, LetterUnder } from "@agentic-office/contracts";
+import type { EngineDoc, LetterUnder, PageLines, ShownPage } from "@agentic-office/contracts";
 import type { Rect } from "@agentic-office/types";
 
 /** The deck renderer's job: pages drawn inside a pixel box, keeping their shape. */
@@ -43,6 +43,7 @@ export type PdfiumJob =
   /** The file written again without its lock, where it opens with no password; the worker keeps nothing of it. */
   | { readonly kind: "unlock"; readonly pdf: Uint8Array }
   | { readonly kind: "chars" | "objects" | "annots"; readonly id: number; readonly page: number }
+  | { readonly kind: "lined"; readonly id: number; readonly page: number; readonly shown: ShownPage }
   /** The characters and objects of `pages` in their order, as many as are read in a short while and one at least. */
   | { readonly kind: "pages"; readonly id: number; readonly pages: readonly number[] }
   | { readonly kind: "fields"; readonly id: number }
@@ -67,6 +68,7 @@ export type PdfiumReply =
   | { readonly kind: "unlocked"; readonly pdf: Uint8Array | null }
   | { readonly kind: "gone" }
   | { readonly kind: "chars"; readonly chars: CharsAnswer }
+  | { readonly kind: "lined"; readonly lines: PageLines }
   | { readonly kind: "objects"; readonly objects: ObjectsAnswer }
   | { readonly kind: "pages"; readonly pages: readonly PageAnswer[] }
   | { readonly kind: "annots"; readonly annots: AnnotsAnswer }

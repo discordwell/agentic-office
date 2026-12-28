@@ -58,7 +58,7 @@ import { givenKept } from "./given-file.ts";
 import { laidPages } from "./laid-pages.ts";
 import { goneLine, laidOutAgain, lostLines, mergeEdits, readAgain, textsNow, withFiles } from "./layout.ts";
 import { noteLeft } from "./left.ts";
-import { leftUntrue, wordFound, wordUntrue } from "./left-untrue.ts";
+import { wordLeftUntrue } from "./left-untrue.ts";
 import { overEmptyLine } from "./first-line.ts";
 import { pointlessLeft } from "./pointless-left.ts";
 import { statesLeft } from "./states-left.ts";
@@ -657,25 +657,20 @@ async function saved(
   const { dropped, gone } = layouts.at(-1) ?? laid;
   const written = [...new Set(layouts.flatMap((l) => l.written))].sort(inFolderOrder);
   const lost = layouts.flatMap((l) => l.lost);
-  const pages =
+  const untrueIn = wordLeftUntrue(p, { version: before, bytes: was, files: t.base }, env, receipt);
+  const laying =
     after === before
       ? null
-      : await pagesSaid(p, { before, after: t.door.onDisk().version, base: t.base, seed }, splits, env, limit);
+      : pagesSaid(p, { before, after: t.door.onDisk().version, base: t.base, seed }, splits, env, limit);
+  if (laying !== null) untrueIn.ahead(textsNow(p));
+  const pages = await laying;
   const unmarked = !hadMarks(p);
   const ends = pages?.ends ?? null;
   const shifted = ends === null ? marksWritten(p) : keepEnds(p, ends);
   const turned = turnedAgain(p.folder, beside.held);
   const end = textsNow(p);
   if (after !== before) noteLeft(p);
-  const untrue =
-    after === before
-      ? null
-      : leftUntrue(
-          p,
-          { version: before, found: () => wordFound(t.base, was) },
-          env,
-          wordUntrue(p, end, receipt, t.base),
-        );
+  const untrue = after === before ? null : untrueIn.of(end);
   if (after !== before) {
     const [notes, stood, lines] = [report.outcome === "refused" ? [] : report.notes, faultsIn(p), textsNow(p)];
     keepFaults(

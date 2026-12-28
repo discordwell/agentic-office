@@ -1,15 +1,12 @@
 // What a drawn page shows, read from the converted PDF through the PdfEngine: its size, its text lines from
 // PDFium's characters, its drawn objects, and how far any character runs past the page's edge. The layout notes
 // are computed from these facts alone, and from pixels where a fact needs them.
-import type { EngineDoc } from "@agentic-office/contracts";
+import type { EngineDoc, PageLines, ShownPage } from "@agentic-office/contracts";
 import type { LayoutNote, PageLegend } from "@agentic-office/contracts/render";
 import type { Rect } from "@agentic-office/types";
-import { inOrder, type Drawn } from "../core/pdf/read/bidi.ts";
-import { asDrawn, linesDrawnApart } from "../core/pdf/read/drawn-apart.ts";
-import { placedChars, type LineInfo } from "../core/pdf/read/lines.ts";
 import { isGenerated } from "../core/pdf/read/spaces.ts";
 import { displaySize, type PageNode } from "../core/pdf/read/pages.ts";
-import { letterCounts, runsLeft } from "../core/styles/direction.ts";
+import { pageLines, readIn, textOf, visibleLines } from "./lined/index.ts";
 import { normal } from "./pages.ts";
 
 /** Points, display space: origin top left, y down. */
@@ -63,61 +60,21 @@ const isSpace = (ch: string): boolean => /^\s*$/u.test(ch);
 /** A glyph whose box passes the page's edge by less than this, in points, is not cut. */
 const EDGE = 1;
 
-type Chars = Awaited<ReturnType<EngineDoc["chars"]>>;
-
-/** A line's characters in the order they are read, its blanks between them: Hebrew's and Arabic's from the right. */
-function readIn(l: LineInfo): readonly Drawn[] {
-  let [at, x] = [0, l.rect.x0];
-  const glyphs = l.chars.flatMap(({ c }): Drawn[] => {
-    const blank = l.text.startsWith(c.ch, at) ? "" : " ";
-    at += blank.length + c.ch.length;
-    const own = { ch: c.ch, x0: c.rect.x0, x1: c.rect.x1 };
-    const before = { ch: blank, x0: x, x1: own.x0 };
-    x = own.x1;
-    return blank === "" ? [own] : [before, own];
-  });
-  if (!runsLeft(l.text)) return glyphs;
-  const { left, right } = letterCounts(l.text);
-  return inOrder(glyphs, left > right);
-}
-const textOf = (l: LineInfo): string =>
-  (runsLeft(l.text) ? readIn(l).map((g) => g.ch).join("") : l.text).trim();
-
-/** The visible lines of a page's characters, in the order the converter wrote them. */
-function visibleLines(chars: Chars, node: PageNode) {
-  const placed = placedChars(chars, { ...displaySize(node), rotate: node.rotate });
-  return linesDrawnApart(chars, placed, new Map())
-    .filter((l) => !l.invisible && l.text.trim() !== "")
-    .map((l) => ({ l, first: l.chars.toSorted(asDrawn)[0] }))
-    .sort((a, b) => (a.first === undefined || b.first === undefined ? 0 : asDrawn(a.first, b.first)))
-    .map(({ l }) => l);
-}
+const shownOf = (node: PageNode): ShownPage => ({ ...displaySize(node), rotate: node.rotate });
 
 /** A page's visible lines alone, as drawnPage gives them: their words, and where each stands as a share of its height. */
-export interface LinedPage {
+export interface LinedPage extends PageLines {
   /** From 1. */
   readonly page: number;
-  readonly lines: readonly string[];
-  readonly feet: readonly number[];
-  readonly tops: readonly number[];
   /** Its height in points. */
   readonly high: number;
 }
 
-export async function linedPage(
-  engine: EngineDoc,
-  node: PageNode,
-  index: number,
-): Promise<LinedPage> {
-  const { h } = displaySize(node);
-  const lines = visibleLines(await engine.chars(index), node);
-  return {
-    page: index + 1,
-    lines: lines.map(textOf),
-    feet: lines.map((l) => l.rect.bottom / h),
-    tops: lines.map((l) => l.rect.top / h),
-    high: h,
-  };
+/** Worked out where the engine reads the page's characters, where it can: they are many times what is asked of them. */
+export async function linedPage(engine: EngineDoc, node: PageNode, index: number): Promise<LinedPage> {
+  const shown = shownOf(node);
+  const { lines, feet, tops } = (await engine.lined?.(index, shown)) ?? pageLines(await engine.chars(index), shown);
+  return { page: index + 1, lines, feet, tops, high: shown.h };
 }
 
 /** One page's facts. */
@@ -129,7 +86,7 @@ export async function drawnPage(
   const { w, h } = displaySize(node);
   const chars = await engine.chars(index);
   const objects = await engine.objects(index);
-  const lines = visibleLines(chars, node).map((l, order) => ({
+  const lines = visibleLines(chars, shownOf(node)).map((l, order) => ({
     text: textOf(l),
     rect: l.rect,
     base: l.base,

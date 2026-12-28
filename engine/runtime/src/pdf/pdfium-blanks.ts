@@ -120,11 +120,27 @@ function piecesOf(line: readonly Pair[]): Pair[][] {
   return out;
 }
 
+/** Whether PDFium generated a character between two neighbours on one line: on most pages it did so at lines' ends alone. */
+function anyOnLine(glyphs: readonly Glyph[]): boolean {
+  let last: Glyph | null = null;
+  let [shared, generated] = [false, false];
+  for (const g of glyphs) {
+    if (g.generated) generated = true;
+    if (g.generated || isBlank(g)) continue;
+    const one = ofOneGlyph(last, g);
+    if (!one && generated && last !== null && gapOf(last, g, shared) !== null) return true;
+    [last, shared, generated] = [g, one, false];
+  }
+  return false;
+}
+
 /** The characters PDFium generated inside a word, by index. */
 export function blanksInWords(glyphs: readonly Glyph[]): Set<number> {
+  if (!anyOnLine(glyphs)) return new Set();
   const most = glyphs.some((g) => !g.generated && isBlank(g)) ? SET_APART_DRAWN : SET_APART;
   return new Set(
     linesOf(glyphs).flatMap((line) => {
+      if (line.every((p) => p.generated.length === 0)) return [];
       const ofLine = setApart(line, most) ?? 0;
       return piecesOf(line).flatMap((piece) => {
         const apart = setApart(piece, most) ?? ofLine;

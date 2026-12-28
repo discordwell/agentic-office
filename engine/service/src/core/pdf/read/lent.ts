@@ -5,7 +5,8 @@
 // numbers here. Only a caller that names the other file gets this (reuse.ts has the file a save was built on).
 import type { ObjRef } from "@agentic-office/types";
 import { PDF_NULL, dictOf, type ObjectDoc, type PdfDict, type PdfValue } from "../objects/index.ts";
-import { fontNamed, fontRefs } from "./fonts.ts";
+import { fontNamed } from "./font-name.ts";
+import { fontRefs } from "./fonts.ts";
 import type { LineInfo } from "./lines.ts";
 import type { PageRead } from "./page-read.ts";
 import { contentStreams, type PageNode } from "./pages.ts";
