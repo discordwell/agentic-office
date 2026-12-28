@@ -6,3 +6,5 @@ export type * from "./types.ts";
 export type * from "./book/types.ts";
 export type * from "./deck/types.ts";
 export type * from "./pdf/types.ts";
+export type * from "./make/types.ts";
+export type * from "./check/types.ts";

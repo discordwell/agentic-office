@@ -1,0 +1,78 @@
+// What a program gets of `check`: what a file still holds that a person would want to know before it leaves the house, as
+// data and without advice, and, held against the file as it was, what a change lost or broke.
+import type { Format, Reason } from "../types.ts";
+
+interface HeldBase {
+  /** How many of it there are: tracked changes of one author, rows of one run. */
+  readonly count: number;
+  /** The lines it stands on, as `read` names them, in the file's order; none for what stands on no line. */
+  readonly lines: readonly string[];
+  /** The same in a sentence, for a person or a model. */
+  readonly said: string;
+}
+
+/** One thing that a file holds beside what a reader sees of it, or that is still open in it. */
+export type Held =
+  /** The tracked changes of one author that nobody has decided yet. */
+  | (HeldBase & { readonly kind: "tracked"; readonly author: string })
+  /** A comment with its answers, or a note on a cell or a page. `settled`: somebody marked it as done. */
+  | (HeldBase & {
+      readonly kind: "comment";
+      readonly author: string;
+      /** As the file has it, "2027-05-04T09:00:00Z"; "" where it has none. */
+      readonly date: string;
+      readonly text: string;
+      readonly settled: boolean;
+      readonly answers: number;
+    })
+  /**
+   * A place to fill in that nobody has filled, by its name: a field that shows its hint or nothing, a merge field, or a
+   * mark that people type. `mark` is it as it stands: "[Client]", "«Client»", "……".
+   */
+  | (HeldBase & { readonly kind: "open_place"; readonly name: string; readonly place: PlaceKind; readonly mark: string })
+  /** What does not show: `text` is its words, or the name of a sheet. `cells`: "5:7", "C:C". */
+  | (HeldBase & {
+      readonly kind: "hidden";
+      readonly what: "words" | "sheet" | "rows" | "columns" | "slide" | "shape" | "layer";
+      readonly text: string;
+      readonly cells?: string;
+    })
+  /** A person or a firm that the file names outside its text. */
+  | (HeldBase & {
+      readonly kind: "name";
+      readonly name: string;
+      readonly as: "author" | "last_saved_by" | "manager" | "company" | "change_author" | "comment_author" | "person";
+    })
+  /** Words about the file that a reader finds in its properties: its title, its subject, one of the house's own. */
+  | (HeldBase & { readonly kind: "property"; readonly name: string; readonly value: string })
+  /** A place on somebody's disk or in their network that the file names: its template, a picture, an earlier name. */
+  | (HeldBase & {
+      readonly kind: "path";
+      readonly path: string;
+      readonly as: "link" | "picture" | "template" | "data" | "workbook" | "earlier_name" | "other";
+    })
+  /** Words, or a picture, that somebody took out and that the file's bytes still hold. */
+  | (HeldBase & { readonly kind: "left_in_file"; readonly text: string; readonly in: string });
+
+export type HeldKind = Held["kind"];
+/** What a place to fill in is: a content control or older form field, a merge field, or a mark typed as words. */
+export type PlaceKind = "field" | "merge" | "typed";
+
+/** What a rule of ao finds in a file held against the file as it was. */
+export interface Found extends Reason {
+  /** The line it is about, as `read` names it; null for the whole file, or where it is of no one line. */
+  readonly line: string | null;
+}
+
+export interface CheckOptions {
+  /** The file as it was. With it `found` says what was lost, broken or left behind since. */
+  readonly against?: Uint8Array;
+}
+
+export interface Checked {
+  readonly ok: true;
+  readonly format: Format;
+  readonly holds: readonly Held[];
+  /** The worst first; empty where no `against` was given. */
+  readonly found: readonly Found[];
+}
