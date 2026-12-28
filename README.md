@@ -985,8 +985,13 @@ no file: the refusal has the code `words_lost` or `words_misplaced`, and the wor
 
 `{ base: after, theirs: before, now }` takes back what was done between `before` and `after`, all of it or `only` some,
 days later too. A slide copied from another deck brings its pictures, layout, master, theme and packed fonts, and takes
-them along when it is taken back. Where both sides put in a slide or a box under one number, that of `now` keeps it, and
-`moved` says which one that of `theirs` has in the file: `[{ slideId: 259, shape: null, to: { slideId: 260, shape: null } }]`.
+them along when it is taken back.
+
+`moved` is for a program that keeps places in a deck, as notes beside it: it names each slide and box of the older file
+that has another number in the newer one, with `to: null` for one that is gone, whose number something new may have by
+now. In `join`, `moved` goes from `now` to the file given back, as in `change`, and `movedFromTheirs` from `theirs` to it.
+Where both sides put in a slide under one number, that of `now` keeps it, and `movedFromTheirs` says which one that of
+`theirs` has: `[{ slideId: 259, shape: null, to: { slideId: 260, shape: null } }]`.
 
 What a program that wrote the whole file anew spells otherwise, as a place its layout gives or a theme's colour as a
 figure, is no change where the slide looks the same. What that program lost stays in the file and is named in `notes`.
