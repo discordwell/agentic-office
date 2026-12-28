@@ -1,6 +1,6 @@
 // What a program gets of a workbook it has as bytes: its lines as the folder writes them, and the same cells as data.
 import { expect, test } from "vitest";
-import { read, type BookReading, type ReadOptions } from "../index.ts";
+import { change, read, type BookReading, type ReadOptions } from "../index.ts";
 import { book, BOLD, DAY, MONEY, OPEN } from "../testing/book.ts";
 
 async function reading(file: Uint8Array, options: ReadOptions = {}): Promise<BookReading> {
@@ -87,4 +87,12 @@ test("a sheet says whether it is hidden, frozen and protected, and which cells i
   ]);
   expect(facts).toMatchObject({ macros: false, signed: false, locked: false, links: [], pivots: [] });
   expect(facts.refuses.map((r) => [r.code, r.cells])).toEqual([["protected_sheet", "Berths"]]);
+});
+
+test("a sheet of more rows than a call takes arguments is read and changed", async () => {
+  const file = book([{ name: "Log", rows: Array.from({ length: 130_000 }, (_, k) => [k]) }]);
+  const r = await reading(file, { part: "Log!A129999:A130000" });
+  expect(r.lines.map((l) => l.text)).toEqual(["A129999: 129998", "A130000: 129999"]);
+  const c = await change(file, [{ cell: "Log!A70000", value: 5 }], { author: "Mara" });
+  expect(c.ok && c.changes.map((x) => [x.line, x.now])).toEqual([["Log!A70000", "A70000: 5"]]);
 });

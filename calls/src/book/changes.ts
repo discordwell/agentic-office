@@ -40,13 +40,9 @@ const said = (c: CellModel, model: WorkbookModel): string => `${at(c)}: ${cellTe
 
 /** The line that shows a cell. */
 function lineShowing(layout: SheetLayout | undefined, row: number, col: number): string {
-  const cell = cellSaid(row, col);
-  if (layout === undefined || layout.entries.has(cell)) return cell;
+  if (layout === undefined) return cellSaid(row, col);
   const block = layout.blocks.find((b) => b.top <= row && row <= b.bottom && b.left <= col && col <= b.right);
-  if (block !== undefined) return `${row}:${row}`;
-  for (const e of layout.entries.values())
-    if (e.kind === "range" && !e.column && e.area.top <= row && row <= e.area.bottom && e.area.left <= col && col <= e.area.right) return e.key;
-  return cell;
+  return block === undefined ? layout.showing(row, col) : `${row}:${row}`;
 }
 
 /** A side's cells as data and as words. */
@@ -72,6 +68,7 @@ class Cells {
 
   /** A row's own line and its cells; null where the row has no line of its own. */
   rowLine(s: SheetModel, row: number): Laid | null {
+    if (this.layout(s)?.blocks.some((b) => b.top <= row && row <= b.bottom) !== true) return null;
     return this.#rows().get(`${s.name}!${row}`) ?? null;
   }
 
@@ -118,7 +115,7 @@ const NEW = { oldLine: null, oldCells: null } as const;
 
 /** Sheets put in, taken out, moved, renamed, hidden or set to print another way. */
 function sheetsChanged({ before, after }: Compared, pairs: readonly Pair[], was: Cells, now: Cells): Made[] {
-  const line = (side: InMemory, name: string): Laid | undefined => side.lines.find((l) => l.part === "sheets" && l.line === name);
+  const line = (side: InMemory, name: string): Laid | undefined => side.beside.find((l) => l.part === "sheets" && l.line === name);
   const words = (l: Laid | undefined): string => (l?.text ?? "").replace(/^\d+\. /u, "");
   const all = (s: SheetModel, of: Cells): BookCell[] => s.cells.rowNumbers().flatMap((row) => of.filled(s, row).map((c) => of.data(s, row, c.at.col)));
   const paired = new Set(pairs.map((p) => p.now.key));
@@ -388,8 +385,8 @@ function linesChanged({ before, after }: Compared, pairs: readonly Pair[]): Made
   const book = [...pairs.map((p) => p.now.name), null];
   for (const name of book) {
     const pair = name === null ? undefined : pairOf.get(name);
-    const old = before.lines.filter((l) => own(l) && l.sheet === (pair?.was.name ?? null));
-    const now = after.lines.filter((l) => own(l) && l.sheet === name);
+    const old = before.beside.filter((l) => own(l) && l.sheet === (pair?.was.name ?? null));
+    const now = after.beside.filter((l) => own(l) && l.sheet === name);
     const words = (l: Laid): string => (pair !== undefined ? carried(l.text, pair.moves) : inNames(l.text, pairs)).trim();
     const left = Map.groupBy(old, (l) => `${l.part}|${words(l)}`);
     const fresh = now.filter((l) => {

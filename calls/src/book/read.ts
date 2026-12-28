@@ -2,9 +2,10 @@ import type { ReadOptions, Refused } from "../types.ts";
 import { isPlace, meets, placeOf } from "./address.ts";
 import { cellOf, commentsOn } from "./cells.ts";
 import { factsOf, sheetSaid } from "./facts.ts";
-import { linesIn, type Laid } from "./lines.ts";
+import { saidOf, type Laid } from "./lines.ts";
 import { listSaid, listsOf } from "./lists.ts";
 import { bookIn } from "./open.ts";
+import { inMemory } from "./session.ts";
 import type { BookCell, BookLine, BookReading } from "./types.ts";
 
 const lineOf = ({ line, part, text, sheet, cells }: Laid): BookLine => ({ line, part, text, sheet, cells });
@@ -17,7 +18,8 @@ export async function readBook(file: Uint8Array, { part, find }: ReadOptions = {
   const { model } = book;
   const place = part === undefined ? null : placeOf(model, part);
   if (place !== null && !isPlace(place)) return { ok: false, refused: [{ edit: null, ...place }] };
-  const { lines, said } = linesIn(opened.file, book);
+  const { lines, layout } = inMemory(opened.file, book);
+  const said = saidOf(layout);
   const sought = find?.toLowerCase();
   const given = lines.filter((l) => {
     if (place !== null && l.sheet !== place.sheet.name) return false;

@@ -30,7 +30,7 @@ import { MemoryDoor } from "../door.ts";
 import { ENTROPY } from "../file.ts";
 import type { OpenFile } from "../open.ts";
 import { calculator } from "./calculator.ts";
-import { linesIn, type Laid } from "./lines.ts";
+import { linesBeside, linesOf, type Laid } from "./lines.ts";
 import { bookIn, type Book } from "./open.ts";
 
 const NAME = "file.xlsx";
@@ -41,12 +41,28 @@ export interface InMemory {
   readonly file: OpenFile;
   readonly book: Book;
   readonly layout: WorkbookLayout;
+  /** Every line, made as they are first asked for. */
   readonly lines: readonly Laid[];
+  /** Those that say nothing of a cell's value or look. */
+  readonly beside: readonly Laid[];
 }
 
 /** A file's workbook laid out, once for as long as the file is held. */
 export const inMemory = (file: OpenFile, book: Book): InMemory =>
-  file.held("workbook layout", () => ({ file, book, layout: layoutOf(NAME, book), lines: linesIn(file, book).lines }));
+  file.held("workbook layout", () => {
+    const layout = layoutOf(NAME, book);
+    return {
+      file,
+      book,
+      layout,
+      get lines() {
+        return file.held("workbook lines", () => linesOf(layout));
+      },
+      get beside() {
+        return file.held("workbook lines beside", () => linesBeside(layout));
+      },
+    };
+  });
 
 /** A save whose file would not pass ao's own check of it: nothing is given back. */
 export class CheckFailed extends Error {}

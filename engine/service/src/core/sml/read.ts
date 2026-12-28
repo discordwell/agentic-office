@@ -21,12 +21,15 @@ import { hiddenFacts } from "./hidden.ts";
 import { lastSegment } from "./kept-kinds.ts";
 import { keptParts, reachAll } from "./kept.ts";
 import type { RefWorld } from "./kept-refs.ts";
+import type { ChartModel } from "./chart-model.ts";
 import type {
+  CellStore,
   Note,
   PaperFacts,
   PrintFacts,
   SheetKind,
   SheetModel,
+  StyleTable,
   TableModel,
   WorkbookModel,
 } from "./model.ts";
@@ -37,6 +40,7 @@ import { areaOf } from "./page-settings.ts";
 import { NO_PRINT, pageOf, paperOf, titleColsOf, titleRowsOf } from "./print.ts";
 import { EMPTY_DRAFT, readSheet, type SheetDraft } from "./sheet.ts";
 import { buildCells } from "./store.ts";
+import type { StylesRead } from "./styles.ts";
 import { readTable } from "./tables.ts";
 import { readWorkbookPart, type SheetEntry, type SheetKeys } from "./workbook.ts";
 import { attr } from "./xml.ts";
@@ -58,14 +62,19 @@ const refuse = (reason: PackageRefusal["reason"], detail: string): WorkbookRead 
   refusal: { reason, detail },
 });
 
-interface SheetRead {
-  readonly entry: SheetEntry;
+/** What the sheet's part and those it leads to hold: the same object for as long as they are the same. */
+interface SheetBody {
   readonly part: PartName | null;
   readonly kind: SheetKind;
   readonly draft: SheetDraft;
   readonly tables: readonly TableModel[];
   readonly notes: readonly Note[];
+  readonly charts: readonly ChartModel[];
   readonly page: Omit<PrintFacts, "titleRows" | "titleCols">;
+}
+interface SheetRead {
+  readonly entry: SheetEntry;
+  readonly body: SheetBody;
 }
 
 /** The sheet's part and kind; null for a sheet whose r:id names no relationship (model.ts, SheetModel.part). */
@@ -94,20 +103,15 @@ function readOne(
   if (at === null)
     return {
       entry,
-      part: null,
-      kind: "macrosheet",
-      draft: EMPTY_DRAFT,
-      tables: [],
-      notes: [],
-      page: NO_PRINT,
+      body: { part: null, kind: "macrosheet", draft: EMPTY_DRAFT, tables: [], notes: [], charts: [], page: NO_PRINT },
     };
   if (typeof at === "string") return { reason: "missing_part", detail: at };
-  const beside = [entry.key, at.kind, book.strings, book.dxfs, book.persons, date1904];
+  const beside = [entry.key, at.kind, book.strings, book.dxfs, book.persons, book.themed, date1904];
   const body = readOnce(doc, at.part, NONE_PAST, beside, () => {
     const r = bodyOf(doc, at, entry.key, book, date1904, meter);
     return "reason" in r ? { ok: false, refusal: r } : { ok: true, value: r };
   });
-  return body.ok ? { entry, ...body.value } : body.refusal;
+  return body.ok ? { entry, body: body.value } : body.refusal;
 }
 
 /** A sheet links to charts, tables and notes, and what it is read from is all of them. */
@@ -120,7 +124,7 @@ function bodyOf(
   book: BookParts,
   date1904: boolean,
   meter: WorkMeter,
-): Omit<SheetRead, "entry"> | PackageRefusal {
+): SheetBody | PackageRefusal {
   const t = tokensOf(doc, at.part, meter);
   if (!t.ok) return t.refusal;
   if (t.value === null)
@@ -161,6 +165,7 @@ function bodyOf(
     draft,
     tables,
     notes: mergeNotes(legacy, threaded),
+    charts: at.kind === "worksheet" ? readCharts(doc, at.part, book.themed) : [],
     page: pageOf(t.value),
   };
 }
@@ -174,10 +179,10 @@ function queryOf(doc: OpenDocument, table: PartName, meter: WorkMeter): string |
 /** OLE objects' and controls' anchors on their sheets, by the part key of the object. */
 function anchorsByPart(doc: OpenDocument, sheets: readonly SheetRead[]): Map<string, Area> {
   const out = new Map<string, Area>();
-  for (const s of sheets) {
-    if (s.part === null) continue;
-    const rels = relationshipsOf(doc, s.part);
-    for (const [id, area] of s.draft.anchors) {
+  for (const { body } of sheets) {
+    if (body.part === null) continue;
+    const rels = relationshipsOf(doc, body.part);
+    for (const [id, area] of body.draft.anchors) {
       const part = rels.find((r) => r.id === id)?.part;
       if (part != null) out.set(partKey(part), area);
     }
@@ -185,13 +190,35 @@ function anchorsByPart(doc: OpenDocument, sheets: readonly SheetRead[]): Map<str
   return out;
 }
 
-function* xfsInTabOrder(sheets: readonly SheetModel[]): Iterable<XfIndex> {
-  for (const s of sheets)
-    for (const r of s.cells.rowNumbers()) for (const c of s.cells.row(r)) yield c.xf;
+/** The xfs of a sheet's cells in the order they are first used, each with how many cells have it. */
+const xfsOf = (cells: CellStore): ReadonlyMap<XfIndex, number> =>
+  once(cells, "xfs", [], () => {
+    const out = new Map<XfIndex, number>();
+    for (const r of cells.rowNumbers()) for (const c of cells.row(r)) out.set(c.xf, (out.get(c.xf) ?? 0) + 1);
+    return out;
+  });
+
+/** The style table with the classes the sheets use: the same object while they use the same as often. */
+function stylesUsed(styles: StylesRead, sheets: readonly SheetModel[]): StyleTable {
+  const used = new Map<XfIndex, number>();
+  for (const s of sheets) for (const [xf, n] of xfsOf(s.cells)) used.set(xf, (used.get(xf) ?? 0) + n);
+  return once(styles, "table", [[...used].join(" ")], () => styleTable(styles, used));
 }
 
-/** `keys`: numbers for its sheets by their names, in place of the file's own. */
-export function readWorkbook(doc: OpenDocument, meter: WorkMeter = workMeter(), keys: SheetKeys | null = null): WorkbookRead {
+const READ = new WeakMap<OpenDocument, WorkbookRead>();
+
+/**
+ * A document never changes, so it is read once. A caller that counts the work (`meter`) has it read anew, and so has one
+ * that gives numbers for its sheets by their names in place of the file's own (`keys`).
+ */
+export function readWorkbook(doc: OpenDocument, meter?: WorkMeter, keys: SheetKeys | null = null): WorkbookRead {
+  if (meter !== undefined || keys !== null) return readAnew(doc, meter ?? workMeter(), keys);
+  const read = READ.get(doc) ?? readAnew(doc, workMeter(), null);
+  READ.set(doc, read);
+  return read;
+}
+
+function readAnew(doc: OpenDocument, meter: WorkMeter, keys: SheetKeys | null): WorkbookRead {
   if (packageKind(doc) !== "spreadsheet")
     return refuse("unsupported_main_part", "the package is not a workbook");
   const main = mainDocumentPart(doc);
@@ -212,10 +239,10 @@ export function readWorkbook(doc: OpenDocument, meter: WorkMeter = workMeter(), 
   const names = sheetNames(book.sheets);
   const named = JSON.stringify(book.sheets.map((s) => [s.name, s.key]));
   const defined = definedNames(book.names, book.sheets, names);
-  const tables = sheets.flatMap((s) => s.tables);
+  const tables = sheets.flatMap((s) => s.body.tables);
   const world: RefWorld = { names, order: book.sheets.map((s) => s.key), defined, tables };
   const placed = sheets.flatMap((s) =>
-    s.part === null ? [] : [{ part: s.part, key: s.entry.key }],
+    s.body.part === null ? [] : [{ part: s.body.part, key: s.entry.key }],
   );
   const sheetParts = new Map(placed.map((s) => [partKey(s.part), s.key] as const));
   const modeled = new Set(
@@ -234,20 +261,25 @@ export function readWorkbook(doc: OpenDocument, meter: WorkMeter = workMeter(), 
     sheetName: (key: SheetKey) => byKey.get(key) ?? String(key),
     meter,
   });
-  const models = sheets.map((s): SheetModel => {
+  const models = sheets.map(({ entry, body }): SheetModel => {
     const pivots = kept
       .filter((k) => k.kind === "pivot_table")
-      .flatMap((k) => k.occupies.filter((o) => o.sheet === s.entry.key).map((o) => o.range));
-    const built = once(s.draft, "cells", [parts.value.dynamic, named, JSON.stringify(pivots)], () =>
-      buildCells(s.entry.key, s.draft.raw, names, parts.value.dynamic, pivots),
+      .flatMap((k) => k.occupies.filter((o) => o.sheet === entry.key).map((o) => o.range));
+    const d = body.draft;
+    const built = once(d, "cells", [parts.value.dynamic, named, JSON.stringify(pivots)], () =>
+      buildCells(entry.key, d.raw, names, parts.value.dynamic, pivots),
     );
-    const d = s.draft;
-    return {
-      key: s.entry.key,
-      name: s.entry.name,
-      part: s.part,
-      kind: s.kind,
-      state: s.entry.state,
+    const titles = {
+      titleRows: titleRowsOf(defined, entry.key),
+      titleCols: titleColsOf(defined, entry.key),
+      area: areaOf(defined, entry.key),
+    };
+    return once(body, "model", [built, entry.key, entry.name, entry.state, JSON.stringify(titles)], () => ({
+      key: entry.key,
+      name: entry.name,
+      part: body.part,
+      kind: body.kind,
+      state: entry.state,
       protected: d.protected,
       used: built.used,
       frozen: d.frozen,
@@ -260,24 +292,24 @@ export function readWorkbook(doc: OpenDocument, meter: WorkMeter = workMeter(), 
       cols: d.cols,
       fitted: d.fitted,
       merges: d.merges,
-      tables: s.tables,
+      tables: body.tables,
       validations: d.validations,
       conditional: d.conditional,
       hyperlinks: d.hyperlinks,
       autoFilter: d.autoFilter,
-      notes: s.notes,
+      notes: body.notes,
       ext: d.ext,
-      charts: s.part === null || s.kind !== "worksheet" ? [] : readCharts(doc, s.part),
+      charts: body.charts,
       print: {
-        ...s.page,
-        titleRows: titleRowsOf(defined, s.entry.key),
-        titleCols: titleColsOf(defined, s.entry.key),
-        page: { ...s.page.page, area: areaOf(defined, s.entry.key) },
+        ...body.page,
+        titleRows: titles.titleRows,
+        titleCols: titles.titleCols,
+        page: { ...body.page.page, area: titles.area },
       },
-      paper: paperOf(s.page.page),
-    };
+      paper: paperOf(body.page.page),
+    }));
   });
-  const styles = styleTable(parts.value.styles, xfsInTabOrder(models));
+  const styles = stylesUsed(parts.value.styles, models);
   const hidden = hiddenFacts({
     sheets: models,
     styles,

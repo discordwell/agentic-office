@@ -174,9 +174,9 @@ export function openedBefore(bytes: Uint8Array, limits: OpenLimits, accept: read
 /**
  * Opens a package under the limits, if its main part is of a kind in accept. Every entry is inflated once and
  * checked against its CRC, every XML part is decoded and its prolog scanned, and the parts that open must read
- * are tokenized: the content types, the relationships, the main part, and for Word every XML part. A Word
- * file's same bytes asked for again, as each check of a save asks, are the document they opened as; what was refused is
- * opened anew, and so is what a caller counts the work of (`meter`). `before`: the parts a caller has read.
+ * are tokenized: the content types, the relationships, the main part, and for Word every XML part. The same bytes of a
+ * Word file or a workbook asked for again, as each check of a save asks, are the document they opened as; what was
+ * refused is opened anew, and so is what a caller counts the work of (`meter`). `before`: the parts a caller has read.
  */
 export function openPackage(
   bytes: Uint8Array,
@@ -190,7 +190,7 @@ export function openPackage(
   // The document keeps views into these bytes, so it owns a copy and stays a value whatever the caller does next.
   const own = new Uint8Array(bytes);
   const opened = openedAnew(own, limits, accept, meter ?? workMeter(), before ?? (() => null));
-  if (meter === undefined && opened.ok && TOKENIZED_AT_OPEN.has(model(opened.doc).kind)) {
+  if (meter === undefined && opened.ok && model(opened.doc).kind !== "presentation") {
     OWNED.set(opened.doc, own);
     last = [new WeakRef(opened.doc), ...last].slice(0, LAST);
   }

@@ -74,17 +74,18 @@ function writtenFor(cell: CellModel, row: number): string | null {
   return moved === null ? null : `=${shownFormula(moved.text)}`;
 }
 
-/** The column's group over its data rows: the longest run of its most used relative form, or null. `entries` are
- * the data rows that hold something and are no section heading; only they can break the run. */
+/** The column's group over its data rows: the longest run of its most used relative form, or null. `entries` of `data`
+ * are the data rows that hold something and are no section heading; only they can break the run. */
 export function columnGroup(
   sheet: SheetKey,
   store: CellStore,
   col: number,
   rows: Rows,
-  entries: ReadonlySet<number>,
+  data: { readonly entries: ReadonlySet<number> },
 ): FormulaGroup | null {
   const relative = formsByUse(store, col, rows)[0];
   if (relative === undefined) return null;
+  const { entries } = data;
   const run = longestRun(store, col, rows, relative);
   if (run === null) return null;
   const master = store.get(run.first, col) as CellModel;

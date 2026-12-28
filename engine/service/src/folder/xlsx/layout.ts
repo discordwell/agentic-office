@@ -5,6 +5,7 @@
 import type { OpenDocument } from "@agentic-office/contracts";
 import type { GuideForm } from "@agentic-office/contracts/folder";
 import { DEFAULT_LIMITS, openPackage } from "../../core/index.ts";
+import { later } from "../../core/later.ts";
 import {
   bookText,
   chartsLayout,
@@ -58,26 +59,54 @@ export function modelOf(
   return { doc: opened.doc, model: read.model };
 }
 
+/** The folder of an opened workbook: each file's text, and what a sheet, the looks and the charts are laid out as, is made as it is first asked for. */
 export function layoutOf(
   name: string,
   opened: { readonly doc: OpenDocument; readonly model: WorkbookModel },
   guide?: GuideForm,
 ): WorkbookLayout {
   const { model } = opened;
-  const book = sheetLinesOf(model);
-  const drawings = drawingsOf(opened.doc, model);
-  const sheets = new Map(
-    model.sheets.map((s) => [sheetPath(s.name), sheetLayout(model, s, drawings)] as const),
+  const book = later(() => sheetLinesOf(model));
+  const drawings = later(() => drawingsOf(opened.doc, model));
+  const sheets = later(() => new Map(model.sheets.map((s) => [sheetPath(s.name), sheetLayout(model, s, drawings())] as const)));
+  const looks = later(() => looksLayout(model));
+  const charts = later(() => chartsLayout(model, guide));
+  const file = (editable: boolean, text: () => string): LaidFile => {
+    const made = later(text);
+    return {
+      get text() {
+        return made();
+      },
+      editable,
+    };
+  };
+  const files = later(
+    () =>
+      new Map<string, LaidFile>([
+        ["README.md", file(false, () => `${xlsxGuide(name, model, guide)}\n`)],
+        ["book.md", file(true, () => bookText(name, book()))],
+        ["names.md", file(false, () => namesText(model))],
+        ["format.md", file(true, () => looks().text)],
+        ["charts.md", file(true, () => charts().text)],
+        ...[...sheets()].map(([path, s]) => [path, file(true, () => s.text)] as const),
+      ]),
   );
-  const looks = looksLayout(model);
-  const charts = chartsLayout(model, guide);
-  const files = new Map<string, LaidFile>([
-    ["README.md", { text: `${xlsxGuide(name, model, guide)}\n`, editable: false }],
-    ["book.md", { text: bookText(name, book), editable: true }],
-    ["names.md", { text: namesText(model), editable: false }],
-    ["format.md", { text: looks.text, editable: true }],
-    ["charts.md", { text: charts.text, editable: true }],
-    ...[...sheets].map(([path, s]) => [path, { text: s.text, editable: true }] as const),
-  ]);
-  return { ...opened, book, sheets, looks, charts, files };
+  return {
+    ...opened,
+    get book() {
+      return book();
+    },
+    get sheets() {
+      return sheets();
+    },
+    get looks() {
+      return looks();
+    },
+    get charts() {
+      return charts();
+    },
+    get files() {
+      return files();
+    },
+  };
 }

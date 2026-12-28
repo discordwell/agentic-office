@@ -1,11 +1,10 @@
 // A workbook's lines as its folder writes them, each with its name: the address of its cells, or what it is and the
 // address, "looks:Hires!A1:E1". A sheet's name holds no ":", so no name is two lines'.
-import { chartsLayout, drawingsOf, looksLayout, namesText, sheetLayout, sheetLinesOf, bookText, type LooksLayout, type SheetLayout } from "@agentic-office/service/ao/xlsx";
+import { besideLines, bookText, namesText, rulesLayout, sheetFacts, type LooksLayout, type SheetLayout } from "@agentic-office/service/ao/xlsx";
 import type { SheetModel, WorkbookModel } from "@agentic-office/service/core/sml";
+import type { WorkbookLayout } from "@agentic-office/service/folder/xlsx";
 import { parseA1, type Area } from "@agentic-office/types";
 import { addressOf, cellSaid, cellsSaid } from "./address.ts";
-import type { OpenFile } from "../open.ts";
-import type { Book } from "./open.ts";
 import { sentence } from "./said.ts";
 import type { BookLine, BookPart } from "./types.ts";
 
@@ -42,11 +41,10 @@ function nameOf(sheet: string, e: Placed): string {
   return addressOf(sheet, cellsSaid(areaOf(e)));
 }
 
-/** A sheet's lines of cells, and what its `#` lines say of it. */
-export function sheetLines(layout: SheetLayout): { readonly lines: Laid[]; readonly said: string[] } {
+/** A sheet's lines of cells. */
+function sheetLines(layout: SheetLayout): Laid[] {
   const { name } = layout;
   const lines: Laid[] = [];
-  const said: string[] = [];
   const entries = new Map([...layout.entries.values()].map((e) => [e.line, e] as const));
   const blocks = new Map(layout.blocks.map((b) => [cellsSaid(b), b] as const));
   let right = 0;
@@ -65,10 +63,17 @@ export function sheetLines(layout: SheetLayout): { readonly lines: Laid[]; reado
     if (head !== undefined && block !== undefined) {
       right = block.right;
       lines.push({ ...base, line: `list:${addressOf(name, head)}`, cells: head, key: "", areas: [block] });
-    } else if (at > 0 && text.startsWith("# ")) said.push(sentence(text.slice(2)));
+    }
   }
-  return { lines, said };
+  return lines;
 }
+
+/** The lines of a sheet's comments and links, which `sheetLines` has among its cells. */
+const besideIn = (sheet: SheetModel): Laid[] =>
+  besideLines(sheet).map(({ text, entry }, at) => {
+    const area = areaOf(entry);
+    return { line: nameOf(sheet.name, entry), part: "cells", text, sheet: sheet.name, cells: cellsSaid(area), file: "sheet", at, key: entry.key, areas: [area] };
+  });
 
 const areasIn = (range: string): Area[] =>
   range.split(" ").flatMap((r) => {
@@ -97,16 +102,16 @@ function lookLines(looks: LooksLayout): Laid[] {
   ].toSorted((a, b) => a.at - b.at);
 }
 
-function chartLines(model: WorkbookModel): Laid[] {
-  return [...chartsLayout(model).lines.values()].map((c) => {
+function chartLines(layout: WorkbookLayout): Laid[] {
+  return [...layout.charts.lines.values()].map((c) => {
     const on = /\bat ([A-Z]+\d+(?::[A-Z]+\d+)?)/u.exec(c.text)?.[1] ?? null;
     return { line: `charts:${addressOf(c.sheet, String(c.n))}`, part: "charts", text: c.text, sheet: c.sheet, cells: on, file: "charts.md", at: c.line - 1, key: c.key, areas: on === null ? [] : areasIn(on) };
   });
 }
 
-function bookLines(name: string, model: WorkbookModel): Laid[] {
-  const texts = bookText(name, sheetLinesOf(model)).split("\n");
-  return model.sheets.map((s, k) => {
+function bookLines(layout: WorkbookLayout): Laid[] {
+  const texts = bookText("", layout.book).split("\n");
+  return layout.model.sheets.map((s, k) => {
     const at = texts.findIndex((t) => t.startsWith(`${k + 1}. `));
     return { line: s.name, part: "sheets", text: texts[at] ?? "", sheet: s.name, cells: null, file: "book.md", at, key: String(k + 1), areas: [] };
   });
@@ -123,28 +128,24 @@ function nameLines(model: WorkbookModel): Laid[] {
     });
 }
 
-/** A held workbook's lines, made once for as long as it is held. */
-export const linesIn = (file: OpenFile, book: Book): Lines => file.held("workbook lines", () => linesOf(book));
+/** Every line in the order of the book: each sheet's place, their cells, the looks, rules and charts, and the names. */
+export const linesOf = (layout: WorkbookLayout): Laid[] => [
+  ...bookLines(layout),
+  ...[...layout.sheets.values()].flatMap(sheetLines),
+  ...lookLines(layout.looks),
+  ...chartLines(layout),
+  ...nameLines(layout.model),
+];
 
-export interface Lines {
-  readonly lines: readonly Laid[];
-  /** What ao says of each sheet, by its name. */
-  readonly said: ReadonlyMap<string, readonly string[]>;
-}
+/** Those that say nothing of a cell's value or look, in the same order. */
+export const linesBeside = (layout: WorkbookLayout): Laid[] => [
+  ...bookLines(layout),
+  ...layout.model.sheets.flatMap(besideIn),
+  ...lookLines(rulesLayout(layout.model)),
+  ...chartLines(layout),
+  ...nameLines(layout.model),
+];
 
-/** The lines of the sheets asked, their cells first, in the order of the book. */
-export function linesOf({ doc, model }: Book, sheets: readonly SheetModel[] = model.sheets, whole = true): Lines {
-  const drawings = drawingsOf(doc, model);
-  const cells = sheets.map((s) => [s.name, sheetLines(sheetLayout(model, s, drawings))] as const);
-  const on = new Set(sheets.map((s) => s.name));
-  const others = [...lookLines(looksLayout(model)), ...chartLines(model)].filter((l) => l.sheet !== null && on.has(l.sheet));
-  return {
-    lines: [
-      ...(whole ? bookLines("", model) : bookLines("", model).filter((l) => on.has(l.line))),
-      ...cells.flatMap(([, c]) => c.lines),
-      ...others,
-      ...(whole ? nameLines(model) : []),
-    ],
-    said: new Map(cells.map(([name, c]) => [name, c.said])),
-  };
-}
+/** What ao says of each sheet, by its name. */
+export const saidOf = ({ model, sheets }: WorkbookLayout): ReadonlyMap<string, readonly string[]> =>
+  new Map([...sheets.values()].flatMap((l) => model.sheets.filter((s) => s.name === l.name).map((s) => [s.name, sheetFacts(l, s).map((t) => sentence(t.slice(2)))] as const)));

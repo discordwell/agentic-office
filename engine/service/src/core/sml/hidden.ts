@@ -5,6 +5,7 @@
 import type { HiddenFact } from "@agentic-office/contracts";
 import type { CellAt } from "@agentic-office/types";
 import type { KeptPart, LineProps, SheetModel, StyleTable } from "./model.ts";
+import { once } from "./once.ts";
 
 function hiddenLines(lines: ReadonlyMap<number, LineProps>, from: number, to: number): number[] {
   const out: number[] = [];
@@ -63,7 +64,7 @@ export interface HiddenInput {
 }
 
 export function hiddenFacts(input: HiddenInput): HiddenFact[] {
-  const out = input.sheets.flatMap((s) => sheetFacts(s, input.styles));
+  const out = input.sheets.flatMap((s) => once(s, "hidden", [input.styles], () => sheetFacts(s, input.styles)));
   for (const n of input.names)
     if (n.hidden && n.builtin === null && !n.name.toLowerCase().startsWith("_xlnm."))
       out.push({ kind: "hidden_name", name: n.name });

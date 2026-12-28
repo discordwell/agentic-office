@@ -8,6 +8,7 @@ import { columnLetters, formatA1, type Area } from "@agentic-office/types";
 import type { CellModel, Hyperlink, SheetModel, WorkbookModel } from "../../core/sml/index.ts";
 import { blocksOf, filled, looseLooks, type Block } from "./blocks.ts";
 import { formLines } from "./column-forms.ts";
+import { later } from "../../core/later.ts";
 import { factLines } from "./facts.ts";
 import { listsSaid } from "./side-lists.ts";
 import { ARROW, cellText, escaped } from "./text.ts";
@@ -50,6 +51,8 @@ export interface SheetLayout {
   /** The `#` lines, which a save leaves as they are. */
   readonly facts: readonly string[];
   readonly merges: readonly Area[];
+  /** The key of the line that shows a cell, but for a row's, "5:5": its own address, or that of the range it is one of. */
+  showing(row: number, col: number): string;
 }
 
 /** The layout of a sheet the file does not have yet, or of an empty one. */
@@ -61,6 +64,7 @@ export const emptyLayout = (name: string): SheetLayout => ({
   loose: new Map(),
   facts: [],
   merges: [],
+  showing: cellKey,
 });
 
 export const cellKey = (row: number, col: number): string => `${columnLetters(col)}${row}`;
@@ -266,9 +270,8 @@ function looseLines(
   model: WorkbookModel,
   sheet: SheetModel,
   rows: readonly number[],
-  above: Block | undefined,
+  runs: ReadonlyMap<string, Area>,
 ): void {
-  const runs = runsOf(sheet, new Set(rows), rows, above);
   const inRun = new Set<string>();
   for (const a of runs.values())
     for (let r = a.top; r <= a.bottom; r++)
@@ -315,41 +318,117 @@ function headLine(sheet: SheetModel): string {
   return `# ${sheet.name}: ${used}`;
 }
 
+/** The rows of a sheet as its file has them, from the top: those outside blocks, and each block. */
+type Stretch =
+  | { readonly kind: "loose"; readonly rows: readonly number[]; readonly runs: () => ReadonlyMap<string, Area> }
+  /** `after`: the rows between it and the next block, which its header may head too. */
+  | { readonly kind: "block"; readonly block: Block; readonly after: readonly number[] };
+
+function stretchesOf(sheet: SheetModel, blocks: readonly Block[]): Stretch[] {
+  const rows = sheet.kind === "worksheet" ? sheet.cells.rowNumbers() : [];
+  const beside = besideRows(sheet);
+  const all = beside.length === 0 ? rows : [...new Set([...rows, ...beside])].toSorted((a, b) => a - b);
+  const out: Stretch[] = [];
+  let k = 0;
+  const to = (row: number): readonly number[] => {
+    const from = k;
+    while (k < all.length && (all[k] ?? 0) < row) k++;
+    return all.slice(from, k);
+  };
+  const loose = (own: readonly number[], above: Block | undefined): void => {
+    if (own.length > 0) out.push({ kind: "loose", rows: own, runs: later(() => runsOf(sheet, new Set(own), own, above)) });
+  };
+  let above: Block | undefined;
+  let between = to(blocks[0]?.top ?? Infinity);
+  for (const [n, block] of blocks.entries()) {
+    loose(between, above);
+    to(block.bottom + 1);
+    between = to(blocks[n + 1]?.top ?? Infinity);
+    out.push({ kind: "block", block, after: between });
+    above = block;
+  }
+  loose(between, above);
+  return out;
+}
+
+/** The rows with a line beside a cell: a note's, or a link's. */
+const besideRows = (sheet: SheetModel): number[] => [
+  ...sheet.notes.map((n) => n.at.row),
+  ...linksOf(sheet).slice(0, LINKS).map((h) => h.at.top),
+];
+
+/** The lines of a sheet's notes and links, as its file has them among its rows. */
+export function besideLines(sheet: SheetModel): readonly { readonly text: string; readonly entry: Placed }[] {
+  const o: Out = { lines: [], entries: [] };
+  for (const row of [...new Set(besideRows(sheet))].toSorted((a, b) => a - b)) {
+    noteLines(o, sheet, row);
+    linkLines(o, sheet, row);
+  }
+  return o.entries.map((entry, k) => ({ text: o.lines[k] ?? "", entry }));
+}
+
+/** What the `#` lines of a sheet's file say of it, but for the first. */
+export function sheetFacts(layout: SheetLayout, sheet: SheetModel): string[] {
+  const blocks = stretchesOf(sheet, layout.blocks).flatMap((s) =>
+    s.kind === "loose" ? [] : [...listsSaid(s.block.lists, s.block.bottom), ...formLines(sheet, s.block, s.after)],
+  );
+  return [...layout.facts.slice(1), ...blocks].filter((l) => l.startsWith("# "));
+}
+
+/** The sheet's file: its blocks, its `#` lines and its text are each made as they are first asked for. */
 export function sheetLayout(
   model: WorkbookModel,
   sheet: SheetModel,
   drawings: ReadonlyMap<string, string>,
 ): SheetLayout {
-  const blocks = blocksOf(sheet, model);
-  const facts = [headLine(sheet), ...factLines(model, sheet, drawings), ...linksPast(sheet)];
-  const o: Out = { lines: [...facts], entries: [] };
-  const rows = sheet.kind === "worksheet" ? sheet.cells.rowNumbers() : [];
-  const beside = [...sheet.notes.map((n) => n.at.row), ...linksOf(sheet).slice(0, LINKS).map((h) => h.at.top)];
-  const all = [...new Set([...rows, ...beside])].toSorted((a, b) => a - b);
-  let loose: number[] = [];
-  const outside: number[] = [];
-  const flush = (above: Block | undefined): void => {
-    looseLines(o, model, sheet, loose, above);
-    outside.push(...loose);
-    loose = [];
-  };
-  let k = 0;
-  for (const [n, b] of blocks.entries()) {
-    while (k < all.length && (all[k] ?? 0) < b.top) loose.push(all[k++] ?? 0);
-    flush(blocks[n - 1]);
-    const next = blocks[n + 1]?.top ?? Infinity;
-    blockLines(o, model, sheet, b, all.filter((row) => row > b.bottom && row < next));
-    while (k < all.length && (all[k] ?? 0) <= b.bottom) k++;
-  }
-  loose.push(...all.slice(k));
-  flush(blocks.at(-1));
+  const blocks = later(() => blocksOf(sheet, model));
+  const stretches = later(() => stretchesOf(sheet, blocks()));
+  const facts = later(() => [headLine(sheet), ...factLines(model, sheet, drawings), ...linksPast(sheet)]);
+  const written = later(() => {
+    const o: Out = { lines: [...facts()], entries: [] };
+    for (const s of stretches())
+      if (s.kind === "loose") looseLines(o, model, sheet, s.rows, s.runs());
+      else blockLines(o, model, sheet, s.block, s.after);
+    return { text: `${o.lines.join("\n")}\n`, entries: new Map(o.entries.map((e) => [e.key, e] as const)) };
+  });
+  const loose = later(() => looseLooks(sheet, stretches().flatMap((s) => (s.kind === "loose" ? s.rows : []))));
   return {
     name: sheet.name,
-    text: `${o.lines.join("\n")}\n`,
-    entries: new Map(o.entries.map((e) => [e.key, e] as const)),
-    blocks,
-    loose: looseLooks(sheet, outside),
-    facts,
+    get text() {
+      return written().text;
+    },
+    get entries() {
+      return written().entries;
+    },
+    get blocks() {
+      return blocks();
+    },
+    get loose() {
+      return loose();
+    },
+    get facts() {
+      return facts();
+    },
     merges: sheet.merges,
+    showing(row, col) {
+      const own = cellKey(row, col);
+      // Only a formula shares its line with other cells.
+      if (sheet.cells.get(row, col)?.formula == null) return own;
+      const stretch = stretches().find((s) => s.kind === "loose" && inOrder(s.rows, row));
+      const runs = stretch?.kind === "loose" ? [...stretch.runs().values()] : [];
+      const run = runs.find((a) => a.top <= row && row <= a.bottom && a.left <= col && col <= a.right);
+      return run === undefined ? own : a1(run);
+    },
   };
+}
+
+/** Whether rows in order hold this one. */
+function inOrder(rows: readonly number[], row: number): boolean {
+  let [low, high] = [0, rows.length - 1];
+  while (low < high) {
+    const mid = (low + high) >> 1;
+    if ((rows[mid] ?? 0) < row) low = mid + 1;
+    else high = mid;
+  }
+  return rows[low] === row;
 }

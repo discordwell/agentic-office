@@ -23,6 +23,7 @@ export interface BookParts {
   readonly dynamic: DynamicTest;
   readonly persons: ReadonlyMap<string, string>;
   readonly savedBy: { readonly app: string | null; readonly version: string | null };
+  readonly themed: boolean;
   /** The parts read here that the model holds, so none is listed as kept. */
   readonly modeled: readonly PartName[];
 }
@@ -94,7 +95,8 @@ export function readBookParts(
   if (!styles.ok) return styles;
   const strings = tokensOf(doc, stringsPart, meter);
   if (!strings.ok) return strings;
-  const theme = optional(doc, relOfType(rels, "theme")?.part, meter);
+  const themePart = relOfType(rels, "theme")?.part ?? null;
+  const theme = optional(doc, themePart, meter);
   const [t, sheet] = [strings.value, styles.value];
   const sst = t === null || stringsPart === null ? NO_STRINGS : once(t, "strings", [stringsPart], () => readSharedStrings(t, stringsPart));
   if (typeof sst === "string")
@@ -109,6 +111,7 @@ export function readBookParts(
       dynamic: metadata === null ? CM_IS_DYNAMIC : once(metadata, "dynamic", [], () => dynamicTest(metadata)),
       persons: persons === null ? NOBODY : once(persons, "persons", [], () => readPersons(persons)),
       savedBy: savedByOf(doc, meter),
+      themed: themePart !== null,
       modeled: [stylesPart, stringsPart].filter((p): p is PartName => p !== null),
     },
   };

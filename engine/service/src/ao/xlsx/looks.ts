@@ -197,7 +197,11 @@ export function widthsOf(sheet: SheetModel): string[] {
   );
 }
 
-export function looksLayout(model: WorkbookModel): LooksLayout {
+export const looksLayout = (model: WorkbookModel): LooksLayout => laidOut(model, true);
+/** The rules alone, whose lines count from the first of them. */
+export const rulesLayout = (model: WorkbookModel): LooksLayout => laidOut(model, false);
+
+function laidOut(model: WorkbookModel, looks: boolean): LooksLayout {
   const lines: string[] = [...HEAD];
   const entries: LookLine[] = [];
   const rules: RuleLine[] = [];
@@ -218,6 +222,7 @@ export function looksLayout(model: WorkbookModel): LooksLayout {
       lines.push(ruleText(r));
       rules.push({ ...r, line: lines.length });
     }
+    if (!looks) continue;
     const widths = widthsOf(sheet);
     if (widths.length > 0) {
       lines.push(`widths: ${widths.join(" · ")}`);

@@ -6,6 +6,7 @@ import type { ColumnType } from "@agentic-office/contracts";
 import type { Area, StyleClassId, XfIndex } from "@agentic-office/types";
 import type { CellModel, ColumnProfile, SheetModel, StyleTable, Validation } from "../sml/model.ts";
 import { columnDepartures } from "./departures.ts";
+import { later } from "../later.ts";
 import type { RegionShape } from "./detect.ts";
 import { filledRows, isFilled, kindOf, textOf } from "./grid.ts";
 import { columnGroup } from "./groups.ts";
@@ -167,11 +168,14 @@ function totalOf(ctx: ProfileContext, col: number): ColumnProfile["total"] {
 /** A cell a formula fills: its own formula, or a member of a spill or legacy array. */
 const computed = (c: CellModel): boolean => c.input.kind === "formula" || c.role !== "own";
 
-export function profileOf(ctx: ProfileContext, col: number, header: string | null): ColumnProfile {
+type Read = Omit<ColumnProfile, "col" | "header" | "total">;
+
+/** What reads the column's every row. */
+function readColumn(ctx: ProfileContext, col: number, header: string | null, total: ColumnProfile["total"]): Read {
   const { sheet, styles, shape } = ctx;
   const { cells, empty } = cellsOf(ctx, col);
   const rows = shape.data.last - shape.data.first + 1;
-  const group = columnGroup(sheet.key, sheet.cells, col, shape.data, ctx.entries);
+  const group = columnGroup(sheet.key, sheet.cells, col, shape.data, ctx);
   const type = typeOf(cells, styles);
   // A column most of whose cells a formula fills is a formula column even with no one pattern: a formula per row, or a
   // spill. Only a shared pattern is its group.
@@ -184,8 +188,6 @@ export function profileOf(ctx: ProfileContext, col: number, header: string | nul
         : "input";
   const xf = dominantXf(cells);
   const base = {
-    col,
-    header,
     type,
     role,
     group: shared ? group : null,
@@ -199,7 +201,52 @@ export function profileOf(ctx: ProfileContext, col: number, header: string | nul
     },
     values: type === "text" ? valuesOf(cells) : null,
     codes: codesIn(cells),
-    total: totalOf(ctx, col),
-  } satisfies Omit<ColumnProfile, "departures">;
-  return { ...base, departures: columnDepartures(ctx, base, cells, empty) };
+  } satisfies Omit<Read, "departures">;
+  return { ...base, departures: columnDepartures(ctx, { ...base, col, header, total }, cells, empty) };
+}
+
+/** A column's heading at once, and what is told of its cells as it is first asked for. */
+export function profileOf(ctx: ProfileContext, col: number, header: string | null): ColumnProfile {
+  const total = later(() => totalOf(ctx, col));
+  const read = later(() => readColumn(ctx, col, header, total()));
+  return {
+    col,
+    header,
+    get total() {
+      return total();
+    },
+    get type() {
+      return read().type;
+    },
+    get role() {
+      return read().role;
+    },
+    get group() {
+      return read().group;
+    },
+    get style() {
+      return read().style;
+    },
+    get dominantXf() {
+      return read().dominantXf;
+    },
+    get validation() {
+      return read().validation;
+    },
+    get filled() {
+      return read().filled;
+    },
+    get blanks() {
+      return read().blanks;
+    },
+    get values() {
+      return read().values;
+    },
+    get codes() {
+      return read().codes;
+    },
+    get departures() {
+      return read().departures;
+    },
+  };
 }

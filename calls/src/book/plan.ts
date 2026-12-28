@@ -89,8 +89,7 @@ const isText = (x: unknown): x is string => typeof x === "string";
 class Plan {
   readonly #model: WorkbookModel;
   readonly #now: InMemory;
-  readonly #lines: ReadonlyMap<string, Laid>;
-  readonly #laid: readonly Laid[];
+  #lines: ReadonlyMap<string, Laid> | null = null;
   readonly #files = new Map<string, FileEdits>();
   readonly #from = new Map<Pick<From, "file" | "lines" | "gone">, number>();
   /** The sheets the call renames and adds: by the new name, the one the file has, or null. */
@@ -103,8 +102,6 @@ class Plan {
   constructor(now: InMemory, edits: Numbered) {
     this.#now = now;
     this.#model = now.book.model;
-    this.#laid = now.lines;
-    this.#lines = new Map(now.lines.map((l) => [l.line, l]));
     for (const [, e] of edits) {
       const { renameSheet, to, addSheet } = e as Loose;
       if (isText(renameSheet) && isText(to)) this.#names.set(to.toLowerCase(), renameSheet);
@@ -180,15 +177,20 @@ class Plan {
     return { sheet: sheet.name, model: sheet, area };
   }
 
+  /** The line of a name as `read` gives it. */
+  #named(name: string): Laid | undefined {
+    return (this.#lines ??= new Map(this.#now.lines.map((l) => [l.line, l]))).get(name);
+  }
+
   /** The line a name stands for, also as an address written another way. */
   #laidLine(name: string): Laid | undefined {
-    const own = this.#lines.get(name);
+    const own = this.#named(name);
     if (own !== undefined) return own;
     const m = /^((?:list|note|link|looks|rules|charts):)?(.*)$/su.exec(name);
     const place = placeOf(this.#model, m?.[2] ?? name);
     if (!isPlace(place)) return undefined;
     const said = place.area === null ? place.sheet.name : addressOf(place.sheet.name, cellsSaid(place.area));
-    return this.#lines.get(`${m?.[1] ?? ""}${said}`);
+    return this.#named(`${m?.[1] ?? ""}${said}`);
   }
 
   #known(name: string): Laid {
@@ -226,7 +228,7 @@ class Plan {
     // A row's comments and links stand under it, and what goes after the row goes after them.
     let last = own;
     if (own.file === "sheet" && !/^(?:note|link|list):/u.test(own.line))
-      for (const l of this.#laid)
+      for (const l of this.#now.lines)
         if (l.file === "sheet" && l.sheet === own.sheet && l.at === last.at + 1 && /^(?:note|link):/u.test(l.line)) last = l;
     this.#file(this.#path(own)).after(last.at, this.#edit, text);
   }

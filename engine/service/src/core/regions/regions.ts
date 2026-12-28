@@ -1,9 +1,11 @@
 // regionsOf: a sheet's regions, derived from the model on each read and never stored in the file. Its Excel tables,
-// the regions the scan finds, then the forms among the cells left over, each with its profiles. A draft's model never
-// changes, so the answer is kept for it.
+// the regions the scan finds, then the forms among the cells left over, each with its profiles, which are made as they
+// are asked for. A sheet never changes, so the answer is kept for it.
 import type { CellAt, RangeAt } from "@agentic-office/types";
 import { formatA1 } from "@agentic-office/types";
 import type { ColumnProfile, Region, RegionId, SheetModel, WorkbookModel } from "../sml/model.ts";
+import { once } from "../sml/once.ts";
+import { later } from "../later.ts";
 import { DETECTION, type RegionShape, type Scope } from "./detect.ts";
 import { typedAlike } from "./label-rows.ts";
 import { formShapes } from "./forms.ts";
@@ -133,57 +135,69 @@ function runsAcross(sheet: SheetModel, s: RegionShape): boolean {
   return rows >= 2 && rows * 2 >= s.data.last - s.data.first + 1;
 }
 
+/** A region's lines at once; its columns, key and labels, which read every cell of it, as they are asked for. */
 function regionOf(sheet: SheetModel, model: WorkbookModel, s: RegionShape, scope: Scope): Region {
   const range = rangeOf(sheet, s);
-  const { sections, entries } = rowKinds(sheet, s);
+  const kinds = later(() => rowKinds(sheet, s));
+  const across = later(() => runsAcross(sheet, s));
   const ctx: ProfileContext = {
     sheet,
     styles: model.styles,
     shape: s,
-    sections,
-    entries,
-    across: runsAcross(sheet, s),
+    get sections() {
+      return kinds().sections;
+    },
+    get entries() {
+      return kinds().entries;
+    },
+    get across() {
+      return across();
+    },
   };
-  const columns: ColumnProfile[] = [];
-  for (let col = s.left; col <= s.right; col++)
-    columns.push(profileOf(ctx, col, headerText(sheet, model, s, col)));
-  const key = keyColumn(columns, sheet, s, sections);
-  const rows = s.data.last - s.data.first + 1;
-  const dataRows: number[] = [];
-  for (let r = s.data.first; r <= s.data.last; r++) dataRows.push(r);
-  const alike = s.source === "excel_table" || typedAlike(scope, s.header, dataRows, s);
+  const columns = later(() =>
+    Array.from({ length: s.right - s.left + 1 }, (_, k) => profileOf(ctx, s.left + k, headerText(sheet, model, s, s.left + k))),
+  );
+  const key = later(() => keyColumn(columns(), sheet, s, kinds().sections));
+  const labels = later(() => labelColumns(columns(), key(), sheet, s));
+  const confidence = later((): Region["confidence"] => {
+    const dataRows = Array.from({ length: s.data.last - s.data.first + 1 }, (_, k) => s.data.first + k);
+    const alike = dataRows.length >= DETECTION.highRows && (s.source === "excel_table" || typedAlike(scope, s.header, dataRows, s));
+    return alike ? "high" : "low";
+  });
   return {
     id: (s.table?.name ?? formatA1(range, sheet.name)) as RegionId,
     sheet: sheet.key,
     range,
     source: s.source,
-    confidence: rows >= DETECTION.highRows && alike ? "high" : "low",
+    get confidence() {
+      return confidence();
+    },
     title: titleCells(sheet, range),
     headerRow: s.header?.last ?? null,
     data: s.data,
     totalRow: s.totals?.first ?? null,
-    keyColumn: key,
-    labelColumns: labelColumns(columns, key, sheet, s),
-    columns,
+    get keyColumn() {
+      return key();
+    },
+    get labelColumns() {
+      return labels();
+    },
+    get columns() {
+      return columns();
+    },
   };
 }
 
-// Kept per workbook, then sheet: a profile names classes of the workbook's style table, so a sheet the next draft
-// carries over unchanged under a new table is derived again.
-const cache = new WeakMap<WorkbookModel, WeakMap<SheetModel, readonly Region[]>>();
-
 /** The sheet's regions: tables and detected regions top to bottom, then forms. */
 export function regionsOf(sheet: SheetModel, model: WorkbookModel): readonly Region[] {
-  const book = cache.get(model) ?? new WeakMap<SheetModel, readonly Region[]>();
-  cache.set(model, book);
-  const hit = book.get(sheet);
-  if (hit !== undefined) return hit;
-  const g = gridOf(sheet, model.styles);
-  const shapes =
-    sheet.kind === "worksheet" || sheet.kind === "macrosheet" ? regionShapes(g, sheet.tables) : [];
-  const forms = formShapes(scopeOf(g, shapes));
-  const all = scopeOf(g, []);
-  const regions = [...shapes, ...forms].map((s) => regionOf(sheet, model, s, all));
-  book.set(sheet, regions);
-  return regions;
+  // A profile names classes of the workbook's style table, so a sheet the next draft carries over unchanged under a new
+  // table is derived again.
+  return once(sheet, "regions", [model.styles, model.date1904], () => {
+    const g = gridOf(sheet, model.styles);
+    const shapes =
+      sheet.kind === "worksheet" || sheet.kind === "macrosheet" ? regionShapes(g, sheet.tables) : [];
+    const forms = formShapes(scopeOf(g, shapes));
+    const all = scopeOf(g, []);
+    return [...shapes, ...forms].map((s) => regionOf(sheet, model, s, all));
+  });
 }
