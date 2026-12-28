@@ -1,7 +1,7 @@
 // join: what one side did to a Word file both sides come from, put onto the other side's. The lines of the three are
 // paired as `compare` pairs them, the core merges their markup (core/onto), and the file given back is read again to
 // say what changed in it and what `theirs` has otherwise.
-import { putOnto, savePackage, viewOf, type Only, type PartKin, type PlacedMet } from "@agentic-office/service/core";
+import { brokenMarks, putOnto, savePackage, viewOf, withoutRemarks, type Only, type PartKin, type PlacedMet } from "@agentic-office/service/core";
 import { tracksChanges } from "@agentic-office/service/ao";
 import type { OpenDocument } from "@agentic-office/contracts";
 import { giveWay } from "@agentic-office/contracts/turns";
@@ -10,11 +10,10 @@ import { unknownIds } from "../change-id.ts";
 import { changesBetween, laidOut, paired, pairsOf, renamedIn, type Pairs } from "../compare/compare.ts";
 import { signatureNotes } from "../kept.ts";
 import type { Laid, Layout } from "../layout.ts";
-import type { JoinOptions, Note, Refusal, Refused, Versions, WordChange, WordClash, WordJoined } from "../types.ts";
+import type { Answer, Comment, JoinOptions, Note, Refusal, Refused, Versions, WordChange, WordClash, WordJoined } from "../types.ts";
 import { askedIn, type Chosen } from "./asked.ts";
 import { lostValue, lostWords, strayWords, type Joined } from "./counted.ts";
-import { brokenMarks } from "./marks.ts";
-import { remarksOf, type RemarkMet } from "./remarks.ts";
+import { inMargins, marginNote, remarksOf, type RemarkMet } from "./remarks.ts";
 
 const refusal = (code: string, said: string): Refused => ({ ok: false, refused: [{ edit: null, code, said }] });
 
@@ -27,7 +26,11 @@ export async function joinWord({ base, theirs, now }: Versions, options: JoinOpt
   const [t, n] = [await laidOut(theirs), await laidOut(now)];
   const refused: Refusal[] = [["base", b] as const, ["theirs", t] as const, ["now", n] as const].flatMap(([name, x]) => (x.ok ? [] : [{ ...x.refused, said: `\`${name}\`: ${x.refused.said}` }]));
   if (!b.ok || !t.ok || !n.ok) return { ok: false, refused };
-  const [B, T, N] = [b.layout, t.layout, n.layout];
+  const [B, given, N] = [b.layout, t.layout, n.layout];
+  // Word has no comment in a head or a foot, and LibreOffice does not open a file with one: what `theirs` put there stays out.
+  const margins = inMargins(B, given);
+  const T = margins.length === 0 ? given : await without(given, margins);
+  if (T === null) return refusal("not_joined", "The comments that `theirs` has in a header or a footer could not be left out. That is a fault of ao.");
   // What is paired is kept for the steps after.
   await paired(B, T);
   await paired(B, N);
@@ -64,7 +67,7 @@ export async function joinWord({ base, theirs, now }: Versions, options: JoinOpt
   const into = changesBetween(N, F, same);
   await giveWay();
   // What the program that wrote `theirs` did all through it is not there for a person to take back.
-  const differs = changesBetween(T, F, pairsOf(T, F), ({ name, was, now }) => did.habit({ name, was: now, now: was }));
+  const differs = changesBetween(given, F, T === given ? pairsOf(T, F) : await paired(given, F), ({ name, was, now }) => did.habit({ name, was: now, now: was }));
   const lines = new Set(
     made.clashes.flatMap((m) =>
       m.head !== undefined
@@ -87,7 +90,10 @@ export async function joinWord({ base, theirs, now }: Versions, options: JoinOpt
   if (stray.length > 0) return wrong("words_misplaced", stray, "beside other words than `theirs` has it");
   const changed = lostValue(B, T, N, F, { whole: chosen === null, met: lines });
   if (changed !== null) return refusal("value_lost", `The files could not be made one: the field ${changed.name === "" ? changed.id : `"${changed.name}" (${changed.id})`} would hold ${typeof changed.value === "string" ? `"${changed.value}"` : String(changed.value)}, which neither side gave it, and no clash says so. That is a fault of ao.`);
-  const broken = brokenMarks(F, N, T);
+  // Half a mark that one of the files came with is nobody's fault here.
+  const marks = made.doc === null ? [] : brokenMarks(F.doc);
+  const known = new Set(marks.length === 0 ? [] : [N, T].flatMap((l) => brokenMarks(l.doc).map((b) => b.key)));
+  const broken = marks.flatMap((b) => (known.has(b.key) ? [] : [b.said]));
   if (broken.length > 0) return refusal("marks_broken", `The files could not be made one: ${listed(broken.slice(0, 3), "and")} would lose the place in the text. That is a fault of ao.`);
   const notes: Note[] = [
     ...did.notes,
@@ -96,8 +102,16 @@ export async function joinWord({ base, theirs, now }: Versions, options: JoinOpt
     ...(made.untracked.length === 0 ? [] : [{ code: "not_tracked", line: null, said: `Word tracks no change of ${listed(made.untracked, "or")}, so \`reject\` leaves what came over of that as it is now.` }]),
     ...(made.doc !== null ? signatureNotes(N.doc, "`now`") : []),
     ...taken.map(takenNote),
+    ...margins.map(marginNote),
   ];
   return { ok: true, format: "word", file, changes: into.changes, renamed: renamedIn(same), clashes, differs: differs.changes, notes };
+}
+
+/** A file without some of its comments. */
+async function without({ doc }: Layout, comments: readonly Comment[]): Promise<Layout | null> {
+  const made = withoutRemarks(doc, new Set(comments.map((c) => c.id.replace(/^cmt:/u, ""))));
+  const laid = typeof made === "string" ? null : await laidOut(savePackage(made));
+  return laid?.ok === true ? laid.layout : null;
 }
 
 interface OnLine {

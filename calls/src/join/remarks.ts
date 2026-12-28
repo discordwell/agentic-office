@@ -2,9 +2,10 @@
 // have in `theirs` and in `now`. A comment that one side took out, alone or with its line, stays where the other has said
 // something to it since: nobody has taken out words that they had not seen.
 import { NO_REMARKS, type Remarks } from "@agentic-office/service/core";
-import { commentPairs, saidIn, type Said } from "../comments.ts";
+import { commentPairs, IN_MARGIN, isMargin, saidIn, type Said } from "../comments.ts";
 import type { Pairs } from "../compare/compare.ts";
 import type { Laid, Layout } from "../layout.ts";
+import type { Comment, Note } from "../types.ts";
 import type { Taken } from "./asked.ts";
 
 /** A comment or an answer, by the id the core knows it by. */
@@ -137,3 +138,15 @@ export function remarksOf(B: Layout, T: Layout, N: Layout, theirs: Pairs, now: P
     },
   };
 }
+
+/** The comments that a file has in its heads and feet, where Word holds none, and `base` has not. */
+export function inMargins(base: Layout, file: Layout): Comment[] {
+  const own = (l: Layout): Comment[] => l.lines.flatMap((x) => (isMargin(x) ? x.comments : []));
+  const had = new Set(own(base).map((c) => c.id));
+  return own(file).filter((c) => !had.has(c.id));
+}
+/** What a caller is told of one that is left out: all that it says, since the file does not have it. */
+export const marginNote = ({ author, text, answers }: Comment): Note => {
+  const more = answers.length === 0 ? "" : `, with the ${answers.length === 1 ? "answer" : "answers"} ${answers.map((a) => `"${a.text}"${a.author === "" ? "" : ` by ${a.author}`}`).join(", ")}`;
+  return { code: "no_comment_here", line: null, said: `The comment "${text}"${author === "" ? "" : ` by ${author}`}${more} is left out: ${IN_MARGIN.said} Put it on a line of the body.` };
+};

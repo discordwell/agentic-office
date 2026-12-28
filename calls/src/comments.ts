@@ -84,8 +84,8 @@ export interface Said {
 export const saidIn = ({ lines }: Layout): Map<string, Said> =>
   new Map(lines.flatMap((line) => line.comments.flatMap((of) => [of, ...of.answers].map((said) => [said.id, { line, of, said }] as const))));
 
-const inMargin = ({ part }: Laid): boolean => part === "header" || part === "footer";
-const IN_MARGIN: Fault = { code: "no_comment_here", said: "A header or a footer holds no comments in Word." };
+export const isMargin = ({ part }: Laid): boolean => part === "header" || part === "footer";
+export const IN_MARGIN: Fault = { code: "no_comment_here", said: "A header or a footer holds no comments in Word." };
 
 /** What an edit asks of a comment; null for one that asks something else. `author`: who makes the call. */
 export function commentAsked(e: Readonly<Record<string, unknown>>, before: Layout, author: string): Asks | Fault | null {
@@ -101,7 +101,7 @@ export function commentAsked(e: Readonly<Record<string, unknown>>, before: Layou
     const line = before.lines.find((l) => l.line === name);
     if (line === undefined) return { code: "line_unknown", said: `The file has no line ${name}.` };
     if (text.trim() === "") return empty;
-    if (inMargin(line)) return IN_MARGIN;
+    if (isMargin(line)) return IN_MARGIN;
     // Quoted whole, as `read` gives it with its marks, the line is meant.
     const words = typeof on === "string" && on.trim() !== line.text.trim() ? on : undefined;
     return { line, of: null, does: "adds", ops: (now) => added(now, line, signed(text), words, nth) };
@@ -127,7 +127,7 @@ export function commentAsked(e: Readonly<Record<string, unknown>>, before: Layou
     },
   });
   if (worded && text.trim() === "") return empty;
-  if (verb === "answer" && inMargin(line)) return IN_MARGIN;
+  if (verb === "answer" && isMargin(line)) return IN_MARGIN;
   if (verb === "reword" && said.author !== author)
     return { code: "not_yours", said: `The comment ${id} is ${said.author === "" ? "nobody's by name" : `by ${said.author}`}, and only its author gives it other words: answer it instead.` };
   switch (verb) {

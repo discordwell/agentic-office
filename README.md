@@ -853,7 +853,8 @@ wrote in what the other took out stand in any case, and so does a line, or a row
 `clashes` has the texts of all three, and the words of such a comment in `comments`. What comments say is held to the same:
 an answer keeps the comment that the other side took off, and a clash with `comment` has the wordings of that comment. Every
 join is counted before it is given back. If a word would be missing, stand there twice or be in another line, and no clash
-says so, the call is refused as `words_lost` or `words_misplaced`, and `refused[0].words` has the words.
+says so, the call is refused as `words_lost` or `words_misplaced`, and `refused[0].words` has the words. A file in which a
+comment or a bookmark would have lost its place is refused as `marks_broken`.
 
 A field of a form, a content control or an older one, is one thing in this: what it holds comes whole, with the tick, the
 day or the data behind it, however near to other changes it stands, and a value from both sides is a clash. A join that
@@ -862,7 +863,8 @@ would give a field what neither side gave it is refused, with `value_lost`.
 A comment goes with the line that somebody took out, with the answers to it, and a note, `comment_taken`, names it. What
 one side said to a comment that the other had not seen when it took the comment or its line out keeps it, with its line,
 and is a clash: `comments` has the new words for which a line stands, and `comment` the id of a comment that itself is what
-both changed. A comment over several lines stands on those that are left.
+both changed. A comment over several lines stands on those that are left. Word has no comment in a header or a footer, so
+one that `theirs` put there is left out, and a note, `no_comment_here`, has all that it says.
 
 Tracked changes in `theirs` come over under their own authors, each once, and one that `theirs` accepted or rejected
 is decided. What it did directly is tracked where `now` tracks changes, or as `tracked` says. Word keeps no tracked

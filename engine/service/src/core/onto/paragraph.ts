@@ -520,11 +520,22 @@ interface Placed {
  */
 function place(out: Atom[], stand: readonly { readonly j: number; readonly from: number; readonly to: number }[], marks: readonly Placed[]): void {
   const opens = (a: Atom): boolean => a.k === "mark" && (a.kind === "start" || a.xml.startsWith("<w:bookmarkStart"));
+  // A comment's reference goes with its two ends.
+  const nameOf = (a: Atom): string | null => (a.k === "mark" ? `${a.kind === "start" || a.kind === "end" || a.kind === "ref" ? "comment" : a.kind} ${a.id ?? ""}` : null);
   const began = new Map<string | null, number>();
+  // What stays where it is holds its other half to its side: before the first of the ends that stand together, or behind the start.
+  const stays = new Map<string | null, number>();
+  out.forEach((a, i) => {
+    if (a.k !== "mark" || a.kind === "ref") return;
+    if (opens(a)) return void began.set(nameOf(a), i + 1);
+    let from = i;
+    while (from > 0 && out[from - 1]?.k === "mark" && !opens(out[from - 1] as Atom)) from--;
+    stays.set(nameOf(a), from);
+  });
   const at = marks.map(({ atom, before, least: first = out.length, most: end = 0 }, order) => {
-    const next = stand.filter((x) => x.j >= before).reduce((least, x) => Math.min(least, x.from), first);
+    const id = nameOf(atom);
+    const next = Math.min(stays.get(id) ?? out.length, stand.filter((x) => x.j >= before).reduce((least, x) => Math.min(least, x.from), first));
     const last = stand.filter((x) => x.j < before).reduce((most, x) => Math.max(most, x.to), end);
-    const id = atom.k === "mark" ? `${String(atom.kind === "bookmark")} ${atom.id ?? ""}` : null;
     if (opens(atom)) began.set(id, next);
     return { atom, order, at: opens(atom) ? next : Math.max(last, began.get(id) ?? 0) };
   });
