@@ -287,10 +287,12 @@ export type PdfHeld = Pick<PdfField, "value" | "shown">;
 export interface PdfChange extends ChangeBase {
   /** "format": it says the same, and looks otherwise. "moved": it has another place or size. "blacked_out": words gone for good. */
   readonly kind: "text" | "added" | "removed" | "format" | "moved" | "blacked_out";
-  readonly part: PdfPart;
-  readonly line: string;
-  /** In the file given back; for what was taken out, in the file given. */
-  readonly page: number;
+  /** "file": what the file says of itself beside its pages, `title: Berths`, `bookmark: Berths`, `attached: map.pdf`. */
+  readonly part: PdfPart | "file";
+  /** Null for the "file". */
+  readonly line: string | null;
+  /** In the file given back; for what was taken out, in the file given. Null for the "file". */
+  readonly page: number | null;
   readonly field: string | null;
   readonly box: Box | null;
   /** Of a field: what it held before and what it holds now, without its label and what else its line says. Null for any other line, and where there was no field. */

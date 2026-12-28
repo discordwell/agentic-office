@@ -88,7 +88,9 @@ export class Telling {
           const end = letters[last];
           if (end === undefined || !want.every((ch, k) => letters[i + k]?.ch === ch)) return [];
           const apart = letters[i - 1]?.word !== l.word && letters[last + 1]?.word !== end.word;
-          return apart || (words.length > 1 && want.length >= GLUED) ? [[l.from, end.to]] : [];
+          if (apart) return [[l.from, end.to]];
+          // Where they stand in a longer word, all of that goes.
+          return words.length > 1 && want.length >= GLUED ? [[letters.find((x) => x.word === l.word)?.from ?? l.from, letters.findLast((x) => x.word === end.word)?.to ?? end.to]] : [];
         });
       });
     });

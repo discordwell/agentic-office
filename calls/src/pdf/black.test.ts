@@ -36,9 +36,9 @@ const FILE = pdf([
 test("words are blacked out wherever the pages have them, whole words in any letters and over a line's end", async () => {
   const r = await changed(FILE, [{ blackOut: "Karl Wren" }]);
   expect(said(r.changes)).toEqual([
-    { kind: "blacked_out", was: "The boat of Karl Wren is moored at the north berth.", now: "The boat of is moored at the north berth.", edit: 0 },
-    { kind: "blacked_out", was: "Annual dues are paid by karl wren in May.", now: "Annual dues are paid by in May.", edit: 0 },
-    { kind: "blacked_out", was: expect.stringContaining("Karl Wren keeps"), now: expect.stringMatching(/^keeps the keys with the elder, not with Karl Wrenner\.$/u), edit: 0 },
+    { kind: "blacked_out", was: "The boat of \u2026 is moored at the north berth.", now: "The boat of is moored at the north berth.", edit: 0 },
+    { kind: "blacked_out", was: "Annual dues are paid by \u2026 in May.", now: "Annual dues are paid by in May.", edit: 0 },
+    { kind: "blacked_out", was: expect.stringMatching(/^\u2026 keeps the keys with \u2026 the elder/u), now: expect.stringMatching(/^keeps the keys with the elder, not with Karl Wrenner\.$/u), edit: 0 },
   ]);
   expect(r.written).toBe("whole");
   expect((await texts(r.file)).join(" ")).not.toMatch(/karl wren\b/iu);
@@ -186,7 +186,7 @@ test("words go from the title and the bookmarks of a file with a scan, which is 
     const r = await changed(SCAN, edits);
     expect([all(r.file).includes("Wren"), r.written, (await reading(r.file)).facts.outline.map((o) => o.title)]).toEqual([false, "whole", ["\u2026"]]);
     expect(r.notes.map((n) => [n.code, n.line])).toEqual([["page_unsearched", "p1"], ["properties_out", null], ["bookmarks_out", null]]);
-    expect(r.changes.map((c) => [c.kind, c.page, c.edit])).toEqual(edits.length === 1 ? [] : [["blacked_out", 1, 0]]);
+    expect(r.changes.map((c) => [c.kind, c.page, c.was, c.edit])).toEqual([...(edits.length === 1 ? [] : [["blacked_out", 1, expect.stringContaining("a scan"), 0]]), ["text", null, "bookmark: Absence of \u2026", edits.length - 1]]);
   }
   // The box alone takes what is under it, and says that nobody has read it.
   const r = await changed(SCAN, [box]);
@@ -196,9 +196,11 @@ test("words go from the title and the bookmarks of a file with a scan, which is 
 test("words that stand in the properties alone, or in a field, are gone from the file that is given back", async () => {
   const file = pdf([{ text: [{ at: [72, 100], words: "Berths" }], on: [{ box: [120, 88, 200, 16], keys: textField("owner", "Karl Wren") }] }]);
   const author = await changed(file, [{ blackOut: "Ann Teal" }]);
-  expect([all(author.file).includes("Teal"), author.changes, author.written, author.notes.map((n) => n.code)]).toEqual([false, [], "whole", ["properties_out"]]);
+  expect([all(author.file).includes("Teal"), author.written, author.notes.map((n) => n.code)]).toEqual([false, "whole", ["properties_out"]]);
+  // What a person sees of it is a change, and the answer does not say the words.
+  expect(author.changes).toMatchObject([{ kind: "removed", part: "file", line: null, page: null, was: "author: \u2026", now: null, edit: 0 }]);
   const owner = await changed(file, [{ blackOut: "Ann Teal" }, { blackOut: "Karl Wren" }]);
-  expect([/Teal|Wren/u.test(all(owner.file)), owner.changes.map((c) => [c.field, c.edit])]).toEqual([false, [["owner", 1]]]);
+  expect([/Teal|Wren/u.test(all(owner.file)), /Teal|Wren/u.test(JSON.stringify([owner.changes, owner.notes])), owner.changes.map((c) => [c.field, c.edit])]).toEqual([false, false, [["owner", 1], [null, 0]]]);
 });
 
 test("a file that has the words where nothing takes them out, as in the name of a button's state or a photograph's remarks, is not given back", async () => {

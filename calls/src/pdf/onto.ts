@@ -2,6 +2,7 @@
 // sides changed one thing, each its own way, one stands and a clash tells of it.
 import { hundredfold, marksOf, printedDigits } from "@agentic-office/service/core/pdf/fill";
 import { joinedWords } from "@agentic-office/service/core/pdf/words";
+import { aboutOf } from "./about.ts";
 import type { Barred } from "./barred.ts";
 import type { State } from "./between.ts";
 import { bare as letters, over, partsOf, type Pair } from "./compare.ts";
@@ -80,15 +81,22 @@ export class Onto {
       else if (line?.part === "marks") this.mark(d, all);
       else if (line?.part === "running") this.running(d);
       else if (line?.part === "words") this.words(d);
+      else if (d.change.part === "file" && !this.alike(d.change)) this.left.push({ did: d.change, said: "What a file says of itself beside its pages stays as `now` has it" });
     }
     if (pages.length + back.size > 0) this.pages(pages, back);
+  }
+
+  /** Whether `now` says of itself already what `theirs` does. */
+  private alike({ was, now }: PdfChange): boolean {
+    const about = aboutOf(this.now.read);
+    return now === null ? was === null || !about.includes(was) : about.includes(now);
   }
 
   private do(did: Did, edit: PdfEdit, other?: PdfEdit): void {
     this.doing.push({ edit, did: did.change, ...(other === undefined ? {} : { else: other }) });
   }
   private clash(d: Did, here: PdfLine | null, stands: Side): Side {
-    this.clashes.push({ id: d.change.id, part: d.change.part, base: d.was?.text ?? null, theirs: d.is?.text ?? null, now: here?.text ?? null, stands, at: here ?? d.is });
+    this.clashes.push({ id: d.change.id, part: d.change.part === "file" ? null : d.change.part, base: d.was?.text ?? null, theirs: d.is?.text ?? null, now: here?.text ?? null, stands, at: here ?? d.is });
     return stands;
   }
 

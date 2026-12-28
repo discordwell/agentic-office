@@ -87,7 +87,7 @@ export async function joinPdf(files: Versions, options: JoinOptions): Promise<Pd
   };
 }
 
-const KEPT = { words: "A printed line", fields: "The value of a field", marks: "A mark", running: "A line that runs over pages" } as const;
+const KEPT = { words: "A printed line", fields: "The value of a field", marks: "A mark", running: "A line that runs over pages", file: "Something" } as const;
 
 /** A note for each thing that stayed out, and one for a page with all that stands on it. `cut`: lines of which only a stretch did. */
 function keptNotes(kept: readonly PdfChange[], cut: ReadonlySet<PdfChange>): Note[] {

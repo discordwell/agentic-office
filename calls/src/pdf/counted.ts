@@ -9,11 +9,11 @@ import type { PdfChange } from "./types.ts";
 type Texts = Pick<PdfChange, "part" | "was" | "now" | "held" | "holds" | "followed">;
 
 const wordsIn = (text: string | null): string[] => text?.match(/[\p{L}\p{N}]+/gu) ?? [];
-/** The words that somebody reads in a line, before or now: of a field what it shows, of a mark what it says, of a page nothing, as its line is ao's. */
+/** The words that somebody reads in a line, before or now: of a field what it shows, of a mark what it says, of a page nothing, as its line is ao's, nor of the file as a whole, which stays as it is. */
 function wordsOf(c: Texts, side: "was" | "now"): string[] {
   const text = c[side];
   if (c.part === "fields") return wordsIn((side === "was" ? c.held : c.holds)?.shown ?? null);
-  return wordsIn(text === null || c.part === "pages" ? null : c.part === "marks" ? text.slice(text.indexOf(": ") + 1) : text);
+  return wordsIn(text === null || c.part === "pages" || c.part === "file" ? null : c.part === "marks" ? text.slice(text.indexOf(": ") + 1) : text);
 }
 
 /** How many more of each word there are after the changes than before; fewer are below zero. */
