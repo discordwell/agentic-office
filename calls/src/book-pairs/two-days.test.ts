@@ -159,3 +159,40 @@ test("a balance goes on over the rows of both sides, and is the same when the jo
   expect((await column(r.file, "Ledger", "C")).at(-1)).toBe(161);
   expect((await joined(base, theirs, r.file)).changes).toEqual([]);
 });
+
+const HIRES: Rows = [["Boat", "Skipper", "Hours", "Fee"], ["Gull", "Ida", 3, 27], ["Heron", "Olaf", 5, 19], ["Plover", "Mona", 2, 33]];
+const row = (k: number): readonly Cell[] => HIRES[k] ?? [];
+const hired = (rows: Rows): Uint8Array => book({ Hires: rows });
+
+test("a row copied under itself for another boat is the new one, and what is typed meanwhile stays with the first", async () => {
+  const copied = hired([row(0), ["Gull", "Ida", 3, 30], ["Smew", "Ida", 3, 27], row(2), row(3)]);
+  const seen = await compare(hired(HIRES), copied);
+  expect(seen.ok && seen.format === "workbook" && seen.changes.map((c) => [c.kind, c.cells])).toEqual([["text", "D2"], ["added", "3:3"]]);
+  const typed = hired([row(0), ["Gull", "Ida", 4, 27], row(2), row(3)]);
+  for (const [theirs, now] of [[copied, typed], [typed, copied]] as const)
+    expect(await compare(hired([row(0), ["Gull", "Ida", 4, 30], ["Smew", "Ida", 3, 27], row(2), row(3)]), (await joined(hired(HIRES), theirs, now)).file)).toMatchObject({ ok: true, changes: [] });
+});
+
+test("a column put in beside a blank one, and a cell typed in the same row, tear no row", async () => {
+  const of = (hasNote: boolean, fee: number, state: string): Uint8Array =>
+    hired([["Boat", "Skipper", null, ...(hasNote ? ["Note"] : []), "Fee", "State"], ...HIRES.slice(1).map((r, k): Cell[] => [r[0] ?? null, r[1] ?? null, null, ...(hasNote ? [`note ${k}`] : []), k === 1 ? fee : (r[3] ?? null), k === 1 ? state : "open"])]);
+  const seen = await compare(of(false, 19, "open"), of(true, 20, "open"));
+  expect(seen.ok && seen.changes.map((c) => c.kind)).toEqual(["added", "text"]);
+  const r = await joined(of(false, 19, "open"), of(true, 20, "open"), of(false, 19, "void"));
+  expect(await compare(of(true, 20, "void"), r.file)).toMatchObject({ ok: true, changes: [] });
+  expect(r.clashes).toEqual([]);
+});
+
+test("a sheet takes the name that another gives up, and two may trade theirs", async () => {
+  const names = async (file: Uint8Array): Promise<string[]> => (await seen(file)).sheets.map((s) => s.name);
+  const of = (...sheets: readonly string[]): Uint8Array => book(Object.fromEntries(sheets.map((name, k) => [name, [["Boat", "Fee"], ...[1, 2, 3].map((n) => [`Gig ${k}${n}`, k * 10 + n])]])));
+  const [base, now] = [of("This week", "Last week"), book({ "This week": [["Boat", "Fee"], ["Gig 01", 77], ["Gig 02", 2], ["Gig 03", 3]], "Last week": [["Boat", "Fee"], ["Gig 11", 11], ["Gig 12", 12], ["Gig 13", 13]] })];
+  expect(await names((await joined(base, of("Last week", "Older"), now)).file)).toEqual(["Last week", "Older"]);
+  expect(await names((await joined(base, of("Last week", "This week"), now)).file)).toEqual(["Last week", "This week"]);
+});
+
+test("where a new row crosses a column that the other side took out, the clash says what stands there", async () => {
+  const [more, narrow] = [hired([...HIRES.slice(0, 2), ["Smew", "Per", 6, 44], ...HIRES.slice(2)]), hired(HIRES.map((r) => r.slice(0, 3)))];
+  expect((await joined(hired(HIRES), more, narrow)).clashes).toMatchObject([{ base: null, theirs: "D3: 44", now: null, stands: "theirs" }]);
+  expect((await joined(hired(HIRES), narrow, more)).clashes).toMatchObject([{ base: "D:D: Fee | 27 | 19 | 33", theirs: null, now: "D:D: Fee | 27 | 44 | 19 | 33", stands: "now" }]);
+});

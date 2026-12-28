@@ -232,3 +232,26 @@ test("a balance beside a row of the sheet that holds nothing for it is worked ou
   if (!all.ok || all.format !== "workbook") throw new Error("not read");
   expect(all.cells.filter((c) => /^D[2-9]/u.test(c.cell)).map((c) => c.value)).toEqual([8, 17, 24, 6, 17]);
 });
+
+test("a column taken out of one of two lists and a row put into it come together, with every other row whole", async () => {
+  type Hire = readonly [boat: string, hours: number, fee: number];
+  const HIRES: readonly Hire[] = [["Gull", 3, 27], ["Heron", 5, 19], ["Plover", 2, 33], ["Tern", 8, 21]];
+  const sheet = (hires: readonly Hire[], out: number | null, rate = 200): Uint8Array =>
+    book([{ name: "Harbour", rows: [["Boat", "Hours", "Fee"], ...hires].map((r, k): Given[] => [...r.filter((_, c) => c !== out), null, ...(k === 0 ? ["Berth", "Rate"] : k < 4 ? [`Pier ${k}`, k === 1 ? rate : k * 10] : [])]) }]);
+  const more = [HIRES[0], ["Smew", 6, 44], ...HIRES.slice(1)] as readonly Hire[];
+  for (const out of [0, 1, 2])
+    for (const rate of [200, 350]) {
+      const r = await joined(sheet(HIRES, null), sheet(more, out), sheet(HIRES, null, rate));
+      expect(await compare(sheet(more, out, rate), r.file)).toMatchObject({ ok: true, changes: [] });
+      expect(r.notes).toEqual([]);
+    }
+});
+
+test("a row put into one of two lists is one change, and comes as one", async () => {
+  const more = harbour([...GIGS.slice(0, 2), ["Punt", 5, 6], ...GIGS.slice(2)], PIERS);
+  const seen = await compare(BASE, more);
+  if (!seen.ok || seen.format !== "workbook") throw new Error("not compared");
+  expect(seen.changes.map((c) => [c.kind, c.cells, c.now])).toEqual([["added", "A4:D4", "A4: Punt · B4: 5 · C4: 6 · D4: =B4*C4 → 30"], ["moved", "A5:D7", "cells A5:D7"]]);
+  const r = await joined(BASE, more, BASE, { only: seen.changes.slice(0, 1).map((c) => c.id) });
+  expect(await compare(more, r.file)).toMatchObject({ ok: true, changes: [] });
+});

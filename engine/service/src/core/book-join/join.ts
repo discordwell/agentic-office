@@ -331,6 +331,7 @@ class Joiner {
       if ("code" in r) throw new Stop({ item: this.#named(item), sheet: its.key, at: null, why: r });
       this.#book = r.book;
     }
+    let renames: { readonly item: string; readonly key: SheetKey; readonly to: string }[] = [];
     for (const t of this.#did.sheetsKept) {
       const item = itemOf.sheet(t);
       const its = this.#meanwhile.sheets.get(t.old.key)?.now;
@@ -340,10 +341,19 @@ class Joiner {
         this.#clash({ item, of: "sheet", base: spot(t.old.key), theirs: spot(t.now.key), now: spot(its.key), made: spot(its.key), stands: prefer });
         if (prefer === "now") continue;
       }
-      const to = freeName(this.#book.model, t.now.name);
-      const r = renameStep(this.#book, { op: "rename_sheet", sheet: its.key, to }, { id: OP, index: 0 });
-      if ("code" in r) throw new Stop({ item: this.#named(item), sheet: its.key, at: null, why: r });
+      renames.push({ item, key: its.key, to: t.now.name });
+    }
+    while (renames.length > 0) {
+      // One whose name another has that is to give it up waits for that; of two that trade theirs one goes by a third meanwhile.
+      const names = new Map(this.#book.model.sheets.map((s) => [s.name.toLowerCase(), s.key]));
+      const waits = (x: (typeof renames)[number]): boolean => renames.some((y) => y !== x && names.get(x.to.toLowerCase()) === y.key);
+      const next = renames.find((x) => !waits(x)) ?? renames[0];
+      if (next === undefined) break;
+      const isLast = !waits(next);
+      const r = renameStep(this.#book, { op: "rename_sheet", sheet: next.key, to: freeName(this.#book.model, next.to) }, { id: OP, index: 0 });
+      if ("code" in r) throw new Stop({ item: this.#named(next.item), sheet: next.key, at: null, why: r });
       this.#book = r.book;
+      if (isLast) renames = renames.filter((x) => x !== next);
     }
     const back: SheetModel[] = [];
     for (const t of this.#did.sheetsKept) {
@@ -481,8 +491,9 @@ class Joiner {
           // A comment or a link is told once it is known where it comes to stand; a line that is new on a blank one took nothing's place.
           if (w.of === "thing") this.#notes.push({ sheet: t, item, at: w.at });
           if (w.of === "thing" || w.of === of) continue;
-          const [base, theirs] = w.of === "cell" ? [spot(t.old.key, w.row ?? 0, w.col ?? 0), spot(t.now.key, w.at.row, w.at.col)] : [null, line(t.now, w.of === "row" ? w.at.row : w.at.col)];
-          this.#clash({ item, of: w.of, base, theirs, now: null, made: is === null ? null : line(n.now, m.ofTheirs(is) ?? 0, col), stands: "theirs" });
+          // What stands in a new row there, or a new column, had no cell in base.
+          const [base, theirs] = [w.of === "cell" ? spot(t.old.key, w.row ?? 0, w.col ?? 0) : null, spot(t.now.key, w.at.row, w.at.col)];
+          this.#clash({ item, of: "cell", base, theirs, now: null, made: is === null ? null : line(n.now, m.ofTheirs(is) ?? 0, col), stands: "theirs" });
         }
     }
     return m;

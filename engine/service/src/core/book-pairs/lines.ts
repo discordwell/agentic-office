@@ -175,6 +175,12 @@ function isNamesake(a: Line, b: Line, worth: (at: number, sign: string) => numbe
   if (its === undefined || b.signs.find((s) => s.startsWith("t")) !== its || worth(at, sign) !== 1) return false;
   return its === sign || (worth(at, its) === 1 && isReworded(sign, its) && a.at.some((c, i) => c !== at && a.signs[i] !== FORMULA && b.signs[b.at.indexOf(c)] === a.signs[i] && worth(c, a.signs[i] ?? "") === 1));
 }
+/** How much its name counts for which of two lines a line is, one of the name or one that holds the rest of it. */
+const NAME = 0.15;
+const likenessOf = (a: Line, b: Line, worth: (at: number, sign: string) => number): number => {
+  const like = likeness(a, b, worth);
+  return isNamesake(a, b, worth) ? Math.max(like, CHANGED) + NAME : like;
+};
 /** The most cells looked at to hold every line between two known ones against every other. */
 const CELLS_LOOKED_AT = 1_000_000;
 
@@ -187,7 +193,7 @@ function between(p: Pairs, old: readonly Line[], now: readonly Line[], a: readon
   for (let i = 1; i <= n; i++)
     for (let j = 1; j <= m; j++) {
       const [x, y] = [old[a[i - 1] ?? 0], now[b[j - 1] ?? 0]];
-      const s = x === undefined || y === undefined ? 0 : Math.max(likeness(x, y, worth), isNamesake(x, y, worth) ? CHANGED : 0);
+      const s = x === undefined || y === undefined ? 0 : likenessOf(x, y, worth);
       like[(i - 1) * m + j - 1] = s;
       const pair = s >= CHANGED ? (best[(i - 1) * w + j - 1] ?? 0) + s : 0;
       best[i * w + j] = Math.max(best[(i - 1) * w + j] ?? 0, best[i * w + j - 1] ?? 0, pair);
@@ -234,7 +240,7 @@ function anywhere(p: Pairs, old: readonly Line[], now: readonly Line[], worth: (
     for (const x of seen) {
       const y = now[x];
       // Of two as much alike, the one in the same place.
-      const s = y === undefined ? 0 : Math.max(likeness(l, y, worth), isNamesake(l, y, worth) ? CHANGED : 0) + (y.n === l.n ? 0.001 : 0);
+      const s = y === undefined ? 0 : likenessOf(l, y, worth) + (y.n === l.n ? 0.001 : 0);
       if (s > best.s) best = { b: x, s };
     }
     if (best.s < CHANGED) continue;

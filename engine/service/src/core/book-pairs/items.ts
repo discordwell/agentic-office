@@ -2,7 +2,7 @@
 import type { SheetModel } from "../sml/index.ts";
 import type { CellDiff, SheetDiff } from "./diff.ts";
 import type { Reordered } from "./line-map.ts";
-import type { Strip } from "./sheet-map.ts";
+import { isWithin, type Strip } from "./sheet-map.ts";
 
 export type Axis = "rows" | "cols";
 
@@ -10,7 +10,12 @@ export type Axis = "rows" | "cols";
 const keyOf = (s: SheetDiff, axis: Axis): string => `${s.old.key}${axis === "rows" ? (s.part?.name ?? "") : ""}`;
 
 export const itemOf = {
-  cell: (s: SheetDiff, c: CellDiff): string => `cell ${s.old.key} ${c.was.row},${c.was.col} ${c.is.row},${c.is.col}`,
+  /** A cell; those of a row that is new, or gone, in a block of columns whose rows went by themselves have one name together. */
+  cell: (s: SheetDiff, c: CellDiff): string => {
+    const isNew = c.old === undefined;
+    const own = isNew === (c.now === undefined) ? undefined : s.strips.find((x) => (isNew ? isWithin(x.now, c.is.col) && x.rows.from(c.is.row) === null : isWithin(x.old, c.was.col) && x.rows.to(c.was.row) === null));
+    return own === undefined ? `cell ${s.old.key} ${c.was.row},${c.was.col} ${c.is.row},${c.is.col}` : `${isNew ? "added" : "removed"} strip ${s.old.key} ${own.old.left} ${isNew ? c.is.row : c.was.row}`;
+  },
   /** A filled line of the newer sheet that is new. */
   added: (s: SheetDiff, axis: Axis, n: number): string => `added ${axis} ${keyOf(s, axis)} ${n}`,
   /** A filled line of the older sheet that is gone. */
