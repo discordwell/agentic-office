@@ -326,6 +326,12 @@ test("a total over groups passes over their own totals, those too that nothing c
   expect([values["Loft!B3"], values["Loft!B5"], values["Loft!B6"]]).toEqual([5, 6, 11]);
 });
 
+test("a formula with no result in the file gets one as soon as what it reads can be worked out", async () => {
+  const file = book([{ name: "Fees", rows: [["Fee", "Third"], [{ f: 'WEBSERVICE("fee")' }, { f: "ROUND(A2/3,2)" }]] }]);
+  const r = await changed(file, [{ cell: "Fees!A2", value: 6 }]);
+  expect([told(r).at(-1), r.notes]).toEqual([["text", "Fees!B2", "B2: =ROUND(A2/3,2) →", "B2: =ROUND(A2/3,2) → 2", true], []]);
+});
+
 test("a SUMIF whose range to add up is written shorter than the one it looks at follows every cell it adds up", async () => {
   const rows = Array.from({ length: 6 }, (_, k): Given[] => [k % 2 === 0 ? "gig" : "punt", k + 1]);
   const file = book([{ name: "Fees", rows: [...rows, ["Gigs", { f: 'SUMIF(A1:A6,"gig",B1)', v: 9 }], ["Punts", { f: 'AVERAGEIF(A:A,"punt",B1:B2)', v: 4 }]] }]);
