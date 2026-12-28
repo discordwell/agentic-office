@@ -14,7 +14,7 @@ import type { Collect } from "./collect.ts";
 import { lineText } from "./line.ts";
 import { problem, tableShape } from "./problems.ts";
 import { diffTable, type TableRun } from "./rows.ts";
-import type { Entry, Seq } from "./seq.ts";
+import { isOwn, type Entry, type Seq } from "./seq.ts";
 
 /** A line of a table in a cell: indented in the base, or as written where it is new. */
 export const isNested = (e: Entry): boolean => {
@@ -213,7 +213,9 @@ export function nestedLines(
     out.problems.push(p);
     out.pinned.set(p, n.holder.anchor);
   }
-  cells(nests, seq, away, held, out);
+  // A row's own line shows each table its cells hold, and none is gone.
+  const asWas = (e: Entry): boolean => gone.size === 0 && isOwn(e);
+  cells(nests, { ...seq, entries: seq.entries.filter((e) => !asWas(e)) }, away, held, out);
   inOrder(seq, out.problems, from);
   return deleted.filter((b) => !held.has(b.anchor));
 }

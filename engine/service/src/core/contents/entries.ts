@@ -12,8 +12,9 @@ import { paragraphStyleName, type StyleSheet } from "../styles/index.ts";
 import type { Named, WDoc, WPara } from "../wml/index.ts";
 import { attributesOf, spliceXml } from "../xml/index.ts";
 import { tocFields, type TocField } from "./fields.ts";
-import { candidates, inPart, levelOf, titles, type Candidate } from "./headings.ts";
-import { contentsHeld, contentsIn, heldFor, LISTED_UNDER, levelHeld, NOTHING_HELD, numberShown } from "./held.ts";
+import { keptWith } from "../kept.ts";
+import { candidates, inPart, levelOf, titles, type Candidate, type Levelled } from "./headings.ts";
+import { contentsHeld, contentsIn, heldFor, LISTED_UNDER, levelsHeld, NOTHING_HELD, numberShown } from "./held.ts";
 import { keptPages } from "./kept-pages.ts";
 import { parted, unnumbered as withoutNumber, words } from "./parted.ts";
 
@@ -42,6 +43,25 @@ export interface Wanted {
 const inRange = (range: readonly [number, number] | null, level: number | null): boolean =>
   range !== null && level !== null && level >= range[0] && level <= range[1];
 
+/** A paragraph a table lists, and its level there. */
+interface AtLevel {
+  readonly c: Candidate;
+  readonly level: number;
+}
+const listedBy = keptWith<readonly AtLevel[]>();
+/** Those of the paragraphs that a table holding `held` lists. */
+function listedAt(runs: readonly Levelled[], held: ContentsHeld): AtLevel[] {
+  const [level, by] = [levelsHeld(held), JSON.stringify([held.keeps, held.leaves, held.takes])];
+  return runs.flatMap(({ all, levels }) =>
+    listedBy(all, [levels, by], () =>
+      all.flatMap((c, k) => {
+        const own = level(c, levels[k] ?? null);
+        return own === null ? [] : [{ c, level: own }];
+      }),
+    ),
+  );
+}
+
 /**
  * The entries `f` should show, from the body's blocks. `pages`: the page of a heading as its number reads (pages.ts),
  * which a layout gave where `laid`. The counts say which entries no layout checks: always those held in a control
@@ -59,10 +79,8 @@ export function wantedEntries(
   const old = f.entries.map((e) => ({ text: words(e.words), page: e.page }));
   // A caption's number stands in its words, and is another where one was put in before it.
   const same = f.switches.captions === null ? words : withoutNumber;
-  const listed = candidates(f, blocks).flatMap((c) => {
-    const text = words(c.text);
-    const level = levelHeld(held, c, text, levelOf(f.switches, sheet, c.para));
-    if (level === null) return [];
+  const listed = listedAt(candidates(f, sheet, blocks).runs, held).flatMap(({ c, level }) => {
+    const text = c.words;
     const label = numberShown(held, c);
     const key = words(`${label} ${text}`);
     return titles(f, sheet, c.para) && !old.some((e) => e.text === key) ? [] : [{ c, text, level, label, key }];
@@ -174,12 +192,13 @@ export interface ContentsListed {
 export function contentsListed(doc: OpenDocument, before: readonly ContentsHeld[]): ContentsListed[] {
   const held = [...before, ...contentsHeld(doc).filter((h) => before.every((b) => b.instr !== h.instr))];
   const listed = (e: ListedEntry): ListedEntry => ({ level: e.level, words: words(e.words), page: e.page });
-  const blocks = viewOf(doc).stories.find((s) => s.scope === "body")?.blocks ?? [];
+  const { stories, wdoc: { sheet } } = viewOf(doc);
+  const blocks = stories.find((s) => s.scope === "body")?.blocks ?? [];
   return contentsOf(doc, held).flatMap(({ f, entries }) => {
     if (f.unsupported !== null) return [];
     const shows = f.entries.map(listed);
     // The heading the table stands under is its title, which it does not list unless it did.
-    const title = candidates(f, blocks).findLast((c) => c.para.at < (f.paras[0]?.at ?? 0))?.para.at;
+    const title = candidates(f, sheet, blocks).all.findLast((c) => c.para.at < (f.paras[0]?.at ?? 0))?.para.at;
     const wants = entries.filter((e) => e.heading !== title || shows.some((x) => x.words === words(e.words))).map(listed);
     return [{ shows, wants, captions: f.switches.captions }];
   });

@@ -3,7 +3,7 @@
 // whatever else has no line of its own on the line round it.
 import { atomText, withoutAlt } from "@agentic-office/contracts/marks";
 import type { OpenDocument, PendingChange } from "@agentic-office/contracts";
-import { attr, bindAnchors, countBelow, placesOf, REVISION_ELEMENTS, revisionsIn, sameAsBefore, tally, viewOf, viewSteps, type BoundDoc, type DocView, type Named, type StoryView, type ViewBlock } from "@agentic-office/service/core";
+import { attr, bindAnchors, countBelow, placesOf, REVISION_ELEMENTS, revisionsIn, tally, viewOf, viewSteps, type BoundDoc, type DocView, type Named, type StoryView, type ViewBlock } from "@agentic-office/service/core";
 import type { Steps } from "@agentic-office/contracts/turns";
 import type { AnchorId, AnchorMap, BlockKind, BlockPath, StoryScope } from "@agentic-office/types";
 import type { FolderBase, FolderFile } from "@agentic-office/contracts/folder";
@@ -135,9 +135,6 @@ function idsOwned(lines: readonly Bare[], view: DocView): (l: Bare) => string | 
   return (l) => (l.para === null || shared.has(l.para.toUpperCase()) || (isApart(l) && objects.get(l.para) !== l) ? null : l.para);
 }
 
-/** A line, the very one that an earlier version of the file had where it says the same: what is worked out of it is kept with it. */
-const laid = sameAsBefore<Laid>();
-
 const once = <T>(make: () => T): (() => T) => {
   let made: { readonly value: T } | null = null;
   return () => (made ??= { value: make() }).value;
@@ -224,11 +221,8 @@ export function* layoutOf(files: readonly FolderFile[], base: FolderBase, doc: O
   const paged = (base.end ?? []).map((p) => pendingOf(p, revisions, notes));
   const all = lines.map((l, k): Laid => {
     const more = { pending: [...(pending[k] ?? []), ...(l === last ? paged : [])], comments: comments.get(l.line) ?? [], fields: fields.get(l.line) ?? [] };
-    const para = idOwned(l);
-    // Most lines have nothing more to them, and stay the very ones their file has.
-    if (para === l.para && Object.values(more).every((x) => x.length === 0)) return l as Laid;
-    const { story, block: at } = on[k] as On;
-    return laid((view.stories[story]?.blocks[at] as ViewBlock).body, { ...l, para, ...more });
+    // A line is of one version of the file: one that says the same in the next is another, so that the two can stand in one map.
+    return { ...l, para: idOwned(l), ...more };
   });
   const end = all[last === undefined ? -1 : lines.indexOf(last)];
   yield;

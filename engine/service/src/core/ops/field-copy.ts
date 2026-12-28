@@ -3,9 +3,9 @@
 // in one paragraph is copied: one over paragraphs, with a pending change, or one whose runs hold more than text, as a
 // picture or a note, has parts a second copy would break. An older form field's copy keeps its data but its name, which
 // a bookmark of the one it is copied from has.
-import { isEquation, TOKENS } from "@agentic-office/contracts/marks";
+import { apart, isEquation, TOKENS } from "@agentic-office/contracts/marks";
 import type { Definition } from "../styles/define.ts";
-import { keptWith } from "../kept.ts";
+import { keptByRun, keptWith } from "../kept.ts";
 import { present } from "../projection/present.ts";
 import { captionCopy } from "./caption-copy.ts";
 import { LEFT_OUT, newEquation } from "./equation-copy.ts";
@@ -20,6 +20,7 @@ import {
   type Named,
   type Piece,
   type Story,
+  type WBlock,
   type WDoc,
 } from "../wml/index.ts";
 import { elementRange, spliceXml } from "../xml/index.ts";
@@ -106,22 +107,33 @@ const ledTo = (f: Field): string | null =>
 export const fieldCopies = (story: Story, wdoc: WDoc): ReadonlyMap<string, string> => copiesBy(story, [wdoc], () => copiesIn(story, wdoc));
 const copiesBy = keptWith<ReadonlyMap<string, string>>();
 
+/** A field, or a control that holds a field alone: its token, the bookmark it leads to, and the markup of its copy. */
+interface Shown {
+  readonly token: string;
+  readonly to: string | null;
+  readonly xml: string | null;
+}
+const shownByRun = keptByRun<readonly Shown[]>();
+
+const shownIn = (blocks: readonly WBlock[], n: Named, wdoc: WDoc): Shown[] =>
+  [...allPieces(blocks)].flatMap((p) => {
+    const field = p.k === "field" ? p : p.k === "control" ? fieldAlone(p) : null;
+    if (field === null) return [];
+    const xml = p.k === "control" ? controlCopy(n, p) : copyOf(n, field);
+    return [{ token: present([p], wdoc).text, to: ledTo(field), xml: xml === null ? null : apart(xml) }];
+  });
+
 function copiesIn(story: Story, wdoc: WDoc): ReadonlyMap<string, string> {
   const copies = new Map<string, string>();
   const led = new Map<string, string | null>();
-  const apart = new Set<string>();
-  for (const p of allPieces(story.blocks)) {
-    const field = p.k === "field" ? p : p.k === "control" ? fieldAlone(p) : null;
-    if (field === null) continue;
-    const token = present([p], wdoc).text;
-    const to = ledTo(field);
-    if (led.has(token) && led.get(token) !== to) apart.add(token);
+  const several = new Set<string>();
+  const notes = [...wdoc.noteNumbers].join();
+  for (const { token, to, xml } of [...shownByRun(story.blocks, [], [notes], (from, end) => shownIn(story.blocks.slice(from, end), story.named, wdoc))].flat()) {
+    if (led.has(token) && led.get(token) !== to) several.add(token);
     led.set(token, to);
-    if (copies.has(token)) continue;
-    const xml = p.k === "control" ? controlCopy(story.named, p) : copyOf(story.named, field);
-    if (xml !== null) copies.set(token, xml);
+    if (xml !== null && !copies.has(token)) copies.set(token, xml);
   }
-  for (const token of apart) copies.delete(token);
+  for (const token of several) copies.delete(token);
   return copies;
 }
 

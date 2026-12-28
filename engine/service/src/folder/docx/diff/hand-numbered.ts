@@ -17,7 +17,7 @@ import {
   tagKind,
   withoutTypedLabel,
 } from "./lists.ts";
-import type { Entry, Seq } from "./seq.ts";
+import { isOwn, type Entry, type Seq } from "./seq.ts";
 
 /** A plain line's typed number, whether a tab follows it, and its words. */
 interface Numbered {
@@ -102,7 +102,7 @@ function handsOf(seq: Seq): Map<number, Hand> {
 
 /** Each line of the body numbered by hand so; its words as saved go into `lines`, by "file:line". */
 export function readHandNumbered(seq: Seq, lines: Map<string, readonly InlineToken[]>): void {
-  if (seq.group !== "body") return;
+  if (seq.group !== "body" || !seq.entries.some((e) => !isOwn(e) && asks(e) !== null)) return;
   const hands = handsOf(seq);
   if (hands.size === 0) return;
   const own = new Map(

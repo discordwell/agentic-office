@@ -50,7 +50,7 @@ import { besideItem, placeOf } from "./place.ts";
 import { wordless } from "./mark-look.ts";
 import { showsEmpty } from "./empty-line.ts";
 import { emptyLike, spacedLine } from "./spacer.ts";
-import type { Entry, Seq } from "./seq.ts";
+import { isOwn, type Entry, type Seq } from "./seq.ts";
 import { withTrail } from "./text.ts";
 
 /** A moved line's block text, whose trailing spaces its new block keeps (read.ts drops them); null if not moved. */
@@ -165,7 +165,7 @@ class SeqWalk {
     this.replacing = replacements(this.view, this.seq, outer);
     for (const [k, e] of this.seq.entries.entries()) {
       const b = e.base?.block;
-      if (b?.kind === "table" && this.replacing.has(b.anchor)) continue;
+      if (b?.kind === "table" ? this.replacing.has(b.anchor) || e.readOwn === true : isOwn(e)) continue;
       // A section break's [ ] is its page setup (sections.ts).
       if (b?.kind === "section_mark" && isSectionLine(e.line)) continue;
       const was = e.base?.line;
@@ -183,7 +183,9 @@ class SeqWalk {
     let k = 0;
     while (k < this.seq.entries.length) {
       const e = this.seq.entries[k] as Entry;
-      if (this.parts.separators.has(e)) {
+      // A line of words as it was, which nothing goes with.
+      const asWas = isOwn(e) && e.line.kind === "block" && e.relocated === undefined && (e.notes ?? []).length === 0;
+      if (asWas || this.parts.separators.has(e)) {
         k++;
         continue;
       }
@@ -249,7 +251,7 @@ class SeqWalk {
       // A table moved whole keeps its own keep, which its line shows; a new or reshaped one is kept (table-keep.ts).
       const last = r.rows.at(-1);
       const moved = this.seq.entries[r.first]?.relocated !== undefined;
-      let end = last === undefined ? to : this.seq.entries.indexOf(last) + 1;
+      let end = last === undefined ? to : this.seq.entries.indexOf(last, r.first) + 1;
       while (end < to && isNested(this.seq.entries[end] as Entry)) end++;
       const keep = moved ? {} : keepOf(this.seq.entries, end, r.rows.length);
       const head = this.seq.entries[r.first];

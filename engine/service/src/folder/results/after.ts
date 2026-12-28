@@ -3,6 +3,7 @@
 import type { FolderFile, LineAt } from "@agentic-office/contracts/folder";
 import { NOT_SHOWN } from "@agentic-office/contracts/view";
 import type { AnchorId } from "@agentic-office/types";
+import { keptWith } from "../../core/kept.ts";
 import { readAttach } from "../docx/parse/attach.ts";
 import type { Excerpt } from "./excerpts.ts";
 
@@ -13,27 +14,27 @@ interface Place {
   readonly lines: readonly string[];
   readonly at: number;
 }
-const PLACES = new WeakMap<readonly FolderFile[], ReadonlyMap<string, Place>>();
+const placesBy = keptWith<ReadonlyMap<string, Place>>();
 
-/** The first line of each anchor in a folder's files, which a receipt asks for once a change and more. */
-function placesIn(files: readonly FolderFile[]): ReadonlyMap<string, Place> {
-  const hit = PLACES.get(files);
-  if (hit !== undefined) return hit;
-  const out = new Map<string, Place>();
-  for (const f of files) {
+/** The first line of each anchor in a file. */
+const placesIn = (f: FolderFile): ReadonlyMap<string, Place> =>
+  placesBy(f, [], () => {
+    const out = new Map<string, Place>();
     const lines = f.text.split("\n");
     lines.forEach((l, at) => {
       const anchor = /^\{([0-9a-z]+)\} /u.exec(l)?.[1];
       if (anchor !== undefined && !out.has(anchor)) out.set(anchor, { lines, at });
     });
-  }
-  PLACES.set(files, out);
-  return out;
-}
+    return out;
+  });
+
+/** Where an anchor's first line stands in a folder's files. */
+const placeOf = (files: readonly FolderFile[], anchor: string): Place | undefined =>
+  files.map((f) => placesIn(f).get(anchor)).find((p) => p !== undefined);
 
 /** The session's own pending deletions and insertions listed under the line of `anchor`, in order. */
 function ownPending(files: readonly FolderFile[], anchor: AnchorId): string[] {
-  const place = placesIn(files).get(anchor);
+  const place = placeOf(files, anchor);
   if (place === undefined) return [];
   const { lines, at } = place;
   const out: string[] = [];
@@ -48,7 +49,7 @@ function ownPending(files: readonly FolderFile[], anchor: AnchorId): string[] {
 
 /** The line of `anchor`, or null. */
 export function anchorLine(files: readonly FolderFile[], anchor: AnchorId): string | null {
-  const place = placesIn(files).get(anchor);
+  const place = placeOf(files, anchor);
   return place?.lines[place.at] ?? null;
 }
 
@@ -87,6 +88,15 @@ export function wholeSpans(
   return out.length > 0 && out.length < spans && out.some((x) => x.whole === true) ? out : null;
 }
 
+interface CommentLine {
+  readonly l: string;
+  readonly line: number;
+}
+const commentsBy = keptWith<readonly CommentLine[]>();
+/** A file's lines of a comment, with their numbers. */
+const commentLines = (f: FolderFile): readonly CommentLine[] =>
+  commentsBy(f, [], () => f.text.split("\n").flatMap((l, k) => (/^\s*↳ comment #/u.test(l) ? [{ l, line: k + 1 }] : [])));
+
 /**
  * The comment lines of the folder the save left that read as on deleted words only, where the base listed the same
  * comment without it: the comments this save left where Word does not show them. Each with its line and its words up
@@ -97,16 +107,12 @@ export function unshownOf(
   after: readonly FolderFile[],
 ): { readonly at: LineAt; readonly comment: string }[] {
   const mark = ` (${NOT_SHOWN}): `;
-  const shown = base.flatMap((f) =>
-    f.text.split("\n").filter((l) => /^\s*↳ comment #/u.test(l) && !l.includes(mark)),
-  );
-  return after.flatMap((f) =>
-    f.text.split("\n").flatMap((l, k) => {
-      const cut = l.indexOf(mark);
-      if (cut < 0 || !/^\s*↳ comment #/u.test(l)) return [];
-      const text = l.slice(cut + mark.length);
-      if (!shown.some((s) => s.endsWith(`: ${text}`))) return [];
-      return [{ at: { file: f.path, line: k + 1 }, comment: l.slice(0, cut).replace(UNDER, "") }];
-    }),
-  );
+  const marked = after.flatMap((f) => commentLines(f).flatMap(({ l, line }) => (l.includes(mark) ? [{ l, at: { file: f.path, line } }] : [])));
+  if (marked.length === 0) return [];
+  const shown = base.flatMap((f) => commentLines(f).flatMap(({ l }) => (l.includes(mark) ? [] : [l])));
+  return marked.flatMap(({ l, at }) => {
+    const cut = l.indexOf(mark);
+    const text = l.slice(cut + mark.length);
+    return shown.some((s) => s.endsWith(`: ${text}`)) ? [{ at, comment: l.slice(0, cut).replace(UNDER, "") }] : [];
+  });
 }

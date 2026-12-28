@@ -67,6 +67,7 @@ const boxOp = (anchor: AnchorId, words: readonly BoxWords[]): DocOp => ({ op: "s
 export function boxLines(seq: Seq, out: Collect): void {
   for (const e of seq.entries) {
     if (e.refused || e.base === null || e.line.kind !== "fixed" || e.base.line.kind !== "fixed") continue;
+    if (e.line.raw === e.base.line.raw) continue;
     const read = boxRead(e.base.block, e.base.line.raw, e.line.raw);
     if (read === null || !("words" in read)) continue;
     const { anchor } = e.base;

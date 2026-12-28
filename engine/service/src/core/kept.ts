@@ -135,9 +135,9 @@ function overRuns<T>(placed: boolean): ByRun<T> {
 }
 
 /**
- * What `make` makes of each run of the blocks, in their order: of those from `from` to `to`, with what stands at the same
- * places in each list of `beside`. As in keptWith, `by` names everything else it reads. What it makes names no block by
- * its place, which a block put in before it changes.
+ * What `make` makes of each run of the blocks, one by one in their order: of those from `from` to `to`, with what stands
+ * at the same places in each list of `beside`. As in keptWith, `by` names everything else it reads. What it makes names
+ * no block by its place, which a block put in before it changes.
  */
 export const keptByRun = <T>(): ByRun<T> => overRuns(false);
 /** keptByRun, for what names blocks by their places. */
