@@ -5,7 +5,7 @@ import { commentsListed, expectSpans, present, struckRanges, underComments, type
 import type { ProjectedBlock } from "@agentic-office/contracts";
 import type { AnchorId, CommentKey, DocOp } from "@agentic-office/types";
 import type { SaidChange } from "./changes.ts";
-import { atPlace, type Laid, type Layout } from "./layout.ts";
+import { atPlace, placed, type Laid, type Layout } from "./layout.ts";
 import type { Asks, Fault, Now } from "./things.ts";
 import type { Answer, Comment, WordChange } from "./types.ts";
 
@@ -205,8 +205,7 @@ export function commentChanges(before: Layout, after: Layout, { nowOf, ids, aske
     const by = asked === undefined ? {} : edit === undefined ? { followed: true as const } : { edit };
     // A comment that is gone is told on its line as that stands now, or as it was.
     const older = oldOf.get(line) ?? (kind === "uncommented" ? line : undefined);
-    const place = { part: line.part, line: line.line, para: line.para, oldLine: older?.line ?? null, oldPara: older?.para ?? null };
-    out.set(line, [...(out.get(line) ?? []), { kind, ...place, comment: said.id, was, now: words, ...(what === undefined ? {} : { what }), revisions: [], ...by }]);
+    out.set(line, [...(out.get(line) ?? []), { kind, ...placed(line, older), comment: said.id, was, now: words, ...(what === undefined ? {} : { what }), revisions: [], ...by }]);
   };
   const oldOnes = before.lines.filter((l) => { const to = nowOf.get(l); return to === undefined || !isSame(l, to); });
   const newOnes = after.lines.filter((l) => { const from = oldOf.get(l); return from === undefined || !isSame(from, l); });

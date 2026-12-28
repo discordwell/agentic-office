@@ -53,6 +53,19 @@ test("a line's words, new lines and a line taken out are written, and each chang
   expect(partOf(r.file)).not.toMatch(/<w:(?:ins|del)\b/u);
 });
 
+test("a change says where its line stands in the file given back, and where it stood in the one given", async () => {
+  const r = await changed(rules, [
+    { after: await named(rules, "Loft rules"), text: "Read them once a year." },
+    { line: await named(rules, "needles"), text: "The needles are kept in oil." },
+    { remove: await named(rules, "gate") },
+  ]);
+  expect(r.changes.map(({ kind, partName, at, oldAt }) => ({ kind, partName, at, oldAt }))).toEqual([
+    { kind: "added", partName: "/word/document.xml", at: 1, oldAt: null },
+    { kind: "text", partName: "/word/document.xml", at: 3, oldAt: 2 },
+    { kind: "removed", partName: "/word/document.xml", at: 3, oldAt: 3 },
+  ]);
+});
+
 test("a line's further lines are new ones after it", async () => {
   const r = await changed(rules, [{ line: await named(rules, "needles"), text: "The needles are kept dry.\nSo is the twine." }]);
   expect((await texts(r.file)).slice(2, 4)).toEqual(["The needles are kept dry.", "So is the twine."]);

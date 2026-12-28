@@ -6,7 +6,7 @@ import type { AnchorId, AnchorMap } from "@agentic-office/types";
 import { withIds } from "./change-id.ts";
 import { commentChanges, type AskedOf } from "./comments.ts";
 import type { Decided, Written } from "./edits.ts";
-import { idOf, type Laid, type Layout } from "./layout.ts";
+import { idOf, placed, type Laid, type Layout } from "./layout.ts";
 import { newRevisions, pendingBefore, sameMarkup } from "./revisions.ts";
 import type { WordChange } from "./types.ts";
 
@@ -89,11 +89,7 @@ export function changesOf({ before, after, entries, lineNow, receipts, contents,
       const old = isGone ? l : was.get(l);
       const now = isGone ? null : l;
       const place = {
-        part: l.part,
-        line: l.line,
-        para: l.para,
-        oldLine: old?.line ?? null,
-        oldPara: old?.para ?? null,
+        ...placed(l, old),
         ...(old === undefined ? { after: lineBefore(after, l) } : {}),
         was: old?.text ?? null,
         now: now?.text ?? null,

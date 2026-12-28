@@ -5,10 +5,12 @@ import { linesOf } from "./session.ts";
 import type { ReadOptions, Refused, WordLine, WordReading } from "./types.ts";
 
 /** A line of the caller's own: what is held of the file stays as it is, whatever is done with it. */
-const lineOf = ({ line, para, part, text, pending, comments, fields }: Laid): WordLine => ({
+const lineOf = ({ line, para, part, partName, at, text, pending, comments, fields }: Laid): WordLine => ({
   line,
   para,
   part,
+  partName,
+  at,
   text,
   pending: pending.map((p) => ({ ...p })),
   comments: comments.map((c) => ({ ...c, answers: c.answers.map((a) => ({ ...a })) })),

@@ -5,7 +5,7 @@ import { keyOf, pairLines, turnsOf, turnsSaid, type Item, type Look, type Turn }
 import { lineBefore, orderOf, toldChanges, type SaidChange } from "../changes.ts";
 import { commentChanges, commentPairs } from "../comments.ts";
 import { openedFile } from "../file.ts";
-import type { Laid, Layout } from "../layout.ts";
+import { placed, type Laid, type Layout } from "../layout.ts";
 import { idsIn, newRevisions, storiesOf } from "../revisions.ts";
 import { linesOf } from "../session.ts";
 import type { Note, Pending, Refusal, Refused, WordChange, WordCompared } from "../types.ts";
@@ -148,11 +148,7 @@ export function changesBetween(before: Layout, after: Layout, all: Pairs): Diffe
     const old = isGone ? l : was.get(l);
     const now = isGone ? null : l;
     const place = {
-      part: l.part,
-      line: l.line,
-      para: l.para,
-      oldLine: old?.line ?? null,
-      oldPara: old?.para ?? null,
+      ...placed(l, old),
       ...(old === undefined ? { after: lineBefore(after, l) } : {}),
       was: old?.text ?? null,
       now: now?.text ?? null,
@@ -173,8 +169,7 @@ export function changesBetween(before: Layout, after: Layout, all: Pairs): Diffe
   const restarted = [...numbers.turned].flatMap(([l, what]): SaidChange[] => {
     const old = was.get(l);
     if (old === undefined || told.some((c) => c.line === l.line)) return [];
-    const { part, line, para, text } = l;
-    return [{ kind: "format", part, line, para, oldLine: old.line, oldPara: old.para, was: old.text, now: text, what, revisions: [] }];
+    return [{ kind: "format", ...placed(l, old), was: old.text, now: l.text, what, revisions: [] }];
   });
   const notes = [habits.note, numbers.note].filter((x) => x !== null);
   return { changes: toldChanges(among(told, [...restarted, ...beside], after)), notes, habit: habits.is, styles: own };

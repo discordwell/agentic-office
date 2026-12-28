@@ -243,7 +243,7 @@ async function closed(s: Session): Promise<boolean> {
 
 /** What the save refused, each by the edit it comes from. A deletion's problem names the line as it was laid out. */
 function refusedBy(problems: readonly FolderProblem[], asked: Written, before: Layout): Refusal[] {
-  const laid = new Map(before.lines.map((l) => [`${l.file}:${l.at + 1}`, l] as const));
+  const laid = new Map(before.lines.map((l) => [`${l.file}:${l.fileLine + 1}`, l] as const));
   const out = new Map<string, Refusal>();
   for (const p of problems) {
     const old = p.at === null ? undefined : laid.get(`${p.at.file}:${p.at.line}`);
