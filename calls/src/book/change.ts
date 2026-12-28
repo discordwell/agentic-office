@@ -110,7 +110,7 @@ async function tried(given: Given, edits: Numbered): Promise<Outcome> {
   // What was written on a sheet the call adds is told with the sheet.
   const fresh = new Set(changes.flatMap((c) => (c.part === "sheets" && c.kind === "added" ? [c.sheet] : [])));
   const told = [...changes.map((c) => c.edit), ...written.flatMap((e) => (e.kind !== "tab" && fresh.has(e.sheet) ? [plan.editOf(e.from)] : []))];
-  return { ok: true, made: { file: new Uint8Array(saved.end.file.bytes), changes, moved, notes: [...notes, ...idle(edits, new Set(told))] } };
+  return { ok: true, made: { file: saved.end.file.bytes, changes, moved, notes: [...notes, ...idle(edits, new Set(told))] } };
 }
 
 /** The cells of a running total right under new rows: each keeps its formula, which does not count them. */

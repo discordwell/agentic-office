@@ -1,5 +1,6 @@
 // The paragraphs a table of contents may collect, and which of them its switches name: a style \t gives at its level,
 // a heading of \o's levels, a paragraph's own outline level where \u asks for it, or a caption of \c's series.
+import { keptWith } from "../kept.ts";
 import type { ViewBlock } from "../projection/model.ts";
 import {
   headingLevel,
@@ -61,8 +62,13 @@ export const candidates = (f: TocField, blocks: readonly ViewBlock[]): Candidate
 /** The same with those that have none. */
 export function inPart(f: TocField, blocks: readonly ViewBlock[]): Candidate[] {
   const own = new Set(f.paras.map((p) => p.at));
-  const isIn = ({ para }: Candidate): boolean => !own.has(para.at) && para.at >= f.part.from && para.at < f.part.to;
-  return blocks.flatMap((b, block): Candidate[] => {
+  return listed(blocks, [], () => listedOf(blocks)).filter(({ para }) => !own.has(para.at) && para.at >= f.part.from && para.at < f.part.to);
+}
+const listed = keptWith<readonly Candidate[]>();
+
+/** The paragraphs of a story's blocks. */
+const listedOf = (blocks: readonly ViewBlock[]): Candidate[] =>
+  blocks.flatMap((b, block): Candidate[] => {
     if (b.body.k === "text" && b.source.k === "p") {
       const label = b.body.list?.label ?? null;
       const uncounted = b.body.list !== null && label === null;
@@ -70,5 +76,4 @@ export function inPart(f: TocField, blocks: readonly ViewBlock[]): Candidate[] {
     }
     if (b.body.k !== "opaque") return [];
     return (b.body.held ?? []).map(({ para, label }) => ({ para, ...listedIn(para.pieces), label, uncounted: false, block, held: true }));
-  }).filter(isIn);
-}
+  });

@@ -23,6 +23,7 @@ export { transitionalType, type Conformance, type PackageKind } from "./kind.ts"
 export {
   changedParts,
   isXmlPart,
+  keptBytes,
   kindOfBytes,
   mainDocumentPart,
   openPackage,

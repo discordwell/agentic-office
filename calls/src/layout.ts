@@ -3,7 +3,7 @@
 // whatever else has no line of its own on the line round it.
 import { atomText, withoutAlt } from "@agentic-office/contracts/marks";
 import type { OpenDocument, PendingChange } from "@agentic-office/contracts";
-import { attr, placesAmong, revisionsIn, viewOf, type DocView, type Named, type ViewBlock } from "@agentic-office/service/core";
+import { attr, revisionsIn, tally, viewOf, type DocView, type Named, type ViewBlock } from "@agentic-office/service/core";
 import type { AnchorId, AnchorMap, BlockKind, BlockPath, StoryScope } from "@agentic-office/types";
 import type { FolderBase, FolderFile } from "@agentic-office/contracts/folder";
 import { listedUnder } from "@agentic-office/service/folder";
@@ -143,16 +143,19 @@ function writtenIn(f: FolderFile): readonly Written[] {
   return out;
 }
 
+/** The ids of a part's paragraphs and rows, in capital letters, each by how many have it. */
+const idsIn = tally((n, i, say) => {
+  const id = n.name[i] === "w:p" || n.name[i] === "w:tr" ? attr(n, i, "w14", "paraId") : undefined;
+  if (id !== undefined && id !== "") say(id.toUpperCase());
+});
+
 /** Word's id of the paragraph or row of each line that shows one, by the line. */
 function parasOf(view: DocView, lines: readonly Bare[]): Map<AnchorId, string> {
   const parts = new Map(view.wdoc.stories.map((x) => [x.scope, x.named] as const));
   const idAt = (n: Named, el: number): string => attr(n, el, "w14", "paraId") ?? "";
   const count = new Map<string, number>();
   for (const n of parts.values())
-    for (const i of placesAmong(n, ["w:p", "w:tr"])) {
-      const id = idAt(n, i).toUpperCase();
-      if (id !== "") count.set(id, (count.get(id) ?? 0) + 1);
-    }
+    for (const [id, times] of idsIn(n)) count.set(id, (count.get(id) ?? 0) + times);
   const out = new Map<AnchorId, string>();
   const given = new Set<string>();
   // An object or a section break is in a paragraph whose id its own line has, where it has one.

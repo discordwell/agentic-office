@@ -3,6 +3,7 @@
 import type { AnchorId, AnchorMap, StoryScope } from "@agentic-office/types";
 import type { CompareRefusal, OpenDocument, SideName } from "@agentic-office/contracts";
 import { AnchorMapMismatch, bindAnchors } from "../anchors/bind.ts";
+import { keptWith } from "../kept.ts";
 import type { DocView, StoryView, ViewBlock } from "../projection/model.ts";
 import { viewOf } from "../projection/view.ts";
 import type { Story, WBlock, WPara } from "../wml/index.ts";
@@ -94,6 +95,8 @@ function heldText(blocks: readonly ViewBlock[], at: number): string {
   return out.join("\n");
 }
 
+const itemsBy = keptWith<readonly Item[]>();
+
 function storyItems(view: StoryView, anchors: readonly AnchorId[] | null): Item[] {
   const rows: { readonly path: readonly number[]; readonly index: number }[] = [];
   return view.blocks.map((b, index): Item => {
@@ -170,9 +173,9 @@ export function readSide(name: SideName, doc: OpenDocument, anchors: AnchorMap |
   // viewOf flattens each story of the model in order, so the k-th view is the k-th story's.
   const stories = view.wdoc.stories.flatMap((story, k): SideStory[] => {
     const shown = view.stories[k];
-    return shown === undefined
-      ? []
-      : [{ scope: story.scope, view: shown, story, items: storyItems(shown, bound?.[k] ?? null) }];
+    if (shown === undefined) return [];
+    const own = bound?.[k] ?? null;
+    return [{ scope: story.scope, view: shown, story, items: itemsBy(shown, own ?? [], () => storyItems(shown, own)) }];
   });
   const side: Side = { name, doc, view, anchors, stories };
   const shape = shapeRefusal(side);

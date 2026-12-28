@@ -5,6 +5,7 @@
 // a bookmark of the one it is copied from has.
 import { isEquation, TOKENS } from "@agentic-office/contracts/marks";
 import type { Definition } from "../styles/define.ts";
+import { keptWith } from "../kept.ts";
 import { present } from "../projection/present.ts";
 import { captionCopy } from "./caption-copy.ts";
 import { LEFT_OUT, newEquation } from "./equation-copy.ts";
@@ -102,7 +103,10 @@ const ledTo = (f: Field): string | null =>
  * such one that can be copied: none for one that references to two places show, as a copy of the wrong one would lead
  * there.
  */
-export function fieldCopies(story: Story, wdoc: WDoc): ReadonlyMap<string, string> {
+export const fieldCopies = (story: Story, wdoc: WDoc): ReadonlyMap<string, string> => copiesBy(story, [wdoc], () => copiesIn(story, wdoc));
+const copiesBy = keptWith<ReadonlyMap<string, string>>();
+
+function copiesIn(story: Story, wdoc: WDoc): ReadonlyMap<string, string> {
   const copies = new Map<string, string>();
   const led = new Map<string, string | null>();
   const apart = new Set<string>();

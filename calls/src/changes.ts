@@ -146,7 +146,9 @@ export function changesOf({ before, after, entries, lineNow, receipts, contents,
   const comments = commentChanges(before, after, { nowOf, asked, isSame: (x, y) => x.text === y.text });
   /** Every edit that had a part in a line that changed, though its change names one. */
   const had = new Set<number>();
+  const decided = new Set(written?.decided.map((d) => d.line));
   const all = [...order]
+    .filter((l) => touched.has(l) || comments.has(l) || decided.has(was.get(l) ?? l))
     .flatMap((l): SaidChange[] => {
       const isGone = gone.includes(l);
       const old = isGone ? l : was.get(l);

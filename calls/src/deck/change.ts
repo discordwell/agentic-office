@@ -41,7 +41,7 @@ export async function changeDeck(file: Uint8Array, edits: readonly Edit[], optio
       if (made === null) return { ok: true, format: "deck", file, changes: [], notes: [...notes, ...idle(left, new Set())], refused };
       const { changes, made: by } = changesOf(given, await made.laid(), asked);
       const broken = signatureNotes(given.layout.filed.doc);
-      return { ok: true, format: "deck", file: new Uint8Array(made.open.bytes), changes, notes: [...notes, ...idle(left, by), ...broken], refused };
+      return { ok: true, format: "deck", file: made.open.bytes, changes, notes: [...notes, ...idle(left, by), ...broken], refused };
     }
     refused.push(...outcome.refused);
     if (options.allOrNothing !== false) return { ok: false, refused };

@@ -196,6 +196,16 @@ export class ListCounter {
     this.sheet = sheet;
   }
 
+  /** Whether it counts on from here as `was` does. */
+  isAt({ counters, started }: ListCounter): boolean {
+    return (
+      this.counters.size === counters.size &&
+      this.started.size === started.size &&
+      [...started].every((id) => this.started.has(id)) &&
+      [...counters].every(([k, c]) => this.counters.get(k)?.every((x, i) => x === c[i]) === true)
+    );
+  }
+
   private abstractOf(num: NumDef): string {
     return levelsOf(this.numbering, this.sheet, num.abstract);
   }

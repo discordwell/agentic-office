@@ -14,6 +14,7 @@ import {
 import { bindAnchors } from "../anchors/bind.ts";
 import { replaceParts } from "../opc/index.ts";
 import { deletedNotes } from "../projection/flatten.ts";
+import { keptWith } from "../kept.ts";
 import type { ViewBlock } from "../projection/model.ts";
 import { viewOf } from "../projection/view.ts";
 import { acceptRevisions, idFloor, rejectRevisions, RevisionIds } from "../revisions/write/index.ts";
@@ -23,6 +24,7 @@ import {
   child,
   fieldName,
   placesAmong,
+  placesOf,
   type Named,
   type Piece,
   type WDoc,
@@ -98,11 +100,11 @@ function countsOf(wdoc: WDoc, going: ReadonlySet<string>): ReadonlyMap<string, s
  * one struck with its words and its paragraph. `going`: the notes that a direct write takes out, "fn:<w:id>", which
  * its tracked draft still counts.
  */
-export function targets(
-  state: DocState,
-  numbers: ReadonlyMap<number, Counted> = numbersByPara(state),
-  going: ReadonlySet<string> = new Set(),
-): ReadonlyMap<string, Target> {
+export const targets = (state: DocState, numbers?: ReadonlyMap<number, Counted>, going?: ReadonlySet<string>): ReadonlyMap<string, Target> =>
+  targetsBy(viewOf(state.doc), [numbers, going], () => targetsIn(state, numbers ?? numbersByPara(state), going ?? new Set()));
+const targetsBy = keptWith<ReadonlyMap<string, Target>>();
+
+function targetsIn(state: DocState, numbers: ReadonlyMap<number, Counted>, going: ReadonlySet<string>): ReadonlyMap<string, Target> {
   const { wdoc } = viewOf(state.doc);
   const n = wdoc.stories.find((s) => s.scope === "body")?.named;
   const out = new Map<string, Target>();
@@ -111,10 +113,8 @@ export function targets(
   const counts = notes.length === 0 ? new Map<string, string>() : countsOf(wdoc, going);
   const moved = movedTo(state);
   const ends = new Map<string, number>();
-  for (let i = 0; i < n.t.count; i++)
-    if (n.name[i] === "w:bookmarkEnd") ends.set(attr(n, i, "w", "id") ?? "", i);
-  for (let i = 0; i < n.t.count; i++) {
-    if (n.name[i] !== "w:bookmarkStart") continue;
+  for (const i of placesOf(n, "w:bookmarkEnd")) ends.set(attr(n, i, "w", "id") ?? "", i);
+  for (const i of placesOf(n, "w:bookmarkStart")) {
     const name = attr(n, i, "w", "name");
     if (name === undefined || out.has(name)) continue;
     const para = paraAt(n, i);

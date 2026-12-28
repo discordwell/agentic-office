@@ -12,6 +12,7 @@ import { readDeck } from "./deck/read.ts";
 import { compareDeck } from "./deck-pairs/compare.ts";
 import { joinDeck } from "./deck-pairs/join.ts";
 import { joinWord } from "./join/join.ts";
+import { handedOver } from "./open.ts";
 import { originOf } from "./origin.ts";
 import { comparePdf } from "./pdf/between.ts";
 import { changePdf } from "./pdf/change.ts";
@@ -76,7 +77,7 @@ export async function read(file: Uint8Array, options: ReadOptions = {}): Promise
 
 export async function change(file: Uint8Array, edits: readonly Edit[], options: ChangeOptions): Promise<Changed | Refused> {
   const bytes = bytesOf(file);
-  return bytes === null ? NO_BYTES : callsOf(bytes).change(bytes, edits, options);
+  return bytes === null ? NO_BYTES : handedOver(await callsOf(bytes).change(bytes, edits, options), [bytes]);
 }
 
 const NAMES: Readonly<Record<Format, string>> = { word: "Word documents", workbook: "workbooks", deck: "decks", pdf: "PDFs" };
@@ -98,9 +99,9 @@ export async function compare(old: Uint8Array, now: Uint8Array): Promise<Compare
 export async function join(files: CutVersions, options: JoinOptions): Promise<WordJoined | Refused>;
 export async function join(files: Versions, options: JoinOptions): Promise<Joined | Refused>;
 export async function join(files: Versions | CutVersions, options: JoinOptions): Promise<Joined | Refused> {
-  if (isOfCut(files)) return joinCut(files, options);
+  if (isOfCut(files)) return handedOver(await joinCut(files, options), [files.now]);
   const calls = together([files.base, files.theirs, files.now], "join");
-  return "ok" in calls ? calls : calls.join(files, options);
+  return "ok" in calls ? calls : handedOver(await calls.join(files, options), [files.base, files.theirs, files.now]);
 }
 
 /** Which of some earlier versions, from the first on, a file was made from that came back from another program. */

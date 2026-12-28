@@ -68,7 +68,10 @@ export async function changeWord(file: Uint8Array, edits: readonly Edit[], optio
     const not = [...refused, ...asked.refused, ...objects.refused];
     if (not.length > 0) return { ok: false, refused: not };
     at = null;
-    return saved(file, { s, before }, { edits: some, texts: left, written: asked, objects: objects.asked, things }, writing);
+    const outcome = await saved(file, { s, before }, { edits: some, texts: left, written: asked, objects: objects.asked, things }, writing);
+    // The drafts of a save stay in memory until the event loop turns, which a caller of many changes may never let it.
+    await new Promise((turn) => setImmediate(turn));
+    return outcome;
   };
   const refused: Refusal[] = [];
   const told = (): Refusal[] => [...refused].sort((a, b) => (a.edit ?? -1) - (b.edit ?? -1));
