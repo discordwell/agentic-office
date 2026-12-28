@@ -4,7 +4,7 @@
 // other came by itself.
 import { attr, type Named } from "../wml/index.ts";
 import { sharedBy, tokensOf, weightOf, type Token } from "../onto/shared.ts";
-import { aligned, alignedAlone, markupOf, type Pair } from "./align.ts";
+import { aligned, alignedAlone, markupOf, wordsOf, type Pair } from "./align.ts";
 
 export interface Parted {
   readonly pairs: readonly Pair[];
@@ -35,9 +35,10 @@ export function partsOf(c: Named, was: readonly number[], j: Named, now: readonl
   const named = new Map(now.map((el) => [idOf.now(el), el] as const));
   /** Whether a line is what it was, with nothing in front of it that has its id now, as after Enter there. */
   const isItself = (x: number, y: number): boolean => tokensOf(c, x, 0).length > 0 && (named.get(idOf.was(x) ?? "") ?? y) === y;
-  // What is the same stands, and so does a table or a control, which nobody parts.
+  const readsAlike = (x: number, y: number): boolean => wordsOf(c, x).trim() !== "" && wordsOf(c, x) === wordsOf(j, y);
+  // What is the same stands, however its markup is written now, and so does a table or a control, which nobody parts.
   for (const p of aligned(c, was, j, now)) {
-    if (p.was !== null && p.now !== null && (c.name[p.was] !== "w:p" || (p.same && isItself(p.was, p.now)))) {
+    if (p.was !== null && p.now !== null && (c.name[p.was] !== "w:p" || ((p.same || readsAlike(p.was, p.now)) && isItself(p.was, p.now)))) {
       flush();
       pairs.push(p);
       continue;
