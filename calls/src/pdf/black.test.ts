@@ -357,11 +357,11 @@ test("words that stand in the properties alone, or in a field, are gone from the
 });
 
 test("a property that is named by the words goes as a whole, in the file's list and in its metadata, and others stay", async () => {
-  const xml = (keys: string): string => stream("/Type /Metadata /Subtype /XML", `<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF><rdf:Description><dc:title>Berths</dc:title><pdfx:Company>Harbour</pdfx:Company>${keys}</rdf:Description></rdf:RDF></x:xmpmeta>`);
+  const xml = (keys: string): string => stream("/Type /Metadata /Subtype /XML", `<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF><rdf:Description><dc:title>Berths</dc:title><pdfx:Company>Slipway</pdfx:Company>${keys}</rdf:Description></rdf:RDF></x:xmpmeta>`);
   const objects = [xml("<pdfx:Karl\xe2\x86\x820020Wren>open</pdfx:Karl\xe2\x86\x820020Wren>")];
-  const file = pdf([{ text: [{ at: [72, 100], words: "The boat of Karl Wren" }] }], { catalog: "/Metadata {o0}", objects, info: "/Karl#20Wren (open) /Company (Harbour)" });
+  const file = pdf([{ text: [{ at: [72, 100], words: "The boat of Karl Wren" }] }], { catalog: "/Metadata {o0}", objects, info: "/Karl#20Wren (open) /Company (Slipway)" });
   const r = await changed(file, [{ blackOut: "Karl Wren" }]);
-  expect([/Karl|Wren/u.test(all(r.file)), all(r.file).includes("(Harbour)"), r.notes.map((n) => n.code)]).toEqual([false, true, ["properties_out"]]);
+  expect([/Karl|Wren/u.test(all(r.file)), all(r.file).includes("(Slipway)"), r.notes.map((n) => n.code)]).toEqual([false, true, ["properties_out"]]);
   for (const named of ["pdfx:Karl_x0020_Wren", "KarlWren", "Karl-Wren", "xmp:KarlWren", "pdf:Karl_Wren", "KarlWren:open"]) {
     const other = pdf([{ text: [{ at: [72, 100], words: "The boat of Karl Wren" }] }], { catalog: "/Metadata {o0}", objects: [xml(`<${named}>open</${named}>`)] });
     expect([named, /Karl|Wren/u.test(all((await changed(other, [{ blackOut: "Karl Wren" }])).file))]).toEqual([named, false]);
