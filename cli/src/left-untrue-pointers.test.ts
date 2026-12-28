@@ -160,8 +160,8 @@ describe("a number that counts a list or a table", () => {
 
   it("is not named where the line that leads to a list counts people or months, and is where it counts what stands there", async () => {
     const [things, more] = [["Oars.", "A rope.", "A lamp."].map(rule).join(""), inserted("A rope", "- A map.")];
-    for (const lead of ["The three parties agree as follows:", "For the three summer months we propose the following:", "For three people you need:"]) expect(await left(wordFile("Trip.docx", para(lead) + things), more)).toEqual([]);
-    for (const lead of ["Bring the following three pieces of gear:", "The trip is made in three steps, as follows:", "We carry three pieces:"])
+    for (const lead of ["The three parties agree as follows:", "For the three summer months we propose the following:", "For three people you need:", "Three members have asked for:"]) expect(await left(wordFile("Trip.docx", para(lead) + things), more)).toEqual([]);
+    for (const lead of ["Bring the following three pieces of gear:", "The trip is made in three steps, as follows:", "We carry three pieces:", "Three pieces of gear have to go along:"])
       expect(await left(wordFile("Trip.docx", para(lead) + things), more)).toHaveLength(1);
   });
 

@@ -136,6 +136,8 @@ function countedIn(sentence: string, n: string): number {
 
 /** The words of a count that end their line, and the word right before one: "in four steps:", "the following three boats". */
 const [ENDS, POINTING] = [/^(?:[ \u00a0]\p{L}[\p{L}’'-]*){1,2}\s*:?\s*$/u, /\p{L}+\s+$/u];
+/** Whom a line may begin with that leads to what they want: "Three members have asked for:". */
+const WHO = /^(?:people|persons?|adults?|children|guests?|members?|parties|teams?|groups?|personen|leute|mitglieder|parteien|gäste|personnes|membres|personas|pessoas|persone|personer|osoby|osób)$/iu;
 
 /** Whether the count speaks of the run: it names what the run holds, or it leads to it, "in four steps:". A sentence that
  *  counts two things, "three bells, three lamps", says of neither how many lines tell them, and a heading's own
@@ -147,8 +149,9 @@ const speaksOf = (c: Count, p: Place, run: Run): boolean => {
   if (p.id === run.head?.id) return POINTS.test(c.of[0] ?? "") && /^(?:(?:the|our|these) )?$/iu.test(p.text.slice(0, c.at));
   const leads = p.id === run.lead?.id;
   if (c.of.some((w) => run.of.has(kind(w)))) return c.all || leads;
-  // "For four people you need:" and "The three parties agree as follows:" count something else.
-  const counts = POINTS.test(c.of[0] ?? "") || ENDS.test(p.text.slice(c.at + c.n.length)) || LEADS.test(POINTING.exec(p.text.slice(0, c.at))?.[0] ?? "");
+  // "For four people you need:" and "The three parties agree as follows:" count something else, and "Three pieces of work stand out:" does not.
+  const isFirst = c.at === 0 && !c.of.some((w) => WHO.test(w) || UNITS.test(w));
+  const counts = isFirst || POINTS.test(c.of[0] ?? "") || ENDS.test(p.text.slice(c.at + c.n.length)) || LEADS.test(POINTING.exec(p.text.slice(0, c.at))?.[0] ?? "");
   return leads && counts && run.ids.length > 2 && LEADS.test(sentence);
 };
 
