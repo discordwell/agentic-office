@@ -37,7 +37,7 @@ export type {
   TextLine,
   TextSpan,
 } from "./model.ts";
-export { xmpOf } from "./meta.ts";
+export { readMeta, xmpOf } from "./meta.ts";
 export { openPdf, openPdfToRead, shownDoc } from "./open.ts";
 export {
   boxOf,
@@ -50,6 +50,6 @@ export {
   type PageNode,
 } from "./pages.ts";
 export { readPdf, type PdfReadParts } from "./read.ts";
-export { OURS, textUnder } from "./notes.ts";
-export { at, catalogOf, nameText, nameTree, resolve, textString } from "./values.ts";
+export { annotsOf, OURS, textUnder } from "./notes.ts";
+export { at, catalogOf, nameAt, nameText, nameTree, pdfDate, resolve, textAt, textString } from "./values.ts";
 export { readStructTree } from "./tagged.ts";

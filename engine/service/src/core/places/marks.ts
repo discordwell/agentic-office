@@ -30,9 +30,12 @@ const LONGEST = 60;
 /** Words in square brackets that are an editor's, and no place to fill in. */
 const EDITORS = /^(?:sic|recte|emphasis .*|.*\bleft blank|.*\bomitted|deleted|reserved|redacted|(?:signature|signatures?) .*|.*\bfollows?|\.{3}|…)$/iu;
 
+/** What a chemist's formula, a workbook's own words and an address have in brackets: "[M+H]", "[#Headers]", "[info@heron.example]". */
+const NO_NAME = /^#|=|^\S*[@+]\S*$/u;
+
 /** Whether a typed mark that nobody gave a value for reads as a place to fill in: a bracket is often a word's. */
 export function isOpen({ name, mark }: Mark): boolean {
   if (/^[●•*_]+$/u.test(name)) return mark.startsWith("[");
   if (!/\p{L}.*\p{L}/su.test(name) || name.length > LONGEST) return false;
-  return !mark.startsWith("[") || !EDITORS.test(name);
+  return !mark.startsWith("[") || !(EDITORS.test(name) || NO_NAME.test(name));
 }
