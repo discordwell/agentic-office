@@ -180,11 +180,57 @@ pnpm add https://github.com/discordwell/agentic-office/releases/download/v0.1.32
 
 Each folder of the repository with a `package.json` is a subpath, named as its package is without the scope:
 `agentic-office/types`, `agentic-office/contracts`, `agentic-office/service`, `agentic-office/runtime`,
-`agentic-office/host/<file>`, `agentic-office/cli/<file>`, and the kernel's `agentic-office/ids`,
+`agentic-office/host/<file>`, `agentic-office/calls`, `agentic-office/cli/<file>`, and the kernel's `agentic-office/ids`,
 `agentic-office/tools` and the rest. A subfolder with an `index.ts` is a subpath too: `agentic-office/service/ao`.
 Any other file is reached by its path in the package's folder, a module by its `.js` name:
 `agentic-office/service/src/core/starters/docx.js`. The test helpers (`agentic-office/testing`) and the bench
 import vitest, fast-check, yauzl and saxes, which the package names as optional peers.
+
+#### Word files from a program
+
+`agentic-office/calls` reads and changes a Word file that a program holds as bytes. It writes nothing to disk and starts
+no process, and any number of calls may run at once.
+
+```js
+import { readFile, writeFile } from "node:fs/promises";
+import { change, read } from "agentic-office/calls";
+
+const file = await readFile("rules.docx");
+const found = await read(file, { find: "booked" });
+if (!found.ok) throw new Error(found.refused[0].said);
+
+const { line } = found.lines[0]; // its text: "- ⟨2.⟩ A boat is booked a day before."
+const done = await change(
+  file,
+  [
+    { line, text: "- A boat is booked two days before." },
+    { after: line, text: "- Life jackets are worn." },
+  ],
+  { author: "Ann Teal", tracked: true },
+);
+if (!done.ok) throw new Error(done.refused[0].said);
+
+await writeFile("rules.docx", done.file);
+for (const c of done.changes) console.log(c.kind, c.now, c.followed ? "(follows)" : "");
+// text - ⟨2.⟩ A boat is booked two days before.
+// added - ⟨3.⟩ Life jackets are worn.
+// text A lost key is paid for as clause ⟦field REF: "4"⟧ says. (follows)
+```
+
+`read` gives the file's lines and what is known of it: whether it tracks changes, how it is locked, whether it is signed,
+its language and its sections. A line has a name for `change`, Word's own paragraph id where the file has one, its text
+as `ao open` writes it, and the changes pending in it. The names hold for the bytes read: after a change, read the new
+file.
+
+An edit is one of `{ line, text }`, `{ after: line, text }`, `{ remove: line }`, `{ accept: id }` and `{ reject: id }`;
+the ids are those of the pending changes. The answer lists each change with the line before and after it, the ids of its
+revisions in the file, and which edit asked for it. The last one above follows from the others: the clause it names has
+the number 4 now.
+
+An edit that cannot be made refuses the whole call, and the answer says which edit, with a code and a sentence. With
+`allOrNothing: false` the others are written. With `onlyAsked: false` a call also does what `ao save` does for an agent
+beside its edits, such as keeping a caption on the page of its table. A file that is no Word document answers with the
+code `format_not_served`.
 
 ### What else it uses
 
@@ -234,6 +280,7 @@ package alone, into `<out>/agentic-office-<version>.tgz`.
 | `kernel/`         | The small shared parts the engine is built on: ids, the tool contract, the worker host, hashing.                             |
 | `engine/`         | The four format engines, the session, the save and the folder mapping, as a library.                                         |
 | `host/`           | The file on disk as the engine's version door, and the side store beside the file.                                           |
+| `calls/`          | `read` and `change`: a Word file's bytes in, its lines or its changes out, for a program.                                    |
 | `cli/`            | `ao` itself, and its build into one executable.                                                                              |
 | `plugin/`         | The Claude Code plugin: its manifest, its hooks, and `skills/office/`, the skill with the launcher and its table.            |
 | `bench/`          | The generators that make the decks and workbooks `ao`'s tests run on, and the task files those tests open.                   |
