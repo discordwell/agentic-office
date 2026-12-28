@@ -235,13 +235,15 @@ function labelsOf(t: XmlTokens, axes: ChartRead["axes"]): string | null {
   return (lbl === undefined ? undefined : attr(t, lbl, "val")) ?? "nextTo";
 }
 
-/** Every chart frame of the sheet part's drawing, numbered from 1 in the drawing's order. */
-export function readCharts(doc: OpenDocument, sheetPart: PartName): ChartModel[] {
+/** Whether the workbook has a theme, whose colours its charts take. */
+export const isThemed = (doc: OpenDocument): boolean => relOfType(relationshipsOf(doc, mainDocumentPart(doc)), "theme")?.part != null;
+
+/** Every chart frame of the sheet part's drawing, numbered from 1 in the drawing's order. `themed`: as isThemed says. */
+export function readCharts(doc: OpenDocument, sheetPart: PartName, themed: boolean): ChartModel[] {
   const drawing = relOfType(relationshipsOf(doc, sheetPart), "drawing")?.part;
   const t = drawing == null ? null : tokens(doc, drawing);
   if (drawing == null || t === null) return [];
   const rels = relationshipsOf(doc, drawing);
-  const themed = relOfType(relationshipsOf(doc, mainDocumentPart(doc)), "theme")?.part != null;
   const out: ChartModel[] = [];
   for (const i of childElements(t, t.root)) {
     const local = localName(tagName(t, i));

@@ -65,7 +65,7 @@ export interface FormulaReading {
   /** indirect wins over environment. An unparsed formula is indirect: no static graph knows its inputs. */
   readonly volatile: Volatility;
   /** What it reads beside its references' own cells; none for nearly every formula. */
-  readonly beyond?: Beyond;
+  readonly beyond?: Beyond | undefined;
 }
 /** Cells a formula reads that no reference of it names, by the parts of its text that say which they are. */
 export interface Beyond {

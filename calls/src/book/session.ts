@@ -1,5 +1,6 @@
 // A workbook's save in memory: each of its turns opens the workbook session over the bytes as the last one left them,
 // on a door and a side store that end with the call.
+import { firstStyles } from "@agentic-office/service/core/sheet-write";
 import {
   CONTROL_DECK_ARM,
   CONTROL_DECK_VIEW,
@@ -17,9 +18,9 @@ import {
 } from "@agentic-office/contracts";
 import { newId, type Clock, type ToolActor } from "@agentic-office/ids";
 import { SideStore } from "@agentic-office/runtime/ao";
-import { DEFAULT_LIMITS, savePackage } from "@agentic-office/service/core";
+import { DEFAULT_LIMITS, savePackage, replaceParts } from "@agentic-office/service/core";
 import { openSheetSession } from "@agentic-office/service/engine";
-import { bookAsOf, type AsOf, type AsOfWhat } from "@agentic-office/service/core/calc";
+import { bookAsOf, type AsOf, type AsOfWhat, type AsOfWhich } from "@agentic-office/service/core/calc";
 import { refreshCaches } from "@agentic-office/service/core/sheet-ops";
 import { layoutOf, type OpenTurn, type WorkbookLayout } from "@agentic-office/service/folder/xlsx";
 import { regexRunner } from "@agentic-office/tools/regex";
@@ -66,20 +67,41 @@ function laidOut(file: OpenFile, book: Book): InMemory {
   };
 }
 
-/** The lines of a file as they are at another moment: with the cells that count by the day worked out for it. */
-export async function linesAsOf({ book, file }: { readonly book: Book; readonly file: OpenFile }, reader: Reader, limitMs: number): Promise<{ readonly book: Book; readonly lines: Lines; readonly older: AsOf["older"] }> {
+/** A workbook as it is at another moment: with the cells that count by the day worked out for it. */
+export const bookFor = async (book: Book, reader: Reader, limitMs: number): Promise<Book> =>
+  (await bookAsOf(book, { region: reader.region, now: nowIn(book.model, reader) }, calculator(), limitMs)).book;
+
+/** A file as it is at another moment: with the cells that count by the day worked out for it; `older`: as bookAsOf says. */
+export async function asOf({ book, file }: { readonly book: Book; readonly file: OpenFile }, reader: Reader, limitMs: number): Promise<Pick<InMemory, "book" | "layout" | "lines"> & Pick<AsOf, "older">> {
   const { book: then, older } = await bookAsOf(book, { region: reader.region, now: nowIn(book.model, reader) }, calculator(), limitMs);
-  return { book: then, older, lines: then === book ? inMemory(file, book).lines : linesOf(layoutOf(NAME, then)) };
+  const layout = then === book ? inMemory(file, book).layout : layoutOf(NAME, then);
+  return {
+    book: then,
+    older,
+    layout,
+    get lines() {
+      return then === book ? inMemory(file, book).lines : linesOf(layout);
+    },
+  };
 }
 
-/** The file with its formulas worked out for the reader, and nothing else of it changed; `older`: as bookAsOf says. */
-export async function workedOut(from: InMemory, reader: Reader, what: AsOfWhat, limitMs: number): Promise<{ readonly at: InMemory; readonly older: AsOf["older"] }> {
-  const { book, older, changed } = await bookAsOf(from.book, { region: reader.region, now: nowIn(from.book.model, reader) }, calculator(), limitMs, what);
-  if (changed.length === 0) return { at: from, older };
+/** The file with its formulas worked out for the reader, and nothing else of it changed; `older`: as bookAsOf says; `then`: the file with what it remembers of others anew. */
+export async function workedOut(from: InMemory, reader: Reader, what: AsOfWhat | AsOfWhich, limitMs: number, then: Pick<Book, "doc" | "model"> = from.book, fresh?: AsOfWhich): Promise<{ readonly at: InMemory; readonly older: AsOf["older"] }> {
+  const { book, older, changed } = await bookAsOf(then, { region: reader.region, now: nowIn(from.book.model, reader) }, calculator(), limitMs, what, from.book, fresh);
+  if (changed.length === 0 && book.doc === from.book.doc) return { at: from, older };
   const drawn = refreshCaches(book, changed);
   const opened = bookIn(savePackage(typeof drawn === "string" ? book.doc : drawn.book.doc));
   if (!opened.ok) throw new CheckFailed(opened.refused.said);
   return { at: inMemory(opened.file, opened.book), older };
+}
+
+/** A workbook that lacks the lists of its styles, as some programs write one, with those of a new workbook: looks need them. */
+export function withStyles(from: InMemory): InMemory {
+  const { doc, model } = from.book;
+  const edits = firstStyles(doc, model.part);
+  const made = edits.length === 0 ? null : replaceParts(doc, edits);
+  const opened = made?.ok === true ? bookIn(savePackage(made.doc)) : null;
+  return opened?.ok === true ? inMemory(opened.file, opened.book) : from;
 }
 
 /** The longest a timer runs: a call with no limit to its formulas has this one. */
@@ -122,6 +144,7 @@ export async function openTurn({ author, now, reader, onlyAsked, left }: Writing
     onlyAskedLayout: onlyAsked,
     worksOutMissing: true,
     filterTakesRows: true,
+    writesSpills: true,
     excelOf: { country: reader.country, now: nowIn(from.book.model, reader) },
     wholeSave: true,
   };

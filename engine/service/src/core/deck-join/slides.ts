@@ -49,6 +49,8 @@ export class Slides {
   readonly m: Merge;
   readonly charts: ChartAsk[] = [];
   readonly diagrams: DiagramAsk[] = [];
+  /** By theirs' new slides and those that came back, by their ids, what each is called in the file. */
+  readonly went: Map<SlideKey, SlideKey> = new Map();
   readonly comments: Comments;
   /** Slides of theirs that now took out and that come back, as theirs is preferred. */
   readonly #back = new Set<number>();
@@ -300,6 +302,7 @@ export class Slides {
       const id = used.has(Number(slide.key)) ? ++top : Number(slide.key);
       top = Math.max(top, id);
       used.add(id);
+      this.went.set(slide.key, id as SlideKey);
       const entry = `<p:sldId id="${id}" r:id="${m.plan.relate(deck.part, type, { part: name })}"/>`;
       placed.push({ b, set: () => put(b, entry, String(id)) });
       const theirs = commentsOf(m.theirs, slide, this.#authors[0]);
@@ -366,8 +369,10 @@ export class Slides {
     const own = this.m.theirs.tokens(this.slideOf("theirs", b).part).source;
     const taken = new Set(this.#twins.values());
     const twin = this.m.n.diff.added.find((k) => !taken.has(k) && this.m.now.tokens(this.slideOf("now", k).part).source === own);
-    if (twin !== undefined) this.#twins.set(b, twin);
-    return twin !== undefined;
+    if (twin === undefined) return false;
+    this.#twins.set(b, twin);
+    this.went.set(this.slideOf("theirs", b).key, this.slideOf("now", twin).key);
+    return true;
   }
 
   /** The links of now's slides that lead to one that goes. */

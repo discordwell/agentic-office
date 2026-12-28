@@ -4,8 +4,9 @@
 // the cell metadata.
 import type { OpenDocument, SheetStatement } from "@agentic-office/contracts";
 import { columnNumber, formatA1, type PartName } from "@agentic-office/types";
-import { packagePart, partXml } from "../opc/index.ts";
-import type { SheetModel, WorkbookModel } from "../sml/index.ts";
+import { graphOf } from "../calc/index.ts";
+import { LazyXml, packagePart, partXml } from "../opc/index.ts";
+import { FORMULA, HOLDS, HOLDS_BITS, once, type Columns, type SheetModel, type WorkbookModel } from "../sml/index.ts";
 
 const ROW = /<row\b[^>]*?\br="(\d+)"/gu;
 const CELL = /<c\b([^>]*?)(\/>|>([\s\S]*?)<\/c>)/gu;
@@ -15,6 +16,12 @@ const attr = (attrs: string, name: string): string | null =>
 function textOf(doc: OpenDocument, part: PartName | string): string | null {
   const r = partXml(doc, part);
   return r === undefined || !r.ok ? null : r.xml.text;
+}
+
+/** A sheet's text without its rows, which hold no colour rule. */
+function roundText(doc: OpenDocument, part: PartName): string {
+  const xml = packagePart(doc, part)?.xml;
+  return xml instanceof LazyXml ? xml.round.text : "";
 }
 
 interface Scan {
@@ -81,27 +88,26 @@ function dxfStatements(text: string, s: Scan): SheetStatement[] {
     }));
 }
 
-/**
- * The text of the rows that `was`, the sheet as it was, does not hold as they are; null for the whole part, as where the
- * lists the cells index are shorter than they were, or a formula that others share went or came.
- */
-function rowsAnew(text: string, model: WorkbookModel, sheet: SheetModel, base: WorkbookModel): string | null {
-  const was = base.sheets.find((s) => s.key === sheet.key)?.cells;
-  const shorter = model.styles.xfs.length < base.styles.xfs.length || model.strings.unique < base.strings.unique;
-  if (was === undefined || shorter) return null;
-  const numbers = sheet.cells.rowNumbers();
-  const anew = numbers.filter((r) => was.row(r) !== sheet.cells.row(r));
-  const gone = was.rowNumbers().filter((r) => sheet.cells.row(r).length === 0);
-  const apart = (r: number): boolean => [...was.row(r), ...sheet.cells.row(r)].some((c) => c.formula?.shared != null || c.cm !== null);
-  if (anew.length * 4 > numbers.length || [...anew, ...gone].some(apart)) return null;
-  return anew
-    .map((r) => {
-      const [first] = sheet.cells.row(r);
-      const from = first === undefined ? 0 : sheet.cells.srcOf(first).start;
-      const end = text.indexOf("</row>", from);
-      return first === undefined || end < 0 ? "" : text.slice(from, end);
-    })
-    .join("");
+/** The highest xf and shared string that cells of a piece name, their cell metadata, and the shared groups they are of. */
+const namedIn = (c: Columns) =>
+  once(c, "named", [], () => {
+    let [xf, string] = [0, -1];
+    for (let n = 0; n < c.count; n++) {
+      xf = Math.max(xf, c.xfs[n] ?? 0);
+      if (((c.kinds[n] ?? 0) & HOLDS_BITS) === HOLDS.shared) string = Math.max(string, c.values[n] ?? -1);
+    }
+    const shared = [...c.formulas.values()].filter((f) => f.t === "shared");
+    const cms = [...c.metas.values()].flatMap((m) => m.cm ?? []);
+    return { xf, string, cms, masters: shared.flatMap((f) => (f.ref === undefined ? [] : [f.si])), all: new Set(shared.map((f) => f.si)) };
+  });
+
+/** Whether the numbers the cells are made of show already that none of them is out of order or names what is not there. */
+function isSound(sheet: SheetModel, model: WorkbookModel, cms: number): boolean {
+  const pieces = sheet.cells.parts.flatMap((p) => (p.columns === undefined ? [] : [p.columns]));
+  if (pieces.length !== sheet.cells.parts.length || pieces.some((c) => !c.isInOrder)) return false;
+  const named = pieces.map(namedIn);
+  const masters = new Set(named.flatMap((x) => x.masters));
+  return named.every((x) => x.xf < model.styles.xfs.length && x.string < model.strings.unique && x.cms.every((cm) => cm >= 1 && cm <= cms) && [...x.all].every((si) => masters.has(si)));
 }
 
 /** cell_order, index_out_of_range, array_metadata and shared_formula_orphan on one worksheet part. */
@@ -110,13 +116,12 @@ function cellStatements(
   model: WorkbookModel,
   sheet: SheetModel,
   cms: number,
-  base: WorkbookModel | null,
 ): SheetStatement[] {
-  const whole = sheet.part === null ? null : textOf(doc, sheet.part);
-  if (sheet.part === null || whole === null) return [];
+  if (sheet.part !== null && isSound(sheet, model, cms)) return dxfStatements(roundText(doc, sheet.part), { part: sheet.part, model, cms });
+  const text = sheet.part === null ? null : textOf(doc, sheet.part);
+  if (sheet.part === null || text === null) return [];
   const s: Scan = { part: sheet.part, model, cms };
-  const out = rowOrder(whole, s.part);
-  const text = (base === null ? null : rowsAnew(whole, model, sheet, base)) ?? whole;
+  const out = rowOrder(text, s.part);
   const masters = new Set<string>();
   const followers: { at: string; si: string }[] = [];
   let last: Place = { row: 0, col: 0 };
@@ -136,7 +141,7 @@ function cellStatements(
   for (const f of followers)
     if (!masters.has(f.si))
       out.push({ kind: "package.shared_formula_orphan", part: s.part, at: f.at, si: Number(f.si) });
-  return [...out, ...dxfStatements(whole, s)];
+  return [...out, ...dxfStatements(text, s)];
 }
 
 function mergeStatements(sheet: SheetModel): SheetStatement[] {
@@ -193,7 +198,13 @@ function chainStatements(doc: OpenDocument, model: WorkbookModel): SheetStatemen
   const part = "/xl/calcChain.xml";
   if (packagePart(doc, part) === undefined) return [];
   const text = textOf(doc, part);
-  if (text === null) return [];
+  const xml = packagePart(doc, part)?.xml;
+  if (text === null || xml == null) return [];
+  // The same chain over the same formulas says the same.
+  return once(xml, "stale entries", [graphOf(model)], () => staleEntries(text, model));
+}
+
+function staleEntries(text: string, model: WorkbookModel): SheetStatement[] {
   const out: SheetStatement[] = [];
   let index = 0;
   for (const m of text.matchAll(/<c\b([^>]*?)\/?>/gu)) {
@@ -204,7 +215,10 @@ function chainStatements(doc: OpenDocument, model: WorkbookModel): SheetStatemen
     const sheet = model.sheets.find((s) => s.key === index) ?? model.sheets[index - 1];
     const at = r === null ? null : /^([A-Z]+)(\d+)$/u.exec(r);
     if (sheet === undefined || at === null) continue;
-    const c = sheet.cells.get(Number(at[2]), columnNumber(at[1] ?? ""));
+    const [row, col] = [Number(at[2]), columnNumber(at[1] ?? "")];
+    const held = sheet.cells.parts[sheet.cells.pieceOf(row)]?.columns;
+    if (((held?.kinds[held.cellAt(row, col)] ?? 0) & FORMULA) !== 0) continue;
+    const c = sheet.cells.get(row, col);
     // The cells an array formula lays its answer over are in the chain beside the one that holds it.
     const laid = c?.role === "array_member" || c?.role === "spill_member" || c?.role === "data_table_member";
     if (c === undefined || (c.formula === null && !laid))
@@ -220,12 +234,12 @@ function metadataCount(doc: OpenDocument): number {
   return [...block.matchAll(/<bk\b/gu)].length;
 }
 
-/** `base`: the workbook a turn began with, whose rows that stand as they stood say nothing new. */
-export function sheetPackageStatements(doc: OpenDocument, model: WorkbookModel, base: WorkbookModel | null = null): SheetStatement[] {
+/** Every fault there is: a turn's are told from those the file had by how many of a kind there are (judging.ts). */
+export function sheetPackageStatements(doc: OpenDocument, model: WorkbookModel): SheetStatement[] {
   const cms = metadataCount(doc);
   return [
     ...model.sheets.flatMap((s) => [
-      ...cellStatements(doc, model, s, cms, base),
+      ...cellStatements(doc, model, s, cms),
       ...mergeStatements(s),
       ...tableStatements(s),
     ]),

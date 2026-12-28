@@ -2,8 +2,7 @@
 // where the file has them to where another cell is written.
 import { childNamed, childrenNamed, localOf, tokensOf } from "../refs/sheet-xml.ts";
 import type { HolderBook } from "../refs/index.ts";
-import type { CellModel } from "../sml/index.ts";
-import { tokenAt } from "../xml/access.ts";
+import { elementAlone, type CellModel } from "../sml/index.ts";
 import { childElements, tagName, textContent, type XmlTokens } from "../xml/index.ts";
 import { grafted } from "./graft.ts";
 
@@ -19,9 +18,9 @@ export class Runs {
   of(c: CellModel): ((prefix: string) => string) | undefined {
     const { doc, model } = this.#book;
     const s = c.rich ? model.sheets.find((x) => x.key === c.at.sheet) : undefined;
-    if (s?.part == null) return undefined;
-    const t = tokensOf(doc, s.part);
-    const cell = tokenAt(t, s.cells.srcOf(c).start);
+    const alone = s?.part == null ? undefined : elementAlone(doc, s, c.at);
+    if (alone === undefined) return undefined;
+    const { t, el: cell } = alone;
     const own = childNamed(t, cell, "is");
     if (own !== undefined) return runsIn(t, own);
     const v = childNamed(t, cell, "v");

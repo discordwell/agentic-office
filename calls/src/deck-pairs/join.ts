@@ -7,7 +7,7 @@ import { openedDeck, type DeckFile } from "../deck/open.ts";
 import type { DeckClash, DeckJoined } from "../deck/types.ts";
 import { signatureNotes } from "../kept.ts";
 import type { JoinOptions, Note, Refusal, Refused, Versions } from "../types.ts";
-import { changesOf, differenceOf, movedOf, notesFor, programNotes, type Difference } from "./compare.ts";
+import { changesOf, differenceOf, movedOf, movedThrough, notesFor, programNotes, type Difference } from "./compare.ts";
 import { lineAt, sideIn, type Line } from "./places.ts";
 
 const isWhole = (kind: Clashed["act"]["kind"]): boolean => kind === "added" || kind === "removed";
@@ -101,7 +101,8 @@ export async function joinDeck(versions: Versions, { only, prefer = "now" }: Joi
     changes: changesOf(into),
     clashes: made.clashes.map((c) => clashOf(c, did, into)),
     differs: changesOf(left),
-    moved: movedOf(left),
+    moved: movedOf(into),
+    movedFromTheirs: movedThrough(left, made.went),
     notes: [
       ...unknownIds(unknown),
       ...apart,

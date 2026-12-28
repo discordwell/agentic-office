@@ -7,9 +7,10 @@ import { placedTokens } from "../fill/decode.ts";
 import { point, times, walkContent, type Drawer, type ImageDrawn, type Mark, type Matrix, type Show } from "../content/walk.ts";
 import type { PathDrawn } from "../content/path.ts";
 import type { DrawFont } from "../fill/fonts.ts";
-import { nameOf, pdfDict, type ObjectDoc, type PdfValue } from "../objects/index.ts";
+import { dictOf, nameOf, pdfDict, type ObjectDoc, type PdfValue } from "../objects/index.ts";
 import { latin1Bytes } from "../objects/syntax.ts";
 import { at } from "../read/values.ts";
+import { resolve } from "../read/index.ts";
 import { contentStreams, toDisplayPoint, type PageNode } from "../read/pages.ts";
 import type { Splice } from "../words/write.ts";
 import { isLetter } from "./quiet.ts";
@@ -203,13 +204,17 @@ const runsDown = (doc: ObjectDoc, font: DrawFont): boolean => nameOf(at(doc, fon
 
 /** Whether some letters are written in one byte and others in two, as the older encodings of East Asia have it: which are which is not read here. */
 const mixed = (doc: ObjectDoc, s: Show): boolean => {
-  const encoding = s.state.font?.twoByte === true ? nameOf(at(doc, s.state.font.entry, "Encoding")) : null;
-  return encoding !== null && !/^(?:Identity|Uni\w+-(?:UCS2|UTF16))-/u.test(encoding) && s.parts.some((p) => p.t === "str" && (p.v.length % 2 === 1 || p.v.some((b, i) => i % 2 === 0 && b < 0x80)));
+  const encoding = s.state.font?.twoByte === true ? dictOf(resolve(doc, s.state.font.entry))?.get("Encoding") : undefined;
+  const name = nameOf(resolve(doc, encoding));
+  const table = name === null && encoding?.t === "ref" ? doc.decoded(encoding.v) : null;
+  const both = name === null ? table instanceof Uint8Array && /codespacerange[^a-z]*<[\da-f]{2}>/iu.test(new TextDecoder("latin1").decode(table)) : /RKSJ|EUC|UHC|B5|GBK|HKscs/u.test(name);
+  return both && s.parts.some((p) => p.t === "str" && (p.v.length % 2 === 1 || p.v.some((b, i) => i % 2 === 0 && b < 0x80)));
 };
-/** Whether an area is as high as the line that a show operator writes, wherever along it; always where it does not run across the page. */
+/** Whether an area meets the line that a show operator writes, which may be twice as long as its letters are measured; always where it does not run to the right. */
 const besideLine = (s: Show, areas: readonly Area[]): boolean => {
-  const [, y0, , y1] = letterBox(s, 0);
-  return Math.abs(s.start[1]) > 0.01 * Math.abs(s.start[0]) || areas.some((a) => a[1] < y1 && a[3] > y0);
+  const [x0, y0, , y1] = letterBox(s, 0);
+  const end = Math.max(...s.glyphs.map((_, k) => letterBox(s, k)[2]));
+  return s.start[0] <= 0 || Math.abs(s.start[1]) > 0.01 * s.start[0] || areas.some((a) => a[1] < y1 && a[3] > y0 && a[2] > x0 && a[0] < 2 * end - x0);
 };
 
 /** Where a letter begins on its line, in user space, and how large it is. */

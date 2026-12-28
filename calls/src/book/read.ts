@@ -3,32 +3,48 @@ import type { ReadOptions, Refused } from "../types.ts";
 import { addressOf, isPlace, meets, placeOf } from "./address.ts";
 import { cellOf, commentsOn } from "./cells.ts";
 import { factsOf, sheetSaid } from "./facts.ts";
-import type { Laid } from "./lines.ts";
+import { linesIn, type Laid } from "./lines.ts";
 import { listSaid, listsOf } from "./lists.ts";
-import { bookReady } from "./open.ts";
+import { bookReady, type Book } from "./open.ts";
 import { isReader, readerOf } from "./reader.ts";
 import { LIMIT_MS } from "./empty.ts";
 import { sentence } from "./said.ts";
-import { inMemory, linesAsOf } from "./session.ts";
+import { rowsOf } from "./rows.ts";
+import { asOf, bookFor, inMemory } from "./session.ts";
 import type { BookCell, BookLine, BookReading } from "./types.ts";
+
+/** Every line of a workbook with no more cells than this is made at once and kept, whatever part of it is asked for. */
+const FEW = 20_000;
 
 const lineOf = ({ line, part, text, sheet, cells }: Laid): BookLine => ({ line, part, text, sheet, cells });
 
 /** A workbook's lines, sheet by sheet as its folder has them, and the same cells as data. */
-export async function readBook(file: Uint8Array, { part, find, country, now, timeZone }: ReadOptions = {}): Promise<BookReading | Refused> {
+export async function readBook(file: Uint8Array, { only, part, find, list, where, from, count, country, now, timeZone }: ReadOptions = {}): Promise<BookReading | Refused> {
   const reader = readerOf({ country, now, timeZone });
   if (!isReader(reader)) return { ok: false, refused: [reader] };
   const opened = await bookReady(file);
   if (!opened.ok) return { ok: false, refused: [opened.refused] };
-  const { book, lines: laid, older } = now === undefined ? { book: opened.book, lines: inMemory(opened.file, opened.book).lines, older: null } : await linesAsOf(opened, reader, LIMIT_MS);
+  const alone = { ok: true, format: "workbook", lines: [], lists: [], cells: [] } as const;
+  const sheetsOf = (book: Book): BookReading["sheets"] => book.model.sheets.map((s) => sheetSaid(book, s, []));
+  if (only === "facts") return { ...alone, sheets: sheetsOf(opened.book), facts: factsOf(opened.book) };
+  if (list !== undefined) {
+    const book = now === undefined ? opened.book : await bookFor(opened.book, reader, LIMIT_MS);
+    const found = rowsOf(book.model, { list, where, from, count });
+    if ("code" in found) return { ok: false, refused: [found] };
+    return { ...alone, sheets: sheetsOf(book), lists: [listSaid(found.list)], facts: factsOf(book), rows: found.rows, found: found.found };
+  }
+  const then = now === undefined ? null : await asOf(opened, reader, LIMIT_MS);
+  const read = then ?? inMemory(opened.file, opened.book);
+  const { book, layout } = read;
   const dated = (c: BookCell): BookCell => {
-    const why = older?.get(addressOf(c.sheet, c.cell));
+    const why = then?.older?.get(addressOf(c.sheet, c.cell));
     return why === undefined ? c : { ...c, older: { code: why.code, said: sentence(why.why) } };
   };
   const { model } = book;
   const place = part === undefined ? null : placeOf(model, part);
   if (place !== null && !isPlace(place)) return { ok: false, refused: [{ edit: null, ...place }] };
-  const { lines, said } = laid;
+  const few = model.sheets.reduce((n, s) => n + s.cells.count, 0) <= FEW;
+  const { lines, said } = place === null || few ? read.lines : linesIn(layout, place.sheet, place.area);
   const sought = find?.toLowerCase();
   const given = lines.filter((l) => {
     if (place !== null && l.sheet !== place.sheet.name) return false;

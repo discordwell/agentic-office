@@ -4,6 +4,7 @@
 import type { NewPage } from "@agentic-office/contracts";
 import { XML_DECLARATION } from "../opc/edits.ts";
 import { writeZip } from "../opc/zip-write.ts";
+import { wholeData } from "../opc/part-data.ts";
 import { encodeUtf8 } from "../xml/codec.ts";
 
 const W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
@@ -127,7 +128,7 @@ export function docxStarter(page: NewPage): Uint8Array {
   const entries = parts(page).map(([name, xml]) => ({
     kind: "data" as const,
     name,
-    data: encodeUtf8(`${XML_DECLARATION}${xml}`),
+    data: wholeData(encodeUtf8(`${XML_DECLARATION}${xml}`)),
     like: null,
   }));
   return writeZip(entries, new Uint8Array(0), new Uint8Array(0));

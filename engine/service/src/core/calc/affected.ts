@@ -2,141 +2,54 @@
 // static graph knows, closed over the cells that read them, the members of an affected spill, and the cells of a data
 // table whose frame or input cell is affected.
 import type { CellAt, RangeAt, SheetKey } from "@agentic-office/types";
-import {
-  dependencyGraph,
-  readFormula,
-  type DependencyGraph,
-  type SheetNames,
-  type StructuredRef,
-} from "../formula/index.ts";
-import type { CellModel, FormulaInfo, TableModel, WorkbookModel } from "../sml/index.ts";
-import { formulaCells, keyOf } from "./cells.ts";
+import type { DependencyGraph } from "../formula/index.ts";
+import { earlierSheets, eachPart, type CellRows, type FormulaInfo, type SheetModel, type WorkbookModel } from "../sml/index.ts";
+import { formulasAlike } from "./formulas-alike.ts";
+import { modelGraph } from "./model-graph.ts";
+import { inside } from "./ref-cells.ts";
 
-export function sheetNamesOf(model: WorkbookModel): SheetNames {
-  const keys = new Map(model.sheets.map((s) => [s.name.toLowerCase(), s.key] as const));
-  return { key: (name) => keys.get(name.toLowerCase()) ?? null };
-}
-
-function inside(r: RangeAt, at: CellAt): boolean {
-  return (
-    r.sheet === at.sheet &&
-    at.row >= r.top &&
-    at.row <= r.bottom &&
-    at.col >= r.left &&
-    at.col <= r.right
-  );
-}
-
-function tableOf(model: WorkbookModel, ref: StructuredRef, at: CellAt): TableModel | undefined {
-  const tables = model.sheets.flatMap((s) => s.tables);
-  if (ref.table === null) return tables.find((t) => inside(t.range, at));
-  const name = ref.table.toLowerCase();
-  return tables.find((t) => t.name.toLowerCase() === name);
-}
-
-/** The cells a structured reference reads, or null when no table of its name exists. */
-export function tableCells(model: WorkbookModel, ref: StructuredRef, at: CellAt): RangeAt[] | null {
-  const t = tableOf(model, ref, at);
-  if (t === undefined) return null;
-  const r = t.range;
-  const dataTop = r.top + (t.header ? 1 : 0);
-  const dataBottom = r.bottom - (t.totals ? 1 : 0);
-  const rows: Record<StructuredRef["item"], readonly [number, number]> = {
-    data: [dataTop, dataBottom],
-    headers: [r.top, r.top],
-    totals: [r.bottom, r.bottom],
-    all: [r.top, r.bottom],
-    this_row: [at.row, at.row],
-    headers_data: [r.top, dataBottom],
-    data_totals: [dataTop, r.bottom],
-  };
-  const index = (name: string | null): number =>
-    name === null ? -1 : t.columns.findIndex((c) => c.name.toLowerCase() === name.toLowerCase());
-  const first = index(ref.column);
-  const last = ref.toColumn === null ? first : index(ref.toColumn);
-  if (ref.column !== null && (first < 0 || last < 0)) return null;
-  const [top, bottom] = rows[ref.item];
-  return [
-    {
-      sheet: r.sheet,
-      top,
-      bottom,
-      left: ref.column === null ? r.left : r.left + Math.min(first, last),
-      right: ref.column === null ? r.right : r.left + Math.max(first, last),
-    },
-  ];
-}
-
-const graphs = new WeakMap<WorkbookModel, DependencyGraph>();
-
-/** Whether graphOf has a workbook's graph at hand. */
-export const hasGraph = (model: WorkbookModel): boolean => graphs.has(model);
-
-/** A graph with the formulas it was made of, and all else that says what they read. */
 interface Made {
-  readonly formulas: readonly CellModel[];
-  readonly beside: string;
+  readonly model: WorkbookModel;
   readonly graph: DependencyGraph;
 }
-/** The graph made last of a workbook's drafts, by a few of its formulas, most of which a draft shares with the one before. */
-const LAST = new WeakMap<FormulaInfo, Made>();
-const markers = (formulas: readonly CellModel[]): FormulaInfo[] =>
-  [0, formulas.length >> 1, formulas.length - 1].flatMap((k) => formulas[k]?.formula ?? []);
-
-const besideOf = (model: WorkbookModel): string =>
-  JSON.stringify([
-    model.sheets.map((s) => [s.key, s.name, s.tables.map((t) => [t.name, t.range, t.header, t.totals, t.columns.map((c) => c.name)])]),
-    model.names.map((n) => [n.name, n.scope, n.formula]),
-  ]);
-const sameFormula = (a: CellModel, b: CellModel | undefined): boolean =>
-  b !== undefined &&
-  (a.formula === b.formula || a.formula?.stored === b.formula?.stored) &&
-  a.at.row === b.at.row && a.at.col === b.at.col && a.at.sheet === b.at.sheet;
+const GRAPHS = new WeakMap<WorkbookModel, DependencyGraph>();
+/** The graph made last of a workbook that has the sheet. */
+const OF_SHEET = new WeakMap<SheetModel, Made>();
 
 /**
- * What reads what in a workbook. A model never changes, so its graph is kept: a check asks for it once a formula. A
- * draft that holds the formulas of the one before, where other values stand, has its graph.
+ * What reads what in a workbook. A model never changes, so its graph is kept: a check asks for it once a formula. A state
+ * that holds the formulas of an earlier one, where other values stand, has that one's very graph.
  */
 export function graphOf(model: WorkbookModel): DependencyGraph {
-  const had = graphs.get(model);
+  const had = GRAPHS.get(model);
   if (had !== undefined) return had;
-  const formulas = formulaCells(model);
-  const beside = besideOf(model);
-  const last = markers(formulas).map((f) => LAST.get(f)).find((m) => m !== undefined);
-  const same = last?.beside === beside && last.formulas.length === formulas.length && formulas.every((c, k) => sameFormula(c, last.formulas[k]));
-  const graph = last !== undefined && same ? last.graph : graphFor(model);
-  for (const f of markers(formulas)) LAST.set(f, { formulas, beside, graph });
-  graphs.set(model, graph);
+  const earlier = new Set(model.sheets.flatMap((s) => [s, ...earlierSheets(s)]).flatMap((s) => OF_SHEET.get(s) ?? []));
+  const graph = [...earlier].slice(0, 2).find((e) => formulasAlike(e.model, model))?.graph ?? modelGraph(model);
+  GRAPHS.set(model, graph);
+  for (const s of model.sheets) OF_SHEET.set(s, { model, graph });
   return graph;
 }
 
+/** Whether graphOf has a workbook's graph at hand. */
+export const hasGraph = (model: WorkbookModel): boolean => GRAPHS.has(model);
+
 /** Has the graph of the workbook know what these formulas read, by their cells: all of it, so none of them is opaque. */
 export function learnReads(model: WorkbookModel, reads: ReadonlyMap<string, readonly RangeAt[]>): void {
-  if (reads.size > 0) graphs.set(model, graphFor(model, reads));
-}
-
-function graphFor(model: WorkbookModel, learned?: ReadonlyMap<string, readonly RangeAt[]>): DependencyGraph {
-  const names = sheetNamesOf(model);
-  const formulas = function* () {
-    for (const c of formulaCells(model)) if (c.formula !== null) yield { at: c.at, reading: c.formula };
-  };
-  return dependencyGraph({
-    sheets: model.sheets.map((s) => s.key),
-    formulas: formulas(),
-    names: model.names.map((n) => ({
-      name: n.name,
-      scope: n.scope,
-      reading: readFormula(n.formula, names),
-    })),
-    table: (ref, at) => tableCells(model, ref, at),
-    ...(learned === undefined ? {} : { learned: (at) => learned.get(keyOf(at)) }),
-  });
+  // What they read hangs on values: no other state of the workbook takes this graph over.
+  if (reads.size > 0) GRAPHS.set(model, modelGraph(model, reads));
 }
 
 interface DataTable {
   readonly ref: RangeAt;
   readonly frame: readonly RangeAt[];
   readonly inputs: readonly CellAt[];
+}
+
+/** A file's own data tables are known without a formula made. */
+function tablesIn(p: CellRows): readonly NonNullable<FormulaInfo["dataTable"]>[] {
+  const { columns } = p;
+  if (columns === undefined) return p.rowNumbers().flatMap((r) => p.row(r).flatMap((c) => c.formula?.dataTable ?? []));
+  return [...columns.formulas].flatMap(([n, f]) => (f.t === "dataTable" ? (p.cell?.(n).formula?.dataTable ?? []) : []));
 }
 
 /** Each data table with its frame: the row above and the column to the left, which hold its formulas and inputs. */
@@ -149,9 +62,8 @@ const tables = new WeakMap<WorkbookModel, readonly DataTable[]>();
 
 function dataTablesIn(model: WorkbookModel): DataTable[] {
   const out: DataTable[] = [];
-  for (const c of formulaCells(model)) {
-    const d = c.formula?.dataTable;
-    if (d == null) continue;
+  const tables = model.sheets.flatMap((s) => eachPart(s.cells, "data tables", [], tablesIn).flat());
+  for (const d of tables) {
     const r = d.ref;
     const sheet: SheetKey = r.sheet;
     out.push({

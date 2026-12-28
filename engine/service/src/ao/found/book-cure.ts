@@ -6,7 +6,7 @@ import { FAINT } from "@agentic-office/contracts";
 import { chartsWhole, columnsCapped } from "../xlsx/index.ts";
 import { printEstimate, type PrintEstimate } from "../../core/printing/index.ts";
 import { isFilled } from "../../core/regions/index.ts";
-import type { CellModel, SheetModel, WorkbookModel } from "../../core/sml/index.ts";
+import { cellsShown, type CellModel, type SheetModel, type WorkbookModel } from "../../core/sml/index.ts";
 import { columnLetters, formatA1, type Area, type CellAt } from "@agentic-office/types";
 import { isPicture } from "./book-laid.ts";
 import { listed } from "./book-places.ts";
@@ -84,9 +84,9 @@ function narrowed(s: SheetModel, to: SheetModel): Cure["first"] {
 /** The sheet as it prints once the texts of `cells` take no more width than its table does. */
 function wrapped(s: SheetModel, cells: readonly CellAt[]): SheetModel {
   const out = new Set(cells.map((c) => `${c.row},${c.col}`));
-  const { get, row, rowNumbers } = s.cells;
+  const { cells: all } = s;
   const there = (c: CellModel): boolean => !out.has(`${c.at.row},${c.at.col}`);
-  return { ...s, cells: { count: s.cells.count - out.size, rowNumbers: () => rowNumbers.call(s.cells), row: (r) => row.call(s.cells, r).filter(there), get: (r, c) => (out.has(`${r},${c}`) ? undefined : get.call(s.cells, r, c)), same: () => undefined, srcOf: (c) => s.cells.srcOf(c) } };
+  return { ...s, cells: cellsShown(all, { count: all.count - out.size, rowNumbers: () => all.rowNumbers(), row: (r) => all.row(r).filter(there), get: (r, c) => (out.has(`${r},${c}`) ? undefined : all.get(r, c)) }) };
 }
 
 /** The first set-up of those a person would try, as the page lies before turned, that cuts nothing and reads; else the first that reads; else one with its charts under the cells. */

@@ -36,6 +36,8 @@ import {
   type AnyChange,
   type BrokenRef,
   type HolderBook,
+  type HolderChange,
+  type HolderKind,
   type ReferenceHolder,
   type Rewrite,
   type RewrittenCell,
@@ -104,11 +106,17 @@ function add<T>(to: T[], from: readonly T[]): void {
   for (const x of from) to.push(x);
 }
 
+/** What holds coordinates beside a sheet's own cells and lines. */
+const BESIDE: ReadonlySet<HolderKind> = new Set(["names", "merges", "conditional", "validation", "hyperlinks", "autofilter", "tables", "ignored_errors", "protected_ranges", "ext_x14", "notes", "threaded_comments", "chart_series", "pivot_sources"]);
+
+const wholly = ({ moves: _, ...c }: HolderChange): HolderChange => c;
+
 /** Asks every holder that takes this kind of change; the first refusal stops it. Splices on one part are applied
- * together, so none may overlap. */
+ * together, so none may overlap. `isBeside`: the cells stand where they go already, and all else follows them. */
 export function rewriteAll(
   book: HolderBook,
   c: AnyChange,
+  isBeside = false,
 ): Rewritten | { readonly refused: RefusalReason } {
   // Neither rows joined in place nor headings reworded move a cell or a sheet's name that a kept part reads.
   const still = "kind" in c ? c.kind === "rename_columns" : inPlace(c);
@@ -123,8 +131,9 @@ export function rewriteAll(
   let strings = 0;
   const declared: CellAt[] = [];
   for (const h of HOLDERS) {
-    if (!h.ops.includes(op)) continue;
-    const r = h.rewrite(book, c);
+    if (!h.ops.includes(op) || (isBeside && !BESIDE.has(h.kind))) continue;
+    // A formula over several cells goes with them, whatever else a change of some columns moves.
+    const r = h.rewrite(book, h.kind === "formula_attrs" && !("kind" in c) ? wholly(c) : c);
     if ("refused" in r) return r;
     for (const p of r.splices) byPart.set(p.part, (byPart.get(p.part) ?? []).concat(p.splices));
     add(all.removed, r.removed);

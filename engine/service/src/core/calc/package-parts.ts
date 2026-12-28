@@ -4,6 +4,7 @@
 import type { TableModel, WorkbookModel } from "../sml/index.ts";
 import { escapeAttribute, escapeText } from "../xml/index.ts";
 import { spaceAttr, xstring } from "./cells.ts";
+import type { FilledRows } from "./filled-rows.ts";
 import { inCells } from "./named-tables.ts";
 import type { PlainColumns } from "./plain-columns.ts";
 
@@ -67,7 +68,8 @@ export function tableRels(first: number, count: number): string {
  */
 export function workbookXml(
   model: WorkbookModel,
-  more:readonly { readonly name: string; readonly key: number }[] = [],
+  rows: FilledRows,
+  more: readonly { readonly name: string; readonly key: number }[] = [],
 ): string {
   const sheets = [...model.sheets, ...more].map(
     (s, i) =>
@@ -80,7 +82,7 @@ export function workbookXml(
     const scope = local === null ? "" : ` localSheetId="${local}"`;
     const hidden = n.hidden ? ' hidden="1"' : "";
     return [
-      `<definedName name="${escapeAttribute(n.name)}"${scope}${hidden}>${escapeText(inCells(model, n.formula))}</definedName>`,
+      `<definedName name="${escapeAttribute(n.name)}"${scope}${hidden}>${escapeText(rows.formula(inCells(model, n.formula), null))}</definedName>`,
     ];
   });
   const pr = model.date1904 ? '<workbookPr date1904="1"/>' : "<workbookPr/>";

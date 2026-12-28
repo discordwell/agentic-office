@@ -3,14 +3,11 @@
 // expanded first: each member gets its own <f>, through sheet-write's expandedCell, and t, si and ref go. Only those
 // groups' cells change. A group the change moves, or grows alike in every member, stays shared; the cells holder
 // declares each follower rule 6 grew.
-import type { PartName } from "@agentic-office/types";
 import { translateFormula, type FormulaSite } from "../formula/index.ts";
 import type { PartEdit } from "../opc/index.ts";
-import type { CellModel, SheetModel } from "../sml/index.ts";
+import { withElements, type CellModel, type SheetModel } from "../sml/index.ts";
 import { expandedCell } from "../sheet-write/index.ts";
-import { spliceXml } from "../xml/index.ts";
 import { shiftStored, siteOf } from "./formulas.ts";
-import { tokensOf } from "./sheet-xml.ts";
 import { crosses, isDeleted, shiftCell, type Change } from "./span.ts";
 import type { HolderBook } from "./types.ts";
 
@@ -51,11 +48,11 @@ const placeAfter = (m: CellModel, edited: boolean, c: Change): { row: number; co
 
 /** The change keeps the group whole: every member's shifted formula, rule 6 included, is the master's translated. */
 function keptWhole(g: Group, site: FormulaSite, edited: boolean, c: Change): boolean {
-  const master = shiftStored(g.master.formula?.stored ?? "", site, c);
+  const master = shiftStored(g.master.formula?.stored ?? "", site, c, g.master.at.row);
   if (!master.ok) return false;
   const from = placeAfter(g.master, edited, c);
   return g.members.every((m) => {
-    const own = shiftStored(m.formula?.stored ?? "", site, c);
+    const own = shiftStored(m.formula?.stored ?? "", site, c, m.at.row);
     return (
       !own.ok || translateFormula(master.text, from, placeAfter(m, edited, c))?.text === own.text
     );
@@ -81,13 +78,8 @@ export function expansionEdits(book: HolderBook, c: Change): PartEdit[] {
       .filter((g) => mustExpand(g, sheet, c, site))
       .flatMap((g) => g.members);
     if (members.length === 0) continue;
-    const part: PartName = sheet.part;
-    const text = tokensOf(book.doc, part).source;
-    const splices = members.map((m) => {
-      const { start, end } = sheet.cells.srcOf(m);
-      return { from: start, to: end, text: expandedCell(text.slice(start, end), m.formula?.stored ?? "") };
-    });
-    edits.push({ part, text: spliceXml(text, splices) });
+    const edit = withElements(book.doc, sheet, members.map((m) => ({ at: m.at, text: (x: string) => expandedCell(x, m.formula?.stored ?? "") })));
+    if (edit !== null) edits.push(edit);
   }
   return edits;
 }

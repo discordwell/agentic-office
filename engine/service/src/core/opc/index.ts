@@ -72,6 +72,7 @@ export { ownSteps, reopenPackage, reopenSteps } from "./reopen.ts";
 export { sameFile, samePart } from "./same-part.ts";
 export { replaceParts, withoutParts } from "./replace.ts";
 export { unreadPart, type UnreadPart } from "./written-parts.ts";
+export { textSteps, type Texts } from "./texts.ts";
 export { usedParts } from "./used-parts.ts";
 export { LazyXml, type XmlRead } from "./xml-part.ts";
 export { xmlSize } from "./xml-size.ts";

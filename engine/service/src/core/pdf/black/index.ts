@@ -264,8 +264,8 @@ export async function blackOut(given: ObjectDoc, model: PdfModel, engine: PdfEng
 /** What a mark is known by in another state of the file, beside its number: its own name, which is not to be read here. */
 export const markSign = (name: string): string => digest("sha256", new TextEncoder().encode(name)).slice(-12);
 
-/** A name that a program drew by lot, which nobody can guess: any other may be one of the words themselves, or be made of them. */
-const DRAWN = /^ao-[\da-z]{16}|[\da-f]{8}-?(?:[\da-f]{4}-?){3}[\da-f]{12}/iu;
+/** A name that a program drew by lot, which nobody can guess: any other may be one of the words, or be made of them, as UUIDs of the versions 3 and 5 are. */
+const DRAWN = /^ao-[\da-z]{16}|[\da-f]{8}-[\da-f]{4}-[^35][\da-f]{3}-[\da-f]{4}-[\da-f]{12}/iu;
 /** The properties that a person sees, by which an older copy is known to have them. */
 const SEEN: ReadonlySet<string> = new Set(["Title", "Author", "Subject", "Keywords"]);
 
@@ -492,12 +492,14 @@ async function proven({ was, now, model, engine, ask, areasOf, taken, marks, tel
       if (left.letters.size + left.splices.length + left.kept.length > 0) refused.push({ why: "shown", page: index, by: "left" });
       for (const i of left.images) if (!(await isBlack(now, i, areas, engine))) refused.push({ why: "packed", page: index });
       const [had, has] = [await before.chars(index), await after.chars(index)].map((all) => all.filter((c) => c.ch.trim() !== "" && c.obj >= 0)) as [Char[], Char[]];
+      // Signs are read otherwise by what stands beside them, as a hyphen at a line's end.
+      const letter = (c: Char): boolean => /[\p{L}\p{M}\p{N}]/u.test(c.ch);
       const under = (c: Char): boolean => boxes.some((b) => inside(c, b));
       if (has.some(under)) refused.push({ why: "shown", page: index, by: "letters" });
       // A letter that went stands no more often beside the black than it did: else others went in its place.
       const count = (all: readonly Char[]): Map<string, number> => new Map([...Map.groupBy(all, (c) => c.ch)].map(([ch, cs]) => [ch, cs.length] as const));
       const [beside, stay] = [count(had.filter((c) => !under(c))), count(has)];
-      if (had.some((c) => under(c) && (stay.get(c.ch) ?? 0) > (beside.get(c.ch) ?? 0))) refused.push({ why: "letters", page: index });
+      if (had.some((c) => letter(c) && under(c) && (stay.get(c.ch) ?? 0) > (beside.get(c.ch) ?? 0))) refused.push({ why: "letters", page: index });
       const { w, h } = displaySize(node);
       const seen = [...boxes, ...more, ...[...marks].flatMap((r) => markBox(was, node, r))].map((r) => ({ x0: Math.max(0, r.x0 - 1), top: Math.max(0, r.top - 1), x1: Math.min(w, r.x1 + 1), bottom: Math.min(h, r.bottom + 1) }));
       if (!(await sameOutside(before, after, page, index, seen, [], true))) refused.push({ why: "shown", page: index, by: "drawing" });

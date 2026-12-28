@@ -15,6 +15,7 @@ import type { Between } from "../../core/refs/between.ts";
 import type { Again } from "../../core/refs/one-formula.ts";
 import type { Phase4, phase5 } from "../../core/refs/phases.ts";
 import type { HolderChange } from "../../core/refs/types.ts";
+import { later } from "../../core/later.ts";
 import type { StyleTable } from "../../core/sml/index.ts";
 import { addressAt, sheetOf, shownAt, type CellWrite } from "../../core/sheet-ops/context.ts";
 import { departureChanges } from "../../core/sheet-ops/departures.ts";
@@ -110,11 +111,14 @@ export function factsOfBatch(
     lines === null ? [] : [...lines.p5.made.map((m) => m.at), ...lines.p5.payload.map((w) => w.at)];
   // A batch with line items compares its departures with the draft after them, as the core's line operations do.
   const was = p4 === null ? draft.model : p4.model;
+  const departures = later(() => departureChanges(was, next.model, [...cellsNow.map((c) => c.at), ...made]));
   return {
     notes: ph.notes,
     cells: [...cellFacts, ...lineFacts],
     recalc,
-    departures: departureChanges(was, next.model, [...cellsNow.map((c) => c.at), ...made]),
+    get departures() {
+      return departures();
+    },
     structure: [
       ...(lines?.p4.done.map((d) => d.fact) ?? []),
       ...ph.joins.structure,

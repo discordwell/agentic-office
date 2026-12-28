@@ -53,6 +53,8 @@ export interface PlanContext {
   readonly everyRefusal?: boolean;
   /** The looks earlier ops of the batch give whole rows and columns. */
   readonly linesBefore?: () => readonly LineWrite[];
+  /** DocPolicy.writesSpills: a formula may fill several cells. */
+  readonly writesSpills?: boolean;
   /** The conditional formats and lists earlier ops of the batch grew or moved, as they leave them. */
   readonly rulesBefore?: () => readonly RuleGrowth[];
 }

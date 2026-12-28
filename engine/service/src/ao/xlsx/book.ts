@@ -110,7 +110,8 @@ function shows(model: WorkbookModel, sheet: SheetModel | undefined, r: Area): st
 /** A defined name's line: its sheet where it is of one alone, what it refers to and, for one cell, what that shows. */
 export function nameLine(model: WorkbookModel, n: DefinedName): string {
   const ref = n.refs.length === 1 ? n.refs[0] : undefined;
-  const cells = ref !== undefined && (ref.kind === "cell" || ref.kind === "range") ? ref : null;
+  // One without its "$" is another cell for each that uses the name.
+  const cells = ref !== undefined && (ref.kind === "cell" || ref.kind === "range") && !ref.absolute.includes(false) ? ref : null;
   const sheet = model.sheets.find((s) => s.key === cells?.sheet);
   const value = cells === null ? "" : shows(model, sheet, cells.range);
   const scope = n.scope === null ? "" : ` (on ${model.sheets.find((s) => s.key === n.scope)?.name ?? "one sheet"})`;

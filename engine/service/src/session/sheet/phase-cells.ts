@@ -205,6 +205,7 @@ export function cellPhase(
   /** Each rule's op, and its place in it. */
   const ruled = new Map<RuleGrowth, { readonly index: number; readonly k: number }>();
   const pc: PlanContext = {
+    ...(ctx.writesSpills === true ? { writesSpills: true } : {}),
     doc: draft.doc,
     model: draft.model,
     base: ctx.base,

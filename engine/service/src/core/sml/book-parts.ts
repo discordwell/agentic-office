@@ -23,6 +23,7 @@ export interface BookParts {
   readonly dynamic: DynamicTest;
   readonly persons: ReadonlyMap<string, string>;
   readonly savedBy: { readonly app: string | null; readonly version: string | null };
+  readonly themed: boolean;
   /** The parts read here that the model holds, so none is listed as kept. */
   readonly modeled: readonly PartName[];
 }
@@ -77,6 +78,9 @@ function savedByOf(doc: OpenDocument, meter: WorkMeter): BookParts["savedBy"] {
 
 const NOBODY: ReadonlyMap<string, string> = new Map();
 
+/** Stands for the styles and the theme of a workbook that has neither, so that they are the same at each read. */
+const NO_LOOKS = {};
+
 function looksOf(styles: XmlTokens | null, theme: XmlTokens | null): Pick<BookParts, "styles" | "dxfs"> {
   const palette = paletteOf(styles, theme === null ? [] : themeColors(theme));
   return { styles: readStyles(styles, palette), dxfs: dxfFacts(styles, palette) };
@@ -94,7 +98,8 @@ export function readBookParts(
   if (!styles.ok) return styles;
   const strings = tokensOf(doc, stringsPart, meter);
   if (!strings.ok) return strings;
-  const theme = optional(doc, relOfType(rels, "theme")?.part, meter);
+  const themePart = relOfType(rels, "theme")?.part ?? null;
+  const theme = optional(doc, themePart, meter);
   const [t, sheet] = [strings.value, styles.value];
   const sst = t === null || stringsPart === null ? NO_STRINGS : once(t, "strings", [stringsPart], () => readSharedStrings(t, stringsPart));
   if (typeof sst === "string")
@@ -104,11 +109,12 @@ export function readBookParts(
   return {
     ok: true,
     value: {
-      ...(sheet === null ? looksOf(sheet, theme) : once(sheet, "looks", [theme], () => looksOf(sheet, theme))),
+      ...once(sheet ?? theme ?? NO_LOOKS, "looks", [theme], () => looksOf(sheet, theme)),
       strings: sst,
       dynamic: metadata === null ? CM_IS_DYNAMIC : once(metadata, "dynamic", [], () => dynamicTest(metadata)),
       persons: persons === null ? NOBODY : once(persons, "persons", [], () => readPersons(persons)),
       savedBy: savedByOf(doc, meter),
+      themed: themePart !== null,
       modeled: [stylesPart, stringsPart].filter((p): p is PartName => p !== null),
     },
   };

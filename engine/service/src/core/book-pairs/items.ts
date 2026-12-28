@@ -6,17 +6,20 @@ import type { Strip } from "./sheet-map.ts";
 
 export type Axis = "rows" | "cols";
 
+/** Its key, with the name of the part of it that is read by itself: the rows of one are not those of the whole sheet. */
+const keyOf = (s: SheetDiff, axis: Axis): string => `${s.old.key}${axis === "rows" ? (s.part?.name ?? "") : ""}`;
+
 export const itemOf = {
   cell: (s: SheetDiff, c: CellDiff): string => `cell ${s.old.key} ${c.was.row},${c.was.col} ${c.is.row},${c.is.col}`,
   /** A filled line of the newer sheet that is new. */
-  added: (s: SheetDiff, axis: Axis, n: number): string => `added ${axis} ${s.old.key} ${n}`,
+  added: (s: SheetDiff, axis: Axis, n: number): string => `added ${axis} ${keyOf(s, axis)} ${n}`,
   /** A filled line of the older sheet that is gone. */
-  removed: (s: SheetDiff, axis: Axis, n: number): string => `removed ${axis} ${s.old.key} ${n}`,
+  removed: (s: SheetDiff, axis: Axis, n: number): string => `removed ${axis} ${keyOf(s, axis)} ${n}`,
   /** One cell of a line that is new or gone, where each is told by itself. */
   within: (line: string, n: number): string => `${line} ${n}`,
-  order: (s: SheetDiff, axis: Axis, r: Reordered): string => `order ${axis} ${s.old.key} ${r.first}`,
+  order: (s: SheetDiff, axis: Axis, r: Reordered): string => `order ${axis} ${keyOf(s, axis)} ${r.first}`,
   /** The order of a block of columns whose rows went by themselves. */
-  strip: (s: SheetDiff, x: Strip): string => `order strip ${s.old.key} ${x.left}`,
+  strip: (s: SheetDiff, x: Strip): string => `order strip ${s.old.key} ${x.old.left}`,
   sheetAdded: (s: SheetModel): string => `sheet added ${s.key}`,
   sheetRemoved: (s: SheetModel): string => `sheet removed ${s.key}`,
   /** What stands beside a sheet's cells, by its kind and its place among those of the kind in ThingsDiff. */

@@ -1,7 +1,8 @@
 // What is different between two decks, each thing a hand did once: the one list that `change`, `compare` and `join` give.
 // The comparison runs one way round, whichever file is called the older, so that a change has one id both ways.
 import { packagePart } from "@agentic-office/service/core";
-import { actsOf, compareDecks, notesOf, type Act, type Acts, type DeckDiff, type Place } from "@agentic-office/service/core/deck-compare";
+import { actsOf, compareDecks, notesOf, piecesIn, type Act, type Acts, type DeckDiff, type PieceAt, type Place } from "@agentic-office/service/core/deck-compare";
+import type { DeckJoinOutcome } from "@agentic-office/service/core/deck-join";
 import { withIds } from "../change-id.ts";
 import type { Laid } from "../deck/lines.ts";
 import { openedDeck, type DeckFile } from "../deck/open.ts";
@@ -49,10 +50,13 @@ const spelled = ({ open, side }: DeckFile): number =>
 /** Which of two decks the comparison takes second, whichever is called the older: the one written at more length. */
 const isAfter = (x: DeckFile, y: DeckFile): boolean => spelled(x) > spelled(y) || (spelled(x) === spelled(y) && x.open.hash > y.open.hash);
 
-export function differenceOf(old: Side, now: Side): Difference {
+/** By slides of the older deck, by their ids, what each is called in the newer one. */
+export type Went = Extract<DeckJoinOutcome, { ok: true }>["went"];
+/** `went`: where a join put slides of the older deck. */
+export function differenceOf(old: Side, now: Side, went: Went = new Map()): Difference {
   const turned = isAfter(old.file, now.file);
   const [a, b] = turned ? [now, old] : [old, now];
-  const diff = compareDecks(a.file.side, b.file.side);
+  const diff = compareDecks(a.file.side, b.file.side, null, turned ? new Map([...went].map(([k, v]) => [v, k] as const)) : went);
   const acts = actsOf(diff);
   // A box of one text can stand elsewhere and look otherwise, each a change of its own: what is said beside it tells them apart.
   const saying = (text: string | null, what: string | undefined): string | null => (what === undefined ? text : `${text ?? ""}\n${what}`);
@@ -129,16 +133,52 @@ export function changesOf({ old, now, diff, acts, told, turned }: Difference): D
   return made.sort((x, y) => byOrder(x.order, y.order)).map((m) => m.change);
 }
 
-/** The slides and boxes that both decks have under another number each. */
-export function movedOf({ old, now, diff, turned }: Difference): DeckMoved[] {
-  const [was, is] = [old, now].map((s) => s.file.side.deck.slides) as [typeof old.file.side.deck.slides, typeof now.file.side.deck.slides];
-  return [...diff.slidePairs].flatMap(([a, b]): DeckMoved[] => {
+/** Where the slides and boxes of the older deck are that have another number in the newer one, or are gone. */
+export function movedOf({ old, now, diff, acts, turned }: Difference): DeckMoved[] {
+  const [was, is] = [old, now].map((s) => s.file.side.deck.slides) as [DeckSlides, DeckSlides];
+  const gone = (turned ? diff.added : diff.gone).flatMap((k): DeckMoved[] => (was[k] === undefined ? [] : [{ slideId: was[k].key, shape: null, to: null }]));
+  const kept = [...diff.slidePairs].flatMap(([a, b]): DeckMoved[] => {
     const [from, to] = turned ? [was[b], is[a]] : [was[a], is[b]];
     if (from === undefined || to === undefined) return [];
-    const boxes = [...(diff.slides.find((s) => s.a === a)?.sheet.pairs ?? [])].map(([x, y]) => (turned ? { was: y, is: x } : { was: x, is: y }));
-    const at = (shape: number | null, there: number | null): DeckMoved => ({ slideId: from.key, shape, to: { slideId: to.key, shape: there } });
-    return [...(from.key === to.key ? [] : [at(null, null)]), ...boxes.flatMap(({ was: x, is: y }) => (x.piece.fileId === y.piece.fileId ? [] : [at(x.piece.fileId, y.piece.fileId)]))];
+    const slide: DeckMoved[] = from.key === to.key ? [] : [{ slideId: from.key, shape: null, to: { slideId: to.key, shape: null } }];
+    const sheet = diff.slides.find((s) => s.a === a)?.sheet;
+    // A slide whose boxes nothing was done to has no pairs of them.
+    if (sheet === undefined || sheet.pairs.size + sheet.gone.length + sheet.added.length === 0) return slide;
+    const there = new Map([...sheet.pairs].map(([x, y]) => (turned ? [y.path.join("."), y, x] as const : [x.path.join("."), x, y] as const)).map(([path, x, y]) => [path, { was: x, is: y }] as const));
+    const stay = new Set([...there.values()].map((p) => p.was.piece.fileId));
+    /** Where a box went that was carried to another slide, with what is in it. */
+    const carried = (p: PieceAt): DeckMoved["to"] => {
+      for (const top of turned ? sheet.added : sheet.gone) {
+        const act = acts.of(top, turned ? "added" : "gone");
+        const place = turned ? act?.a : act?.b;
+        if (act?.kind !== "moved" || place?.slide == null || !top.path.every((n, k) => p.path[k] === n)) continue;
+        const path = [...place.path, ...p.path.slice(top.path.length)].join(".");
+        const box = piecesIn(is[place.slide]?.pieces ?? []).find((q) => q.path.join(".") === path);
+        return box === undefined ? null : { slideId: is[place.slide]?.key ?? 0, shape: box.piece.fileId };
+      }
+      return null;
+    };
+    const boxes = piecesIn(from.pieces).flatMap((p): DeckMoved[] => {
+      const id = p.piece.fileId;
+      const pair = there.get(p.path.join("."));
+      // Of two boxes with one number, one that is still there answers for both.
+      if (pair === undefined) return stay.has(id) ? [] : [{ slideId: from.key, shape: id, to: carried(p) }];
+      return pair.is.piece.fileId === id ? [] : [{ slideId: from.key, shape: id, to: { slideId: to.key, shape: pair.is.piece.fileId } }];
+    });
+    return [...slide, ...boxes];
   });
+  return [...gone, ...kept];
+}
+type DeckSlides = DeckFile["side"]["deck"]["slides"];
+
+/**
+ * As `movedOf`, of a file that a join made: it knows where each slide went, and two files alone do not tell a slide that
+ * got another number from a copy of it beside the slide with its number.
+ */
+export function movedThrough(d: Difference, went: Went): DeckMoved[] {
+  const [was, is] = [d.old, d.now].map((s) => s.file.side.deck.slides) as [DeckSlides, DeckSlides];
+  const pairs = new Map([...d.diff.slidePairs].map(([a, b]) => (d.turned ? [was[b]?.key, is[a]?.key] : [was[a]?.key, is[b]?.key])));
+  return movedOf([...went].every(([k, v]) => pairs.get(k) === v) ? d : differenceOf(d.old, d.now, went));
 }
 
 /** At most this many new numbers are named, and the rest counted. */
