@@ -1,0 +1,113 @@
+// The lines that go with places which are given nothing at all, as the company in an address that names none: a
+// paragraph, or its part between two line breaks, where nothing but such places stands on it. A cell, a head, a box and
+// the text itself keep their last paragraph, and one stays where it parts two tables or ends a section.
+import { attr, child, children, type Named } from "../wml/index.ts";
+import { elementRange, type XmlSplice } from "../xml/index.ts";
+import type { Place } from "./places.ts";
+import { isTick } from "./shown.ts";
+import { cutsOf } from "./signs.ts";
+import { atomsIn, past, type Atom } from "./words.ts";
+
+export interface LinesGone {
+  readonly splices: readonly XmlSplice[];
+  /** The places that went with what held them, which nothing is written into. */
+  readonly places: ReadonlySet<Place>;
+  /** The line breaks that go with a line of a paragraph that stays. */
+  readonly breaks: readonly Atom[];
+}
+
+/** One end of what may have its other end in another paragraph. */
+const ENDS = new Set(["w:bookmarkStart", "w:bookmarkEnd", "w:commentRangeStart", "w:commentRangeEnd"]);
+const UNSEEN = new Set([...ENDS, "w:proofErr"]);
+
+interface Line {
+  /** Nothing shows on it but places that are given nothing. */
+  bare: boolean;
+  readonly places: Set<Place>;
+  /** The break at its end; null for a paragraph's last. */
+  end: Atom | null;
+}
+
+const isBreak = (n: Named, a: Atom): boolean => n.name[a.el] === "w:br" && ["", "textWrapping"].includes(attr(n, a.el, "w", "type") ?? "");
+
+/** The place among these that holds the letter `at` of an atom. */
+const placeAt = (n: Named, places: readonly Place[], a: Atom, at: number): Place | undefined =>
+  places.find((p) => {
+    if (p.k === "typed") return cutsOf(p).some((c) => c.el === a.el && at >= c.from && at < c.to);
+    const el = p.k === "control" ? p.at : p.k === "merge" ? p.simple : -1;
+    return el >= 0 ? a.el > el && a.el < past(n, el) : p.k !== "control" && p.atoms.some((x) => x.el === a.el);
+  });
+
+function linesOf(n: Named, para: number, places: readonly Place[]): Line[] {
+  const lines: Line[] = [];
+  let line: Line = { bare: true, places: new Set(), end: null };
+  for (const a of atomsIn(n, para)) {
+    for (let k = 0; k < (a.kind === "text" ? a.text.length : 1); k++) {
+      const p = placeAt(n, places, a, k);
+      if (p !== undefined) line.places.add(p);
+      else if (a.kind === "text" ? /\S/u.test(a.text[k] ?? "") : !isBreak(n, a) && n.name[a.el] !== "w:tab") line.bare = false;
+    }
+    if (!isBreak(n, a)) continue;
+    line.end = a;
+    lines.push(line);
+    line = { bare: true, places: new Set(), end: null };
+  }
+  return [...lines, line];
+}
+
+/** `isNothing`: whether a place is given null; `isLeaving`: whether an element may go with a list of no rows. */
+export function linesGone(n: Named, places: readonly Place[], isNothing: (p: Place) => boolean, isLeaving: (el: number) => boolean): LinesGone {
+  const splices: XmlSplice[] = [];
+  const went = new Set<Place>();
+  const breaks: Atom[] = [];
+  const gone = new Set<number>();
+  /** The element goes, but for the ends of what begins or ends elsewhere. */
+  const take = (el: number): void => {
+    const { from, to } = elementRange(n.t, el);
+    let kept = "";
+    for (let i = el + 1; i < past(n, el); i++) if (ENDS.has(n.name[i] ?? "")) kept += ((r) => n.t.source.slice(r.from, r.to))(elementRange(n.t, i));
+    splices.push({ from, to, text: kept });
+    gone.add(el);
+  };
+  const may = (el: number): boolean => mayGo(n, el, (c) => gone.has(c) || isLeaving(c));
+  const nothing = places.filter((p) => p.k !== "worked" && !isTick(p) && !(p.k === "control" && p.section) && isNothing(p));
+  for (const [para, own] of Map.groupBy(nothing, (p) => p.para)) {
+    if (para < 0) {
+      // A control round whole paragraphs, as Word makes one of a line that is a place.
+      for (const p of own) {
+        if (p.k !== "control" || !children(n, p.props.content).every((c) => n.name[c] === "w:p" && child(n, child(n, c, "w:pPr"), "w:sectPr") < 0) || !may(p.at)) continue;
+        take(p.at);
+        went.add(p);
+      }
+      continue;
+    }
+    const lines = linesOf(n, para, own);
+    // An empty control shows no letter that says on which line it stands.
+    const seen = new Set(lines.flatMap((l) => [...l.places]));
+    if (places.some((p) => p.para === para && !seen.has(p) && (p.k === "control" || p.k === "older"))) continue;
+    if (lines.every((l) => l.bare) && may(para)) {
+      take(para);
+      for (const p of own) went.add(p);
+      continue;
+    }
+    // Fields are filled one by one: a line that holds one stays.
+    const goes = lines.map((l) => l.bare && l.places.size > 0 && [...l.places].every((p) => p.k === "typed" || p.k === "merge"));
+    const first = goes.every(Boolean) ? 0 : -1;
+    lines.forEach((l, k) => {
+      if (goes[k] !== true || k === first) return;
+      // It goes with the break at its end, and the last with that of the line which is then the last.
+      const end = l.end ?? lines.slice(0, k).findLast((_, i) => goes[i] !== true || i === first)?.end ?? null;
+      if (end !== null) breaks.push(end);
+    });
+  }
+  return { splices, places: went, breaks };
+}
+
+/** Whether what holds a paragraph, or a control round some, still ends in a paragraph without it, and no two tables meet. */
+function mayGo(n: Named, el: number, isGone: (el: number) => boolean): boolean {
+  if (child(n, child(n, el, "w:pPr"), "w:sectPr") >= 0) return false;
+  const kin = children(n, n.t.parent[el] ?? -1).filter((c) => c === el || (!UNSEEN.has(n.name[c] ?? "") && !isGone(c)));
+  const at = kin.indexOf(el);
+  if (n.name[kin[at - 1] ?? -1] === "w:tbl" && n.name[kin[at + 1] ?? -1] !== "w:p") return false;
+  return kin.some((c) => c !== el && n.name[c] === "w:p");
+}

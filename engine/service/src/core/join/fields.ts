@@ -1,6 +1,6 @@
 // The fields of a file joined to others, so that each shows what it showed in its own file: a bookmark or a style it
 // names under the name that has now; the pages counted of its own file, not of the joined one; its captions from the
-// number they had; its contents of its own headings; and a property of its file, as its title, as the words it showed,
+// number they had, but where it runs on in the file before it; its contents of its own headings; and a property of its file, as its title, as the words it showed,
 // where the joined file's property says something else.
 import { fieldName } from "../wml/index.ts";
 import { attr, type Named } from "../wml/names.ts";
@@ -22,6 +22,8 @@ export interface FieldNames {
   /** The captions the files before it count, by their identifier, lower case; `counts` those of this one, as they are met. */
   readonly counted: ReadonlySet<string>;
   readonly counts: Set<string>;
+  /** Its captions count on from those of the files before it (counts-on.ts), as its pages do. */
+  readonly runsOn: boolean;
   /** Whether a property field shows the same in the joined file. */
   readonly keeps: (name: string, code: string) => boolean;
 }
@@ -63,7 +65,7 @@ function caption(code: string, shown: string, by: FieldNames): string {
   const id = /^\s*SEQ\s+("[^"]+"|[^\s\\]+)/iu.exec(code)?.[1]?.replaceAll('"', "").toLowerCase() ?? "";
   if (id === "" || by.counts.has(id)) return code;
   by.counts.add(id);
-  if (!by.counted.has(id) || /\\[rch]\b/iu.test(code)) return code;
+  if (by.runsOn || !by.counted.has(id) || /\\[rch]\b/iu.test(code)) return code;
   return `${code.trimEnd()} \\r ${/^\d+$/u.test(shown.trim()) ? shown.trim() : "1"} `;
 }
 

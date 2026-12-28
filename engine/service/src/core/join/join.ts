@@ -4,6 +4,7 @@
 // where another file has the name (ids.ts, styles.ts, lists.ts); a field shows what it showed (fields.ts). Given a file
 // whose look they take (--like), its package takes them all, and a style it names is its own for every file.
 import { savePackage } from "../opc/index.ts";
+import { countedOn } from "./counts-on.ts";
 import { readFile, type FileRead, type JoinFile } from "./file.ts";
 import { lessOwn } from "./goes-on.ts";
 import { Incoming } from "./incoming.ts";
@@ -67,5 +68,6 @@ export function joinDocuments(files: readonly JoinFile[], like: JoinFile | null 
     const f = come[file];
     return f === undefined ? [] : staysOf({ ...f, doc }, f === first).map((what) => ({ file, what }));
   });
-  return { ok: true, bytes: savePackage(made.doc), sections, styles: j.styles.brought, titles: (like === null ? all : all.slice(1)).map((r) => r.title), behind };
+  const runsOn = files.some((f, k) => k > 0 && f.on?.numbers === true);
+  return { ok: true, bytes: savePackage(runsOn && files[0] !== undefined ? countedOn(files[0].doc, made.doc) : made.doc), sections, styles: j.styles.brought, titles: (like === null ? all : all.slice(1)).map((r) => r.title), behind };
 }

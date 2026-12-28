@@ -227,3 +227,48 @@ test("the new file is nobody's until its author is named, and has the day it was
   expect(await core("Tove Berg")).toMatch(/creator[^>]*>Tove Berg<.*created[^>]*>2027-03-02T09:00:00Z</su);
   expect(await core()).not.toContain("creator");
 });
+
+test("null takes the line of its place away where nothing else stands on it, and an empty word leaves it", async () => {
+  const br = "<w:r><w:br/></w:r>";
+  const cell = (inner: string): string => `<w:tc><w:tcPr><w:tcW w:w="3000" w:type="dxa"/></w:tcPr>${inner}</w:tc>`;
+  const template = word(
+    para(run("[Name]")) +
+      para(run("[Firm] ")) +
+      para(run("At [Firm]")) +
+      control('<w:alias w:val="Firm"/>', para(run("its firm"))) +
+      para(`${run("[Name]")}${br}${run("[Firm]")}${br}${run("[Town]")}${br}${run("[Firm]")}`) +
+      para(field("MERGEFIELD Firm", "«Firm»")) +
+      `<w:tbl><w:tblPr/><w:tblGrid><w:gridCol w:w="3000"/><w:gridCol w:w="3000"/></w:tblGrid><w:tr>${cell(para(run("[Firm]")))}${cell(para(run("[Town]")) + para(run("[Firm]")))}</w:tr></w:tbl>` +
+      para(run("[Firm]")) +
+      table([["Fee"]]) +
+      para(run("End")),
+    { header: para(run("[Firm]")) },
+  );
+  const of = async (Firm: string | null): Promise<string[]> => (await texts((await filled(template, { Name: "Ann", Town: "Hull", Firm })).file)).map((t) => t.replaceAll(/\[[^\]]*\] ?/gu, ""));
+  const [gone, kept] = [await of(null), await of("")];
+  expect(gone.filter((t) => !t.includes("⟦table"))).toEqual(["Ann", "At ", "Ann↵Hull", "|  | Hull |", "", "| Fee |", "End", ""]);
+  expect(kept.length).toBeGreaterThan(gone.length + 2);
+});
+
+test("a list of no rows takes its row away by the columns it says it has", async () => {
+  const template = word(table([["Invoice", "Left"], ["«Invoice»", "«Left»"], ["Total", "«Total»"]]) + para(run("Bye")));
+  const made = await filled(template, { Total: "0.00", Lines: { columns: ["Invoice", "Left"], rows: [] } });
+  expect((await texts(made.file)).filter((t) => t.startsWith("|"))).toEqual(["| Invoice | Left |", "| Total | 0.00 |"]);
+  expect([made.open, made.unused, made.notes]).toEqual([[], [], []]);
+  const some = await filled(template, { Total: 7, Lines: { columns: ["Invoice", "Left"], rows: [{ Invoice: "A1", Left: 3 }, { Invoice: "A2", Left: 4 }] } });
+  expect((await texts(some.file)).filter((t) => t.startsWith("| A"))).toEqual(["| A1 | 3 |", "| A2 | 4 |"]);
+});
+
+test("the places of one name take the values of a list in turn, those of the text before a head's, and a box and its old copy one", async () => {
+  const box = (inner: string): string => `<w:r><mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"><mc:Choice Requires="wps"><w:txbxContent>${inner}</w:txbxContent></mc:Choice><mc:Fallback><w:txbxContent>${inner}</w:txbxContent></mc:Fallback></mc:AlternateContent></w:r>`;
+  const template = word(para(run("[Day] and [Day]")) + para(box(para(run("Box [Day]")))) + para(run("Last [Day], [Sum]")), { header: para(run("Head [Day]")) });
+  const made = await filled(template, { Day: ["1 May", { date: "2027-05-02" }, "3 May", "4 May", "5 May", "6 May"], Sum: [10] });
+  const all = `${partOf(made.file)}${partOf(made.file, "/word/header1.xml")}`.replaceAll(/<\/w:p>/gu, "\n").replaceAll(/<[^>]*>/gu, "");
+  expect(all.split("\n").map((x) => x.trim()).filter((x) => x !== "")).toEqual([expect.stringMatching(/^1 May and .*2027$/u), "Box 3 May", "Box 3 May", "Last 4 May, 10", "Head 5 May"]);
+  expect(made.unused).toEqual(["Day.6"]);
+  const fewer = await filled(template, { Day: ["1 May"], Sum: 1 });
+  expect(fewer.open).toEqual([{ name: "Day", place: "typed", mark: "[Day]", count: 4 }]);
+  // Days alone are the rows of a list whose column is "date", where no place has the list's own name.
+  const days = await filled(word(para(run("Seen on [date]"))), { Visits: [{ date: "1 May" }, { date: "2 May" }] });
+  expect(await texts(days.file)).toEqual(["Seen on 1 May", "Seen on 2 May"]);
+});

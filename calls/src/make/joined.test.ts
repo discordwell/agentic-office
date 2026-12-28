@@ -114,3 +114,12 @@ test("lists come into a file that has none, and two parts keep a style of one na
   const both = await joined([{ file: odd("FF0000"), name: "Red" }, { file: odd("00FF00"), name: "Green" }], { like: word("") });
   expect(partOf(both.file, "/word/styles.xml")).toMatch(/FF0000[\s\S]*00FF00/u);
 });
+
+test("captions count on through the parts of a report with the references to them, and begin again in papers of their own", async () => {
+  const caption = (n: number, words: string): string => para(`<w:bookmarkStart w:id="${n}" w:name="_Ref${n}"/>${run("Table ")}${field("SEQ Table \\* ARABIC", "1")}<w:bookmarkEnd w:id="${n}"/>${run(`: ${words}`)}`);
+  const part = (words: string): Uint8Array => word(para(run("As ") + field("REF _Ref7 \\h", "Table 1") + run(" shows.")) + caption(7, words));
+  const parts = [{ file: part("Meals"), name: "Lunch" }, { file: part("Boats"), name: "Hire" }];
+  const numbers = async (more: Partial<WordOfParts>): Promise<string[]> => (await texts((await joined(parts, more)).file)).filter((t) => /Table/u.test(t));
+  expect(await numbers({ pageNumbers: "through" })).toEqual(['As ⟦field REF: "Table 1"⟧ shows.', 'Table ⟦field SEQ: "1"⟧: Meals', 'As ⟦field REF: "Table 2"⟧ shows.', 'Table ⟦field SEQ: "2"⟧: Boats']);
+  expect(await numbers({})).toEqual(['As ⟦field REF: "Table 1"⟧ shows.', 'Table ⟦field SEQ: "1"⟧: Meals', 'As ⟦field REF: "Table 1"⟧ shows.', 'Table ⟦field SEQ: "1"⟧: Boats']);
+});
