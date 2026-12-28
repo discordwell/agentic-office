@@ -53,7 +53,7 @@ async function calls(paragraphs: number): Promise<{ plain: number; tracked: numb
 }
 
 /** As many as today, and four more. Set them down when they fall. What makes them rise looks at every paragraph for one word: let it look at the changed ones. */
-const MOST = { plain: 1131, tracked: 1159, join: 115, read: 360 };
+const MOST = { plain: 354, tracked: 383, join: 115, read: 150 };
 
 test("one changed word takes no more work for each paragraph that a file has more", async () => {
   // What is made once in a process is made.
