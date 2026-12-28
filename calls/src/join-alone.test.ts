@@ -130,8 +130,34 @@ test("where both sides part and join the same lines, no word stands twice, none 
   expect(await at(lines, file(line(5, run(near)), line(2, run(far)), line(3, run(GATE))), file(line(2, run(near + far + GATE))))).toEqual([[near, far + GATE], []]);
   expect(await at(lines, file(line(2, run(near + far + GATE))), file(line(3, run(near + far + GATE))))).toEqual([[near + far + GATE], []]);
   expect(await at(file(line(2, run("Paint boats before winter"))), file(line(2, run("Paint boats ")), line(3, run("before early winter"))), file(line(2, run("Paint sheds before winter"))))).toEqual([["Paint sheds before winter"], ["Paint boats \nbefore early winter"]]);
+  // Words that nobody took out stand, also those of a short line that was joined to one the other side changed.
+  expect(await at(file(line(2, run(TAR)), line(3, run("Tuesday"))), file(line(2, run(`${TAR}Tuesday`))), file(line(2, run("The tar is kept in.")), line(3, run("Tuesday"))))).toEqual([["The tar is kept in.", "Tuesday"], [`${TAR}Tuesday`]]);
   const held = marked("Gate", 7, run(GATE));
   expect(await at(file(line(2, run(TAR)), line(3, held)), file(line(2, run(TAR) + held)), file(line(2, run(TAR)), line(4, run("Nobody else has a key.")), line(3, held)))).toEqual([[`${TAR}[${GATE}]`, "Nobody else has a key."], []]);
+});
+
+test("a heading or an item that is made plain keeps what the line says itself from then on", async () => {
+  const indent = '<w:ind w:left="720" w:hanging="360"/>';
+  for (const [was, is] of [[HEADING, "<w:keepNext/>"], [ITEM, indent]] as const)
+    expect(partOf((await joined(word(first + line(2, run(TAR), was) + last), word(first + line(2, run(TAR), is) + last))).file)).toContain(`<w:pPr>${is}</w:pPr>`);
+});
+
+test("of an Enter or a Backspace no half is taken: both changes are named, or neither comes and a note names the other", async () => {
+  const [whole, parted] = [word(first + line(2, run("Paint the boats before winter.")) + last), word(first + line(2, run("Paint the boats ")) + line(3, run("before winter.")) + last)];
+  for (const [base, theirs] of [[whole, parted], [parted, whole]] as const) {
+    const all = (await joined(base, theirs)).changes.map((c) => c.id);
+    expect(all).toHaveLength(2);
+    const only = async (ids: readonly string[]): Promise<WordJoined> => {
+      const r = await join({ base, theirs, now: base }, { author: "Ann Teal", now: NOW, tracked: false, only: ids });
+      if (!r.ok || r.format !== "word") throw new Error(JSON.stringify(r));
+      return r;
+    };
+    for (const id of all) {
+      const r = await only([id]);
+      expect([seen(r.file), r.notes.map((n) => n.code)]).toEqual([seen(base), ["not_alone"]]);
+    }
+    expect(seen((await only(all)).file)).toEqual(seen(theirs));
+  }
 });
 
 test("a section stands though the line that theirs ends it in does not come over, as now joined the lines round that", async () => {
