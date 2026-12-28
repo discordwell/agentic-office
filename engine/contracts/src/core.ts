@@ -41,7 +41,7 @@ import type { ConstructKind } from "./construct-checks.ts";
 import type { FinishResult } from "./claim.ts";
 import type { DisplacedOp } from "./ledger.ts";
 import type { OpBatch, ProposalEntry, ReviewDecision } from "./ops.ts";
-import type { PersonChangeNote } from "./projection.ts";
+import type { PersonChangeNote, Projection } from "./projection.ts";
 import type { Applied, Refused, WriteResult } from "./receipt.ts";
 import type { ProtectedPart, RefusalReason } from "./refusal.ts";
 import type { DocSidecarStore } from "./sidecar.ts";
@@ -330,6 +330,8 @@ export interface DocSession {
   readonly actor: ToolActor;
   outline(input: unknown, call: CallId): Promise<OutlineOutput | Refused>;
   read(input: unknown, call: CallId): Promise<ReadOutput | Refused>;
+  /** Every story of the draft whole, its tables with their grids, as a folder lays them out: reads with no window. */
+  stories(doc: FileId): Promise<readonly Projection[]>;
   apply(doc: FileId, batch: OpBatch, call: CallId): Promise<DraftAdvance>;
   check(input: unknown, call: CallId): Promise<CheckReport | Refused>;
   /**

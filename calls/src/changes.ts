@@ -92,9 +92,9 @@ export function changesOf({ before, after, entries, lineNow, receipts, contents,
       const note = old === undefined ? written.editNew(l.text) : undefined;
       const edit = (old === undefined ? undefined : written.named.get(old)) ?? at ?? note;
       // A decision beside a line, or in its table, names it too where it leaves it as it was.
-      const still = old !== undefined && now !== null && old.text === l.text && !revisions.has(l) && sameMarkup(before, old, after, l);
+      const still = (): boolean => old !== undefined && now !== null && old.text === l.text && !revisions.has(l) && sameMarkup(before, old, after, l);
       const own =
-        t === undefined || still || decisions.some((d) => edit === undefined || edit === d.edit)
+        t === undefined || still() || decisions.some((d) => edit === undefined || edit === d.edit)
           ? []
           : [
               made({

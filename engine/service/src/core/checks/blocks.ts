@@ -115,7 +115,15 @@ function bindOrNull(state: DocState): BoundDoc | null {
   }
 }
 
-function shownOf(bound: BoundDoc): (readonly Shown[])[] {
+const SHOWN = new WeakMap<BoundDoc, ShownStories>();
+
+function shownOf(bound: BoundDoc): ShownStories {
+  const shown = SHOWN.get(bound) ?? shownIn(bound);
+  SHOWN.set(bound, shown);
+  return shown;
+}
+
+function shownIn(bound: BoundDoc): (readonly Shown[])[] {
   return bound.stories.map((s) => {
     const inRows = Map.groupBy(
       s.story.blocks.flatMap((b) => (b.body.k === "row" && b.body.pending.length > 0 ? [b.body] : [])),
@@ -157,8 +165,12 @@ export function labelsOf(state: DocState): Map<AnchorId, string> {
   return out;
 }
 
-export function byAnchor(stories: readonly (readonly Shown[])[]): Map<AnchorId, Shown> {
-  return new Map(stories.flat().map((b) => [b.anchor, b]));
+const BY_ANCHOR = new WeakMap<ShownStories, ReadonlyMap<AnchorId, Shown>>();
+
+export function byAnchor(stories: ShownStories): ReadonlyMap<AnchorId, Shown> {
+  const by = BY_ANCHOR.get(stories) ?? new Map(stories.flat().map((b) => [b.anchor, b] as const));
+  BY_ANCHOR.set(stories, by);
+  return by;
 }
 
 /** A block that differs between two drafts: its text changed, it is only in one of them, or a decision took its change. */

@@ -124,13 +124,33 @@ export function styledProps(
   });
 }
 
-/** The effective properties of a run: the style levels, then its direct properties, fonts resolved. */
+/** The effective properties of a run: the style levels, then its direct properties, fonts resolved. One object for all alike. */
 export function effectiveProps(
   sheet: StyleSheet,
   pStyle: string | null,
   rStyle: string | null,
   direct: RunProps,
   cell: CellStyle | null = null,
+): RunProps {
+  const key = `e\u0000${pStyle ?? ""}\u0000${rStyle ?? ""}\u0000${cell?.style ?? ""}\u0000${cell?.conditions.join(",") ?? ""}\u0000${directKey(direct)}`;
+  return cached(sheet, key, () => effectiveAnew(sheet, pStyle, rStyle, direct, cell));
+}
+
+const KEYS = new WeakMap<RunProps, string>();
+function directKey(direct: RunProps): string {
+  const had = KEYS.get(direct);
+  if (had !== undefined) return had;
+  const key = JSON.stringify(direct);
+  KEYS.set(direct, key);
+  return key;
+}
+
+function effectiveAnew(
+  sheet: StyleSheet,
+  pStyle: string | null,
+  rStyle: string | null,
+  direct: RunProps,
+  cell: CellStyle | null,
 ): RunProps {
   const out: Mutable<RunProps> = {
     ...mergeProps(styledProps(sheet, pStyle, rStyle, cell), direct),

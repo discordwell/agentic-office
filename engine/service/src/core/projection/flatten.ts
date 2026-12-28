@@ -18,6 +18,7 @@ import {
   allPieces,
   attr,
   fieldName,
+  firstRead,
   type ObjectPiece,
   type Piece,
   type Revision,
@@ -237,7 +238,7 @@ class Flattener implements TableHost {
     const gone = this.gone;
     this.gone = { paras: [], comments: [] };
     return gone.paras.length === 0
-      ? body
+      ? asBefore(p, body)
       : { ...body, gone: gone.paras, comments: [...gone.comments, ...body.comments] };
   }
 
@@ -350,6 +351,35 @@ class Flattener implements TableHost {
     const b = this.blocks[at];
     if (b !== undefined) this.blocks[at] = { ...b, body };
   }
+}
+
+const BODIES = new WeakMap<readonly Piece[], ViewText>();
+
+const alike = <T extends object>(a: T, b: T): boolean => {
+  if (a === b) return true;
+  const keys = Object.keys(a) as (keyof T)[];
+  return keys.length === Object.keys(b).length && keys.every((k) => a[k] === b[k]);
+};
+const allAlike = <T extends object>(a: readonly T[], b: readonly T[]): boolean => a.length === b.length && a.every((x, k) => alike(x, b[k] as T));
+
+/** A paragraph's body, the very one it had in an earlier draft where it is the same: what is made of it is kept by it. */
+function asBefore(p: WPara, body: ViewText): ViewText {
+  const key = firstRead(p.pieces);
+  const had = BODIES.get(key);
+  const same =
+    had !== undefined &&
+    had.text === body.text &&
+    had.inline === body.inline &&
+    had.style === body.style &&
+    had.headingLevel === body.headingLevel &&
+    (had.list === body.list || (had.list !== null && body.list !== null && alike(had.list, body.list))) &&
+    (had.cell === body.cell || (had.cell !== null && body.cell !== null && alike(had.cell, body.cell))) &&
+    alike(had.facts, body.facts) &&
+    allAlike(had.pending, body.pending) &&
+    allAlike(had.comments, body.comments);
+  if (same) return had;
+  BODIES.set(key, body);
+  return body;
 }
 
 /**

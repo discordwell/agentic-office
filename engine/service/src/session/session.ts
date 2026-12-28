@@ -5,7 +5,7 @@ import type { SessionId, ToolActor, TurnId } from "@agentic-office/types";
 import { wordCore } from "./docx/core.ts";
 import type { WordParts } from "./docx/types.ts";
 import { openKernel } from "./kernel/kernel.ts";
-import { checkOf, outlineOf, readOf } from "./reads.ts";
+import { checkOf, outlineOf, readOf, storiesOf } from "./reads.ts";
 import { WORD_LOOK } from "./docx/render.ts";
 import { renderOf } from "./render.ts";
 
@@ -22,6 +22,7 @@ export function openDocSession(
     actor,
     outline: (input, call) => k.serial((s) => outlineOf(s, input, call)),
     read: (input, call) => k.serial((s) => readOf(s, input, call)),
+    stories: (doc) => k.serial((s) => storiesOf(s, doc)),
     apply: (doc, batch, call) => k.apply(doc, batch, call),
     trial: (doc, batches, call) => k.trial(doc, batches, call),
     check: (input, call) => k.serial((s) => checkOf(s, input, call)),

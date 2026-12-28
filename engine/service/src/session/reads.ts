@@ -8,6 +8,7 @@ import {
   type DocSummary,
   type OpenDocument,
   type OutlineOutput,
+  type Projection,
   type ReadOutput,
   type RefusalReason,
   type Refused,
@@ -161,6 +162,15 @@ export async function readOf(
       projection.blocks.map((b) => b.anchor),
     ),
   };
+}
+
+export async function storiesOf(s: WordKernel, file: FileId): Promise<readonly Projection[]> {
+  const listed = (await documents(s)).find((d) => d.file === file);
+  if (listed === undefined) throw new Error(`the session has no document ${file}`);
+  const doc = await draftOf(s, file, listed.name);
+  const view = viewContext(doc, s.deps.policy);
+  const whole = { limit: Number.MAX_SAFE_INTEGER, budgetChars: Number.MAX_SAFE_INTEGER, grid: true } as const;
+  return viewOf(doc.state.doc.doc).stories.map((x) => project(doc.state.doc, { scope: x.scope, ...whole }, view));
 }
 
 export async function checkOf(

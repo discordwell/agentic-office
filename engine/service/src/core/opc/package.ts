@@ -151,8 +151,8 @@ function compoundRefusal(
   return null;
 }
 
-/** How many of the packages opened last are looked through: a save's file as it was, as written, and as drawn. */
-const LAST = 4;
+/** How many of the packages opened last are looked through: the files a caller goes between, each as it was and as written. */
+const LAST = 16;
 /** Those packages, each read whole as it opened, for as long as something else holds them, and the bytes each owns. */
 let last: readonly WeakRef<OpenDocument>[] = [];
 const OWNED = new WeakMap<OpenDocument, Uint8Array>();
@@ -161,13 +161,14 @@ const sameLimits = (a: OpenLimits, b: OpenLimits): boolean =>
   a.maxEntries === b.maxEntries && a.maxPartBytes === b.maxPartBytes && a.maxTotalBytes === b.maxTotalBytes && a.maxRatio === b.maxRatio;
 
 /** The package these very bytes opened as under these limits, where it is one of the last and of a kind in accept. */
-function openedBefore(bytes: Uint8Array, limits: OpenLimits, accept: readonly PackageKind[]): OpenDocument | undefined {
-  return last
-    .flatMap((r) => r.deref() ?? [])
-    .find((doc) => {
-      const [own, m] = [OWNED.get(doc), model(doc)];
-      return own !== undefined && accept.includes(m.kind) && sameLimits(m.limits, limits) && own.length === bytes.length && Buffer.compare(own, bytes) === 0;
-    });
+export function openedBefore(bytes: Uint8Array, limits: OpenLimits, accept: readonly PackageKind[]): OpenDocument | undefined {
+  const held = last.flatMap((r) => r.deref() ?? []);
+  const had = held.find((doc) => {
+    const [own, m] = [OWNED.get(doc), model(doc)];
+    return own !== undefined && accept.includes(m.kind) && sameLimits(m.limits, limits) && own.length === bytes.length && Buffer.compare(own, bytes) === 0;
+  });
+  if (had !== undefined) last = [had, ...held.filter((doc) => doc !== had)].map((doc) => new WeakRef(doc));
+  return had;
 }
 
 /**

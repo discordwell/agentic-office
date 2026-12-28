@@ -4,6 +4,7 @@
 import type { ChangeSide, DocChange } from "@agentic-office/contracts";
 import type { StoryScope } from "@agentic-office/types";
 import { align } from "./align.ts";
+import { isCopy } from "../wml/index.ts";
 import { oneLineage } from "./lineage.ts";
 import { canonical, formatOf } from "./format.ts";
 import type { Item, Side, SideStory } from "./sides.ts";
@@ -60,6 +61,8 @@ function formatDiffers(sa: SideStory, sb: SideStory, x: Item, y: Item): boolean 
   if (px.k === "sect" && py.k === "sect")
     return canonical(sa.story.named, px.para.sect) !== canonical(sb.story.named, py.para.sect);
   if (px.k !== "p" || py.k !== "p" || x.cls !== "text") return false;
+  // Paragraphs of one markup look alike: a write copied it.
+  if (isCopy(px.para, py.para)) return false;
   const same = x.text === y.text;
   return formatOf(sa.story.named, px.para, same) !== formatOf(sb.story.named, py.para, same);
 }
