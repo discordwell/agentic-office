@@ -593,12 +593,12 @@ test("a row among rows that have no formula yet takes none from the rows after t
   expect((await valuesOf(r.file))["Fees!D3"]).toBeUndefined();
 });
 
-const TOWNS: SheetGiven = { name: "Fees", rows: [["Boat", "Town", "Fee"], ["Gig", "Marlow", 120], ["Punt", "Easton", 340], ["Skiff", "Marlow", 215], ["Dory", "Norwell", 95]] };
+const TOWNS: SheetGiven = { name: "Fees", rows: [["Boat", "Town", "Fee"], ["Gig", "Weston", 120], ["Punt", "Easton", 340], ["Skiff", "Weston", 215], ["Dory", "Norwell", 95]] };
 const kept = (r: BookChanged): unknown[] => r.changes.map((c) => [c.cells, c.was, c.now]);
 
 test("a formula that fills several cells is written, and its answer takes as many as it needs from then on", async () => {
   const made = await changed(book([TOWNS]), [{ cell: "Fees!E1", formula: "=UNIQUE(B2:B5)" }, { cell: "Fees!F1", formula: '=FILTER(A2:A5,C2:C5>200,"none")' }, { cell: "Fees!H3", formula: '=F3&"!"' }]);
-  expect(kept(made)).toEqual([["E1", null, "E1: =UNIQUE(B2:B5) → Marlow"], ["F1", null, 'F1: =FILTER(A2:A5,C2:C5>200,"none") → Punt'], ["E2", null, "E2: → Easton"], ["F2", null, "F2: → Skiff"], ["E3", null, "E3: → Norwell"], ["H3", null, 'H3: =F3&"!" → !']]);
+  expect(kept(made)).toEqual([["E1", null, "E1: =UNIQUE(B2:B5) → Weston"], ["F1", null, 'F1: =FILTER(A2:A5,C2:C5>200,"none") → Punt'], ["E2", null, "E2: → Easton"], ["F2", null, "F2: → Skiff"], ["E3", null, "E3: → Norwell"], ["H3", null, 'H3: =F3&"!" → !']]);
   expect(made.changes.map((c) => c.edit ?? "follows")).toEqual([0, 1, "follows", "follows", "follows", 2]);
   const grown = await changed(made.file, [{ cell: "Fees!C5", value: 400 }]);
   expect(kept(grown)).toEqual([["F3", null, "F3: → Dory"], ["H3", 'H3: =F3&"!" → !', 'H3: =F3&"!" → Dory!'], ["C5", "C5: 95", "C5: 400"]]);
