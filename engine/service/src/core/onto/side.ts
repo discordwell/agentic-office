@@ -132,6 +132,16 @@ export class Side {
     this.#controls.set(el, had);
     return had;
   }
+  /** The marks of bookmarks and comments in an element, as all three versions call them. */
+  marksIn(el: number): string[] {
+    const out: string[] = [];
+    for (let i = el; i <= (this.n.t.pair[el] ?? el); i++) {
+      const [name = "", id] = [this.n.name[i], attr(this.n, i, "w", "id") ?? ""];
+      const is = /^w:bookmark(?:Start|End)$/u.test(name) ? this.#bookmarkOf(id) : /^w:comment(?:RangeStart|RangeEnd|Reference)$/u.test(name) ? this.#comment(id) : null;
+      if (is != null) out.push(`${name} ${is}`);
+    }
+    return out;
+  }
   /** A bookmark's name by its w:id, which its end has alone. */
   #bookmarkOf(id: string): string | undefined {
     this.#bookmarks ??= new Map(this.n.name.flatMap((name, i) => (name === "w:bookmarkStart" ? [[attr(this.n, i, "w", "id") ?? "", attr(this.n, i, "w", "name") ?? ""] as const] : [])));

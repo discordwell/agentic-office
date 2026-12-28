@@ -3,8 +3,8 @@
 // are of. What has no words of any is known by its id or a mark that it took along, or stands between two parts of one; any
 // other came by itself.
 import { attr, type Named } from "../wml/index.ts";
-import { textContent } from "../xml/index.ts";
-import { aligned, alignedAlone, markupOf, wordsOf, type Pair } from "./align.ts";
+import { sharedBy, tokensOf, weightOf, type Token } from "../onto/shared.ts";
+import { aligned, alignedAlone, markupOf, type Pair } from "./align.ts";
 
 export interface Parted {
   readonly pairs: readonly Pair[];
@@ -14,81 +14,12 @@ export interface Parted {
   readonly blanks: ReadonlySet<number>;
 }
 
-interface Token {
-  readonly says: string;
-  readonly weight: number;
-  /** The number of its line. */
-  readonly line: number;
-}
-const THINGS: ReadonlySet<string> = new Set(["w:drawing", "w:pict", "w:object", "w:sym", "w:footnoteReference", "w:endnoteReference", "m:oMath"]);
-const THING = "\uFFFC";
-/** A thing is worth as much as a word of so many letters. */
-const WORD = 4;
-/** The words of a line and the things among them, a tab or a break between two words apart from both. */
-function tokensOf(n: Named, el: number, line: number): Token[] {
-  let text = "";
-  const things: string[] = [];
-  for (let i = el; i <= (n.t.pair[el] ?? el); i++) {
-    const name = n.name[i] ?? "";
-    if (name === "w:t" || name === "w:delText") text += textContent(n.t, i);
-    else if (THINGS.has(name)) {
-      text += THING;
-      things.push(markupOf(n, i));
-      i = Math.max(i, n.t.pair[i] ?? i);
-    } else if ((name === "w:tab" || name === "w:br" || name === "w:cr") && n.name[n.t.parent[i] ?? -1] === "w:r") text += " ";
-  }
-  return (text.match(/[\p{L}\p{N}\p{M}]+|[^\s\p{L}\p{N}\p{M}]/gu) ?? []).map((says) => (says === THING ? { says: things.shift() ?? says, weight: WORD, line } : { says, weight: says.length, line }));
-}
 /** The marks of comments and bookmarks in a line. */
 function marksIn(n: Named, el: number): string[] {
   const out: string[] = [];
   for (let i = el; i <= (n.t.pair[el] ?? el); i++) if (/^w:(?:(?:bookmark|commentRange)(?:Start|End)|commentReference)$/u.test(n.name[i] ?? "")) out.push(`${n.name[i]} ${attr(n, i, "w", "id") ?? ""}`);
   return out;
 }
-const weightOf = (tokens: readonly Token[]): number => tokens.reduce((sum, t) => sum + t.weight, 0);
-
-/** Above so many pairs of words the lines are paired as they are. */
-const MOST = 4_000_000;
-/** How many letters each line of `y` has of each of `x`, in the order of both; null where there are too many words. */
-function sharedBy(x: readonly Token[], y: readonly Token[]): Map<string, number> | null {
-  if (x.length * y.length > MOST) return null;
-  const width = y.length + 1;
-  const best = new Float64Array((x.length + 1) * width);
-  for (let i = x.length - 1; i >= 0; i--)
-    for (let k = y.length - 1; k >= 0; k--) {
-      const [down, right] = [best[(i + 1) * width + k] ?? 0, best[i * width + k + 1] ?? 0];
-      best[i * width + k] = x[i]?.says === y[k]?.says ? Math.max(down, right, (best[(i + 1) * width + k + 1] ?? 0) + (x[i]?.weight ?? 0)) : Math.max(down, right);
-    }
-  const shared = new Map<string, number>();
-  const add = (a: number | undefined, b: number | undefined, letters: number): void => void shared.set(`${a} ${b}`, (shared.get(`${a} ${b}`) ?? 0) + letters);
-  /** Of what is left between two words that both have: a word that was parted, or two made one, letter by letter from both ends. */
-  const between = (a: readonly Token[], b: readonly Token[]): void => {
-    const [p, q] = [a, b].map((some) => some.flatMap(({ says, line }) => (says.startsWith("<") && says.length > 1 ? [] : [...says].map((letter) => ({ letter, line }))))) as [{ letter: string; line: number }[], { letter: string; line: number }[]];
-    let head = 0;
-    while (head < Math.min(p.length, q.length) && p[head]?.letter === q[head]?.letter) head++;
-    let tail = 0;
-    while (tail < Math.min(p.length, q.length) - head && p.at(-1 - tail)?.letter === q.at(-1 - tail)?.letter) tail++;
-    if (head + tail < SOME && head + tail < Math.min(p.length, q.length)) return;
-    for (let k = 0; k < head; k++) add(p[k]?.line, q[k]?.line, 1);
-    for (let k = 1; k <= tail; k++) add(p.at(-k)?.line, q.at(-k)?.line, 1);
-  };
-  let [fromX, fromY] = [0, 0];
-  for (let [i, k] = [0, 0]; i < x.length && k < y.length;) {
-    const own = best[i * width + k] ?? 0;
-    if (x[i]?.says === y[k]?.says && own === (best[(i + 1) * width + k + 1] ?? 0) + (x[i]?.weight ?? 0)) {
-      between(x.slice(fromX, i), y.slice(fromY, k));
-      add(x[i]?.line, y[k]?.line, x[i]?.weight ?? 0);
-      [i, k] = [i + 1, k + 1];
-      [fromX, fromY] = [i, k];
-    } else if (own === (best[(i + 1) * width + k] ?? 0)) i++;
-    else k++;
-  }
-  between(x.slice(fromX), y.slice(fromY));
-  return shared;
-}
-/** So many letters at the edges of a stretch say that it is of another. */
-const SOME = 3;
-
 /**
  * `was`: the lines of the cut in `c`; `now`: those of the small file as it is in `j`; `idOf`: Word's id of such a line in the
  * file that somebody handed in.

@@ -16,6 +16,7 @@ import { emptied, fitting, type Column } from "./columns.ts";
 import { heldIn, namesIn, openedAs, sameControls } from "./controls.ts";
 import { DECIDED, markedWith, mergedParagraph, paragraphLike, pendingEnd, type MergedLine } from "./paragraph.ts";
 import { decidedIn, elementsOf, insert, patched, propsIn, withProp, type Kind, type Prop } from "./props.ts";
+import { kindred } from "./shared.ts";
 import type { Side } from "./side.ts";
 import { elements, movedHalf, struck, written } from "./tracked.ts";
 import { movesMarked } from "../revisions/write/index.ts";
@@ -143,8 +144,22 @@ export class Blocks {
         return was >= 0 && this.#headTurns(this.#headsOf(base, was), this.#headsOf(theirs, sect)).length > 0 ? [y] : [];
       }),
     );
-    this.#holds = { base: round(base, kin.touched.base), theirs: round(theirs, new Set([...kin.touched.theirs, ...this.#ending])) };
+    // A line without words that ends a section is no line of its own to a compare, which tells of its section alone.
+    const blank = (s: Side): number[] =>
+      sectionProps(s.n).flatMap((sect) => {
+        const p = s.n.t.parent[s.n.t.parent[sect] ?? -1] ?? -1;
+        return s.n.name[p] === "w:p" && this.#words(s, p, true) === "\u0002" ? [p] : [];
+      });
+    const known = new Set(kin.theirs.values());
+    const isOther = (x: number | undefined, y: number | undefined): boolean => x === undefined || y === undefined || quiet(base.source(x)) !== quiet(theirs.source(y));
+    this.#blank = {
+      base: new Set(blank(base).filter((x) => isOther(x, kin.theirs.get(x)))),
+      theirs: new Set(blank(theirs).filter((y) => !known.has(y) || isOther(this.#before(y)[0], y))),
+    };
+    this.#holds = { base: round(base, new Set([...kin.touched.base, ...this.#blank.base])), theirs: round(theirs, new Set([...kin.touched.theirs, ...this.#ending, ...this.#blank.theirs])) };
   }
+  /** The lines without words that end a section and are otherwise than in the other file, or not there. */
+  readonly #blank: Touched;
   /** The paragraphs of `theirs` that end a section with another page head than it had. */
   readonly #ending: ReadonlySet<number>;
   /** The lines that changed, and all that such a line stands in: the row round a table in a cell. */
@@ -164,7 +179,7 @@ export class Blocks {
   }
   /** Whether a line that only one file has is one that a compare tells: what a program built anew is passed over. */
   #told(side: "base" | "theirs", el: number): boolean {
-    return !this.#kin.lines[side].has(el) || this.#kin.touched[side].has(el);
+    return !this.#kin.lines[side].has(el) || this.#kin.touched[side].has(el) || this.#blank[side].has(el);
   }
   /** The name that Word gives a paragraph or a row; empty for none. */
   #name(s: Side, el: number): string {
@@ -594,6 +609,7 @@ export class Blocks {
         done.begins.set(p, z);
       }
     };
+    if (this.#ask.only === null || whole) for (const some of this.#stretches(all)) group(...some);
     for (const x of all.B) {
       const [y, z] = [all.toT.get(x), all.toN.get(x)];
       if (!isP(b, x) || !isP(t, y) || !isP(n, z) || done.has(x)) continue;
@@ -623,10 +639,81 @@ export class Blocks {
       const gN = z2 !== undefined ? [z, z2] : cut(n, all.N, atN, all.fromN, z, [reads, bare(t, y)], x);
       const gB = second === undefined ? [x] : [x, second];
       if (gB.length + gT.length + gN.length === 3 || (gT.length === gB.length && gT.every((p, k) => bare(t, p) === bare(b, gB[k] as number) && heldIn(t.source(p)) === heldIn(b.source(gB[k] as number))))) continue;
-      if (gN.some((p, k) => k > 0 && atN.get(p) !== (atN.get(gN[k - 1] as number) ?? -1) + 1)) continue;
+      if (gN.some((p, k) => k > 0 && atN.get(p) !== (atN.get(gN[k - 1] as number) ?? -1) + 1) || gT.some((p) => done.theirs.has(p))) continue;
       group(gB, gT, gN);
     }
     return done;
+  }
+
+  /**
+   * The lines that `theirs` parted or made one where `now` has them as `base` does: those that have words of each other, or
+   * between which a mark or the end of a section went.
+   */
+  #stretches({ B, T, N, toT, toN }: Kids): [number[], number[], number[]][] {
+    const [b, t, n] = [this.#b, this.#t, this.#n];
+    const [atT, atN] = [T, N].map((some) => new Map(some.map((el, k) => [el, k] as const))) as [Map<number, number>, Map<number, number>];
+    /** The blocks of both in one order, one that both have as one row; a block that stands elsewhere now parts the rows. */
+    const rows: { readonly x: number | null; readonly y: number | null; readonly isMoved?: true }[] = [];
+    const inOrder = B.filter((x) => toT.has(x));
+    const isStraight = inOrder.every((x, k) => k === 0 || (atT.get(toT.get(inOrder[k - 1] as number) ?? -1) ?? 0) < (atT.get(toT.get(x) ?? -1) ?? 0));
+    const stays = isStraight ? null : new Set(heaviest(inOrder.map((x, k) => [k, atT.get(toT.get(x) ?? -1) ?? 0] as const), ([k]) => A_LINE + this.#words(b, inOrder[k] as number).length).map(([k]) => inOrder[k] as number));
+    const moved = new Set(stays === null ? [] : inOrder.filter((x) => !stays.has(x)).map((x) => toT.get(x) as number));
+    let j = 0;
+    const upTo = (end: number): void => {
+      for (; j < end; j++) rows.push(moved.has(T[j] as number) ? { x: null, y: T[j] as number, isMoved: true } : { x: null, y: T[j] as number });
+    };
+    for (const x of B) {
+      const y = toT.get(x);
+      if (y === undefined || moved.has(y)) {
+        rows.push(y === undefined ? { x, y: null } : { x, y: null, isMoved: true });
+        continue;
+      }
+      upTo(atT.get(y) ?? j);
+      rows.push({ x, y });
+      j++;
+    }
+    upTo(T.length);
+    const isP = (s: Side, el: number | null): boolean => el === null || s.n.name[el] === "w:p";
+    const isLine = (k: number): boolean => ((row) => row !== undefined && row.isMoved !== true && isP(b, row.x) && isP(t, row.y))(rows[k]);
+    const isTouched = (k: number): boolean => ((row) => row !== undefined && (row.x === null || row.y === null || this.#holds.base.has(row.x) || this.#holds.theirs.has(row.y)))(rows[k]);
+    const out: [number[], number[], number[]][] = [];
+    for (let k = 0; k < rows.length; k++) {
+      if (!isLine(k) || !(isTouched(k) || isTouched(k + 1))) continue;
+      const from = k;
+      while (isLine(k + 1) && (isTouched(k) || isTouched(k + 1) || isTouched(k + 2))) k++;
+      const some = rows.slice(from, k + 1);
+      if (some.length === 1) continue;
+      const with_ = <S extends "x" | "y">(side: S): { readonly el: number; readonly row: number }[] => some.flatMap((row, r) => (row[side] === null ? [] : [{ el: row[side] as number, row: r }]));
+      const [xs, ys] = [with_("x"), with_("y")];
+      /** By row, whether it is of one group with the next. */
+      const goesOn = new Set<number>();
+      const link = (p: number, q: number): void => {
+        for (let r = Math.min(p, q); r < Math.max(p, q); r++) goesOn.add(r);
+      };
+      const isOf = kindred(b.n, xs.map(({ el }) => el), t.n, ys.map(({ el }) => el));
+      xs.forEach((x, i) => ys.forEach((y, m) => void (x.row !== y.row && isOf(i, m) && link(x.row, y.row))));
+      // A line with words of its own that came or went takes its comments along (remarks.ts), whatever stood beside it.
+      const isAlone = (r: number): boolean => ((row) => row !== undefined && (row.x === null || row.y === null) && this.#words(row.x === null ? t : b, (row.x ?? row.y) as number, true) !== "\u0002")(some[r]);
+      const marks = new Map(xs.flatMap(({ el, row }) => b.marksIn(el).map((mark) => [mark, row] as const)));
+      for (const { el, row } of ys)
+        for (const mark of t.marksIn(el)) {
+          const was = marks.get(mark) ?? row;
+          if (mark.startsWith("w:bookmark") || !(isAlone(was) || isAlone(row))) link(was, row);
+        }
+      const ends = [xs.filter(({ el }) => sectionOf(b, el) >= 0), ys.filter(({ el }) => sectionOf(t, el) >= 0)].map((all, side, both) => all.filter(({ row }) => both[1 - side]?.every((o) => o.row !== row)));
+      ends[0]?.forEach(({ row }, i) => link(row, ends[1]?.[i]?.row ?? row));
+      for (let r = 0; r < some.length; r++) {
+        const first = r;
+        while (goesOn.has(r)) r++;
+        const own = some.slice(first, r + 1);
+        const [gB, gT] = [own.flatMap(({ x }) => x ?? []), own.flatMap(({ y }) => y ?? [])];
+        const gN = gB.flatMap((x) => toN.get(x) ?? []);
+        if (gB.length === 0 || gT.length === 0 || gB.length + gT.length < 3 || gN.length !== gB.length) continue;
+        if (gN.some((z, i) => (i > 0 && atN.get(z) !== (atN.get(gN[i - 1] as number) ?? -1) + 1) || !isP(n, z) || this.#words(n, z, true) !== this.#words(b, gB[i] as number, true))) continue;
+        out.push([gB, gT, gN]);
+      }
+    }
+    return out;
   }
 
   /**
