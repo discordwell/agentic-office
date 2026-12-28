@@ -75,6 +75,10 @@ function editsOf(all: readonly DeckChange[], old: LaidDeck, now: LaidDeck, asked
   const by = all.map((c): readonly number[] => {
     if (c.part === null) return [];
     const [was, is] = [olds.get(c.oldLine ?? ""), c.kind === "removed" ? undefined : news.get(c.line ?? "")];
+    // Several lines of a box that are told together are those of each edit on one of them.
+    const together = c.kind === "text" && c.was?.includes("\n") === true ? c.was.split("\n") : [];
+    const ons = old.lines.flatMap((l) => (l.slideId === c.oldSlideId && (l.line === c.oldLine || l.under === was?.line || l.under === was?.under) && together.includes(l.text) ? (asked.on.get(l.line) ?? []) : []));
+    if (ons.length > 0) return [...new Set(ons)].sort((a, b) => a - b);
     const claim = c.kind === "comment" ? remarked(c, old, now, asked) : claimed(c, old, asked);
     if (claim !== undefined) return [claim];
     if (c.kind === "comment") return [was === undefined ? undefined : takenBy(was, asked)].filter((k) => k !== undefined);

@@ -27,8 +27,6 @@ interface ChartCtx {
   readonly chart: string;
   /** What the chart answers to in an op's expect: its name in the file. */
   readonly expect: string;
-  /** Its alt text before the save, which a chart's word edit counts among its texts, last. */
-  readonly alt: string;
 }
 
 /**
@@ -53,50 +51,14 @@ function formatAsk(
   return null;
 }
 
-type Item = "title" | "axis" | "series" | "category" | "label";
-
-const countOf = (text: string, part: string): number => {
-  let n = 0;
-  for (let at = text.indexOf(part); at >= 0; at = text.indexOf(part, at + 1)) n++;
-  return n;
-};
-
-/**
- * Which of the chart's equal words an edit names: doc.edit reads a chart's texts as one text, a line each, in the
- * view's order (title, axis titles, series names, categories, data labels' own words), then its alt text; absent
- * when the words occur once.
- */
-function occurrenceOf(
-  c: ChartCtx,
-  b: ChartNode,
-  kind: Item,
-  index: number,
-  words: string,
-): number | undefined {
-  const items = [
-    ...(b.title === null ? [] : [{ kind: "title", index: 0, text: b.title.text }]),
-    ...b.axes.map((a, i) => ({ kind: "axis", index: i, text: a.text })),
-    ...b.series.map((s, i) => ({ kind: "series", index: i, text: s.name })),
-    ...(b.categories?.list ?? []).map((x, i) => ({ kind: "category", index: i, text: x })),
-    ...b.labels.map((l, i) => ({ kind: "label", index: i, text: l.text })),
-    { kind: "alt", index: 0, text: c.alt },
-  ].filter((x) => x.text !== "");
-  if (countOf(items.map((x) => x.text).join("\n"), words) < 2) return undefined;
-  const k = items.findIndex((x) => x.kind === kind && x.index === index);
-  const before = items
-    .slice(0, Math.max(0, k))
-    .map((x) => `${x.text}\n`)
-    .join("");
-  return countOf(before + words, words);
-}
-
+/** Other words in the text of the chart at `place` (core/charts texts.ts). */
 function wordEdit(
   c: ChartCtx,
   at: At | number,
   before: string,
   after: string,
   what: string,
-  occurrence?: number,
+  place: string,
 ): Change {
   return change(
     typeof at === "number" ? { file: c.file, line: at } : at,
@@ -107,7 +69,7 @@ function wordEdit(
       // A chart's words read ↵ and ⇥ as a paragraph's do, but take ⍽ as written.
       expect: nbsp(before),
       replace: nbsp(after),
-      ...(occurrence === undefined ? {} : { occurrence }),
+      place,
     },
     [c.chart],
     c.slide,
@@ -123,22 +85,23 @@ function words(
 ): void {
   const [bt, nt] = [titleWordsOf(base.title), titleWordsOf(now.title)];
   if (bt !== null && nt !== null && bt !== nt)
-    out.push(wordEdit(c, now.title?.line ?? 0, bt, nt, "title", occurrenceOf(c, base, "title", 0, bt)));
+    out.push(wordEdit(c, now.title?.line ?? 0, bt, nt, "title", "title"));
   for (const a of now.axes) {
-    const k = base.axes.findIndex((x) => x.axis === a.axis);
-    const b = titleWordsOf(base.axes[k]);
+    const b = titleWordsOf(base.axes.find((x) => x.axis === a.axis));
     if (b !== null && titleWordsOf(a) !== null && b !== a.text)
-      out.push(wordEdit(c, a.line, b, a.text, `${a.axis} axis title`, occurrenceOf(c, base, "axis", k, b)));
+      out.push(wordEdit(c, a.line, b, a.text, `${a.axis} axis title`, `${a.axis} axis title`));
   }
   const [bc, nc] = [base.categories, now.categories];
   if (bc !== null && nc !== null && !catsWhole(base, now))
     bc.list.forEach((x, i) => {
       const y = nc.list[i];
       if (y !== undefined && y !== x)
-        out.push(wordEdit(c, pointsAt(c, now, nc.line), x, y, "category", occurrenceOf(c, base, "category", i, x)));
+        out.push(wordEdit(c, pointsAt(c, now, nc.line), x, y, "category", `category ${i + 1}`));
     });
   labelWords(c, base, now, out, problems);
 }
+
+type Label = ChartNode["labels"][number];
 
 /** A data label's own words changed on its line; a label line added or gone is named, since no save makes one. */
 function labelWords(
@@ -148,40 +111,33 @@ function labelWords(
   out: Change[],
   problems: Problem[],
 ): void {
-  // A label line names its series as the lines name it now: a series renamed in the same save is the base's. Lines
-  // that all name labels the chart has, left as they were while its series were led on, name them as they stood.
+  // A label line names its series as the lines name it now, of two so named the one it stands under: a series renamed in
+  // the same save is the base's. Lines that all name labels the chart has, left as they were while its series were led
+  // on, name them as they stood.
   const pairs = seriesPairs(base, now);
-  const was = new Map(now.series.map((s, i) => [s.name, pairs[i]?.name] as const));
-  const standing = (l: ChartNode["labels"][number]): boolean =>
-    base.labels.some((b) => b.series === l.series && b.point === l.point);
-  const led = ledOn(base, now) && now.labels.every(standing);
-  const key = (l: ChartNode["labels"][number], renamed: boolean): string =>
-    `${(renamed && !led ? was.get(l.series) : undefined) ?? l.series}\u0000${l.point}`;
-  const had = new Map(base.labels.map((l, i) => [key(l, false), { l, i }] as const));
-  const kept = new Set(now.labels.map((l) => key(l, true)));
-  for (const b of base.labels.filter((l) => !kept.has(key(l, false))))
+  const under = ({ series }: ChartNode, l: Label): number =>
+    Math.max(series.findLastIndex((s) => s.name === l.series && s.line < l.line), series.findIndex((s) => s.name === l.series));
+  const led = ledOn(base, now) && now.labels.every((l) => base.labels.some((b) => b.series === l.series && b.point === l.point));
+  /** The label's place among the chart's texts, by the base's series. */
+  const placeOf = (l: Label, isNow: boolean): string => {
+    const pair = isNow && !led ? pairs[under(now, l)] : undefined;
+    return `series ${(pair === undefined ? under(base, l) : base.series.indexOf(pair)) + 1} label ${l.point}`;
+  };
+  const had = new Map(base.labels.map((l) => [placeOf(l, false), l] as const));
+  const kept = new Set(now.labels.map((l) => placeOf(l, true)));
+  for (const b of base.labels.filter((l) => !kept.has(placeOf(l, false))))
     problems.push({
       at: { file: c.file, line: null },
       why: `{${c.chart}}'s data label "${b.text}" stays: a save changes a label's words and removes no label`,
     });
   for (const n of now.labels) {
-    const b = had.get(key(n, true));
+    const b = had.get(placeOf(n, true));
     if (b === undefined)
       problems.push({
         at: { file: c.file, line: n.line },
         why: `a data label's words change on its line; a save adds no label to a chart, so this line names no label of {${c.chart}}`,
       });
-    else if (b.l.text !== n.text)
-      out.push(
-        wordEdit(
-          c,
-          n.line,
-          b.l.text,
-          n.text,
-          "data label",
-          occurrenceOf(c, base, "label", b.i, b.l.text),
-        ),
-      );
+    else if (b.text !== n.text) out.push(wordEdit(c, n.line, b.text, n.text, "data label", placeOf(n, true)));
   }
 }
 
@@ -238,7 +194,7 @@ function seriesOps(
           b.name,
           s.name,
           "series name",
-          occurrenceOf(c, base, "series", base.series.indexOf(b), b.name),
+          `series ${base.series.indexOf(b) + 1} name`,
         ),
       );
     const changed =
@@ -333,26 +289,5 @@ export function chartChanges(
       why: `{${c.chart}}'s categories end "and … more categories", which stand for none here: write every one`,
     });
   else seriesOps(c, base, now, out, problems);
-  return chained(out);
-}
-
-/** Word edits in an order where none writes words a later one expects ("Q2" → "Q3" before "Q1" → "Q2"). */
-function chained(xs: readonly Change[]): Change[] {
-  const left = [...xs];
-  const out: Change[] = [];
-  while (left.length > 0) {
-    const k = left.findIndex(
-      (x) =>
-        !left.some(
-          (y) =>
-            y !== x &&
-            y.tool === "doc.edit" &&
-            x.tool === "doc.edit" &&
-            y.op.expect === x.op.replace,
-        ),
-    );
-    const [next] = left.splice(k < 0 ? 0 : k, 1);
-    if (next !== undefined) out.push(next);
-  }
   return out;
 }
