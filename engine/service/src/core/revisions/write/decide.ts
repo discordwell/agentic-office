@@ -4,7 +4,7 @@
 // A rejected property change and a cell merge rewrite their properties element, each in a later pass (restore.ts).
 import type { ReviewDecision } from "@agentic-office/contracts";
 import type { Named } from "../../wml/index.ts";
-import { attr, children, partsOf } from "../../wml/index.ts";
+import { attr, child, children, partsOf } from "../../wml/index.ts";
 import { elementRange, TOKEN, tokenText, type XmlSplice } from "../../xml/index.ts";
 import type { Found } from "../registry/walk.ts";
 import { carriedWith, type MoveHalf } from "./moves.ts";
@@ -167,36 +167,47 @@ export function rejectedChange(n: Named, el: number): XmlSplice[] {
   return out.splices;
 }
 
+/** When a comment was written, by its w:id; null where the file does not say. */
+export type SaidOn = (id: string) => string | null;
+
 /** A row goes whole, and its table with it when no row of the table is left. */
-function removeRow(n: Named, tr: number, gone: ReadonlySet<number>, out: PartDecision): void {
+function removeRow(n: Named, tr: number, gone: ReadonlySet<number>, saidOn: SaidOn, out: PartDecision): void {
   const tbl = ancestor(n, tr, "w:tbl");
   const rows = partsOf(n, tbl, "w:tr");
   const el = rows.every((r) => gone.has(r)) ? tbl : tr;
-  removeStructure(n, el, out, keptAbove(n, el, gone, out));
+  removeStructure(n, el, out, keptAbove(n, el, gone, saidOn, out));
 }
 
 /**
  * A comment that begins above a row that goes and ends in it stays on the words above, as one does whose last line goes:
- * its end and its reference are put behind the last of them. Those marks, which the row does not leave behind.
+ * its end and its reference are put behind the last of them. One written when the row was struck already is about its
+ * words, though its range reaches a word above so that Word shows it (comments/widen.ts): it goes with the row. Gives
+ * the marks that the row does not leave behind.
  */
-function keptAbove(n: Named, el: number, gone: ReadonlySet<number>, out: PartDecision): ReadonlySet<number> {
+function keptAbove(n: Named, el: number, gone: ReadonlySet<number>, saidOn: SaidOn, out: PartDecision): ReadonlySet<number> {
   const { t } = n;
   const end = t.pair[el] ?? el;
   const taken = new Set<number>();
+  const behind = new Map<number, string>();
   const idOf = (i: number): string => attr(n, i, "w", "id") ?? "";
+  const source = (i: number): string => t.source.slice(elementRange(t, i).from, elementRange(t, i).to);
   for (let ref = el + 1; ref < end; ref++) {
     if (n.name[ref] !== "w:commentReference") continue;
     const at = (name: string): number => n.name.findIndex((x, i) => x === name && idOf(i) === idOf(ref));
     const [from, to] = [at("w:commentRangeStart"), at("w:commentRangeEnd")];
     if (from < 0 || from > el || to < el || to > end) continue;
+    const struck = child(n, child(n, ancestor(n, ref, "w:tr"), "w:trPr"), "w:del");
+    const [said, gave] = [Date.parse(saidOn(idOf(ref)) ?? ""), Date.parse(struck < 0 ? "" : (attr(n, struck, "w", "date") ?? ""))];
+    if (said >= gave) continue;
     let last = -1;
-    for (let i = from + 1; i < el; i++)
-      if (n.name[i] === "w:p" && t.kind[i] === TOKEN.start && !insideOf(n, i, gone)) last = i;
+    for (let i = from + 1; i < el; i++) if (n.name[i] === "w:p" && t.kind[i] === TOKEN.start && !insideOf(n, i, gone)) last = i;
     if (last < 0) continue;
-    const behind = t.start[t.pair[last] ?? last] ?? 0;
-    const source = (i: number): string => t.source.slice(elementRange(t, i).from, elementRange(t, i).to);
-    out.splices.push({ from: behind, to: behind, text: `${source(to)}${source(t.parent[ref] ?? ref)}` });
+    behind.set(last, `${behind.get(last) ?? ""}${source(to)}${source(t.parent[ref] ?? ref)}`);
     taken.add(to);
+  }
+  for (const [p, text] of behind) {
+    const at = t.start[t.pair[p] ?? p] ?? 0;
+    out.splices.push({ from: at, to: at, text });
   }
   return taken;
 }
@@ -356,11 +367,11 @@ const within = (n: Named, i: number, taken: ReadonlySet<number>): boolean => {
 };
 
 /** The first pass of a review of these elements of one part. */
-export function decidePart(n: Named, targets: readonly Target[]): PartDecision {
+export function decidePart(n: Named, targets: readonly Target[], saidOn: SaidOn): PartDecision {
   const out = nothingYet();
   const marks = new Map<number, number[]>();
   const gone = structureGone(n, targets);
-  for (const tr of gone.rows) if (!within(n, tr, out.taken)) removeRow(n, tr, gone.rows, out);
+  for (const tr of gone.rows) if (!within(n, tr, out.taken)) removeRow(n, tr, gone.rows, saidOn, out);
   for (const tc of gone.cells) if (!within(n, tc, out.taken)) removeStructure(n, tc, out);
   moveMarkers(
     n,
