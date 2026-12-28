@@ -14,7 +14,7 @@ import { attribute, attributesOf, childElements, decodeAttribute, elementRange, 
 import { valueProps } from "../constructs/write-fill.ts";
 import { linesGone, type LinesGone } from "./lines-gone.ts";
 import { Links } from "./links.ts";
-import { folded, isOpen, marksIn } from "./marks.ts";
+import { folded, marksIn, readsAs, type Openness } from "./marks.ts";
 import { placesToFill, type Place } from "./places.ts";
 import { contentOf, Words } from "./put.ts";
 import { asCopy, columnOf, emptied, repeatsIn, type ListAsked, type Unit } from "./repeats.ts";
@@ -43,6 +43,7 @@ export interface NamedPlace {
   readonly mark: string;
   readonly count: number;
 }
+type Counted = { -readonly [K in keyof NamedPlace]: NamedPlace[K] };
 
 export type FillOutcome =
   | {
@@ -51,7 +52,8 @@ export type FillOutcome =
       readonly doc: OpenDocument;
       readonly fields: readonly FieldGiven[];
       readonly filled: readonly (NamedPlace & { readonly shows: string })[];
-      readonly open: readonly NamedPlace[];
+      /** `sure`: false where it may as well be a quotation. */
+      readonly open: readonly (NamedPlace & { readonly sure: boolean })[];
       readonly unused: readonly string[];
       /** Formulas of tables that a list made longer, which show what they came to in the template. */
       readonly formulas: number;
@@ -87,10 +89,12 @@ class Each {
 }
 type Held = PlaceValue | readonly ListRow[] | Each;
 
-/** Whether a place nobody gave a value for is still to be filled in. */
-export function isBare(n: Named, p: Place): boolean {
-  if (p.k === "merge" || p.k === "worked") return true;
-  if (p.k === "typed") return marksIn(p.mark).some(isOpen);
+/** How a place nobody gave a value for is still to be filled in; null where it is not. */
+export function openAs(n: Named, p: Place): Openness | null {
+  if (p.k === "typed") return marksIn(p.mark).map(readsAs)[0] ?? null;
+  return p.k === "merge" || p.k === "worked" || isBare(n, p) ? "sure" : null;
+}
+function isBare(n: Named, p: FieldPlace): boolean {
   if (isTick(p)) return false;
   const words = (p.k === "control" ? atomsIn(n, p.props.content) : p.atoms).flatMap((a) => (a.kind === "text" ? [a.text] : [])).join("");
   return p.k === "control" ? !p.section && (p.props.placeholder || words.trim() === "") : p.form?.k === "text" && words.trim() === "";
@@ -140,8 +144,8 @@ interface Given {
 }
 
 class Filler {
-  readonly filled = new Map<string, { name: string; place: NamedPlace["place"]; mark: string; count: number; shows: string }>();
-  readonly open = new Map<string, { name: string; place: NamedPlace["place"]; mark: string; count: number }>();
+  readonly filled = new Map<string, Counted & { shows: string }>();
+  readonly open = new Map<string, Counted & { sure: boolean }>();
   readonly used = new Set<string>();
   readonly refused: { value: number; code: string; said: string }[] = [];
   readonly fields: FieldGiven[] = [];
@@ -175,7 +179,7 @@ class Filler {
     const shown = g === undefined ? undefined : this.#shown(p, g);
     if (g !== undefined && shown !== undefined && inner === undefined) {
       this.used.add(g.said);
-      this.#count(this.filled, p, shown.text);
+      this.#count(this.filled, p, { shows: shown.text });
     }
     return shown?.text;
   }
@@ -195,7 +199,7 @@ class Filler {
         const g = given(p);
         if (g !== undefined) this.used.add(g.said);
         // What stood in a clause that goes is neither filled nor open.
-        if (g?.value === null && !p.twin) this.#count(this.filled, p, "");
+        if (g?.value === null && !p.twin) this.#count(this.filled, p, { shows: "" });
         continue;
       }
       if (p.k === "worked") {
@@ -205,7 +209,8 @@ class Filler {
       const g = given(p);
       const shown = g === undefined ? undefined : this.#shown(p, g);
       if (g === undefined || shown === undefined) {
-        if (g === undefined && !p.twin && isBare(n, p)) this.#count(this.open, p);
+        const as = g === undefined && !p.twin ? openAs(n, p) : null;
+        if (as !== null) this.#leave(p, as);
         // What a mark that stays open is told by stays too, where it shares its run with one that is filled.
         for (const c of cutsOf(p)) words.keep(c.run);
         continue;
@@ -215,7 +220,7 @@ class Filler {
         covered = p.k === "control" ? past(n, p.at) : covered;
       } else out.push(...this.#put(n, p, shown, words));
       this.used.add(g.said);
-      if (!p.twin) this.#count(this.filled, p, isTick(p) ? (shown.text === "1" ? "☒" : "☐") : shown.text);
+      if (!p.twin) this.#count(this.filled, p, { shows: isTick(p) ? (shown.text === "1" ? "☒" : "☐") : shown.text });
       if (shown.unmet !== undefined) this.unmet.add(shown.unmet);
     }
     return [...out, ...words.splices()];
@@ -237,10 +242,10 @@ class Filler {
     };
     const outcome = worked === null || values.size < all.length ? null : outcomeOf(worked, valueOf, this.#use.lid);
     for (const { m, g, shown } of p.twin ? [] : all) {
-      if (outcome === null || g === undefined || shown === undefined) this.#count(this.open, m);
+      if (outcome === null || g === undefined || shown === undefined) this.#leave(m, "sure");
       else {
         this.used.add(g.said);
-        this.#count(this.filled, m, shown.text);
+        this.#count(this.filled, m, { shows: shown.text });
       }
     }
     if (outcome !== null) for (const a of p.atoms) words.set(a, a === p.into ? outcome.text : "");
@@ -263,11 +268,18 @@ class Filler {
     return undefined;
   }
 
-  #count<T extends { count: number }>(into: Map<string, T>, p: Place, shows?: string): void {
+  /** One place more of its name, `said` of the first of them; what is held of that name. */
+  #count<T extends object>(into: Map<string, Counted & T>, p: Place, said: T): Counted & T {
     const name = p.names[0] ?? p.mark;
-    const had = into.get(folded(name));
-    if (had !== undefined) had.count += 1;
-    else into.set(folded(name), { name, place: KIND[p.k], mark: p.mark, count: 1, ...(shows === undefined ? {} : { shows }) } as unknown as T);
+    const held = into.get(folded(name)) ?? { name, place: KIND[p.k], mark: p.mark, count: 0, ...said };
+    held.count += 1;
+    into.set(folded(name), held);
+    return held;
+  }
+
+  #leave(p: Place, as: Openness): void {
+    const held = this.#count(this.open, p, { sure: false });
+    held.sure ||= as === "sure";
   }
 
   /** A field's value kept for the engine of the fields, and the field given an id that nothing else has, and no lock. */

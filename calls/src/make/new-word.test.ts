@@ -119,3 +119,9 @@ test("a note has any name, stands right after a link too, and a sign of the text
   const { file } = await made({ language: "en-GB", text: "See [our terms](https://x.example)[^my-note] and [^example] \uE000.\n[^my-note]: Of May.\n[^example]: As one." });
   expect(await texts(file)).toEqual([expect.stringMatching(/^See .*\(https:\/\/x\.example\).*\[\^1\] and \[\^2\] \uE000\.$/u), "[^1]: Of May.", "[^2]: As one."]);
 });
+
+test("a paragraph with more letters than a call takes arguments is written", async () => {
+  const long = Array.from({ length: 50_000 }, (_, k) => k.toString(36)).join(" ");
+  const { file } = await made({ language: "en-GB", text: long });
+  expect((await texts(file))[0] === long).toBe(true);
+});

@@ -196,7 +196,7 @@ class TextWalk {
         : null;
     if (atoms !== null) {
       this.refused.push(atoms);
-      this.instead.push(...was);
+      for (const u of was) this.instead.push(u);
       return;
     }
     const typed = filled ?? asTyped;
@@ -219,9 +219,13 @@ class TextWalk {
     const moved = relinked && core.link !== null;
     const unlinked = (u: Unit): Unit => (relinked && u.kind === "text" ? { ...u, link: null } : u);
     if (!moved) this.fresh(typed, (i) => (sides?.[i] === "after" ? at.units[from] : core.copied));
-    this.instead.push(...(moved ? was : asTyped.map((u) => unlinked(this.back.get(u) ?? u))));
-    this.after.push(...typed);
-    this.has.push(...typed.map(() => core.link));
+    // One by one: a paragraph may have more letters than a call takes arguments.
+    if (moved) for (const u of was) this.instead.push(u);
+    else for (const u of asTyped) this.instead.push(unlinked(this.back.get(u) ?? u));
+    for (const u of typed) {
+      this.after.push(u);
+      this.has.push(core.link);
+    }
     if (differ && !this.input.typedMarks)
       this.notes.push({
         note: "marks_given",

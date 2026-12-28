@@ -92,20 +92,20 @@ export interface CleanCopy extends AskBase {
 /** One paper of a bundle: a PDF. */
 export interface PdfPaper {
   readonly file: Uint8Array;
-  /** What the list in front and the bookmarks call it. */
+  /** What the list in front and its bookmark call it, over the bookmarks of its own. */
   readonly name: string;
   /** Its pages in the order wanted, from 1; all where it is left out. */
   readonly pages?: readonly number[];
   readonly turn?: 90 | 180 | 270;
 }
 
-/** One PDF of others' pages. */
+/** One PDF of others' pages, with a bookmark for each paper. */
 export interface PdfBundle extends AskBase {
   readonly as: "pdf";
   readonly papers: readonly PdfPaper[];
   /** The new file's title in its properties; that of the list where it is left out. */
   readonly title?: string;
-  /** A list of the papers in front, each linked to its first page, under this title; and a bookmark for each paper. */
+  /** A list of the papers in front, each linked to its first page, under this title. */
   readonly contents?: { readonly title: string };
   /**
    * The number on each page, the list's too, as the first page shows it: "1", "Page 1", "Page 1 of 9", where the count of
@@ -179,8 +179,11 @@ export interface MadeFilled extends MadeBase {
   readonly format: "word";
   /** The places filled, each with what it shows now; for one in a row that repeats, the first row's. */
   readonly filled: readonly (FilledPlace & { readonly shows: string })[];
-  /** The places no value was given for, which stand as they were. */
-  readonly open: readonly FilledPlace[];
+  /**
+   * The places no value was given for, which stand as they were. `sure` is false for words between « and » that may as well
+   * be a quotation, "«The sum»": a value for the name fills them.
+   */
+  readonly open: readonly (FilledPlace & { readonly sure: boolean })[];
   /** The names in `values` that no place has. */
   readonly unused: readonly string[];
 }

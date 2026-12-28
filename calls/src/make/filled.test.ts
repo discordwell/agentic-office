@@ -64,7 +64,7 @@ test("a condition comes to the text that its merge fields call for, and stays wh
   );
   const made = await filled(template, { Phone: "", Mail: "ann teal", Hours: 12 });
   expect(await texts(made.file)).toEqual(["no phone", "by mail", "long", expect.stringContaining("as it was")]);
-  expect(made.open).toEqual([{ name: "Berth", place: "merge", mark: "«Berth»", count: 1 }]);
+  expect(made.open).toEqual([{ name: "Berth", place: "merge", mark: "«Berth»", count: 1, sure: true }]);
 });
 
 test("a merge field in the code of a link becomes part of its address", async () => {
@@ -209,10 +209,10 @@ test("what was not filled is said once by its name, and words that only stand in
   );
   const made = await filled(template, { Client: "Ann", Colour: "blue" });
   expect(made.open).toEqual([
-    { name: "Fee", place: "typed", mark: "[Fee]", count: 2 },
-    { name: "Berth", place: "typed", mark: "«Berth»", count: 1 },
-    { name: "Day", place: "field", mark: "a day", count: 1 },
-    { name: "●", place: "typed", mark: "[●]", count: 1 },
+    { name: "Fee", place: "typed", mark: "[Fee]", count: 2, sure: true },
+    { name: "Berth", place: "typed", mark: "«Berth»", count: 1, sure: true },
+    { name: "Day", place: "field", mark: "a day", count: 1, sure: true },
+    { name: "●", place: "typed", mark: "[●]", count: 1, sure: true },
   ]);
   expect(made.unused).toEqual(["Colour"]);
   expect((await texts(made.file))[0]).toContain("Ann owes [Fee]");
@@ -267,7 +267,7 @@ test("the places of one name take the values of a list in turn, those of the tex
   expect(all.split("\n").map((x) => x.trim()).filter((x) => x !== "")).toEqual([expect.stringMatching(/^1 May and .*2027$/u), "Box 3 May", "Box 3 May", "Last 4 May, 10", "Head 5 May"]);
   expect(made.unused).toEqual(["Day.6"]);
   const fewer = await filled(template, { Day: ["1 May"], Sum: 1 });
-  expect(fewer.open).toEqual([{ name: "Day", place: "typed", mark: "[Day]", count: 4 }]);
+  expect(fewer.open).toEqual([{ name: "Day", place: "typed", mark: "[Day]", count: 4, sure: true }]);
   // Days alone are the rows of a list whose column is "date", where no place has the list's own name.
   const days = await filled(word(para(run("Seen on [date]"))), { Visits: [{ date: "1 May" }, { date: "2 May" }] });
   expect(await texts(days.file)).toEqual(["Seen on 1 May", "Seen on 2 May"]);
@@ -345,4 +345,11 @@ test("a sum that stops at an empty cell is said, a list whose rows are none is r
   expect(whole.notes).toEqual([]);
   expect(await texts(whole.file)).toEqual(expect.arrayContaining(['| Total | ⟦field =SUM(ABOVE): "120"⟧ |', "Due 0"]));
   expect(await refused(template, { Boats: { columns: ["Boat"], rows: [["Heron"]] } as unknown as FillValue })).toMatchObject([{ edit: 0, code: "value_unread" }]);
+});
+
+test("words in guillemets that a value would fill are named as open, for sure or not, and a quotation that holds a place is none", async () => {
+  const template = word(para(run("«Amount» by «What to do», to «[Client]» or «Client {Yard}», «EUR [EUR]», «12».")) + para(run("«What to do» «Our bank account»")));
+  const made = await filled(template, { Client: "Ann Teal", Our_bank_account: "12-34" });
+  expect(await texts(made.file)).toEqual(["«Amount» by «What to do», to «Ann Teal» or «Client {Yard}», «EUR [EUR]», «12».", "«What to do» 12-34"]);
+  expect(made.open.map((o) => [o.mark, o.count, o.sure])).toEqual([["«Amount»", 1, true], ["«What to do»", 2, false], ["{Yard}", 1, true], ["«EUR [EUR]»", 1, false]]);
 });

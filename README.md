@@ -954,14 +954,15 @@ const made = await make({
 if (!made.ok) throw new Error(made.refused[0].said);
 
 made.filled; // [{ name: "Client", place: "typed", mark: "[Client]", count: 3, shows: "Ann Teal" }, …]
-made.open; // [{ name: "Berth", place: "merge", mark: "«Berth»", count: 1 }]
+made.open; // [{ name: "Berth", place: "merge", mark: "«Berth»", count: 1, sure: true }]
 ```
 
 A place is a content control or an older form field, by its title or tag, a merge field, or a mark typed as words:
 `[Client]`, `«Client»`, `<<Client>>`, `{{Client}}`, `{Client}`. Every place of a name gets the value in its own look. A
 list repeats the table row, the paragraph or the repeating section that holds the names of its columns. A day and a number
 take the place's own pattern, else the form of the document's language. A value that a place does not take, as a word
-that is no choice of its list, refuses the call and says which.
+that is no choice of its list, refuses the call and says which. What nobody gave a value for is in `open`. Words between
+« and », as «The sum», may be a place or a quotation: `sure` is false for them, here and in `check`.
 
 ```js
 const values = {
@@ -1012,7 +1013,8 @@ all the same. Of a workbook the hidden sheets, rows and columns go, but for thos
 are in `left`. Of a deck the hidden slides, boxes beside a slide and the speaker's notes go; of a PDF the notes on its
 pages and the earlier states of the file.
 
-PDFs are bound into one, with a list of them in front, each line of it a link, and a number on each page:
+PDFs are bound into one, with a bookmark for each and, where asked for, a list of them in front, each line of it a link,
+and a number on each page:
 
 ```js
 const bound = await make({
@@ -1070,7 +1072,7 @@ In a refusal `edit` is the place, from 0, of what stands in the way: in `parts`,
 ```js
 const seen = await check(made.file);
 for (const h of seen.holds) console.log(h.kind, h.said);
-// open_place "Berth", a merge field, is not filled in.
+// open_place "Berth", a merge field, is still open.
 // name The file names Karl Wren as its author.
 ```
 

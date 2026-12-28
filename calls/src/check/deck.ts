@@ -87,7 +87,7 @@ export function deckHolds(doc: OpenDocument, deck: DeckReading, slides: Readonly
   const open = deck.lines.flatMap((l): Opening[] => {
     if (l.kind === "slide" || l.kind === "chart" || l.kind === "notes") return [];
     const empty = l.kind === "box" && l.part === "slide" && !deck.lines.some((x) => x.under === l.line && x.kind !== "alt") ? EMPTY.exec(l.text)?.[1] : undefined;
-    return empty === undefined ? openIn(wordsOf(l), l.line) : [{ name: empty, place: "field", mark: "", line: l.line }];
+    return empty === undefined ? openIn(wordsOf(l), l.line) : [{ name: empty, place: "field", mark: "", sure: true, line: l.line }];
   });
   return [
     ...comments,

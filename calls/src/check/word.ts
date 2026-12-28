@@ -4,10 +4,10 @@ import {
   attr,
   atomsIn,
   child,
-  isBare,
   mainDocumentPart,
   namedPart,
   numbered as countable,
+  openAs,
   paragraphsOf,
   placesToFill,
   readDocument,
@@ -110,8 +110,9 @@ function placesHeld(stories: readonly Story[], lineOf: LineOf): Held[] {
   const found: Opening[] = [];
   for (const { scope, n } of stories) {
     for (const p of placesToFill(n)) {
-      if (p.twin || !isBare(n, p)) continue;
-      for (const name of p.k === "worked" ? p.names : p.names.slice(0, 1)) found.push({ name, place: KIND[p.k], mark: p.k === "worked" ? `«${name}»` : p.mark, line: lineOf(scope, p.at) });
+      const as = p.twin ? null : openAs(n, p);
+      if (as === null) continue;
+      for (const name of p.k === "worked" ? p.names : p.names.slice(0, 1)) found.push({ name, place: KIND[p.k], mark: p.k === "worked" ? `«${name}»` : p.mark, sure: as === "sure", line: lineOf(scope, p.at) });
     }
     for (const p of paragraphsOf(n)) found.push(...dotsIn(atomsIn(n, p).flatMap((a) => (a.kind === "text" || a.kind === "gap" ? [a.text] : [])).join(""), lineOf(scope, p)));
   }

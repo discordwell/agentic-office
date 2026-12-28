@@ -32,6 +32,13 @@ test("places nobody has filled in are named, by a mark, a merge field or a row o
   expect((await of(file, "open_place")).map((h) => [h.name, h.place, h.mark, h.count])).toEqual([["Client", "typed", "[Client]", 2], ["Berth", "merge", "«Berth»", 1], ["signed", "typed", "....", 1]]);
 });
 
+test("words in guillemets are told as a place or a quotation, and a sentence quoted is not told", async () => {
+  const said = "He said that he would come on Monday, and the others with him.";
+  const held = await of(word(para(run(`Pay «The sum» to «Client». «${said}»`)) + para(run("«The sum»"))), "open_place");
+  expect(held.map((h) => [h.name, h.count, h.sure])).toEqual([["The sum", 2, false], ["Client", 1, true]]);
+  expect(held[0]?.said).toBe("«The sum» in 2 places may be a place to fill in that is still open, or a quotation.");
+});
+
 test("hidden words and rows are told with what they say", async () => {
   const file = word(para(run("The fee is 27.") + look("<w:vanish/>", " We would take 20.")) + table([["Boat"], ["Gig 4"]]).replace("<w:tr><w:tc><w:tcPr><w:tcW w:w=\"3000\" w:type=\"dxa\"/></w:tcPr><w:p><w:r><w:t xml:space=\"preserve\">Gig 4", "<w:tr><w:trPr><w:hidden/></w:trPr><w:tc><w:tcPr><w:tcW w:w=\"3000\" w:type=\"dxa\"/></w:tcPr><w:p><w:r><w:t xml:space=\"preserve\">Gig 4") + para(run("End")));
   expect((await of(file, "hidden")).map((h) => [h.what, h.text])).toEqual([["words", " We would take 20."], ["rows", "Gig 4"]]);
