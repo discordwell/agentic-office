@@ -50,9 +50,10 @@ export class Barred {
     const before = ofTheirs(had.bare);
     const black = { base: ofIts, theirs: new Covered(theirs, before) };
     const under = [...had.words, ...(await wordsUnder(theirs.read.doc, theirs.read.engine, before)).words, ...black.base.held(), ...black.theirs.held()];
-    // What `now` still says is no secret of it.
+    // What a line of `now` still says is no secret of it.
     const signs = [...new Set(under.flatMap(signsOf))];
-    const open = new Set(new Telling(signs).those(now.lines.map(saidBy).join("\n")));
+    const all = new Telling(signs);
+    const open = new Set(signs.length === 0 ? [] : now.lines.flatMap((l) => all.those(saidBy(l), true)));
     return new Barred(never, signs.filter((s) => !open.has(s)), black, theirs);
   }
 

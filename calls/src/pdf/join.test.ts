@@ -215,6 +215,13 @@ test("a paper saved over its black copy takes nothing out that is not black, and
   }
 });
 
+test("what is black is not taken for something `now` still says where two lines have a part of it each, or a longer word begins so", async () => {
+  const base = pdf([{ text: [{ at: [72, 90], words: "Harbour Club", size: 18 }, { at: [72, 200], words: "The keys are kept by the Harbour" }, { at: [72, 400], words: "Club rules hold for all, as for other harbour clubs." }] }]);
+  const now = (await changed(base, [{ blackOut: [[70, 70, 120, 26]], page: 1 }])).file;
+  const r = await joined({ base: now, theirs: base, now });
+  expect([r.file, r.notes.map((n) => n.code)]).toEqual([now, ["kept_out"]]);
+});
+
 test("words are kept out however they are spelt or parted, and a harmless value is not, whatever its other choices are", async () => {
   const list = "/Subtype /Widget /FT /Ch /Ff 131072 /T (payer) /Opt [(Karl Wren) (Ida Quill)] /DA (/Helv 11 Tf 0 g) /F 4";
   const base = pdf([{ text: [{ at: [72, 90], words: "Mooring licence" }], on: [{ box: [72, 100, 200, 16], keys: list }] }]);

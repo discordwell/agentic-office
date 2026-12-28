@@ -65,11 +65,11 @@ export class Telling {
     return this.whole.length + this.runs.length > 0;
   }
 
-  /** Those of the words that tell as a whole that the text has. */
-  those(text: string): string[] {
+  /** Those of the words that tell as a whole that the text has; `apart`: only where they stand as words of their own. */
+  those(text: string, apart = false): string[] {
     if (this.whole.length === 0) return [];
     const read = readings(text).map((t) => [wordsOf(t), flat(t)] as const);
-    return this.whole.filter(({ words }) => words.some((w) => read.some(([said, together]) => has(said, w) || (w.length > 1 && w.join("").length >= GLUED && together.includes(w.join("")))))).map((w) => w.text);
+    return this.whole.filter(({ words }) => words.some((w) => read.some(([said, together]) => has(said, w) || (!apart && w.length > 1 && w.join("").length >= GLUED && together.includes(w.join("")))))).map((w) => w.text);
   }
   /** Whether the text has any of them. */
   all(text: string): boolean {
