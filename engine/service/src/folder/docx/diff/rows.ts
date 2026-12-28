@@ -274,10 +274,17 @@ function looksChange(
     out.change(out.key(looks.at), looks);
     // A row merged into the cell above has its words emptied by a text change: it saves with the merge or not at all.
     const op = looks.ops[0];
-    const merged = (op?.op === "set_table" ? (op.cells ?? []) : []).flatMap((x, i) =>
-      x.merge === "continue" ? [looks.cellsAt?.[i] ?? looks.at] : [],
-    );
+    const cells = op?.op === "set_table" ? (op.cells ?? []) : [];
+    const merged = cells.flatMap((x, i) => (x.merge === "continue" ? [looks.cellsAt?.[i] ?? looks.at] : []));
     if (merged.length > 0) out.joined.push([looks.at, ...merged]);
+    // And a row taken out of a merge goes with the merge of the cells that stay, which would come apart with the row
+    // still there.
+    if (cells.some((x) => x.merge !== undefined))
+      base.forEach((b, k) => {
+        const gone = !rows.some((e) => e.base?.anchor === b.anchor);
+        if (gone && [b, base[k + 1]].some((x) => (x?.line as RowLine | undefined)?.above?.includes(true)))
+          out.follows.push([b.anchor, looks.at]);
+      });
   }
 }
 

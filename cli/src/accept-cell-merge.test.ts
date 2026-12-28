@@ -23,6 +23,10 @@ const HALLS = [
   [cell(para("Lower loft"), merge(62, "cont")), cell(para("Oars &amp; ropes"))],
 ] as const;
 
+const by = (id: number): string => `w:id="${id}" w:author="Ines Ode" w:date="2026-05-04T09:00:00Z"`;
+/** Every pending change accepted. */
+const acceptAll = (lines: string[]): string[] => lines.map((l) => l.replace("↳ pending ", "↳ accept "));
+
 /** Each cell's paragraphs, the words of a paragraph joined, by row. */
 const cellsOf = (file: string): string[][][] =>
   [...mainXml(file).matchAll(/<w:tr>(.*?)<\/w:tr>/gsu)].map((r) =>
@@ -101,4 +105,54 @@ it("a bookmark that ends in another cell stays whole, and what is typed in the s
   const xml = mainXml(file);
   expect(xml.match(/w:name="Lofts"/gu)).toHaveLength(1);
   expect(xml.indexOf("<w:bookmarkEnd")).toBeGreaterThan(xml.indexOf('w:name="Lofts"'));
+});
+
+const upper = [cell(para("Upper loft"), merge(61, "rest")), cell(para("Sails"))];
+const joined = '<w:vMerge w:val="restart"/>';
+for (const [name, rows, edit, now] of [
+  [
+    "words struck in the lower cell are accepted as taken out",
+    [upper, [cell(`<w:p><w:del ${by(74)}><w:r><w:delText>Lower loft</w:delText></w:r></w:del></w:p>`, merge(62, "cont")), cell(para("Oars"))]],
+    acceptAll,
+    [["Upper loft"], [""]],
+  ],
+  [
+    "the lower cell's words are taken out by hand",
+    HALLS,
+    (lines: string[]) => acceptAll(lines).map((l) => l.replace("Lower loft |", "|")),
+    [["Upper loft"], [""]],
+  ],
+  [
+    "a row put in between is rejected",
+    [upper, [cell(para("Middle loft"), merge(62, "cont")), cell(para("Oars"))].map((c, k) => (k === 0 ? `<w:trPr><w:ins ${by(80)}/></w:trPr>${c}` : c)), [cell(para("Lower loft"), merge(63, "cont")), cell(para("Ropes"))]],
+    (lines: string[]) => lines.map((l) => accept(l).replace("pending row insertion", "reject row insertion")),
+    [["Upper loft", "Lower loft"], [""]],
+  ],
+  [
+    "a struck row between is accepted as taken out",
+    [upper, [cell(para("Middle loft"), merge(62, "cont")), cell(para("Oars"))].map((c, k) => (k === 0 ? `<w:trPr><w:del ${by(81)}/></w:trPr>${c}` : c)), [cell(para("Lower loft"), merge(63, "cont")), cell(para("Ropes"))]],
+    acceptAll,
+    [["Upper loft", "Lower loft"], [""]],
+  ],
+  [
+    "the cells above it are joined already",
+    [[cell(para("Upper loft"), joined), cell(para("Sails"))], [cell("<w:p/>", "<w:vMerge/>"), cell(para("Oars"))], [cell(para("Lower loft"), merge(62, "cont")), cell(para("Ropes"))]],
+    acceptAll,
+    [["Upper loft", "Lower loft"], [""], [""]],
+  ],
+] as const)
+  it(`a merge is accepted where, in the same save, ${name}`, async () => {
+    const file = lofts(...rows);
+    await saved(file, edit);
+    expect(cellsOf(file).slice(1).map((r) => r[0])).toEqual(now);
+    expect(mainXml(file)).not.toContain("w:cellMerge");
+    expect(mainXml(file).match(/<w:vMerge[^>]*>/gu)?.length).toBe(now.length);
+  });
+
+it("an empty box to fill in the upper cell stays above the words that go up", async () => {
+  const box = '<w:sdt><w:sdtPr><w:alias w:val="Keeper"/><w:text/></w:sdtPr><w:sdtContent><w:p/></w:sdtContent></w:sdt>';
+  const file = lofts([cell(box, merge(61, "rest")), cell(para("Sails"))], [cell(para("Lower loft"), merge(62, "cont")), cell(para("Oars"))]);
+  await saved(file, (lines) => lines.map(accept));
+  expect(mainXml(file)).toContain('<w:alias w:val="Keeper"/>');
+  expect(cellsOf(file).slice(1).map((r) => r[0])).toEqual([["", "Lower loft"], [""]]);
 });

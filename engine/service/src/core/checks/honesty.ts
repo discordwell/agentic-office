@@ -16,7 +16,7 @@ import type {
 import { ownStamp, type AnchorId, type OpId, type RevisionKey } from "@agentic-office/types";
 import { blockIndex } from "../revisions/registry/blocks.ts";
 import { newRevisions, revisionsOf, stillAs } from "../revisions/registry/index.ts";
-import { decideRevisions } from "../revisions/write/index.ts";
+import { decideAll, decideRevisions } from "../revisions/write/index.ts";
 import { bindAnchors } from "../anchors/bind.ts";
 import { viewOf } from "../projection/view.ts";
 import { byAnchor, keyedStories, noteKeys, shownStories, type Shown } from "./blocks.ts";
@@ -118,16 +118,19 @@ function structureDifferences(
   });
 }
 
-/** The base with the turn's decisions applied, op by op, as the review ops made them. */
+/**
+ * The base with the turn's decisions applied, op by op, as the review ops made them. A merge's words go up where they
+ * did when it was accepted: the same save may have struck them, or taken their row out.
+ */
 export function withDecisions(base: DocState, decisions: readonly ReviewDecision[]): DocState {
   const byOp = new Map<OpId, ReviewDecision[]>();
   for (const d of decisions) byOp.set(d.op, [...(byOp.get(d.op) ?? []), d]);
   let state = base;
   for (const group of byOp.values()) {
-    const r = decideRevisions(
+    const r = decideAll(
       state,
-      group.map((d) => d.key),
-      group[0]?.choice ?? "accept",
+      [[group[0]?.choice ?? "accept", group.map((d) => d.key)]],
+      (merge) => group.some((d) => d.key === merge && d.raised !== undefined),
     );
     if (r.ok) state = r.state;
   }

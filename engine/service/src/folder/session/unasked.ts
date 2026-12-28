@@ -2,7 +2,7 @@
 // other words or another form, and a header, a footer, the notes or the body with no line touched whose bytes differ. A
 // receipt that left such a part out of what it proves unchanged told nobody, so it refuses the save instead. What
 // follows from a line touched elsewhere is no such change: the number of a note or a reference, a style's look, a
-// section's header, a note that goes with its mark.
+// section's header, a note that goes with its mark, the bookmark a new link or reference leads to.
 import type { Applied, ChangedUnit } from "@agentic-office/contracts";
 import type { FolderBase, FolderProblem } from "@agentic-office/contracts/folder";
 import type { AnchorId, StoryScope } from "@agentic-office/types";
@@ -71,8 +71,10 @@ export function unasked(s: Saved): FolderProblem[] {
     for (const f of r.surfaces) {
       if (!("story" in f.surface) || whole.get(f.surface.story) !== true || named.has(f.surface.story)) continue;
       if (f.state === "proven_unchanged" && f.proof === "bytes_equal") continue;
-      if (isNotes(f.surface.story) && units.some(({ u }) => u.change === "inserted" || u.change === "deleted")) continue;
-      return [changedUnasked(partOf(f.surface.story))];
+      const { story } = f.surface;
+      if (r.asked.some((a) => a.anchors.some((x) => scopeOf(x) === story))) continue;
+      if (isNotes(story) && units.some(({ u }) => u.change === "inserted" || u.change === "deleted")) continue;
+      return [changedUnasked(partOf(story))];
     }
   return [];
 }

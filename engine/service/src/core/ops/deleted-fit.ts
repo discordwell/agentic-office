@@ -61,7 +61,24 @@ export function deletedFitted(
   for (let k = 0; k <= pairs.length; k++) {
     const [[pi, pj], [ni, nj]] = [at(k - 1, out), at(k, out)];
     const gone = ni - pi - 1;
-    if (nj !== pj + 1 || gone <= 0) continue;
+    if (gone <= 0) continue;
+    if (nj !== pj + 1) {
+      // Typed anew as well: the word kept on either side is the one past what they put in, where one there is like it.
+      const past = (kept: number, ways: number, all: (s: number) => boolean): readonly Pair[] | null => {
+        const [i, j] = at(kept, out);
+        const [ui, uj] = at(kept + ways, out);
+        if (ui !== i + ways || uj !== j + ways) return null;
+        const s = Array.from({ length: gone }, (_, x) => pi + 1 + x).find((x) => a[x]?.text === a[i]?.text && all(x));
+        const moved = s === undefined ? out : out.map((p, y): Pair => (y === kept ? [s, j] : p));
+        return s !== undefined && whole(moved) ? moved : null;
+      };
+      const from = (i: number): number => base + (a[i]?.at ?? 0);
+      out =
+        (k > 0 ? past(k - 1, -1, (s) => struck(from(pi), base + endOf(s - 1)) === 0) : null) ??
+        (k < out.length ? past(k, 1, (s) => struck(from(s + 1), base + endOf(ni)) === 0) : null) ??
+        out;
+      continue;
+    }
     const rank = (by: number): number =>
       struck(base + (a[pi + 1 + by]?.at ?? 0), base + endOf(ni - 1 + by));
     let [best, least] = [out, rank(0)];

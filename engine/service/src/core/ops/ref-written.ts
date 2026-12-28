@@ -109,7 +109,8 @@ function changing(
 
 /**
  * A field's result taken out and `result` put in, in the look of the result's first run. In an insertion of the turn's
- * own the text takes the result's place; in another addition it goes between the halves of it, since none holds one.
+ * own the text takes the result's place; in another addition it goes between the halves of it, since none holds one,
+ * or, with `direct`, in the result's place too, as a direct change of a number leaves no pending one.
  */
 export function resultSplices(
   n: Named,
@@ -117,6 +118,7 @@ export function resultSplices(
   result: string,
   ids: RevisionIds,
   stamp: TurnStamp,
+  direct = false,
 ): XmlSplice[] {
   const { runs, text } = changing(n, resultRuns(n, f), result);
   const last = runs.at(-1);
@@ -124,7 +126,7 @@ export function resultSplices(
   const w = wAt(n.t, last);
   const now = newRun(w, looksOf(n, runs[0] ?? last), text);
   const around = addition(n, last);
-  if (ownOf(n, around, stamp, ["w:ins"]))
+  if (ownOf(n, around, stamp, ["w:ins"]) || (direct && around.length > 0))
     return runs.map((r) => ({ ...elementRange(n.t, r), text: r === last ? now : "" }));
   const put = inserted(n, w, around, now, ids, stamp);
   return runs.map((r) => ({

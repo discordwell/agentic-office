@@ -3,8 +3,8 @@
 // series, of figures or of tables, is counted where the file's own numbers were as Word counts them before the write;
 // one with a field in a text box or a header, or with a switch this does not count by, is left as it is. The chapter's
 // number in "Figure 2-1", a STYLEREF field's, is that of the last heading of its style before it, and is kept so too.
-import type { DocState } from "@agentic-office/contracts";
-import type { PartName, TurnStamp } from "@agentic-office/types";
+import type { ApplyContext, DocState } from "@agentic-office/contracts";
+import type { PartName } from "@agentic-office/types";
 import type { ViewBlock } from "../projection/model.ts";
 import { viewOf } from "../projection/view.ts";
 import type { RevisionIds } from "../revisions/write/index.ts";
@@ -162,7 +162,7 @@ export function recounted(
   base: DocState,
   draft: DocState,
   ids: RevisionIds,
-  stamp: TurnStamp,
+  { mode, stamp }: Pick<ApplyContext, "mode" | "stamp">,
 ): Recounted {
   const sources = new Set<ViewBlock["source"]>();
   const wrong = [...bodySeries(draft)].flatMap(([of, all]) => (all.every(isRight) ? [] : [{ of, all }]));
@@ -175,7 +175,7 @@ export function recounted(
     const was = before.get(of);
     if (was === undefined ? held.has(of) : !was.every(isRight)) continue;
     for (const x of all) {
-      const put = isRight(x) ? [] : resultSplices(story.named, x.f, x.want, ids, stamp);
+      const put = isRight(x) ? [] : resultSplices(story.named, x.f, x.want, ids, stamp, mode === "direct");
       if (put.length === 0) continue;
       splices.push(...put);
       sources.add(x.source);

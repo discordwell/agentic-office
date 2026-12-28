@@ -213,7 +213,7 @@ export function withRefs(
 ): (Draft & { readonly notes: ReceiptNote[] }) | null {
   const idsOf = (state: DocState): RevisionIds => new RevisionIds(idFloor(state.doc, ctx.floor));
   const some = idsOf(draft);
-  const numbered = withResults(base, { ...w, state: draft }, first, some, recounted(base, draft, some, ctx.stamp));
+  const numbered = withResults(base, { ...w, state: draft }, first, some, recounted(base, draft, some, ctx));
   if (numbered === null) return null;
   const more = idsOf(numbered.state);
   const r = refreshRefs(base, numbered.state, more, ctx);
@@ -231,6 +231,7 @@ interface Changes {
   readonly movedHere: ReadonlySet<number>;
   readonly ids: RevisionIds;
   readonly stamp: TurnStamp;
+  readonly direct: boolean;
 }
 
 /**
@@ -255,7 +256,7 @@ function refreshed(
   const copy = references.has(f.at) ? c.copies.get(name) : undefined;
   if (copy !== undefined)
     return { splices: fieldSplices(n, f, ` ${f.instr.replace(name, copy)} `, text, c.ids, c.stamp), left };
-  return { splices: text === null ? [] : resultSplices(n, f, text, c.ids, c.stamp), left };
+  return { splices: text === null ? [] : resultSplices(n, f, text, c.ids, c.stamp, c.direct), left };
 }
 
 /** The REF fields of every story that show what the write changed, each written as Word would show it now. */
@@ -271,7 +272,7 @@ function refreshRefs(
   const now = targets(draft);
   const made = ctx.mode === "tracked" ? markCopies(draft, view.wdoc, ids, stamp) : NO_COPIES;
   const movedHere = new Set(movedTo(draft).values());
-  const changes = { was, now, copies: made.names, movedHere, ids, stamp };
+  const changes = { was, now, copies: made.names, movedHere, ids, stamp, direct: ctx.mode === "direct" };
   const own = (t: Target | undefined): string | undefined => t?.numbers.at(-1);
   const renumbered = [...was].some(
     ([name, t]) => own(t) !== undefined && own(now.get(name)) !== own(t),

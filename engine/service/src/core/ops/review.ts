@@ -22,7 +22,7 @@ import type { StoryView, ViewBlock } from "../projection/model.ts";
 import { applyParts, editabilityOf, shutBox, storyPart } from "../projection/policy.ts";
 import { viewOf } from "../projection/view.ts";
 import { registryOf, type Registry } from "../revisions/registry/index.ts";
-import { decideRevisions } from "../revisions/write/review.ts";
+import { decideAll } from "../revisions/write/review.ts";
 
 function candidates(
   reg: Registry,
@@ -265,39 +265,34 @@ function decided(
   const first = ops[0]?.id ?? (0 as OpId);
   const idOf = (key: RevisionKey): OpId => ops[owner.get(key) ?? 0]?.id ?? first;
   const decisions = new Map<OpId, ReviewDecision[]>(ops.map((o) => [o.id, []]));
-  let now = state;
-  for (const [choice, keys] of passes) {
-    if (keys.length === 0) continue;
-    const d = decideRevisions(now, keys, choice);
-    if (!d.ok) {
-      const reason: RefusalReason = {
-        code: "unsafe_revision_shape",
-        anchor: reg.byKey.get(d.key)?.anchor ?? null,
-        shape: d.shape,
-        rev: d.key,
-      };
-      return { ok: false, reason, index: owner.get(d.key) ?? 0 };
-    }
-    now = d.state;
-    for (const e of d.decided)
-      decisions.get(idOf(e.key))?.push({
-        op: idOf(e.key),
-        key: e.key,
-        kind: e.kind,
-        author: e.author,
-        choice,
-        with: d.taken.get(e.key) ?? [],
-        ...(d.raised.has(e.key) ? { raised: d.raised.get(e.key) ?? "" } : {}),
-      });
+  const d = decideAll(state, passes);
+  if (!d.ok) {
+    const reason: RefusalReason = {
+      code: "unsafe_revision_shape",
+      anchor: reg.byKey.get(d.key)?.anchor ?? null,
+      shape: d.shape,
+      rev: d.key,
+    };
+    return { ok: false, reason, index: owner.get(d.key) ?? 0 };
   }
+  for (const e of d.decided)
+    decisions.get(idOf(e.key))?.push({
+      op: idOf(e.key),
+      key: e.key,
+      kind: e.kind,
+      author: e.author,
+      choice: ops[owner.get(e.key) ?? 0]?.op.choice ?? "accept",
+      with: d.taken.get(e.key) ?? [],
+      ...(d.raised.has(e.key) ? { raised: d.raised.get(e.key) ?? "" } : {}),
+    });
   const byBlock = new Map<AnchorId, OpId>();
   for (const e of reg.entries)
     if (e.anchor !== null && owner.has(e.key) && !byBlock.has(e.anchor))
       byBlock.set(e.anchor, idOf(e.key));
   return {
     ok: true,
-    next: now,
-    effect: attributed(effectOf(first, state, now), byBlock, first),
+    next: d.state,
+    effect: attributed(effectOf(first, state, d.state), byBlock, first),
     decisions,
   };
 }
