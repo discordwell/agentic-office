@@ -99,7 +99,7 @@ export function pasteCut(long: OpenDocument, small: OpenDocument, stood: Standin
   const parts = packageParts(now).flatMap(({ name }) => {
     const part = carry.partOf(name);
     const [c, n, j] = [namedOf(small, name), namedOf(long, part), namedOf(now, name)];
-    return n === undefined || j === undefined ? [] : [{ name, part, c, n, j, root: j.name[j.t.root] ?? "" }];
+    return n === undefined || j === undefined || isStray(long, part, j) ? [] : [{ name, part, c, n, j, root: j.name[j.t.root] ?? "" }];
   });
   const [stories, texts] = [new Map<PartName, Story>(), new Map(packageParts(long).flatMap((p) => (p.xml === null ? [] : [[p.name, p.xml.text] as const])))];
   const remarked = remarkedIn(small, now, long, (id) => carry.id("comment", id));
@@ -1031,6 +1031,8 @@ function sectionOf(c: Named, was: number, j: Named, now: number, n: Named, own: 
 /** The roots of the parts that hold notes, comments and what is said of them, each under its id. */
 const LISTS = /^(?:w:(?:footnotes|endnotes|comments)|w15:commentsEx|w15:people|w16cid:commentsIds|w16cex:commentsExtensible)$/u;
 const NOTES = /^w:(?:footnotes|endnotes)$/u;
+/** Whether a part of that kind lies in a file with nothing that leads to it: it is no part of what the file says. */
+const isStray = (doc: OpenDocument, part: PartName, { name, t }: Named): boolean => LISTS.test(name[t.root] ?? "") && !relationshipsOf(doc, mainDocumentPart(doc)).some((r) => r.part === part);
 /** The attribute by which an element of a list part is one and the same in every file that has it, and the kind of id it is. */
 const KEYS: Readonly<Record<string, readonly [ns: string, local: string, kind: IdKind | null]>> = {
   "w:footnote": ["w", "id", "footnote"],
@@ -1100,7 +1102,7 @@ function others(long: OpenDocument, small: OpenDocument, now: OpenDocument, name
   const serves = root !== undefined && STORIES.test(root.name[root.t.root] ?? "");
   if (serves) {
     const related = relationshipsOf(now, mainDocumentPart(now)).some((r) => r.part === name);
-    if (packagePart(small, name) === undefined && packagePart(long, name) === undefined && related && !/^w:(?:hdr|ftr|numbering|styles)$/u.test(root?.name[root.t.root] ?? ""))
+    if (packagePart(small, name) === undefined && (packagePart(long, name) === undefined || isStray(long, name, root as Named)) && related && !/^w:(?:hdr|ftr|numbering|styles)$/u.test(root?.name[root.t.root] ?? ""))
       carry.part(name, carry.text(name, root as Named, (root as Named).t.root));
     return;
   }
