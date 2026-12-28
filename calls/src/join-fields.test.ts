@@ -131,8 +131,8 @@ test("a value that neither side gave a field is seen, however the join was made"
     return l.layout;
   };
   const [open, ticked] = [await lay(doc(line("Swept: ", box(false)))), await lay(doc(line("Swept: ", box(true))))];
-  expect(lostValue(open, ticked, open, open, { whole: true, met: [] })).toMatchObject({ id: "fld:Swept", value: false });
-  expect(lostValue(open, open, open, ticked, { whole: true, met: [] })).toMatchObject({ value: true });
-  expect(lostValue(open, ticked, open, ticked, { whole: true, met: [] })).toBeNull();
-  expect(lostValue(open, ticked, open, open, { whole: true, met: open.lines })).toBeNull();
+  expect(lostValue(open, ticked, open, open, { whole: true, met: new Set() })).toMatchObject({ id: "fld:Swept", value: false });
+  expect(lostValue(open, open, open, ticked, { whole: true, met: new Set() })).toMatchObject({ value: true });
+  expect(lostValue(open, ticked, open, ticked, { whole: true, met: new Set() })).toBeNull();
+  expect(lostValue(open, ticked, open, open, { whole: true, met: new Set(open.lines) })).toBeNull();
 });
