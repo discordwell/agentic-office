@@ -439,7 +439,15 @@ const linesIn = (lines: readonly Line[], span: Span): Line[] =>
     const keep = l.at.flatMap((at, k) => (isWithin(span, at) ? [k] : []));
     return keep.length === 0 ? [] : [{ n: l.n, at: keep.map((k) => l.at[k] ?? 0), signs: keep.map((k) => l.signs[k] ?? "") }];
   });
-const filledCols = (lines: readonly Line[]): Set<number> => { const out = new Set<number>(); for (const l of lines) for (const at of l.at) out.add(at); return out; };
+const FILLED = new WeakMap<readonly Line[], ReadonlySet<number>>();
+function filledCols(lines: readonly Line[]): ReadonlySet<number> {
+  const known = FILLED.get(lines);
+  if (known !== undefined) return known;
+  const out = new Set<number>();
+  for (const l of lines) for (const at of l.at) out.add(at);
+  FILLED.set(lines, out);
+  return out;
+}
 /** The columns that hold something in the older sheet, at the places `cols` gives them, and those that the newer one has besides. */
 const filledBoth = (old: readonly Line[], now: ReadonlySet<number>, cols: LineMap): Set<number> => new Set([...filledCols(old)].flatMap((c) => cols.to(c) ?? []).concat([...now].filter((c) => cols.from(c) === null)));
 /** Where some columns of the newer sheet stood in the older. */

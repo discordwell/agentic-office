@@ -113,16 +113,13 @@ export function strayIn(side: SheetModel, at: readonly { readonly row: number; r
   const lines = rowLines(side);
   const isWith = runsOf(lines);
   const byRow = new Map(lines.map((l) => [l.n, l]));
-  // What stands nowhere in the file made, as where both sides wrote it anew, says nothing of the place.
-  const there = new Set(made.sheets.flatMap((s) => rowLines(s).flatMap((l) => l.signs.map(plain))));
-  const known = (signs: ReadonlySet<string>): Set<string> => new Set([...signs].filter((s) => there.has(s)));
   const all = at.flatMap(({ row, col }): Beside[] => {
     const line = byRow.get(row);
     const sign = signIn(line, col);
     if (line === undefined || sign === "" || sign === FORMULA) return [];
     const isOwn = isWith(col);
-    const own = known(words(line.signs.filter((s, k) => line.at[k] !== col && isOwn(line.at[k] ?? 0) && !fewer.has(s))));
-    const near = known(words(nearOf(lines, byRow, row, col).filter((s) => s !== sign && !fewer.has(s))));
+    const own = words(line.signs.filter((s, k) => line.at[k] !== col && isOwn(line.at[k] ?? 0) && !fewer.has(s)));
+    const near = words(nearOf(lines, byRow, row, col).filter((s) => s !== sign && !fewer.has(s)));
     return own.size + near.size === 0 ? [] : [{ sign, row: own, near }];
   });
   const left = new Map(all.map((b) => [b, true]));
@@ -130,15 +127,27 @@ export function strayIn(side: SheetModel, at: readonly { readonly row: number; r
   for (const s of made.sheets) {
     const its = rowLines(s);
     let rows: ReadonlyMap<number, Line> | null = null;
-    // Beside one that stands alone in its row, rows may have gone in over it and under it.
-    const columnOf = (col: number): string[] => its.map((l) => signIn(l, col));
     for (const line of its)
       for (const [k, sign] of line.signs.entries())
         for (const b of bySign.get(sign) ?? []) {
           if (!left.has(b)) continue;
           rows ??= new Map(its.map((l) => [l.n, l]));
-          if (line.signs.some((x, j) => j !== k && b.row.has(plain(x))) || (b.row.size === 0 ? columnOf(line.at[k] ?? 0) : nearOf(its, rows, line.n, line.at[k] ?? 0)).some((x) => b.near.has(plain(x)))) left.delete(b);
+          if (line.signs.some((x, j) => j !== k && b.row.has(plain(x))) || nearOf(its, rows, line.n, line.at[k] ?? 0).some((x) => b.near.has(plain(x)))) left.delete(b);
         }
   }
-  return [...new Set([...left.keys()].map((b) => b.sign))];
+  return left.size === 0 ? [] : [...new Set([...left.keys()].filter((b) => isElsewhere(b, made)).map((b) => b.sign))];
+}
+
+/**
+ * Whether a value that stands beside nothing it stood beside came into another row. What stands nowhere in the file made,
+ * as where both sides wrote it anew, tells nothing of it; and rows may have gone in over and under one that stood alone in
+ * its row.
+ */
+function isElsewhere({ sign, row, near }: Beside, made: WorkbookModel): boolean {
+  const all = made.sheets.map((s) => rowLines(s));
+  const there = new Set(all.flatMap((lines) => lines.flatMap((l) => l.signs.map(plain))));
+  if ([...row].some((x) => there.has(x))) return true;
+  const known = [...near].filter((x) => there.has(x));
+  const isOver = (lines: readonly Line[], col: number): boolean => lines.some((l) => known.includes(plain(signIn(l, col))));
+  return known.length > 0 && !all.some((lines) => lines.some((l) => l.signs.some((x, k) => x === sign && isOver(lines, l.at[k] ?? 0))));
 }

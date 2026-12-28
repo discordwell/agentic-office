@@ -314,15 +314,28 @@ class SheetReader {
    * for a lone cell there, which is a cell. A cell in a row that is new is the row's: `isOld` tells of the others.
    */
   #newCols(old: SheetModel, now: SheetModel, from: (c: number) => number | null, isOld: (row: number) => boolean): number[] {
+    const { rows, cols } = this.#map;
+    const blank = new Map<number, boolean>();
+    /** Whether the older sheet holds nothing in a column of its own; the first cell of it that is filled tells. */
+    const isBlank = (col: number): boolean => {
+      const known = blank.get(col);
+      if (known !== undefined) return known;
+      const is = !old.cells.rowNumbers().some((r) => holds(old.cells.get(r, col)));
+      blank.set(col, is);
+      return is;
+    };
     const count = new Map<number, number>();
-    const right = old.used?.right ?? 0;
-    for (const r of now.cells.rowNumbers())
-      if (isOld(r)) for (const c of now.cells.row(r)) if (holds(c) && !isShownFrom(c)) count.set(c.at.col, (count.get(c.at.col) ?? 0) + 1);
-    if (count.size === 0) return [];
-    const filled = new Set<number>();
-    for (const r of old.cells.rowNumbers()) for (const c of old.cells.row(r)) if (holds(c)) filled.add(c.at.col);
+    for (const r of now.cells.rowNumbers()) {
+      // A row that is the same in both has nothing in a column that is blank in one.
+      const own = rows.same && cols.same ? now.cells.same(r) : undefined;
+      if ((own !== undefined && own === old.cells.same(r)) || !isOld(r)) continue;
+      for (const c of now.cells.row(r)) {
+        const was = from(c.at.col);
+        if ((was === null || isBlank(was)) && holds(c) && !isShownFrom(c)) count.set(c.at.col, (count.get(c.at.col) ?? 0) + 1);
+      }
+    }
     return [...count]
-      .filter(([c, n]) => { const was = from(c); return was === null || (right > 0 && n > 1 && !filled.has(was)); })
+      .filter(([c, n]) => from(c) === null || (n > 1 && old.used !== null))
       .map(([c]) => c)
       .sort((x, y) => x - y);
   }
