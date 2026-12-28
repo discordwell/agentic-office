@@ -7,7 +7,7 @@ import type { PropDiff } from "../deck-compare/ctx.ts";
 import type { GroundDiff } from "../deck-compare/ground.ts";
 import { fileProperties, propertiesPart, propertySplice, relationshipsOf, type FileProperty } from "../opc/index.ts";
 import { piecesOfSheet } from "../pml/index.ts";
-import { A, attr, descendants, kid, P } from "../pml/xml.ts";
+import { A, attr, descendants, kid, nsAttr, P, R } from "../pml/xml.ts";
 import { childElements } from "../xml/access.ts";
 import { escapeAttribute } from "../xml/escape.ts";
 import { relKind } from "../deck-compare/side.ts";
@@ -106,6 +106,36 @@ function mergeSize(m: Merge): void {
   const e = m.edit(own);
   const [x, y] = [kid(e.t, e.t.root, "sldSz", P), kid(m.theirs.tokens(theirs), m.theirs.tokens(theirs).root, "sldSz", P)];
   if (x !== undefined && y !== undefined) e.replace(x, sourceOf({ side: m.theirs, part: theirs }, y));
+}
+
+/**
+ * What slides that go stood on goes with them, a layout and a whole master, where theirs has it no more and no slide of
+ * the deck made stands on it. `went`: the layouts of those slides in the base. `stands`: those of the slides that are left.
+ */
+export function dropGrounds(m: Merge, went: ReadonlySet<PartName>, stands: ReadonlySet<PartName>): void {
+  if (m.rule.rewritten) return;
+  const { deck } = m.now.s;
+  const [theirs, own] = [m.t.diff.grounds, m.n.diff.grounds];
+  const unlist = (holder: PartName, list: string, entry: string, part: PartName): void => {
+    const e = m.edit(holder);
+    const rel = relationshipsOf(m.now.s.doc, holder).find((r) => r.part === part);
+    if (rel === undefined) return;
+    for (const el of descendants(e.t, childNamed(e.t, e.t.root, list) ?? e.t.root, entry, P)) if (nsAttr(e.t, el, R, "id") === rel.id) e.cut(el);
+    m.plan.unrelate(holder, rel.id);
+  };
+  for (const master of m.rule.a.s.deck.masters) {
+    const gone = master.layouts.filter((l) => went.has(l.part) && !theirs.layouts.has(l.part));
+    const now = deck.masters.find((x) => x.part === own.masters.get(master.part));
+    if (gone.length === 0 || now === undefined) continue;
+    if (!theirs.masters.has(master.part) && !now.layouts.some((l) => stands.has(l.part))) {
+      if (deck.masters.length > 1) unlist(deck.part, "sldMasterIdLst", "sldMasterId", now.part);
+      continue;
+    }
+    for (const l of gone) {
+      const to = own.layouts.get(l.part);
+      if (to !== undefined && !stands.has(to)) unlist(now.part, "sldLayoutIdLst", "sldLayoutId", to);
+    }
+  }
 }
 
 /** Lists the layouts and masters that came along where the deck looks for them. */

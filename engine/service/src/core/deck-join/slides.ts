@@ -20,6 +20,7 @@ import type { ChartAsk } from "./chart.ts";
 import { Comments } from "./comments.ts";
 import { behindOwn, type Merge } from "./merge.ts";
 import { wroteOnSlide } from "./wrote.ts";
+import { dropGrounds } from "./ground.ts";
 import { mergeSheet, type SheetMerged } from "./pieces.ts";
 import { wantedKeys } from "./words.ts";
 
@@ -227,6 +228,11 @@ export class Slides {
       for (const x of descendants(t, t.root, "sld", P)) if (nsAttr(t, x, R, "id") === slide.rel) e.cut(x);
       m.plan.unrelate(deck.part, slide.rel);
       this.#unlink(slide.part);
+    }
+
+    if (cut.size > 0) {
+      const layouts = (slides: readonly SlideModel[]): Set<PartName> => new Set(slides.map((s) => s.layout));
+      dropGrounds(m, layouts(diff.gone.map((a) => this.slideOf("base", a))), layouts(deck.slides.filter((_, k) => !cut.has(k))));
     }
 
     const used = new Set<number>(entries.map((x) => Number(x.key)));

@@ -3,7 +3,7 @@
 import { expect, test } from "vitest";
 import { change, compare, join, read, type JoinOptions } from "../index.ts";
 import { harbour } from "../testing/deck.ts";
-import { anew, bullets, deck, image, partNames, partOf, picture, rewritten, shape, table, title, type Slide } from "../testing/decks.ts";
+import { anew, bullets, deck, image, partNames, partOf, pasted, picture, rewritten, shape, table, title, type Slide } from "../testing/decks.ts";
 import type { DeckChange, DeckJoined } from "./types.ts";
 
 const BY: JoinOptions = { author: "Ann Teal" };
@@ -193,4 +193,14 @@ test("a chart whose title one hand changed and whose figures the other did has b
   expect(await drawn(both.file)).toEqual(["Boats and guests", [[12, 31, 44], [40, 85, 130]]]);
   expect(both.clashes.map((c) => [c.base?.slice(0, 30), c.theirs?.slice(0, 30), c.now?.slice(0, 30), c.stands])).toEqual([['series "Guests": 40 · 85 · 120', 'series "Guests": 40 · 85 · 125', 'series "Guests": 40 · 85 · 130', "now"]]);
   expect(await drawn((await joined(file, theirs, now, { prefer: "theirs" })).file)).toEqual(["Boats and guests", [[12, 31, 44], [40, 85, 125]]]);
+});
+
+test("a slide copied from another deck brings its master, layout and theme, and takes them along when it is taken back", async () => {
+  const [theirs, now] = [pasted(club, { id: 400, shapes: title("Harbour") + bullets("From the harbour's deck") }), said(club, 3, "North", "South")];
+  const both = await joined(club, theirs, now);
+  expect(told(both.changes).map((x) => x.split("\n")[0])).toEqual(['added - → # slide · layout "Title and Content"']);
+  const deck_ = await read(both.file);
+  expect(deck_.ok && deck_.format === "deck" ? deck_.facts.themes.map((t) => t.bodyFont === "Georgia") : null).toEqual([false, true]);
+  const back = await joined(theirs, club, both.file);
+  expect(partNames(back.file).sort()).toEqual(partNames(now).sort());
 });
