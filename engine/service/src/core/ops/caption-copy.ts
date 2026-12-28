@@ -50,9 +50,20 @@ export const captionsIn = (story: Story | undefined): Caption[] =>
     }),
   );
 
+const ORDER = new WeakMap<Story, ReadonlyMap<number, number>>();
+/** The paragraphs of the story that no pending change takes out, each with its place among them. */
+function orderIn(story: Story): ReadonlyMap<number, number> {
+  const hit = ORDER.get(story);
+  if (hit !== undefined) return hit;
+  const standing = [...parasIn(story.blocks)].filter((p) => p.mark === null || !removes([p.mark]));
+  const order = new Map(standing.map((p, k) => [p.at, k] as const));
+  ORDER.set(story, order);
+  return order;
+}
+
 /** The captions `all` of the story, the nearest to the place `at` first, by the paragraphs between that no change takes out. */
 export function nearestTo(story: Story, all: readonly Caption[], at: number): Caption[] {
-  const nth = new Map([...parasIn(story.blocks)].filter((p) => p.mark === null || !removes([p.mark])).map((p, k) => [p.at, k] as const));
+  const nth = orderIn(story);
   const to = [...nth.keys()].filter((p) => p < at).length - 0.5;
   const far = (c: Caption): number => Math.abs((nth.get(c.p.at) ?? Number.POSITIVE_INFINITY) - to);
   return all.map((c) => [far(c), c] as const).sort(([a], [b]) => (a === b ? 0 : a - b)).map(([, c]) => c);

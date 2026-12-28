@@ -15,13 +15,16 @@ export interface TypedCaption {
   readonly label: string;
 }
 
+const TYPED = new WeakMap<Story, readonly TypedCaption[]>();
 const NUMBERED = /^\s*(\p{L}[\p{L}\p{M}.]*)[ \u00a0]+(?:\d+|\p{Lu}(?=[.-]\d))(?:[.-]\d+)*(?!\p{L})/u;
 /** What parts a caption's number from its words, or ends one of a number alone; a sentence goes on without: "Figure 2 shows". */
 const PARTED = /^\s*(?:[.:)\]|\u2013\u2014-]|⇥|$)/u;
 
 /** The typed captions of a story, in reading order: a label and a number that begin a line of the Caption style, or that a sign parts from the words. A line of a list of captions, with its page, is none. */
-export function typedCaptions(story: Story, sheet: StyleSheet): TypedCaption[] {
-  return [...parasIn(story.blocks)].flatMap((p) => {
+export function typedCaptions(story: Story, sheet: StyleSheet): readonly TypedCaption[] {
+  const hit = TYPED.get(story);
+  if (hit !== undefined) return hit;
+  const typed = [...parasIn(story.blocks)].flatMap((p): TypedCaption[] => {
     const { text } = listedIn(p.pieces);
     const [lead, label] = NUMBERED.exec(text) ?? [];
     if (lead === undefined || label === undefined || countsIn(p).length > 0) return [];
@@ -29,6 +32,8 @@ export function typedCaptions(story: Story, sheet: StyleSheet): TypedCaption[] {
     if (/^(?:toc \d|table of figures)$/u.test(style) || /⇥\d+\s*$/u.test(text)) return [];
     return style === "caption" || PARTED.test(text.slice(lead.length)) ? [{ at: p.at, label }] : [];
   });
+  TYPED.set(story, typed);
+  return typed;
 }
 
 /** The label of the counted caption in the body's paragraph `at`, and the paragraphs of the typed ones with that label; null for no caption. */
