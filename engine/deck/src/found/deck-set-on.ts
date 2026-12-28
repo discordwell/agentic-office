@@ -42,14 +42,15 @@ const OFF = 0.3;
 /** A small badge is no wider and no higher than this share of its card. */
 const SMALL = 0.4;
 /**
- * Whether a filled shape with words stands on the top or the foot of a larger one, half over it to a hair, or a small one
- * about on any edge or corner of it, as a badge does.
+ * Whether a filled shape with words stands on the top or the foot of a larger one, half over it to a hair, as a badge does;
+ * `loosely`: or a small one about on any edge or corner of it.
  */
-function isBadge([p, , e]: Placed, [on, , under]: Placed): boolean {
+function isBadge([p, , e]: Placed, [on, , under]: Placed, loosely: boolean): boolean {
   if (p.kind !== "shape" || on.kind !== "shape" || e?.opaque !== true || under === undefined || bodyWords(p.text) === "") return false;
   const [a, b] = [e.box, under.box];
   const [x, y] = centre(a);
   if ([b.y, b.y + b.h].some((edge) => Math.abs(y - edge) <= HAIR) && a.x >= b.x && a.x + a.w <= b.x + b.w && 2 * a.h <= b.h) return true;
+  if (!loosely) return false;
   const [ox, oy] = [OFF * a.w, OFF * a.h];
   const isOnEdge = [b.x, b.x + b.w].some((edge) => Math.abs(x - edge) <= ox) || [b.y, b.y + b.h].some((edge) => Math.abs(y - edge) <= oy);
   return a.w <= SMALL * b.w && a.h <= SMALL * b.h && isOnEdge && x >= b.x - ox && x <= b.x + b.w + ox && y >= b.y - oy && y <= b.y + b.h + oy;
@@ -82,12 +83,15 @@ function isWatermark({ deck: { slides } }: DrawnDeck, [p, path, e]: Placed): boo
   return e?.turned === true && !e.opaque && path.join() === "0" && words !== "" && slides.length > 1 && slides.every(({ pieces: [first] }) => first?.rotation === p.rotation && bodyWords(first.text) === words);
 }
 
-/** Whether two pieces that stand on one another, the one behind first, do so on purpose. `isClear`: the front one hides none of the other's words. */
-export function onPurpose(d: DrawnDeck, s: Slide, isClear: boolean, two: readonly Placed[]): boolean {
+/**
+ * Whether two pieces that stand on one another, the one behind first, do so on purpose. `isClear`: the front one hides none
+ * of the other's words; `loosely`: a small badge on any edge or corner is meant too.
+ */
+export function onPurpose(d: DrawnDeck, s: Slide, isClear: boolean, two: readonly Placed[], loosely = false): boolean {
   if (two.some((p) => isWatermark(d, p))) return true;
   if (two.some(isSign)) return isClear;
   const [back, front] = two;
-  if (back !== undefined && front !== undefined && (isBar(front, back) || (isClear && (isStamp(front) || isBadge(front, back) || isInset(front, back))))) return true;
+  if (back !== undefined && front !== undefined && (isBar(front, back) || (isClear && (isStamp(front) || isBadge(front, back, loosely) || isInset(front, back))))) return true;
   if (!two.some(([p]) => p.kind === "group" || p.kind === "picture")) return false;
   const wheel = wheelOn(s);
   return wheel !== null && two.every(([p]) => apart(centre(p.box), wheel.at) <= wheel.reach);
