@@ -71,4 +71,10 @@ describe("ao check on a bullet's second line", () => {
     const dearer: GPara = { runs: [{ text: `•  ${LONG.replace("four", "five")}`, size: 18 }] };
     expect(await checkLines(deck(beside(4, dearer)), deck(beside(4, typed)))).toEqual([]);
   });
+
+  it("says nothing of one that stood on a line of its own in the old deck and wraps in a narrower box, and names a new one", async () => {
+    const [dogs, dearer] = ["•  Dogs go for a pound", `•  ${LONG.replace("half", "three quarters")}`].map((text): GPara => ({ runs: [{ text, size: 18 }] })) as [GPara, GPara];
+    expect(await checkLines(deck(beside(4, dearer, dogs)), deck(beside(10, typed, dogs)))).toEqual([]);
+    expect(await checkLines(deck(beside(4, typed, dogs)), deck(beside(10, dogs)))).toEqual([expect.stringMatching(/^- slide 1: the second line of a bullet starts under the bullet/u)]);
+  });
 });

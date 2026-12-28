@@ -24,9 +24,13 @@ function wraps(p: ParagraphModel, counts: readonly number[] | undefined): boolea
   return n > 1 && last >= SURE && !p.runs.some((r) => r.kind === "break");
 }
 
+/** How a line begins: one that was worded a little otherwise is the same. */
+const start = (words: string): string => words.replace(/\s+/gu, " ").trim().slice(0, 24);
+
 const level = ({ align, marL, indent }: EffectivePara): boolean => (align === "l" || align === "just") && indent > -HANGS && marL + indent < 914_400;
 
-function underIn(deck: DeckModel): Under[] {
+/** The bullets with no indent that take a second line; with `all`, those on one line too. */
+function underIn(deck: DeckModel, all = false): Under[] {
   const seen = (b: BodyFit, i: number): Under[] => {
     const s = deck.slides[i];
     const sf = slides[i];
@@ -34,7 +38,7 @@ function underIn(deck: DeckModel): Under[] {
     if (s === undefined || piece?.text == null || b.cell !== undefined) return [];
     const body = piece.text;
     return body.paragraphs.flatMap((p, n): Under[] => {
-      if (!wraps(p, b.layout.counts[n])) return [];
+      if (!all && !wraps(p, b.layout.counts[n])) return [];
       const words = bodyWords({ ...body, paragraphs: [p] });
       const look = effectivePara(deck, s, { piece: b.path }, n);
       const drawn = look.bullet !== null && look.bullet.kind !== "none";
@@ -46,9 +50,12 @@ function underIn(deck: DeckModel): Under[] {
   return slides.flatMap((sf, i) => (sf?.fit.bodies ?? []).flatMap((b) => seen(b, i)));
 }
 
-export const hanging = (at: DeckLook): Finding[] =>
-  saidOnce(at, ({ deck }) => underIn(deck), (all, { words, typed }) => ({
+export function hanging(at: DeckLook): Finding[] {
+  // A line that stood so and only wraps now, its box made narrower or its last word a longer one, is set as its deck's are.
+  const had = new Set((at.was === null ? [] : underIn(at.was.deck, true)).map((u) => start(u.words)));
+  return saidOnce(at, (read) => underIn(read.deck).filter((u) => read === at.was || !had.has(start(u.words))), (all, { words, typed }) => ({
     seen: `the second line of ${all.length === 1 ? "a bullet" : `${all.length} bullets`} starts under the bullet, not under the words: ${quoted(typed ? words : `• ${words}`)}`,
     fix: `${typed ? 'Take the typed "•" out, give each line a bullet of the list\'s own, and set' : "Set"} a left margin and a negative indent of the same size (marL="285750" indent="-285750"), or use the bullets of the layout's text place`,
     rank: 2,
   }));
+}
