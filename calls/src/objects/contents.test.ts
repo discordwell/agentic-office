@@ -1,7 +1,7 @@
 // Lists of contents, lists of captions and captions as a program puts them in, and when a list says that it was left behind.
 import { expect, test } from "vitest";
 import type { Changed, Edit } from "../index.ts";
-import { changed, decided, linesOf, named, refused, texts } from "../testing/calls.ts";
+import { changed, decided, linesOf, named, pendingIn, refused, texts } from "../testing/calls.ts";
 import { png } from "../testing/pictures.ts";
 import { field, ITEM, marked, para, partOf, run, table, word } from "../testing/word.ts";
 
@@ -60,6 +60,32 @@ test("a tracked list goes whole when it is rejected, and stays as a direct one d
   expect(partOf(back)).not.toMatch(/<w:sdt>|customXml/u);
   const direct = await contents(RULES, "Moorings", { title: "Contents" });
   expect(partOf(await decided(r.file, "accept"))).toBe(partOf(direct.file));
+});
+
+test("the changes of a tracked list, or of its removal, are decided one at a time in any order and leave no half of its field", async () => {
+  const given = word(heading("Moorings") + caption("Figure", 1, "The quay") + para(run("End.")));
+  const after = await named(given, "End.");
+  const both = [{ after, contents: { of: "Figure", title: "Figures" } }, { after, contents: { title: "Contents" } }];
+  const direct = (await changed(given, both)).file;
+  const lists = (await linesOf(direct)).filter((l) => /⟦field TOC|⟦table of contents/u.test(l.text));
+  const removed = lists.map((l) => ({ remove: l.line }));
+  const files = [
+    { was: given, tracked: (await changed(given, both, { tracked: true })).file, now: direct },
+    { was: direct, tracked: (await changed(direct, removed, { tracked: true })).file, now: (await changed(direct, removed)).file },
+  ];
+  for (const { was, tracked, now } of files)
+    for (const how of ["reject", "accept"] as const)
+      for (const at of [0, -1]) {
+        let file = tracked;
+        for (let left = await pendingIn(file); left.length > 0; left = await pendingIn(file)) {
+          const id = left.at(at) ?? "";
+          ({ file } = await changed(file, [how === "reject" ? { reject: id } : { accept: id }]));
+          let open = 0;
+          for (const [, type] of partOf(file).matchAll(/w:fldCharType="(\w+)"/gu)) expect((open += type === "begin" ? 1 : type === "end" ? -1 : 0)).toBeGreaterThanOrEqual(0);
+          expect(open).toBe(0);
+        }
+        expect(await texts(file)).toEqual(await texts(how === "reject" ? was : now));
+      }
 });
 
 test("a list after the last line leaves the text a paragraph to end in, which goes with it", async () => {
