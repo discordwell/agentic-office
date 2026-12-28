@@ -74,7 +74,10 @@ export interface Place extends BoundStory {
   readonly paragraph: (el: number) => number;
 }
 
-/** A line of a block, nothing pending in it and with no comment and no field. Its `para` may be another line's as well. */
+/** A line as its file and its block tell it. Its `para` may be another line's as well; what else it lacks, layout.ts knows. */
+export type Bare = Omit<Laid, "pending" | "comments" | "fields">;
+
+/** A line of a block, as one with nothing pending in it, no comment and no field, which most lines are. */
 export function lineOfBlock(f: FolderFile, own: Written, b: ViewBlock, { partName, named, paragraph }: Place): Laid {
   const el = elementOf(b);
   const id = el < 0 ? "" : apart(attr(named, el, "w14", "paraId") ?? "");
@@ -102,7 +105,7 @@ export function lineOfBlock(f: FolderFile, own: Written, b: ViewBlock, { partNam
 
 /** The lines of a file that shows a stretch of one story, and the place of each one's block in that. */
 export interface FileLines {
-  readonly lines: readonly Laid[];
+  readonly lines: readonly Bare[];
   readonly blocks: readonly number[];
 }
 const linesBy = keptWith<FileLines | null>();

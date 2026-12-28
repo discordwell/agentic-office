@@ -61,7 +61,7 @@ export function withReplies(wdoc: WDoc, id: string): CommentInfo[] {
 /** Each listed comment's block: by comment id. */
 export function listedUnder(bound: BoundDoc): Map<string, AnchorId> {
   const out = new Map<string, AnchorId>();
-  for (const [id, anchor] of listedIn(bound, [], () => bound.stories.flatMap(({ story, anchors }) => listedBy(story.blocks, [anchors], [], (from, to) => listedFrom(story.blocks, anchors, from, to)).flat())))
+  for (const [id, anchor] of listedIn(bound, [], () => bound.stories.flatMap(({ story, anchors }) => [...listedBy(story.blocks, [anchors], [], (from, to) => listedFrom(story.blocks, anchors, from, to))].flat())))
     if (!out.has(id)) out.set(id, anchor);
   return out;
 }
@@ -81,7 +81,7 @@ const listedFrom = (blocks: readonly ViewBlock[], anchors: readonly AnchorId[], 
 export function carriedComments(bound: BoundDoc): Set<string> {
   const out = new Set<string>();
   for (const { story } of bound.stories)
-    for (const p of goneBy(story.blocks, [], [], (from, to) => story.blocks.slice(from, to).flatMap((b) => (b.body.k === "text" ? (b.body.gone ?? []) : []))).flat())
+    for (const p of [...goneBy(story.blocks, [], [], (from, to) => story.blocks.slice(from, to).flatMap((b) => (b.body.k === "text" ? (b.body.gone ?? []) : [])))].flat())
       for (const c of present(p.pieces, bound.view.wdoc).comments) out.add(c.id);
   return out;
 }

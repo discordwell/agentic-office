@@ -56,6 +56,29 @@ test("a table's columns come, go and change by name, its cells each by itself, a
   expect(looks.changes.map((c) => [c.kind, c.what, c.edit])).toEqual([["format", "left → centered, 18 pt → 24 pt", 0]]);
 });
 
+test("rows and columns that come and go in one call fit one another, in either order", async () => {
+  const file = harbour();
+  const [gig, yawl] = [await lineWith(file, "| Gig |"), await lineWith(file, "| Yawl |")];
+  const first = gig.cells?.[1]?.cell ?? "";
+  const edits: DeckEdit[] = [{ after: yawl.line, text: "| Skiff | 90 | 95 |" }, { columnAfter: first, values: ["Crew", "2", "3"] }, { remove: gig.line }];
+  for (const some of [edits, edits.toReversed()]) {
+    const done = await changed(file, some);
+    expect(await rowsOf(done.file)).toEqual(["| Boat | 2026 | Crew | 2027 |", "| Yawl | 180 | 3 | 185 |", "| Skiff | 90 |  | 95 |"]);
+    expect(done.notes).toEqual([]);
+  }
+  const both = await changed(file, [{ remove: gig.line }, { cell: yawl.cells?.[1]?.cell ?? "", value: "181" }]);
+  expect(said(both)).toEqual(expect.arrayContaining([{ kind: "removed", slide: 2, was: gig.text, now: null, edit: 0 }, { kind: "text", slide: 2, was: "180", now: "181", edit: 1 }]));
+});
+
+test("a look given to a list is its own edit's beside other words, and a size that its levels have already is no fault", async () => {
+  const file = harbour();
+  const [list, fees] = [(await reading(file)).lines.find((l) => l.text.startsWith("content")), await lineWith(file, "Fees rise")];
+  const done = await changed(file, [{ line: list?.line ?? "", text: `${list?.text ?? ""} · centered` }, { line: fees.line, words: "Fees fall" }]);
+  expect(done.changes.filter((c) => c.kind === "format").every((c) => c.edit === 0)).toBe(true);
+  expect(done.changes.filter((c) => c.kind === "text").map((c) => c.edit)).toEqual([1]);
+  for (const size of [18, 20, 24, 28]) await changed(file, [{ line: list?.line ?? "", text: `${list?.text ?? ""} · text ${size} pt` }]);
+});
+
 test("two edits that contradict one another are refused, whichever stands first", async () => {
   const file = harbour();
   const [row, cell, below, box] = [await lineWith(file, "| Gig |"), await cellOf(file, "Gig", 1), await cellOf(file, "Yawl", 1), await lineWith(file, "Counted at the gate")];
@@ -148,10 +171,19 @@ test("one value of a chart drawn in percent is given as the number it is", async
   expect((await reading(named.file)).lines.find((l) => l.chart !== undefined)?.chart?.categories).toEqual(["Q1 · 26", "Q2", "Q3"]);
 });
 
+test("a new line that begins with the sign its list draws has that bullet, and no letter before its words", async () => {
+  const file = withPart(harbour(), "/ppt/slides/slide1.xml", (xml) => xml.replace(/<a:p>(?:<a:pPr\/>)?(<a:r>(?:(?!<a:r>).)*<a:t>Fees rise)/u, '<a:p><a:pPr marL="342900" indent="-342900"><a:buFont typeface="Wingdings"/><a:buChar char="Ø"/></a:pPr>$1'));
+  const l = await lineWith(file, "Fees rise");
+  expect(l.text).toBe("Ø Fees rise by 3%");
+  const done = await changed(file, [{ after: l.line, text: "Ø Dues too" }]);
+  expect(done.changes.map((c) => c.now)).toEqual(["Ø Dues too"]);
+  expect(partsOf(done.file).get("/ppt/slides/slide1.xml")).toMatch(/<a:buChar char="Ø"\/><\/a:pPr><a:r>(?:(?!<a:r>).)*<a:t>Dues too</u);
+});
+
 test("a chart whose figures cannot be written says why", async () => {
-  const file = withPart(harbour(), "/ppt/charts/chart1.xml", (xml) => xml.replaceAll("c:barChart>", "c:scatterChart>"));
+  const file = withPart(harbour(), "/ppt/charts/chart1.xml", (xml) => xml.replaceAll("c:barChart>", "c:bubbleChart>"));
   const l = (await reading(file)).lines.find((x) => x.chart !== undefined);
-  expect(l?.chart?.readOnly).toBe("it is a scatter chart");
+  expect(l?.chart?.readOnly).toContain("bubble");
   expect(await codes(file, [{ chart: l?.line ?? "", series: [{ name: "Boats", values: [1, 2, 3] }] }])).toEqual(["0 chart_fixed"]);
 });
 

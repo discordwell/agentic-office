@@ -81,8 +81,6 @@ export class Blocks {
   readonly clashes: Met[] = [];
   /** What came over that Word keeps no tracked change of, where the rest is tracked. */
   readonly untracked: Set<string> = new Set();
-  /** Paragraphs in which both sides put words in at one place. */
-  readonly beside: Met[] = [];
   readonly splices: XmlSplice[] = [];
   /** Blocks came, went or moved, or words that a bookmark names changed: a reference can show another number or text. */
   renumbers = false;
@@ -250,7 +248,7 @@ export class Blocks {
         const mine = both.get(y);
         if (mine !== undefined && !taken.has(mine) && this.#asked(null, y, whole)) {
           const m = mergedParagraph(null, t.version(y), n.version(mine), this.#carry, { ...this.#ask, only: null });
-          if (m.clash) this.clashes.push({ base: null, theirs: y, now: mine });
+          if (m.clash) this.clashes.push({ base: null, theirs: y, now: mine, ...(m.stands === null ? {} : { stands: m.stands }) });
           if (m.xml !== null) this.splices.push({ ...elementRange(n.n.t, mine), text: m.xml });
           taken.add(mine);
           anchor = mine;
@@ -284,13 +282,13 @@ export class Blocks {
     const placeIn = (kids: readonly number[]): Map<number, number> => new Map(kids.map((el, k) => [el, k] as const));
     const [atB, atT, atN] = [placeIn(all.B), placeIn(all.T), placeIn(all.N)];
     /** `first` with the paragraphs right after it that hold the end of what `of` reads, and are nothing in `base`. */
-    const cut = (s: Side, kids: readonly number[], at: ReadonlyMap<number, number>, from: ReadonlyMap<number, number>, first: number, of: string): number[] => {
+    const cut = (s: Side, kids: readonly number[], at: ReadonlyMap<number, number>, from: ReadonlyMap<number, number>, first: number, of: readonly string[]): number[] => {
       const out = [first];
       for (let k = (at.get(first) ?? -1) + 1; k < kids.length; k++) {
         const next = kids[k];
         if (!isP(s, next) || from.has(next)) break;
         const words = bare(s, next);
-        if (words.length < TELLS || !of.includes(words) || bare(s, first).includes(words)) break;
+        if (words.length < TELLS || !of.some((x) => x.includes(words)) || bare(s, first).includes(words)) break;
         out.push(next);
       }
       return out;
@@ -316,13 +314,13 @@ export class Blocks {
       const [byT, byN] = [joined(x, t, all.toT, n, all.toN), joined(x, n, all.toN, t, all.toT)];
       const second = byT ?? byN;
       const [y2, z2] = second === undefined ? [] : [all.toT.get(second), all.toN.get(second)];
-      const gT = y2 !== undefined ? [y, y2] : cut(t, all.T, atT, all.fromT, y, reads);
-      const gN = z2 !== undefined ? [z, z2] : cut(n, all.N, atN, all.fromN, z, reads);
+      const gT = y2 !== undefined ? [y, y2] : cut(t, all.T, atT, all.fromT, y, [reads, bare(n, z)]);
+      const gN = z2 !== undefined ? [z, z2] : cut(n, all.N, atN, all.fromN, z, [reads, bare(t, y)]);
       const gB = second === undefined ? [x] : [x, second];
       if (gB.length + gT.length + gN.length === 3 || (gT.length === gB.length && gT.every((p, k) => bare(t, p) === bare(b, gB[k] as number)))) continue;
       if (gN.some((p, k) => k > 0 && atN.get(p) !== (atN.get(gN[k - 1] as number) ?? -1) + 1)) continue;
       const m = mergedParagraph(b.version(x, gB), t.version(y, gT), n.version(z, gN), this.#carry, { ...this.#ask, only: null });
-      if (m.clash) this.clashes.push({ base: x, theirs: y, now: z });
+      if (m.clash) this.clashes.push({ base: x, theirs: y, now: z, ...(m.stands === null ? {} : { stands: m.stands }) });
       if (m.xml !== null) {
         this.renumbers = true;
         this.splices.push({ from: elementRange(n.n.t, z).from, to: elementRange(n.n.t, gN.at(-1) ?? z).to, text: m.xml });
@@ -518,8 +516,7 @@ export class Blocks {
     const [b, t, n] = [this.#b, this.#t, this.#n];
     const m = mergedParagraph(b.version(x), t.version(y), n.version(z), this.#carry, { ...ask, only: whole ? null : (only?.revisions ?? null) });
     const met = { base: x, theirs: y, now: z };
-    if (m.clash) this.clashes.push(met);
-    if (m.beside) this.beside.push(met);
+    if (m.clash) this.clashes.push({ ...met, ...(m.stands === null ? {} : { stands: m.stands }) });
     for (const what of m.untracked) this.untracked.add(what);
     const old = n.source(z);
     const xml = this.#sectioned(x, y, z, m.xml ?? old, whole);
@@ -713,6 +710,8 @@ export class Blocks {
     const theirs = propsIn(t.source(y));
     const now = propsIn(n.source(z));
     let changed = false;
+    // A page that somebody proposes, or that `theirs` decided, comes with whose it is or without that.
+    if (pages) for (const name of decidedIn(b.source(x), t.source(y))) names.add(name);
     for (const name of names) {
       if (el(b, x, name) === el(t, y, name) || el(t, y, name) === el(n, z, name)) continue;
       if (el(b, x, name) !== el(n, z, name)) {

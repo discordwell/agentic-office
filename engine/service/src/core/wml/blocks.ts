@@ -1,5 +1,6 @@
 // Block-level content (ECMA-376 17.2 to 17.4): paragraphs with their properties, tables with rows and cells,
 // block-level content controls, and the custom XML that wraps blocks without being one.
+import { atOnce, type Steps } from "@agentic-office/contracts/turns";
 import type { RowHeight } from "@agentic-office/types";
 import { controlProps } from "./controls.ts";
 import { heldLine, holdsLine } from "./held.ts";
@@ -253,7 +254,7 @@ function readRow(r: BlockReader, tr: number, table: TableLook, row: number, rows
   return { at: tr, header, whole, height: rowHeight(n, pr), mark, cells };
 }
 
-function readTable(r: BlockReader, tbl: number): WTable {
+function* readTable(r: BlockReader, tbl: number): Steps<WTable> {
   const n = r.n;
   const pr = child(n, tbl, "w:tblPr");
   const style = pr < 0 ? -1 : child(n, pr, "w:tblStyle");
@@ -263,7 +264,11 @@ function readTable(r: BlockReader, tbl: number): WTable {
     look: tableLook(n, pr),
   };
   const trs = collect(n, tbl, "w:tr");
-  const rows = trs.map((tr, k) => readRow(r, tr, table, k, trs.length));
+  const rows: WRow[] = [];
+  for (const [k, tr] of trs.entries()) {
+    rows.push(readRow(r, tr, table, k, trs.length));
+    yield;
+  }
   return { k: "tbl", at: tbl, styleId, rows };
 }
 
@@ -282,7 +287,7 @@ function heldCell(n: Named, tc: number, blocks: readonly WBlock[]): Pick<WCell, 
 }
 
 /** A block-level content control; one round one paragraph may read as that paragraph holding it (held.ts). */
-function readSdtBlock(r: BlockReader, sdt: number): WBlock {
+function* readSdtBlock(r: BlockReader, sdt: number): Steps<WBlock> {
   const props = controlProps(r.n, sdt);
   const inner = props.content < 0 ? [] : children(r.n, props.content);
   const only = inner.length === 1 && r.n.name[inner[0] ?? -1] === "w:p" ? (inner[0] ?? -1) : -1;
@@ -297,11 +302,14 @@ function readSdtBlock(r: BlockReader, sdt: number): WBlock {
     const p = readParagraph(r, only);
     return { ...heldLine(p, sdt, props), held: block([p]) };
   }
-  return block(props.content < 0 ? [] : readBlocks(r, props.content));
+  return block(props.content < 0 ? [] : yield* blocksSteps(r, props.content));
 }
 
 /** The blocks inside a container: a body, a cell, a note, a comment, a header or a text box. */
-export function readBlocks(r: BlockReader, container: number): WBlock[] {
+export const readBlocks = (r: BlockReader, container: number): WBlock[] => atOnce(blocksSteps(r, container));
+
+/** As readBlocks, in steps. */
+export function* blocksSteps(r: BlockReader, container: number): Steps<WBlock[]> {
   const n = r.n;
   const out: WBlock[] = [];
   /** The blocks being read, from the one a field was opened in to the one it closes in, as a table of contents'. */
@@ -309,6 +317,7 @@ export function readBlocks(r: BlockReader, container: number): WBlock[] {
   let last = -1;
   for (const c of children(n, container)) {
     if (c <= last) continue;
+    yield;
     const known = knownAt(r, c);
     if (known !== null) {
       out.push(...known.blocks);
@@ -318,14 +327,14 @@ export function readBlocks(r: BlockReader, container: number): WBlock[] {
     if (isAlone(r)) open = { since: sinceNow(r, c), from: out.length };
     const name = n.name[c];
     if (name === "w:p") out.push(readParagraph(r, c));
-    else if (name === "w:tbl") out.push(readTable(r, c));
-    else if (name === "w:sdt") out.push(readSdtBlock(r, c));
+    else if (name === "w:tbl") out.push(yield* readTable(r, c));
+    else if (name === "w:sdt") out.push(yield* readSdtBlock(r, c));
     else if (name === "w:customXml") {
       bump(r.counted, "custom_xml");
-      out.push(...readBlocks(r, c));
+      out.push(...(yield* blocksSteps(r, c)));
     } else if (name === "mc:AlternateContent") {
       const choice = child(n, c, "mc:Choice");
-      if (choice >= 0) out.push(...readBlocks(r, choice));
+      if (choice >= 0) out.push(...(yield* blocksSteps(r, choice)));
     } else if (name === "w:bookmarkStart" && !(attr(n, c, "w", "name") ?? "").startsWith("_"))
       bump(r.counted, "bookmark");
     if (open !== null && isAlone(r) && out.length > open.from) keep(r, open.since, c, out.slice(open.from));

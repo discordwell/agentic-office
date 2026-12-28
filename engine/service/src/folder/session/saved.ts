@@ -14,6 +14,7 @@ import type {
   LineAt,
   SaveResult,
 } from "@agentic-office/contracts/folder";
+import { giveWay } from "@agentic-office/contracts/turns";
 import type { AnchorId, CallId } from "@agentic-office/types";
 import { BUILT_FIELDS } from "../../session/kernel/built.ts";
 import { parseInput } from "../../session/kernel/input.ts";
@@ -168,6 +169,7 @@ async function readBack(
     const plan = plans[i];
     if (read === undefined || plan === undefined) continue;
     const rendered = await renderDraft(st.doc, a.file, st.switches, () => st.call(), read.doc.base);
+    await giveWay();
     const asked = opsByChange(plan.byChange, a.receipts);
     const moved = rendered.header.draft !== a.receipts.at(-1)?.draft.after;
     // A person who committed after the apply moved the draft again: levelling answers for the blocks they changed,
@@ -269,6 +271,7 @@ export async function landed(
   part: Part | null = null,
 ): Promise<SaveResult | Retry> {
   const back = await readBack(st, docs, plans, applied, part);
+  await giveWay();
   // A person's version that came in after the apply may have displaced an operation, of this save or an earlier one.
   const fresh: DisplacedSave[] = [];
   for (const l of back.landed)
@@ -310,6 +313,7 @@ export async function landed(
   if (unseen) return partialLanded(st, back.landed, wholePart(docs), claim, input, made);
   const { finish, statement, repaired, claimed } = early ?? (await judge(st, claim, call, input));
   for (const l of back.landed) await level(st, l.read, l.rendered);
+  await giveWay();
   st.saved = true;
   st.ledger.applied();
   st.ledger.disclosed(claim.notDone ?? []);
@@ -332,7 +336,9 @@ export async function landed(
     notes: ls.flatMap(notesOf),
     rewritten: ls.flatMap((l) => rewrittenOf(l.rendered.files, l.read.agent)),
   });
+  await giveWay();
   const result: SaveResult = { ...perDoc(back.landed), notes };
+  await giveWay();
   const facts = back.landed.map((l): SaveFacts => ({
     result: perDoc([l]),
     base: l.before,

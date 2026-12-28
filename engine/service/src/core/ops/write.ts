@@ -42,6 +42,7 @@ import { showsAlone, withBreak, withSectPr } from "./held-break.ts";
 import type { InsertPlan } from "./insert.ts";
 import type { FormatPlan } from "./format-plan.ts";
 import { isConstruct, type Plan } from "./plan.ts";
+import { placeSaid } from "./place.ts";
 import type { ReplacePlan } from "./replace.ts";
 import { writeSection } from "./section.ts";
 import { writeSectionBreaks } from "./section-breaks.ts";
@@ -52,6 +53,7 @@ import { writeTableDrops } from "./table-drops.ts";
 import { writeTableRowsChange } from "./table-rows-change.ts";
 import { writeTableFormat, writeTableInsert } from "./table-write.ts";
 import { writeSpans } from "./table-spans.ts";
+import { writeRowMove } from "./row-move.ts";
 import { writeTableMove } from "./table-move.ts";
 import { writeFormats } from "./write-format.ts";
 import { movesOf } from "./whole-moves.ts";
@@ -78,12 +80,15 @@ function writeReplace(w: Writer, wdoc: WDoc, plan: ReplacePlan, all: readonly Pl
   );
   const regions = same.flatMap((p) => p.regions).sort((a, b) => a.from - b.from || a.to - b.to);
   const after = applyRegions(plan.layout.text, regions);
-  w.effect.changed.push({
-    op: plan.op,
-    anchor: plan.target.anchor,
-    before: plan.layout.text,
-    after: plan.paragraphs?.[0] ?? after,
-  });
+  // A paragraph with no words that holds a section's break shows the break alone.
+  if (after === "" && plan.paragraphs === undefined && plan.para.sect >= 0) w.effect.deleted.push({ op: plan.op, anchor: plan.target.anchor, text: plan.layout.text });
+  else
+    w.effect.changed.push({
+      op: plan.op,
+      anchor: plan.target.anchor,
+      before: plan.layout.text,
+      after: plan.paragraphs?.[0] ?? after,
+    });
   // A replacement whose new text holds paragraph breaks leaves new blocks after this one (plan.ts keeps it alone).
   let prior = plan.target.anchor;
   (plan.paragraphs ?? []).slice(1).forEach((text, k) => {
@@ -139,14 +144,12 @@ function writeInsert(
   const minted = plan.blocks.map((b, k) => {
     const anchor = mintForOp(w.ctx.proposal, plan.op, k, w.issued);
     w.issued.add(anchor);
-    const firstIn = plan.into === undefined || plan.into === null ? {} : { firstIn: plan.into };
     w.effect.inserted.push({
       op: plan.op,
       anchor,
       afterAnchor: plan.afterAnchor,
       text: b.text,
-      ...firstIn,
-      ...(plan.afterAnchor === null && plan.into == null && plan.target.block.scope !== "body" ? { story: plan.target.block.scope } : {}),
+      ...placeSaid({ after: plan.afterAnchor, into: plan.into ?? null, ...(plan.top === undefined ? {} : { top: plan.top }) }),
       ...(b.section === undefined ? {} : { kind: "section_mark" as const }),
       ...(b.control === undefined ? {} : { kind: "opaque" as const }),
     });
@@ -325,6 +328,7 @@ function writeEach(
       } else if (plan.k === "rows" || plan.k === "columns" || plan.k === "table")
         writeTableInsert(w, wdoc, plan);
       else if (plan.k === "tablemove") writeTableMove(w, wdoc, plan);
+      else if (plan.k === "rowmove") writeRowMove(w, wdoc, plan);
       else if (plan.k === "tablefmt") {
         writeTableFormat(w, wdoc, plan);
         writeSpans(w, wdoc, plan);

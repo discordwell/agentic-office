@@ -5,7 +5,7 @@ import type { Box, Emu } from "@agentic-office/types";
 import { union } from "@agentic-office/service/core/fit";
 import { effectiveBody, type TextBody } from "@agentic-office/service/core/pml";
 import type { DrawnDeck } from "@agentic-office/deck/drawn";
-import type { StillFault } from "../still-faults.ts";
+import type { StillFault } from "@agentic-office/service/ao/found";
 import { landsClear, roomFor } from "./deck-lands.ts";
 import { shareWay, sizeWay } from "./deck-size-ways.ts";
 import { wrappedIn } from "./deck-wrapped.ts";

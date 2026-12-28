@@ -14,7 +14,7 @@ const rowsBy = keptByRun<readonly (readonly [AnchorId, { readonly table: AnchorI
 function rowsOf(state: DocState): Rows {
   try {
     const bound = bindAnchors(viewOf(state.doc), state.anchors);
-    return new Map(bound.stories.flatMap((s) => rowsBy(s.story.blocks, [s.anchors], [], (from, to) => rowsFrom(s, from, to)).flat()));
+    return new Map(bound.stories.flatMap((s) => [...rowsBy(s.story.blocks, [s.anchors], [], (from, to) => rowsFrom(s, from, to))].flat()));
   } catch (error) {
     if (error instanceof AnchorMapMismatch) return NONE;
     throw error;

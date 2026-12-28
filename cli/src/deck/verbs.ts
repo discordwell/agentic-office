@@ -34,7 +34,8 @@ import {
   type Asked,
   type Said,
 } from "../verbs.ts";
-import { keepFaults, type StillFault } from "../still-faults.ts";
+import type { StillFault } from "@agentic-office/service/ao/found";
+import { keepFaults } from "../still-faults.ts";
 import { withStrays } from "../astray.ts";
 import { withScratchNote } from "../working.ts";
 import type { At } from "@agentic-office/deck/change";

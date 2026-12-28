@@ -36,19 +36,27 @@ export function viewEnv(state: DeckState, ctx: Pick<DeckViewContext, "switches">
 
 function envOf(state: DeckState, ctx: Pick<DeckViewContext, "switches">): ViewEnv {
   const classesOn = ctx.switches.classes && ctx.switches.view === "p_a";
-  const classes = textClasses(state.deck);
-  const members = new Map(
-    classes.members.map((m) => [unitKey(m.slideIndex, m.at, m.paragraph), m] as const),
-  );
+  // Every paragraph of the deck is looked at for its class, which a plain view asks nothing of.
+  let classed: Pick<ViewEnv, "classes" | "members"> | undefined;
+  const byClass = (): Pick<ViewEnv, "classes" | "members"> => {
+    if (classed !== undefined) return classed;
+    const classes = textClasses(state.deck);
+    classed = { classes, members: new Map(classes.members.map((m) => [unitKey(m.slideIndex, m.at, m.paragraph), m] as const)) };
+    return classed;
+  };
   return {
     state,
     bound: bindDeckAnchors(state.deck, state.anchors),
     classesOn,
     geometry: ctx.switches.geometry,
-    classes,
-    shapes: classesOn ? shapeClasses(state.deck, new Set(classes.classes.map((c) => c.id))) : [],
+    get classes() {
+      return byClass().classes;
+    },
+    shapes: classesOn ? shapeClasses(state.deck, new Set(byClass().classes.classes.map((c) => c.id))) : [],
     departures: classesOn ? deckDepartures(state.deck) : [],
-    members,
+    get members() {
+      return byClass().members;
+    },
     twins: notesTwins(state.deck),
   };
 }

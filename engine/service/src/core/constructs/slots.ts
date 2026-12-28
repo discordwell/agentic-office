@@ -107,12 +107,12 @@ function blockSlots(b: ViewBlock, at: SlotAt): Slot[] {
 /** Every slot of the document, in story and block order. */
 export function slotsOf(bound: BoundDoc): Slot[] {
   return bound.stories.flatMap((s, story) =>
-    slotsBy(s.story.blocks, [s.anchors], [story], (from, to) =>
+    [...slotsBy(s.story.blocks, [s.anchors], [story], (from, to) =>
       s.story.blocks.slice(from, to).flatMap((b, i) => {
         const [block, anchor] = [from + i, s.anchors[from + i]];
         return anchor === undefined ? [] : blockSlots(b, { anchor, story, block });
       }),
-    ).flat(),
+    )].flat(),
   );
 }
 const slotsBy = keptInPlace<readonly Slot[]>();

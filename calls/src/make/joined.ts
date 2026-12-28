@@ -37,8 +37,10 @@ function linesByPart(body: readonly Laid[], ends: readonly (string | null)[], se
 export async function wordJoined({ parts, like, heads = "own", pageNumbers = "own", author, now = new Date() }: WordOfParts): Promise<MadeJoined | Refused> {
   if (parts.length === 0) return { ok: false, refused: [{ edit: null, code: "no_parts", said: "`parts` names no file: give one or more." }] };
   const refused: Refusal[] = [];
-  const files = parts.flatMap(({ file, name, title = true, newPage = true }, k): JoinFile[] => {
-    const opened = openedFile(file);
+  const given = await Promise.all(parts.map(({ file }) => openedFile(file)));
+  const files = parts.flatMap(({ name, title = true, newPage = true }, k): JoinFile[] => {
+    const opened = given[k];
+    if (opened === undefined) return [];
     if (!opened.ok) {
       refused.push({ ...opened.refused, edit: k, said: `${name}: ${opened.refused.said}` });
       return [];
@@ -77,15 +79,15 @@ const cannot = (part: number, why: { readonly file: string | null; readonly deta
 
 /** The file made now, with its body's lines and the line that ends each section. */
 async function dated(bytes: Uint8Array, author: string | null, now: Date): Promise<{ readonly file: Uint8Array; readonly lines: readonly Laid[]; readonly ends: readonly (string | null)[] }> {
-  const joined: WordFile = wordFile(bytes);
+  const joined: WordFile = await wordFile(bytes);
   const doc: OpenDocument = authored(joined.doc, author, now);
   const file = savePackage(doc);
-  const layout = await linesOf(wordFile(file));
+  const layout = await linesOf(await wordFile(file));
   return { file, lines: layout.lines.filter((l) => l.part === "body"), ends: factsOf(layout).sections.map((s) => s.line) };
 }
 
-function wordFile(bytes: Uint8Array): WordFile {
-  const opened = openedFile(bytes);
+async function wordFile(bytes: Uint8Array): Promise<WordFile> {
+  const opened = await openedFile(bytes);
   if (!opened.ok) throw new Error(opened.refused.said);
   return opened.file;
 }

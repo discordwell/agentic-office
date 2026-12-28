@@ -224,8 +224,8 @@ export function foundIn(small: OpenDocument, stood: Standing, long: OpenDocument
 }
 
 /**
- * The tables and controls that a block of so many paragraphs has whole, by their names, from its first paragraph outwards;
- * one that has no more than a row or a paragraph is told by that.
+ * The controls that a block of so many paragraphs has whole, by their names, from its first paragraph outwards; one that
+ * has no more than a paragraph or a table is told by that.
  */
 function heldBy(n: Named, first: number, count: number): string[] {
   const out: string[] = [];
@@ -233,12 +233,11 @@ function heldBy(n: Named, first: number, count: number): string[] {
   for (let el = n.t.parent[first] ?? -1; el >= 0; el = n.t.parent[el] ?? -1) {
     const [name, has] = [n.name[el] ?? "", paragraphsIn(n, el)];
     if (has > count) break;
-    if (WHOLE.has(name) && has > had) out.push(name);
-    if (name === "w:tr" || WHOLE.has(name)) had = has;
+    if (name === "w:sdt" && has > had) out.push(name);
+    if (name === "w:tbl" || name === "w:sdt") had = has;
   }
   return out;
 }
-const WHOLE: ReadonlySet<string> = new Set(["w:tbl", "w:sdt"]);
 
 /** The outermost of these round an element, which are named from inside out. */
 function climbed(n: Named, from: number, names: readonly string[]): number {

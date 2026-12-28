@@ -85,7 +85,7 @@ function wrappersBound(bound: BoundDoc): ReadonlyMap<AnchorId, Wrappers> {
   return new Map(
     bound.stories.flatMap((s) => {
       const n = wdoc.stories.find((x) => x.part === s.story.part)?.named;
-      return wrappersBy(s.story.blocks, [s.anchors], [notes], (from, to) => wrappersFrom(wdoc, n, s, from, to)).flat();
+      return [...wrappersBy(s.story.blocks, [s.anchors], [notes], (from, to) => wrappersFrom(wdoc, n, s, from, to))].flat();
     }),
   );
 }

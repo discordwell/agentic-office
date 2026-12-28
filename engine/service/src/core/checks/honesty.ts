@@ -185,7 +185,7 @@ function acceptedTexts(draft: DocState, ctx: CheckContext): Map<AnchorId, string
 const struckBy = keptInPlace<readonly number[]>();
 /** The blocks of a story, by their places, whose paragraph's mark or whose cell a pending deletion takes. */
 const struckIn = ({ story: { blocks } }: BoundStory): readonly number[] =>
-  struckBy(blocks, [], [], (from, to) => blocks.slice(from, to).flatMap((b, i) => (deletionOf(b)?.kind === "del" ? [from + i] : []))).flat();
+  [...struckBy(blocks, [], [], (from, to) => blocks.slice(from, to).flatMap((b, i) => (deletionOf(b)?.kind === "del" ? [from + i] : [])))].flat();
 const deletionOf = ({ source: s }: ViewBlock): Revision | null => (s.k === "p" ? s.para.mark : s.k === "row" ? (s.cell?.mark ?? null) : null);
 
 function acceptDiffers(

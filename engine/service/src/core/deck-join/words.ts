@@ -10,6 +10,7 @@ import type { Region } from "../ops/diff.ts";
 import { plainText } from "../pieces/text.ts";
 import type { ParagraphModel, RunModel } from "../pml/index.ts";
 import { A, kid } from "../pml/xml.ts";
+import { diffOf, stretchesOf, wordsOf, type Word } from "../threeway/index.ts";
 import { elementRange } from "../xml/access.ts";
 import { escapeText } from "../xml/escape.ts";
 import { childNamed, elAt, isBare, withKeys, writeEl } from "./edit.ts";
@@ -39,8 +40,6 @@ interface Swap {
   readonly to: number;
   readonly fromB: number;
   readonly toB: number;
-  /** The word in the base whose look those of theirs are told from. */
-  readonly beside: number;
 }
 
 /** Where a place in the base's words stands in now's. `past`: behind what now put in at that very place. */
@@ -50,71 +49,75 @@ function placeIn(regions: readonly Region[], at: number, past: boolean): number 
   return at + shift;
 }
 
-const touch = (r: Region, n: Region): boolean => {
-  if (r.from === r.to && n.from === n.to) return r.from === n.from;
-  if (r.from === r.to) return n.from < r.from && r.from < n.to;
-  if (n.from === n.to) return r.from < n.from && n.from < r.to;
-  return r.from < n.to && n.from < r.to;
-};
-
-/** A region without the letters that its old and its new words begin and end with alike. */
-function trimmed(base: string, r: Region, fromB: number): { readonly from: number; readonly to: number; readonly fromB: number; readonly toB: number } {
-  const was = base.slice(r.from, r.to);
-  const most = Math.min(was.length, r.text.length);
-  let head = 0;
-  while (head < most && was[head] === r.text[head]) head++;
-  let tail = 0;
-  while (tail < most - head && was.at(-1 - tail) === r.text.at(-1 - tail)) tail++;
-  // No letter of two units, as an emblem, is cut in half.
-  const half = (s: string, at: number): boolean => /[\uDC00-\uDFFF]/u.test(s.charAt(at));
-  if (half(was, head) || half(r.text, head)) head = Math.max(0, head - 1);
-  if (tail > 0 && (half(was, was.length - tail) || half(r.text, r.text.length - tail))) tail--;
-  return { from: r.from + head, to: r.to - tail, fromB: fromB + head, toB: fromB + r.text.length - tail };
+/** The place in the base's words that a place in now's was at; of a word that now put in, that of the word it took the place of. */
+function placeBack(regions: readonly Region[], at: number): number {
+  let shift = 0;
+  for (const r of regions) {
+    const start = r.from + shift;
+    if (at < start) break;
+    if (at < start + r.text.length) return Math.min(r.from + at - start, Math.max(r.from, r.to - 1));
+    shift += r.text.length - (r.to - r.from);
+  }
+  return at - shift;
 }
 
-/** The changes of theirs as swaps in now's words; where now changed the same words, whose stand is asked once. */
-function swapsOf(m: Merge, act: Act | null, base: string, theirs: readonly Region[], now: readonly Region[], at: Place): Swap[] {
-  if (act === null) return [];
-  const out: Swap[] = [];
-  let shift = 0;
-  const placed = theirs.map((r) => {
-    const fromB = r.from + shift;
-    shift += r.text.length - (r.to - r.from);
-    return { r, fromB, toB: fromB + r.text.length };
-  });
-  const done = new Set<Region>();
-  for (const p of placed) {
-    if (done.has(p.r)) continue;
-    // All changes of both that lie on each other are one.
-    const [mine, others] = [[p], [] as Region[]];
-    for (let grew = true; grew;) {
-      grew = false;
-      for (const n of now) if (!others.includes(n) && mine.some((x) => touch(x.r, n))) grew = others.push(n) > 0;
-      for (const x of placed) if (!mine.includes(x) && others.some((n) => touch(x.r, n))) grew = mine.push(x) > 0;
-    }
-    for (const x of mine) done.add(x.r);
-    const [from, to] = [Math.min(...mine.map((x) => x.r.from), ...others.map((n) => n.from)), Math.max(...mine.map((x) => x.r.to), ...others.map((n) => n.to))];
-    const besideOf = (a: number, b: number): number => (a < b ? a : Math.max(0, a - 1));
-    if (others.length === 0) {
-      // Clashes are told by whole words; written are the letters that differ, so that the others keep their looks.
-      const { from: a, to: b, fromB, toB } = trimmed(base, p.r, p.fromB);
-      const isNew = a === b;
-      const start = placeIn(now, a, true);
-      out.push({ from: start, to: isNew ? start : placeIn(now, b, false), fromB, toB, beside: besideOf(a, b) });
+/** How many letters two words begin with alike, and end with. */
+function alikeEnds(was: string, is: string): readonly [head: number, tail: number] {
+  const most = Math.min(was.length, is.length);
+  let head = 0;
+  while (head < most && was[head] === is[head]) head++;
+  let tail = 0;
+  while (tail < most - head && was.at(-1 - tail) === is.at(-1 - tail)) tail++;
+  // No letter of two units, as an emblem, is cut in half.
+  const half = (s: string, at: number): boolean => /[\uDC00-\uDFFF]/u.test(s.charAt(at));
+  if (half(was, head) || half(is, head)) head = Math.max(0, head - 1);
+  if (tail > 0 && (half(was, was.length - tail) || half(is, is.length - tail))) tail--;
+  return [head, tail];
+}
+
+/** A paragraph's words, a field and an equation as objects among them, and where each begins in its text. */
+function wordsAt(p: ParagraphModel): { readonly words: readonly Word[]; readonly at: readonly number[] } {
+  const words: Word[] = [];
+  let text = "";
+  const flush = (): void => {
+    words.push(...wordsOf(text));
+    text = "";
+  };
+  for (const r of p.runs) {
+    if (r.kind === "text") {
+      text += r.text;
       continue;
     }
-    const beside = besideOf(p.r.from, p.r.to);
-    const made = (rs: readonly Region[]): string => {
-      let [text, k] = ["", from];
-      for (const r of [...rs].sort((x, y) => x.from - y.from)) [text, k] = [text + base.slice(k, r.from) + r.text, r.to];
-      return text + base.slice(k, to);
-    };
-    if (made(mine.map((x) => x.r)) === made(others) || !m.clash(act, at)) continue;
-    const first = mine.reduce((x, y) => (x.r.from <= y.r.from ? x : y));
-    const last = mine.reduce((x, y) => (x.r.to >= y.r.to ? x : y));
-    out.push({ from: placeIn(now, from, false), to: placeIn(now, to, true), fromB: first.fromB - (first.r.from - from), toB: last.toB + (to - last.r.to), beside });
+    flush();
+    words.push({ key: plainText({ ...p, runs: [r] }), kind: r.kind === "break" ? "space" : "object" });
   }
-  return out.sort((x, y) => x.from - y.from);
+  flush();
+  const at = [0];
+  for (const w of words) at.push((at.at(-1) ?? 0) + w.key.length);
+  return { words, at };
+}
+const weightOf = (key: string): number => (/[\p{L}\p{N}]/u.test(key) ? 2 + Math.min(key.length, 8) : 1);
+
+/** Where words of theirs come into now's: what theirs alone changed, and what is to stand of theirs where both did. */
+function swapsOf(m: Merge, act: Act | null, base: ParagraphModel, theirs: ParagraphModel, now: ParagraphModel, at: Place): Swap[] {
+  if (act === null) return [];
+  const [B, T, N] = [wordsAt(base), wordsAt(theirs), wordsAt(now)];
+  const starts = runStarts(now);
+  return stretchesOf(B.words, T.words, N.words).flatMap((s): Swap[] => {
+    if (s.by === "now" || s.by === "both" || (s.by === "clash" && !m.clash(act, at, s.wrote))) return [];
+    const [mine, others] = [N.words.slice(...s.now), T.words.slice(...s.theirs)];
+    // A word that both still have keeps the look it has in now.
+    return diffOf(mine, others, weightOf).edits.map((e) => {
+      const place = (of: readonly number[], i: number): number => of[i] ?? 0;
+      const [from, to, fromB, toB] = [place(N.at, s.now[0] + e.from), place(N.at, s.now[0] + e.to), place(T.at, s.theirs[0] + e.a), place(T.at, s.theirs[0] + e.b)];
+      const [out, come] = [mine.slice(e.from, e.to), others.slice(e.a, e.b)];
+      // So do the letters that a word of several looks still has, where now left the word alone.
+      const isWhole = s.by === "clash" || runAt(starts, from) === runAt(starts, Math.max(from, to - 1)) || [...out, ...come].some((w) => w.kind === "object");
+      const text = (some: readonly Word[]): string => some.map((w) => w.key).join("");
+      const [head, tail] = isWhole ? [0, 0] : alikeEnds(text(out), text(come));
+      return { from: from + head, to: to - tail, fromB: fromB + head, toB: toB - tail };
+    });
+  });
 }
 
 interface Look {
@@ -142,7 +145,7 @@ const runAt = (starts: readonly number[], at: number): number => Math.max(0, sta
 /** `now` with `n`'s paragraph as theirs would have it; null where nothing of it comes over. `n`: what now did to it. */
 export function mergedParagraph(m: Merge, k: ParaPair, n: ParaPair | null, base: BodyAt, theirs: BodyAt, now: BodyAt, acts: { readonly text: Act | null; readonly format: Act | null }, at: Place): string | null {
   const [pb, pt, pn] = [base.body.paragraphs[k.a], theirs.body.paragraphs[k.b], now.body.paragraphs[n?.b ?? k.a]] as [ParagraphModel, ParagraphModel, ParagraphModel];
-  const swaps = swapsOf(m, acts.text, plainText(pb), k.regions, n?.regions ?? [], at);
+  const swaps = swapsOf(m, acts.text, pb, pt, pn, at);
   const looks = looksOf(m, acts.format, k, n, theirs, at);
   const own = wantedKeys(m, acts.format, k.props, n?.props ?? [], at);
   if (swaps.length + looks.length + own.size === 0) return null;
@@ -166,10 +169,10 @@ export function mergedParagraph(m: Merge, k: ParaPair, n: ParaPair | null, base:
   const [sn, st, sb] = [runStarts(pn), runStarts(pt), runStarts(pb)];
   const end = childNamed(t, pn.src.token, "endParaRPr");
   /** Words of theirs, each looking as the word beside them does in now, but for what theirs has them look otherwise. */
-  const brought = ({ from, to, fromB, toB, beside }: Swap): string => {
+  const brought = ({ from, to, fromB, toB }: Swap): string => {
     const near = from < to ? from : Math.max(0, from - 1);
     const run = pn.runs.length === 0 ? undefined : pn.runs[runAt(sn, near)];
-    const besideRun = pb.runs.length === 0 ? pb.runs.length : runAt(sb, beside);
+    const besideRun = pb.runs.length === 0 ? 0 : runAt(sb, placeBack(n?.regions ?? [], near));
     let out = "";
     for (let i = 0; i < pt.runs.length; i++) {
       const [a, b] = [Math.max(st[i] ?? 0, fromB), Math.min(st[i + 1] ?? 0, toB)];

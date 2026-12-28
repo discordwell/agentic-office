@@ -138,7 +138,7 @@ const shapedBy = keptByRun<readonly WPara[]>();
 /** The first revision shape the reader will not resolve, in any story, shown or deleted whole. */
 function shapeRefusal(side: Side): CompareRefusal | null {
   for (const s of side.stories)
-    for (const para of shapedBy(s.story.blocks, [], [], (from, to) => paragraphs(s.story.blocks.slice(from, to)).filter((p) => p.shapes.length > 0)).flat()) {
+    for (const para of [...shapedBy(s.story.blocks, [], [], (from, to) => paragraphs(s.story.blocks.slice(from, to)).filter((p) => p.shapes.length > 0))].flat()) {
       const problem = para.shapes[0];
       if (problem === undefined) continue;
       const shown = s.items.find(
@@ -179,7 +179,7 @@ export function readSide(name: SideName, doc: OpenDocument, anchors: AnchorMap |
     const shown = view.stories[k];
     if (shown === undefined) return [];
     const own = bound?.[k] ?? null;
-    return [{ scope: story.scope, view: shown, story, items: itemsBy(shown.blocks, own === null ? [] : [own], [], (from, to) => itemsFrom(shown, own, from, to)).flat() }];
+    return [{ scope: story.scope, view: shown, story, items: [...itemsBy(shown.blocks, own === null ? [] : [own], [], (from, to) => itemsFrom(shown, own, from, to))].flat() }];
   });
   const side: Side = { name, doc, view, anchors, stories };
   const shape = shapeRefusal(side);

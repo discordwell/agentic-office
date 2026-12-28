@@ -5,6 +5,7 @@
 // write did what it said.
 import type { DocState, EffectDiff, FormatEffect, OpEffect } from "@agentic-office/contracts";
 import { shownFields } from "@agentic-office/contracts/marks";
+import { atOnce, type Steps } from "@agentic-office/contracts/turns";
 import type { AnchorId } from "@agentic-office/types";
 import { AnchorMapMismatch, bindAnchors, blocksOf, inOrder, type BoundDoc } from "../anchors/bind.ts";
 import { keyedNotes } from "../anchors/note-names.ts";
@@ -72,7 +73,10 @@ function tableOf(bound: BoundDoc, anchor: AnchorId): AnchorId | undefined {
   return body?.k === "text" ? s?.anchors[body.cell?.table ?? -1] : undefined;
 }
 
-/** The anchors under a deleted block, which go with it: a row's cells and paragraphs, a table's rows. */
+/**
+ * The anchors under a deleted block, which go with it: a row's cells and paragraphs, a table's rows; but for a section's
+ * break, which a paragraph without its words holds still.
+ */
 function under(bound: BoundDoc, anchors: ReadonlySet<AnchorId>): AnchorId[] {
   const out: AnchorId[] = [];
   if (anchors.size === 0) return out;
@@ -85,7 +89,7 @@ function under(bound: BoundDoc, anchors: ReadonlySet<AnchorId>): AnchorId[] {
         (g) => b.path.length > g.length && g.every((x, k) => b.path[k] === x),
       );
       const a = s.anchors[i];
-      if (inside && a !== undefined) out.push(a);
+      if (inside && a !== undefined && b.kind !== "section_mark") out.push(a);
     });
   }
   return out;
@@ -225,11 +229,10 @@ function judge(
 }
 
 /** Compares a reopened write with the draft before it and the effect the write declared. */
-export function verifyEffect(
-  before: DocState,
-  reopened: DocState,
-  effect: OpEffect,
-): readonly EffectDiff[] {
+export const verifyEffect = (before: DocState, reopened: DocState, effect: OpEffect): readonly EffectDiff[] => atOnce(verifySteps(before, reopened, effect));
+
+/** As verifyEffect, in steps. */
+export function* verifySteps(before: DocState, reopened: DocState, effect: OpEffect): Steps<readonly EffectDiff[]> {
   const b = bind(before);
   if (typeof b === "string")
     return [
@@ -239,6 +242,7 @@ export function verifyEffect(
         detail: `the draft before the write does not bind: ${b}`,
       },
     ];
+  yield;
   const a = bind(reopened);
   if (typeof a === "string")
     return [
@@ -248,12 +252,15 @@ export function verifyEffect(
         detail: `the reopened write does not bind its anchors: ${a}`,
       },
     ];
+  yield;
   const [noteWas, noteNow] = keyedNotes(b, a);
   // A form field an op types reads as it shows once made.
   const was = (text: string): string => noteWas(shownFields(text));
   const now = (text: string): string => noteNow(shownFields(text));
   const [had, got] = [blocksOf(b), blocksOf(a)];
+  yield;
   const want = expectations(b, effect, was, a);
+  yield;
   let texts: ReadonlyMap<string | null, AnchorId[]> | null = null;
   const byText = (text: string): readonly AnchorId[] => {
     texts ??= Map.groupBy([...had.keys(), ...[...want.keys()].filter((anchor) => !had.has(anchor))], (anchor) => {
@@ -265,6 +272,7 @@ export function verifyEffect(
   };
   const out: EffectDiff[] = [];
   for (const [anchor, w] of want) {
+    yield;
     const d = judge(anchor, w, got.get(anchor), byText, (x) => now(textOf(x)), a.view.wdoc.sheet);
     if (d !== null) out.push(d);
   }

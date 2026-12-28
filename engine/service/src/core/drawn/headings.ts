@@ -35,7 +35,7 @@ export function strandedHeadings(bound: BoundDoc): Drawn[] {
   const body = bound.stories.find((s) => s.story.scope === "body");
   if (body === undefined) return [];
   const { story: { blocks }, anchors } = body;
-  return strandedBy(blocks, [anchors, blocks.slice(1)], [sheet], (from, to) => strandedFrom(sheet, blocks, anchors, from, to)).flat();
+  return [...strandedBy(blocks, [anchors, blocks.slice(1)], [sheet], (from, to) => strandedFrom(sheet, blocks, anchors, from, to))].flat();
 }
 const strandedBy = keptByRun<readonly Drawn[]>();
 

@@ -28,8 +28,8 @@ export interface StruckRange {
   readonly kept: string | null;
   /** Its reference is in no deletion: Accept leaves it on the kept words. */
   readonly stays: boolean;
-  /** Words of it are a move's source: Accept takes the comment to where the words went (threads.ts movable). */
-  readonly moved: boolean;
+  /** The w:id of the move away its first words are in: Accept takes the comment to where they went (threads.ts movable). */
+  readonly moved: string | null;
 }
 
 type Kind = "kept" | "gone" | "moved" | "added";
@@ -38,17 +38,18 @@ interface Seg {
   readonly text: string;
   /** The paragraph it stands in, by its token. */
   readonly para: number;
+  /** The w:id of the change its kind comes from; "" for a kept one. */
+  readonly by: string;
 }
 
 /** Whether a text element is kept, deleted or inserted, by its nearest change around it in its paragraph. */
-function kindOf(n: Named, i: number): Kind {
+function kindOf(n: Named, i: number): Pick<Seg, "kind" | "by"> {
   for (let p = n.t.parent[i] ?? -1; p >= 0 && n.name[p] !== "w:p"; p = n.t.parent[p] ?? -1) {
     const name = n.name[p];
-    if (name === "w:del") return "gone";
-    if (name === "w:moveFrom") return "moved";
-    if (name === "w:ins" || name === "w:moveTo") return "added";
+    const kind = name === "w:del" ? "gone" : name === "w:moveFrom" ? "moved" : name === "w:ins" || name === "w:moveTo" ? "added" : null;
+    if (kind !== null) return { kind, by: attr(n, p, "w", "id") ?? "" };
   }
-  return "kept";
+  return { kind: "kept", by: "" };
 }
 
 const worded = (s: Seg): boolean => /\S/u.test(s.text);
@@ -76,7 +77,7 @@ function struckOf(segs: readonly Seg[]): Omit<StruckRange, "stays"> | null {
   const mid = segs.slice(first, last + 1);
   if (mid.some((s) => s.kind === "kept" && worded(s))) return null;
   const quote = flat(joined(mid));
-  const moved = mid.some((s) => s.kind === "moved" && worded(s));
+  const moved = mid.find((s) => s.kind === "moved" && worded(s))?.by ?? null;
   const lead = joined(segs.slice(0, first));
   const tail = joined(segs.slice(last + 1));
   if (lead.trim() === "" && tail.trim() === "") return { quote, kept: null, moved };
@@ -121,11 +122,11 @@ function rangeSegs(wdoc: WDoc): ReadonlyMap<string, readonly Seg[]> {
       // A paragraph's start parts the words of a range that runs on into it.
       const seg: Seg | null =
         name === "w:p"
-          ? { kind: "kept", text: "\n", para }
+          ? { kind: "kept", by: "", text: "\n", para }
           : name === "w:t" || name === "w:delText"
-            ? { kind: kindOf(n, i), text: textOf(n, i), para }
+            ? { ...kindOf(n, i), text: textOf(n, i), para }
             : name === "w:tab" || name === "w:br"
-              ? { kind: kindOf(n, i), text: " ", para }
+              ? { ...kindOf(n, i), text: " ", para }
               : null;
       if (seg !== null) for (const segs of open.values()) segs.push(seg);
     }

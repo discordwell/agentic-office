@@ -2,10 +2,11 @@
 // references, unclosed markers and unbound prefixes. The revisions are the registry's (core/revisions/registry). A check states only what the
 // draft has and the base lacks, so a defect the file arrived with is never charged to the turn.
 import type { CheckStatement, OpenDocument } from "@agentic-office/contracts";
+import type { Steps } from "@agentic-office/contracts/turns";
 import type { PartName } from "@agentic-office/types";
 import { REVISION_ELEMENTS } from "../revisions/registry/index.ts";
 import { packageParts, relationshipsOf, type PackagePart } from "../opc/index.ts";
-import { attr, factsBetween, nameElements, tally, type Facts, type Named } from "../wml/index.ts";
+import { attr, factsBetween, namedSteps, nameElements, tally, type Facts, type Named } from "../wml/index.ts";
 import { attributesOf, tagName } from "../xml/index.ts";
 
 export interface Scan {
@@ -145,6 +146,11 @@ export function factsApart(base: OpenDocument, draft: OpenDocument): Set<string>
     if (r !== s) for (const n of [a, b]) for (const fact of n === undefined ? [] : facts(n).keys()) if (fact.startsWith("rel|")) out.add(fact);
   }
   return out;
+}
+
+/** Counts what the elements of a package's parts say, in steps, for the scans of it. */
+export function* scanSteps(doc: OpenDocument): Steps<void> {
+  for (const part of packageParts(doc)) if (part.xml !== null && !part.name.endsWith(".rels")) yield* facts.steps(yield* namedSteps(part.xml.tokens));
 }
 
 /** `only`: the facts to scan for, all of them where it is null. */

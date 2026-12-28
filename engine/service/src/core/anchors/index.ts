@@ -26,4 +26,4 @@ export {
 } from "./pdf.ts";
 export { deckAnchors, withDeckNames } from "./deck-names.ts";
 export { namedByWords, storedNames } from "./named.ts";
-export { withWordNames, wordAnchors } from "./word-names.ts";
+export { anchorSteps, withWordNames, wordAnchors } from "./word-names.ts";

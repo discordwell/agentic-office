@@ -1,5 +1,6 @@
 // What is worked out of a block, kept with it. A document is a value, and so is each part of it: a block no write
 // touched is the same object in every draft, and what is made of it by the same things is the same again.
+import type { Steps } from "@agentic-office/contracts/turns";
 
 /**
  * For each object, what `make` last made of it, given again while all it was made by is the same. `by` names everything
@@ -61,22 +62,23 @@ const LISTS = 3;
 
 /**
  * Cuts blocks into runs, each the very run it was in an earlier draft where it holds the same blocks. `begins`: whether a
- * run may begin with a block.
+ * run may begin with the block at a place.
  */
-export function cutter<B extends object>(begins: (b: B) => boolean): (blocks: readonly B[]) => readonly (readonly B[])[] {
+export function cutter<B extends object>(): (blocks: readonly B[], begins?: (at: number) => boolean) => readonly (readonly B[])[] {
   const starting = new WeakMap<B, readonly (readonly B[])[]>();
   const cut = new WeakMap<readonly B[], readonly (readonly B[])[]>();
-  return (blocks) => {
+  return (blocks, begins = () => true) => {
     const had = cut.get(blocks);
     if (had !== undefined) return had;
+    const ends = (at: number): boolean => at >= blocks.length || begins(at);
     const out: (readonly B[])[] = [];
     for (let i = 0; i < blocks.length; ) {
       const first = blocks[i] as B;
       const were = starting.get(first) ?? [];
-      let run = were.find((was) => was.every((b, k) => b === blocks[i + k]) && (i + was.length === blocks.length || begins(blocks[i + was.length] as B)));
+      let run = were.find((was) => was.every((b, k) => b === blocks[i + k]) && ends(i + was.length));
       if (run === undefined) {
         let j = i + 1;
-        while (j < blocks.length && !(begins(blocks[j] as B) && (j - i >= RUN || starting.has(blocks[j] as B)))) j++;
+        while (!ends(j) || (j < blocks.length && j - i < RUN && !starting.has(blocks[j] as B))) j++;
         run = blocks.slice(i, j);
         starting.set(first, [run, ...were.slice(0, LISTS - 1)]);
       }
@@ -87,10 +89,12 @@ export function cutter<B extends object>(begins: (b: B) => boolean): (blocks: re
     return out;
   };
 }
+const cutRuns = cutter<object>();
+const isInside = (b: object | undefined): boolean => b !== undefined && "path" in b && Array.isArray(b.path) && b.path.length > 1;
 /** A block of a view that stands in another, as a row and what its cells hold do, begins no run: a run holds a table whole. */
-const runsOf = cutter<object>((b) => !("path" in b && Array.isArray(b.path) && b.path.length > 1));
+const runsOf = (blocks: readonly object[]): readonly (readonly object[])[] => cutRuns(blocks, (at) => !isInside(blocks[at]));
 
-type ByRun<T> = (blocks: readonly object[], beside: readonly (readonly unknown[])[], by: readonly unknown[], make: (from: number, to: number) => T) => readonly T[];
+type ByRun<T> = (blocks: readonly object[], beside: readonly (readonly unknown[])[], by: readonly unknown[], make: (from: number, to: number) => T) => Generator<T>;
 
 /** What was made of a run, by what: `beside` is what stood beside its blocks, a list of each kind. */
 interface OfRun<T> {
@@ -112,18 +116,21 @@ function isMadeBy({ by: a, beside: b }: OfRun<unknown>, by: readonly unknown[], 
 
 function overRuns<T>(placed: boolean): ByRun<T> {
   const kept = new WeakMap<object, OfRun<T>>();
-  return (blocks, beside, by, make) => {
+  return function* (blocks, beside, by, make) {
     let next = 0;
-    return runsOf(blocks).map((run) => {
+    for (const run of runsOf(blocks)) {
       const [from, to] = [next, next + run.length];
       next = to;
       const had = kept.get(run);
-      if (had !== undefined && (!placed || had.from === from) && isMadeBy(had, by, beside, from)) return had.made;
+      if (had !== undefined && (!placed || had.from === from) && isMadeBy(had, by, beside, from)) {
+        yield had.made;
+        continue;
+      }
       const made = make(from, to);
       // Beside the last of the blocks a shorter list has nothing.
       kept.set(run, { from, by, beside: beside.map((xs) => Array.from({ length: run.length }, (_, i) => xs[from + i])), made });
-      return made;
-    });
+      yield made;
+    }
   };
 }
 
@@ -140,17 +147,17 @@ export const keptInPlace = <T>(): ByRun<T> => overRuns(true);
  * As keptByRun, where what is made of a run hangs on what the runs before it leave: `make` is given that, and gives what
  * the run leaves with what it makes. Before the first run, `left` is what there is.
  */
-export function keptInTurn<T, L>(): (blocks: readonly object[], by: readonly unknown[], left: L, make: (from: number, to: number, left: L) => { readonly made: T; readonly left: L }) => readonly T[] {
+export function keptInTurn<T, L>(): (blocks: readonly object[], by: readonly unknown[], left: L, make: (from: number, to: number, left: L) => { readonly made: T; readonly left: L }) => Generator<T> {
   const kept = keptWith<{ readonly made: T; readonly left: L }>();
-  return (blocks, by, first, make) => {
+  return function* (blocks, by, first, make) {
     let [from, left] = [0, first];
-    return runsOf(blocks).map((run) => {
+    for (const run of runsOf(blocks)) {
       const [at, before] = [from, left];
       from += run.length;
       const now = kept(run, [...by, before], () => make(at, at + run.length, before));
       left = now.left;
-      return now.made;
-    });
+      yield now.made;
+    }
   };
 }
 
@@ -161,7 +168,7 @@ interface Whole {
 }
 const WHOLE = new WeakMap<object, Whole>();
 /** So many parts may be others before a map is put together whole again. */
-const OTHERS = 8;
+const OTHERS = 32;
 const GONE = Symbol();
 
 /** A map as an earlier one of the same parts but a few: `over` holds what those few change of it. */
@@ -241,12 +248,30 @@ function joinedAnew<K, V>(parts: readonly ReadonlyMap<K, V>[]): ReadonlyMap<K, V
   return all;
 }
 
+/** As keptWith, where `make` works in steps. Of two calls that make it side by side, both have what the first one made. */
+export function keptSteps<T>(): (of: object, by: readonly unknown[], make: () => Steps<T>) => Steps<T> {
+  const kept = new WeakMap<object, { readonly by: readonly unknown[]; readonly made: T }>();
+  const held = (of: object, by: readonly unknown[]): { readonly made: T } | undefined => {
+    const had = kept.get(of);
+    return had !== undefined && had.by.length === by.length && had.by.every((x, k) => Object.is(x, by[k])) ? had : undefined;
+  };
+  return function* (of, by, make) {
+    const had = held(of, by);
+    if (had !== undefined) return had.made;
+    const made = yield* make();
+    const first = held(of, by);
+    if (first !== undefined) return first.made;
+    kept.set(of, { by, made });
+    return made;
+  };
+}
+
 /** The places of the blocks that `is` is true of, which it tells by the block alone. */
 export function placesByRun<B extends object>(is: (block: B) => boolean): (blocks: readonly B[]) => number[] {
   const runs = keptByRun<{ readonly size: number; readonly at: readonly number[] }>();
   return (blocks) => {
     let from = 0;
-    return runs(blocks, [], [], (a, b) => ({ size: b - a, at: blocks.slice(a, b).flatMap((x, k) => (is(x) ? [k] : [])) })).flatMap(({ size, at }) => {
+    return [...runs(blocks, [], [], (a, b) => ({ size: b - a, at: blocks.slice(a, b).flatMap((x, k) => (is(x) ? [k] : [])) }))].flatMap(({ size, at }) => {
       const start = from;
       from += size;
       return at.map((k) => start + k);

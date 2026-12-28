@@ -1,6 +1,7 @@
 // PDFium in the caller's own thread, for a call that starts nothing and leaves nothing running: a host as the worker's
 // is (pdfium.ts), whose jobs are done at once. A job cannot be cut off at its deadline here.
 import { readFile } from "node:fs/promises";
+import { giveWay } from "@agentic-office/contracts/turns";
 import type { WorkerCall, WorkerHost } from "@agentic-office/tools/worker-host";
 import type { PdfiumJob, PdfiumReply } from "./pdfium-jobs.ts";
 import { PDFIUM_WASM } from "./pdfium.ts";
@@ -12,6 +13,7 @@ export function pdfiumHere(): WorkerHost<PdfiumJob, PdfiumReply> {
   let run: ReturnType<typeof started> | null = null;
   return {
     async call(job): Promise<WorkerCall<PdfiumReply>> {
+      await giveWay();
       const from = performance.now();
       const ms = (): number => Math.round(performance.now() - from);
       try {

@@ -3,7 +3,6 @@ import type { CorrectedCall } from "@agentic-office/tools";
 import type {
   AnchorId,
   BlockKind,
-  StoryScope,
   CallId,
   ChangeMode,
   DocOp,
@@ -17,6 +16,7 @@ import type {
   ToolActor,
   TurnStamp,
   VersionId,
+  StoryScope,
 } from "@agentic-office/types";
 import type { ChangeCard } from "./change-card.ts";
 import type { DeckFormatRow } from "./deck/format.ts";

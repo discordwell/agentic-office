@@ -77,10 +77,14 @@ export class Merge {
     return made;
   }
 
-  /** Both changed what this act changed: whether theirs is to stand. An act is told once. */
-  clash(act: Act, now: Place | null): boolean {
-    if (!this.clashes.some((c) => c.act === act)) this.clashes.push({ act, now, stands: this.prefer });
-    return this.prefer === "theirs";
+  /**
+   * Both changed what this act changed: whether theirs is to stand. An act is told once. `wrote`: whose words stand
+   * there whatever is preferred, as the other took out what they were written into.
+   */
+  clash(act: Act, now: Place | null, wrote: "now" | "theirs" | null = null): boolean {
+    const stands = wrote ?? this.prefer;
+    if (!this.clashes.some((c) => c.act === act)) this.clashes.push({ act, now, stands });
+    return stands === "theirs";
   }
 
   /** The edits handed to the plan. */

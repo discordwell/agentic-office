@@ -130,7 +130,7 @@ export function cutOff(bound: BoundDoc): Drawn[] {
   return bound.stories.flatMap((s, k) => {
     const n = stories[k]?.named;
     if (n === undefined) return [];
-    return cutBy(s.story.blocks, [s.anchors], [sheet, page.metric], (from, to) => cutFrom(page, n, s, from, to)).flat();
+    return [...cutBy(s.story.blocks, [s.anchors], [sheet, page.metric], (from, to) => cutFrom(page, n, s, from, to))].flat();
   });
 }
 const cutBy = keptByRun<readonly Drawn[]>();

@@ -74,7 +74,7 @@ function indexOf(bound: BoundDoc): BlockIndex {
       parents.set(part, n.t.parent);
       names.set(part, n.name);
     }
-    if (!byPart.has(part)) byPart.set(part, joined(anchorsByRun(s.story.blocks, [s.anchors], [], (from, to) => anchorsFrom(s, from, to))));
+    if (!byPart.has(part)) byPart.set(part, joined([...anchorsByRun(s.story.blocks, [s.anchors], [], (from, to) => anchorsFrom(s, from, to))]));
   });
   return {
     anchorAt(part, token) {
