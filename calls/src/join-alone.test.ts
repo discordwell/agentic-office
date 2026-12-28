@@ -165,6 +165,13 @@ test("Backspace waits in a cell, between words with no space, and beside an Ente
   }
 });
 
+test("a formula alone in a line stays when the end of that line, struck, is accepted", async () => {
+  const formula = (words: string): string => `<m:oMath xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math"><m:r><m:t>${words}</m:t></m:r></m:oMath>`;
+  const [now, theirs] = [word(first + line(2, formula("a+b")) + line(3, formula("c-d")) + last), word(first + line(2, formula("a+b") + formula("c-d")) + last)];
+  const { file } = await joined(now, theirs, true);
+  expect([seen(await decided(file, "accept")), seen(await decided(file, "reject"))]).toEqual([seen(theirs), seen(now)]);
+});
+
 test("a line that theirs made has the look that theirs gives it, whatever now did to the line it came out of", async () => {
   const base = word(first + line(2, run(TAR)) + last);
   const [centred, parted] = [word(first + line(2, run(TAR), CENTRE) + last), word(first + line(2, run("The tar ")) + line(4, run("is kept outside."), HEADING) + last)];
