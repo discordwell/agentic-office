@@ -61,15 +61,16 @@ const parasBy = keptByRun<Tokens>();
 
 /** The block that shows element `el` of a story: the nearest around it, else the one before; null at the body's end. */
 function placer({ blocks, shown, named }: ShownStory): (el: number) => AnchorId | null {
-  const mapped = (by: typeof elementsBy, of: (s: ViewSource) => readonly number[]): readonly Tokens[] =>
-    by(shown, [blocks], [], (from, to) => {
+  const mapped = (by: typeof elementsBy, of: (s: ViewSource) => readonly number[]): readonly Tokens[] => [
+    ...by(shown, [blocks], [], (from, to) => {
       const out = new Map<number, AnchorId>();
       blocks.slice(from, to).forEach((b, k) => {
         const source = shown[from + k]?.source;
         for (const t of source === undefined ? [] : of(source)) if (!out.has(t)) out.set(t, b.anchor);
       });
       return out;
-    });
+    }),
+  ];
   const own = joined(mapped(elementsBy, tokensOf));
   const around = mapped(parasBy, (s) => (s.k === "object" || s.k === "sect" ? [s.para.at] : [])).filter((m) => m.size > 0);
   const at = (el: number): AnchorId | undefined => own.get(el) ?? around.find((m) => m.has(el))?.get(el);
@@ -167,7 +168,7 @@ export function everyChange(
   const end: PendingChange[] = [];
   const listed = new Set<RevisionKey>(moveParts(wdoc).keys());
   for (const { blocks } of stories)
-    for (const k of keysBy(blocks, [], [], (from, to) => blocks.slice(from, to).flatMap(ownChanges).flatMap((p) => [p.key, ...(p.parts ?? [])])).flat()) listed.add(k);
+    for (const k of [...keysBy(blocks, [], [], (from, to) => blocks.slice(from, to).flatMap(ownChanges).flatMap((p) => [p.key, ...(p.parts ?? [])]))].flat()) listed.add(k);
   const places = new Map(stories.map((s) => [s.part, placer(s)] as const));
   const put = (part: PartName, el: number, p: PendingChange): void => {
     const place = places.get(part);

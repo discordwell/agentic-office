@@ -60,6 +60,8 @@ export interface Entry {
    * or a line whose paragraph goes to its place as it stands (moved-as-is.ts).
    */
   relocated?: { readonly after: AnchorId | null; readonly before: AnchorId | null };
+  /** Where a row goes among the rows of its table as it stands (row-moved.ts). */
+  rowTo?: NonNullable<Entry["relocated"]>;
   /** A header-footer.md line of a header or footer its section draws none of, which the save makes (made.ts). */
   made?: NewPlace;
   /** The new notes read off the line (new-notes.ts): each one's words it follows and its paragraphs. */
@@ -184,7 +186,7 @@ export function seqOf(
   return end === undefined ? seq : { ...seq, end };
 }
 
-const withoutAt = (l: FolderLine): string => JSON.stringify({ ...l, at: null });
+export const withoutAt = (l: FolderLine): string => JSON.stringify({ ...l, at: null });
 
 /** What a line of this file is written with where its words come from another: the [ ] of the header it stands in. */
 function placeAt(view: BaseView, seq: Seq, e: Entry): string {

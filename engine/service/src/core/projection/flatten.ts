@@ -11,6 +11,7 @@
 // The block that lists a paragraph deleted whole lists its comments too, and names the paragraph (ViewText.gone), so a
 // comment can be put on its struck words from that block's line (comments/struck.ts).
 import type { Editability, Place } from "@agentic-office/contracts";
+import { atOnce, type Steps } from "@agentic-office/contracts/turns";
 import type { BlockKind, BlockPath, StoryScope } from "@agentic-office/types";
 import { earlier } from "../xml/index.ts";
 import { removes } from "../revisions/read/shape.ts";
@@ -32,7 +33,7 @@ import {
   type WSdtBlock,
   type WTable,
 } from "../wml/index.ts";
-import { keptWith } from "../kept.ts";
+import { keptSteps } from "../kept.ts";
 import { boxForms, boxWords, plainParts } from "./box-words.ts";
 import { headingOf, listOf, sectionFacts } from "./describe.ts";
 import { storyLock } from "./lock.ts";
@@ -120,9 +121,14 @@ class Flattener implements TableHost {
 
   /** The blocks of a container. Returns the view indexes of its direct blocks: a table's own, not its rows'. */
   container(blocks: readonly WBlock[], prefix: BlockPath, cell: CellContext | null): number[] {
+    return atOnce(this.steps(blocks, prefix, cell));
+  }
+
+  *steps(blocks: readonly WBlock[], prefix: BlockPath, cell: CellContext | null): Steps<number[]> {
     const direct: number[] = [];
     let j = 0;
     for (const b of blocks) {
+      yield;
       const path = [...prefix, j];
       const shown = this.shown(b, path, cell);
       if (shown.length === 0) continue;
@@ -133,7 +139,7 @@ class Flattener implements TableHost {
   }
 
   /** The story's blocks, going on from what an earlier draft of it left where the two are the same. */
-  run(was: Flat | null): Flat {
+  *run(was: Flat | null): Steps<Flat> {
     const { blocks } = this.story;
     const marks: Mark[] = [];
     let k = 0;
@@ -154,6 +160,7 @@ class Flattener implements TableHost {
       while (same > k && isMoved(blocks[same - 1], was.story.blocks[same - 1])) same--;
     const old = new Map(k < same && was !== null ? was.marks.map((m) => [m.at, m] as const) : []);
     for (; k < blocks.length; k++) {
+      yield;
       if (k % STEP === 0) {
         const there = k >= same ? old.get(k) : undefined;
         if (was !== null && there !== undefined && this.isAt(there, j)) {
@@ -223,8 +230,8 @@ class Flattener implements TableHost {
   }
 
   /** Lists the changes of a paragraph deleted whole that no text block follows under the last text block shown. */
-  private settleCarry(): void {
-    const at = this.blocks.findLastIndex((b) => b.body.k === "text");
+  settleCarry(since = -1): void {
+    const at = this.blocks.findLastIndex((b, k) => k > since && b.body.k === "text");
     const last = this.blocks[at];
     const body = last?.body;
     if (this.carried.length === 0 || last === undefined || body?.k !== "text") return;
@@ -740,25 +747,27 @@ function movedBlocks(was: Flat, from: Mark, now: ReadonlyMap<object, object>): V
 }
 
 /** A story as shown. A long one goes on from an earlier draft of it, where no note's number may have changed. */
-function flat(story: Story, wdoc: WDoc): Flat {
+function* flat(story: Story, wdoc: WDoc): Steps<Flat> {
   const long = story.blocks.length > STEP && story.scope === "body" && wdoc.noteNumbers.size === 0;
   const from = long ? earlier(story.named.t, (t) => FLATS.get(t)) : null;
   const was = from !== null && from.was.wdoc.sheet === wdoc.sheet && from.was.wdoc.numbering === wdoc.numbering ? from.was : null;
-  const f = new Flattener(story, wdoc).run(was);
+  const f = yield* new Flattener(story, wdoc).run(was);
   if (long) FLATS.set(story.named.t, f);
   return f;
 }
 
-const besideBy = keptWith<StoryView>();
+const besideBy = keptSteps<StoryView>();
 /** The view of a story: that of an earlier draft for a header or footer, of which a long file can have a hundred, where it reads the same. */
-export function flattenStory(story: Story, wdoc: WDoc): StoryView {
-  if (!/^(?:hdr|ftr)/u.test(story.scope)) return flattened(story, wdoc);
+export function* flatSteps(story: Story, wdoc: WDoc): Steps<StoryView> {
+  if (!/^(?:hdr|ftr)/u.test(story.scope)) return yield* flattened(story, wdoc);
   const by = [story.scope, JSON.stringify(story.shows), [...story.rels].join(), wdoc.sheet, wdoc.numbering, wdoc.restricted, [...wdoc.noteNumbers].join(), ...story.blocks];
-  return besideBy(story.named, by, () => flattened(story, wdoc));
+  return yield* besideBy(story.named, by, () => flattened(story, wdoc));
 }
 
-function flattened(story: Story, wdoc: WDoc): StoryView {
-  const f = flat(story, wdoc);
+function* flattened(story: Story, wdoc: WDoc): Steps<StoryView> {
+  yield;
+  const f = yield* flat(story, wdoc);
+  yield;
   const lock = storyLock(story.scope, wdoc, f.blocks);
   const closed: Editability = { edit: false, why: "protected_part" };
   return {

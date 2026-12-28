@@ -34,8 +34,11 @@ const UNDER = 0.12;
 export function letterBox(s: Show, k: number): Area {
   const g = s.glyphs[k];
   const { rise, size: em } = s.state;
-  const [x0, x1] = [g?.x ?? 0, (g?.x ?? 0) + (g?.w ?? 0)];
-  return round([x0, x1].flatMap((x) => [FOOT * em + rise, HEAD * em + rise].map((y) => point(s.start, x, y))));
+  const [m0, m1, m2, m3, m4, m5] = s.start;
+  const [x0, w, y0, y1] = [g?.x ?? 0, g?.w ?? 0, FOOT * em + rise, HEAD * em + rise];
+  // From the corner under the line, along the letter and up from it.
+  const [x, y, ax, ay, ux, uy] = [m0 * x0 + m2 * y0 + m4, m1 * x0 + m3 * y0 + m5, m0 * w, m1 * w, m2 * (y1 - y0), m3 * (y1 - y0)];
+  return [x + Math.min(0, ax) + Math.min(0, ux), y + Math.min(0, ay) + Math.min(0, uy), x + Math.max(0, ax) + Math.max(0, ux), y + Math.max(0, ay) + Math.max(0, uy)];
 }
 
 /** Where a letter's ink may reach: past the room it takes on its line. */
@@ -252,6 +255,7 @@ export function underOn(doc: ObjectDoc, node: PageNode, areas: readonly Area[], 
       if (m.op === "BDC") saying.add(m);
     },
     show: (s) => {
+      if (areas.length === 0) return;
       const strings = s.parts.some((p) => p.t === "str" && p.v.length > 0);
       const { tiled, mode } = s.state;
       if (tiled !== undefined && ((tiled.fill && [0, 2, 4, 6].includes(mode)) || (tiled.stroke && [1, 2, 5, 6].includes(mode))) && s.glyphs.some((_, k) => areas.some((a) => meets(a, letterBox(s, k))))) return void kept.push({ why: "pattern" });

@@ -113,8 +113,9 @@ export function inPart(f: TocField, blocks: readonly ViewBlock[]): Candidate[] {
 
 const listedBy = keptInPlace<readonly Candidate[]>();
 /** The paragraphs of a story's blocks, run by run. */
-const listedOf = (blocks: readonly ViewBlock[]): readonly (readonly Candidate[])[] =>
-  listedBy(blocks, [], [], (from, to) => blocks.slice(from, to).flatMap((b, k) => paragraphsOf(b, from + k)));
+const listedOf = (blocks: readonly ViewBlock[]): readonly (readonly Candidate[])[] => [
+  ...listedBy(blocks, [], [], (from, to) => blocks.slice(from, to).flatMap((b, k) => paragraphsOf(b, from + k))),
+];
 
 function paragraphsOf(b: ViewBlock, block: number): Candidate[] {
   const of = (para: WPara, label: string | null, uncounted: boolean, held: boolean): Candidate => {

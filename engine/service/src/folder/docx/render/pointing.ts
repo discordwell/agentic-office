@@ -4,6 +4,7 @@
 // not defined.", and such a break as a blank page.
 import type { ProjectedBlock } from "@agentic-office/contracts";
 import type { FieldSpan, Pointing, PointingKind } from "@agentic-office/contracts/folder";
+import type { Steps } from "@agentic-office/contracts/turns";
 import type { AnchorId } from "@agentic-office/types";
 import {
   attr,
@@ -19,7 +20,7 @@ import {
   type ViewBlock,
   type WDoc,
 } from "../../../core/index.ts";
-import { joined, keptByRun, keptInPlace, keptWith } from "../../../core/kept.ts";
+import { joined, keptByRun, keptInPlace, keptSteps } from "../../../core/kept.ts";
 import { bookmarkStarts } from "../../../core/wml/bookmarks.ts";
 import { keptByNames } from "../../../core/wml/names.ts";
 
@@ -60,12 +61,12 @@ function liveBookmarks(wdoc: WDoc): Set<string> {
 const ownersBy = keptInPlace<ReadonlyMap<number, number>>();
 /** The index of the shown block whose paragraph or control holds a token, the last of more than one; -1 for none. */
 function owners(n: Named, shown: readonly ViewBlock[]): (token: number) => number {
-  const at = joined(
-    ownersBy(shown, [], [], (from, to) => {
+  const at = joined([
+    ...ownersBy(shown, [], [], (from, to) => {
       const own = shown.slice(from, to).entries();
       return new Map(own.flatMap(([k, { source: s }]) => (s.k === "p" ? [[s.para.at, from + k] as const] : s.k === "sdt" ? [[s.sdt.at, from + k] as const] : [])));
     }),
-  );
+  ]);
   return (token) => {
     let owner = -1;
     for (let e = token; e >= 0; e = n.t.parent[e] ?? -1) owner = Math.max(owner, at.get(e) ?? -1);
@@ -216,7 +217,7 @@ function lastSection(n: Named): string {
  * before the next page starts is one too.
  */
 function blanks(blocks: readonly ProjectedBlock[], last: string): Pointing[] {
-  const shown = showsBy(blocks, [], [], (from, to) => showsIn(blocks.slice(from, to))).flat();
+  const shown = [...showsBy(blocks, [], [], (from, to) => showsIn(blocks.slice(from, to)))].flat();
   const marks = shown.flatMap((s) => (s.k === "section" ? [s] : []));
   const typeOf = (k: number): string => marks[k]?.facts ?? last;
   const out: Pointing[] = [];
@@ -288,18 +289,20 @@ function crossingIn(n: Named): Crossing[] {
 }
 
 /** The body's lines that point at nothing. `shown`: the body's view blocks, one for one with `blocks`. */
-export function pointingOf(
+export function* pointingOf(
   wdoc: WDoc,
   n: Named,
   blocks: readonly ProjectedBlock[],
   shown: readonly ViewBlock[],
-): Pointing[] {
-  const found = pointingBy(n, [wdoc], () => {
-    const points = [...fieldFaults(wdoc, n, blocks, shown), ...blanks(blocks, lastSection(n))];
+): Steps<Pointing[]> {
+  const found = yield* pointingBy(n, [wdoc], function* () {
+    const faults = fieldFaults(wdoc, n, blocks, shown);
+    yield;
+    const points = [...faults, ...blanks(blocks, lastSection(n))];
     const places = new Map(points.length === 0 ? [] : blocks.map((b, k) => [b.anchor, k] as const));
     return points.map((p) => ({ p, k: places.get(p.anchor) ?? -1 }));
   });
   return found.map(({ p, k }) => ({ ...p, anchor: blocks[k]?.anchor ?? p.anchor }));
 }
 /** By the document, each with the place of its block, whose name another session may have given anew. */
-const pointingBy = keptWith<readonly { readonly p: Pointing; readonly k: number }[]>();
+const pointingBy = keptSteps<readonly { readonly p: Pointing; readonly k: number }[]>();

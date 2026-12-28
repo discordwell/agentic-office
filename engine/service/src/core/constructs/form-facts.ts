@@ -83,7 +83,7 @@ const holdsForm = (b: ViewBlock): boolean =>
 function factsIn(blocks: readonly ViewBlock[]): FormFacts {
   const dates: DateForm[] = [];
   const lists: ListForm[] = [];
-  for (const i of formsBy(blocks, [], [], (from, to) => blocks.slice(from, to).flatMap((b, k) => (holdsForm(b) ? [from + k] : []))).flat()) {
+  for (const i of [...formsBy(blocks, [], [], (from, to) => blocks.slice(from, to).flatMap((b, k) => (holdsForm(b) ? [from + k] : [])))].flat()) {
     const b = blocks[i];
     if (b?.source.k !== "p" || b.body.k !== "text") continue;
     const places = formPlaces(b.body.text);

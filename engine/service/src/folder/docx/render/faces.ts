@@ -17,8 +17,9 @@ import {
   type FaceOf,
   type Script,
 } from "@agentic-office/contracts/marks";
+import type { Steps } from "@agentic-office/contracts/turns";
 import type { AnchorId } from "@agentic-office/types";
-import { joined, keptWith } from "../../../core/kept.ts";
+import { joined, keptSteps, keptWith } from "../../../core/kept.ts";
 import { isGuidanceInk, textInk, type Inked } from "../../../core/styles/guidance.ts";
 import {
   alikeIn,
@@ -192,10 +193,10 @@ function emptyOwn(
  * What the words of each row of a table and of each column below the first row, a head's, show; by "row" or "column" and
  * the number. Guidance in a row of one cell, as over or under a form's answer box, is no word of its column.
  */
-function wordsByLine(
+function* wordsByLine(
   cells: readonly CellText[],
   styles: ReadonlyMap<AnchorId, RunLook>,
-): Map<string, Setting[]> {
+): Steps<Map<string, Setting[]>> {
   const out = new Map<string, Setting[]>();
   const add = (key: string, words: readonly Setting[]): void => {
     const had = out.get(key);
@@ -204,6 +205,7 @@ function wordsByLine(
   };
   const shared = new Set(cells.flatMap((b) => (b.inCell.column > 1 ? [b.inCell.row] : [])));
   for (const b of cells) {
+    yield;
     const { row, column } = b.inCell;
     const style = styles.get(b.anchor) ?? {};
     add(`row ${row}`, setOf(b.inline, style));
@@ -247,7 +249,7 @@ const cellsIn = (of: Stretch): readonly Cells[] =>
   });
 
 const linesBy = keptWith<Faces>();
-const tableBy = keptWith<Faces>();
+const tableBy = keptSteps<Faces>();
 
 /** Each text block's faces, and each table's under its anchor. */
 export interface AllFaces {
@@ -262,12 +264,21 @@ export interface AllFaces {
  * guidance's colour where no empty cell has it too; an empty cell's own is its row's or column's where their words share
  * one.
  */
-export function facesOf(stretches: readonly Stretch[]): AllFaces {
+export function* facesOf(stretches: readonly Stretch[]): Steps<AllFaces> {
   const cells = stretches.map(cellsIn);
+  yield;
   const ofTables = [...Map.groupBy(cells.flat(), (c) => c.table)].filter(([, own]) => own.some((c) => c.texts.length > 0));
   const ink = ofTables.length === 0 ? "auto" : inkOf(stretches);
-  const tables = new Map(ofTables.map(([t, own]) => [t, tableBy(own[0] ?? own, [ink, ...own], () => tableFaces(t, own, ink))] as const));
-  const lines = stretches.map((s) => linesBy(s, [], () => faceLines(s)));
+  const tables = new Map<AnchorId, Faces>();
+  for (const [t, own] of ofTables) {
+    yield;
+    tables.set(t, yield* tableBy(own[0] ?? own, [ink, ...own], () => tableFaces(t, own, ink)));
+  }
+  const lines: Faces[] = [];
+  for (const s of stretches) {
+    yield;
+    lines.push(linesBy(s, [], () => faceLines(s)));
+  }
   return {
     all: joined([...tables.values(), ...lines]),
     each: stretches.map((_, k) => [lines[k] ?? new Map(), ...(cells[k] ?? []).flatMap((c) => tables.get(c.table) ?? [])]),
@@ -293,7 +304,7 @@ function faceLines({ blocks, faces, markFaces }: Stretch): Faces {
 }
 
 /** The faces of a table and of its cells' paragraphs. */
-function tableFaces(t: AnchorId, own: readonly Cells[], ink: string): Faces {
+function* tableFaces(t: AnchorId, own: readonly Cells[], ink: string): Steps<Faces> {
   const cells = own.flatMap((c) => c.texts);
   const styles = new Map(own.flatMap(({ texts, of }) => texts.flatMap((b) => { const f = of.faces.get(b.anchor); return f === undefined ? [] : [[b.anchor, f] as const]; })));
   const empty = new Map(own.flatMap(({ texts, of }) => texts.flatMap((b) => { const m = b.text === "" ? of.markFaces.get(b.anchor) : undefined; return m === undefined ? [] : [[b.anchor, m.look] as const]; })));
@@ -304,11 +315,13 @@ function tableFaces(t: AnchorId, own: readonly Cells[], ink: string): Faces {
     const { color: _guidance, ...rest } = look;
     return { ...most, look: rest };
   };
+  yield;
   const table = shared();
-  const lines = empty.size === 0 ? new Map<string, Setting[]>() : wordsByLine(cells, styles);
+  const lines = empty.size === 0 ? new Map<string, Setting[]>() : yield* wordsByLine(cells, styles);
   const scripts = inScripts(table.scripts);
   const out = new Map<AnchorId, LineFaces>([[t, { style: styles.get(cells[0]?.anchor as AnchorId) ?? {}, own: table.look, ...scripts }]]);
   for (const b of cells) {
+    yield;
     const [style, mark] = [styles.get(b.anchor) ?? {}, empty.get(b.anchor)];
     const { row, column } = b.inCell;
     const look = mark === undefined ? table.look : emptyOwn(table.look, mark, lines.get(`row ${row}`) ?? [], lines.get(`column ${column}`) ?? []);

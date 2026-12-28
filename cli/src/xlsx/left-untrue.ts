@@ -3,23 +3,14 @@
 // for a word its lists no longer hold. The workbook as the work found it is the version ao keeps for its undo.
 import { keptBytes, versionAt } from "@agentic-office/host/door";
 import type { Paths } from "@agentic-office/host/state";
-import { bookPlaces, soughtUntrue, untrueIn, type Book } from "@agentic-office/service/ao";
-import { marksOf, marksText } from "@agentic-office/service/core/sheet-write";
+import { bookPlaces, soughtUntrue, untrueIn } from "@agentic-office/service/ao";
+import { bookOf } from "@agentic-office/service/ao/found";
 import type { VersionId } from "@agentic-office/types";
 import { leftUntrue, today, type LeftUntrue } from "../left-untrue.ts";
 import { modelOf, type WorkbookLayout } from "@agentic-office/service/folder/xlsx";
 
 type Opened = Pick<WorkbookLayout, "doc" | "model">;
 type Sought = ReturnType<typeof soughtUntrue>;
-
-export const bookOf = ({ doc, model }: Opened): Book => ({
-  model,
-  marks: (sheet) => {
-    const marks = marksOf(doc, sheet);
-    // Its left, middle and right parts as one line, in which a figure is looked for.
-    return marks === null ? null : marksText(marks.replace(/&amp;[LCR]/gu, " "));
-  },
-});
 
 /** Versions of a workbook kept beside the one the work found, each from before a save that gave a thing a new name. */
 const RENAMED = 3;

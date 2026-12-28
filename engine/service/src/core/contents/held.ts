@@ -6,8 +6,9 @@
 // file's lists give and nothing else in it is out of date, the core cannot number it, so it is left as it is; so is one
 // whose field ends above lines that go on listing its headings, which an update would list twice.
 import type { OpenDocument } from "@agentic-office/contracts";
+import { atOnce, type Steps } from "@agentic-office/contracts/turns";
 import type { ContentsHeld } from "@agentic-office/types";
-import { viewOf } from "../projection/view.ts";
+import { viewSteps } from "../projection/view.ts";
 import { paragraphStyleName, type StyleSheet } from "../styles/index.ts";
 import type { ViewBlock } from "../projection/model.ts";
 import type { Story, WPara } from "../wml/index.ts";
@@ -150,13 +151,16 @@ function listedUnder(f: TocField, { all, levels }: Levelled): boolean {
 }
 
 /** What the table `f` of the body holds, the file's own state being the one before the save. */
-function heldBy(f: TocField, sheet: StyleSheet, blocks: readonly ViewBlock[]): ContentsHeld {
+function* heldBy(f: TocField, sheet: StyleSheet, blocks: readonly ViewBlock[]): Steps<ContentsHeld> {
   const none = { ...NOTHING_HELD, instr: f.instr };
   if (f.unsupported !== null || f.switches.captions !== null) return none;
   const collected = candidates(f, sheet, blocks);
+  yield;
   if (listedUnder(f, collected)) return { ...none, off: LISTED_UNDER };
+  yield;
   const { all, levels } = collected;
   const tried = matches(f, collected);
+  yield;
   const found = tried.filter((m) => m !== null);
   if (found.length === 0 || found.length * 2 < tried.length) return none;
   const isNamed = (k: number): boolean => levels[k] !== null;
@@ -233,19 +237,27 @@ export function contentsIn(story: Story, sheet: StyleSheet, blocks: readonly Vie
 const HELD = new WeakMap<OpenDocument, readonly ContentsHeld[]>();
 
 /** What each table of contents of the body holds, in reading order. */
-export function contentsHeld(doc: OpenDocument): readonly ContentsHeld[] {
-  const held = HELD.get(doc) ?? heldIn(doc);
+export const contentsHeld = (doc: OpenDocument): readonly ContentsHeld[] => HELD.get(doc) ?? atOnce(heldSteps(doc));
+
+/** As contentsHeld, in steps. */
+export function* heldSteps(doc: OpenDocument): Steps<readonly ContentsHeld[]> {
+  const held = HELD.get(doc) ?? (yield* heldIn(doc));
   HELD.set(doc, held);
   return held;
 }
 
-function heldIn(doc: OpenDocument): ContentsHeld[] {
-  const view = viewOf(doc);
+function* heldIn(doc: OpenDocument): Steps<ContentsHeld[]> {
+  const view = yield* viewSteps(doc);
   const story = view.wdoc.stories.find((s) => s.scope === "body");
   const blocks = view.stories.find((s) => s.scope === "body")?.blocks ?? [];
   if (story === undefined) return [];
   const sheet = view.wdoc.sheet;
-  return contentsIn(story, sheet, blocks).map((f) => heldBy(f, sheet, blocks));
+  const out: ContentsHeld[] = [];
+  for (const f of contentsIn(story, sheet, blocks)) {
+    yield;
+    out.push(yield* heldBy(f, sheet, blocks));
+  }
+  return out;
 }
 
 /** The held state of the table `f`, the nth of the file's with its instruction, among those before the save. */

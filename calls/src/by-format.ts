@@ -4,6 +4,7 @@ import { changeBook } from "./book/change.ts";
 import { readBook } from "./book/read.ts";
 import { compareBooks } from "./book-pairs/compare.ts";
 import { joinWorkbooks } from "./book-pairs/join.ts";
+import { called } from "./called.ts";
 import { changeWord } from "./change.ts";
 import { compareWord } from "./compare/compare.ts";
 import { isOfCut, joinCut } from "./cut/join.ts";
@@ -12,14 +13,14 @@ import { readDeck } from "./deck/read.ts";
 import { compareDeck } from "./deck-pairs/compare.ts";
 import { joinDeck } from "./deck-pairs/join.ts";
 import { joinWord } from "./join/join.ts";
-import { handedOver } from "./open.ts";
 import { originOf } from "./origin.ts";
 import { comparePdf } from "./pdf/between.ts";
 import { changePdf } from "./pdf/change.ts";
 import { joinPdf } from "./pdf/join.ts";
+import { originPdf } from "./pdf/origin.ts";
 import { readPdf } from "./pdf/read.ts";
 import { readWord } from "./read.ts";
-import type { Changed, ChangeOptions, Compared, CutVersions, Edit, Format, Joined, JoinOptions, Origin, Reading, ReadOptions, Refused, Versions, WordJoined } from "./types.ts";
+import type { CallOptions, Changed, ChangeOptions, Compared, CutVersions, Edit, Format, Joined, JoinOptions, Origin, Reading, ReadOptions, Refused, Versions, WordJoined } from "./types.ts";
 
 interface Calls {
   read(file: Uint8Array, options: ReadOptions): Promise<Reading | Refused>;
@@ -39,7 +40,7 @@ const FORMATS = { wordprocessing: "word", spreadsheet: "workbook", presentation:
 /** A PDF's header stands in its first kilobyte, and not always first in it. */
 const isPdf = (file: Uint8Array): boolean => new TextDecoder("latin1").decode(file.subarray(0, 1024)).includes("%PDF-");
 
-function formatOf(file: Uint8Array): Format | null {
+export function formatOf(file: Uint8Array): Format | null {
   const kind = kindOfBytes(file, DEFAULT_LIMITS);
   if (kind !== null) return FORMATS[kind];
   return isPdf(file) ? "pdf" : null;
@@ -72,12 +73,15 @@ export async function read(file: Uint8Array, options: ReadOptions = {}): Promise
   const { part, find } = (options ?? {}) as Readonly<Record<string, unknown>>;
   if ([part, find].some((x) => x !== undefined && typeof x !== "string"))
     return { ok: false, refused: [{ edit: null, code: "options_unread", said: "`part` and `find` are words." }] };
-  return callsOf(bytes).read(bytes, options ?? {});
+  return called(options, [bytes], async (own) => {
+    const r = await callsOf(own).read(own, options ?? {});
+    return r.ok && options?.only === "facts" ? { ...r, lines: [] } : r;
+  });
 }
 
 export async function change(file: Uint8Array, edits: readonly Edit[], options: ChangeOptions): Promise<Changed | Refused> {
   const bytes = bytesOf(file);
-  return bytes === null ? NO_BYTES : handedOver(await callsOf(bytes).change(bytes, edits, options), [bytes]);
+  return bytes === null ? NO_BYTES : called(options, [bytes, edits], async (own, asked) => callsOf(own).change(own, asked, options));
 }
 
 const NAMES: Readonly<Record<Format, string>> = { word: "Word documents", workbook: "workbooks", deck: "decks", pdf: "PDFs" };
@@ -90,21 +94,25 @@ function together(files: readonly Uint8Array[], what: string): Calls | Refused {
 }
 
 /** What `now` has otherwise than `old`. */
-export async function compare(old: Uint8Array, now: Uint8Array): Promise<Compared | Refused> {
-  const calls = together([old, now], "compare");
-  return "ok" in calls ? calls : calls.compare(old, now);
+export async function compare(old: Uint8Array, now: Uint8Array, options: CallOptions = {}): Promise<Compared | Refused> {
+  return called(options, [old, now], async (a, b) => {
+    const calls = together([a, b], "compare");
+    return "ok" in calls ? calls : calls.compare(a, b);
+  });
 }
 
 /** What `theirs` did to `base`, put onto `now`. */
 export async function join(files: CutVersions, options: JoinOptions): Promise<WordJoined | Refused>;
 export async function join(files: Versions, options: JoinOptions): Promise<Joined | Refused>;
 export async function join(files: Versions | CutVersions, options: JoinOptions): Promise<Joined | Refused> {
-  if (isOfCut(files)) return handedOver(await joinCut(files, options), [files.now]);
-  const calls = together([files.base, files.theirs, files.now], "join");
-  return "ok" in calls ? calls : handedOver(await calls.join(files, options), [files.base, files.theirs, files.now]);
+  return called(options, [files], async (own) => {
+    if (isOfCut(own)) return joinCut(own, options);
+    const calls = together([own.base, own.theirs, own.now], "join");
+    return "ok" in calls ? calls : calls.join(own, options);
+  });
 }
 
 /** Which of some earlier versions, from the first on, a file was made from that came back from another program. */
-export async function origin(theirs: Uint8Array, earlier: readonly Uint8Array[]): Promise<Origin | Refused> {
-  return originOf(theirs, earlier);
+export async function origin(theirs: Uint8Array, earlier: readonly Uint8Array[], options: CallOptions = {}): Promise<Origin | Refused> {
+  return called(options, [theirs, earlier], async (file, before) => (formatOf(file) === "pdf" ? originPdf(file, before) : originOf(file, before)));
 }

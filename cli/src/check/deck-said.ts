@@ -1,8 +1,7 @@
 // A deck's faults in words for a file whatever wrote it: the fixes of a save name lines and pieces of the folder, which
 // a deck changed by a script has none of, so each names the piece by its words, and its place in inches.
 import type { Finding } from "@agentic-office/service/ao/check";
-import type { StillFault } from "../still-faults.ts";
-import { findingOf, upper } from "./say.ts";
+import { findingOf, type StillFault, upper } from "@agentic-office/service/ao/found";
 
 /** What a piece is called by its anchor: `the rectangle "Team"`. */
 export type Named = (anchor: string) => string;

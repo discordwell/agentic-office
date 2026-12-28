@@ -1,19 +1,20 @@
-// What a cut takes of a story: each paragraph, row, table, content control or note whole, for a line that shows it or a
-// part of it. A paragraph, row or table that a tracked change strikes whole is on no line of its own; it goes with the
-// line that lists its change, the next one, or the last.
+// What a cut takes of a story: each paragraph, table, content control or note whole, for a line that shows it or a part of
+// it. A row brings its table, whose other rows give it its columns, its head and its merged cells. A paragraph or table
+// that a tracked change strikes whole is on no line of its own; it goes with the line that lists its change, the next
+// one, or the last.
 import type { StoryView } from "../projection/index.ts";
 import { child, children, type Named } from "../wml/index.ts";
 
 export interface Unit {
   readonly el: number;
-  /** The struck paragraphs, rows or tables beside it that go with it, in their order. */
+  /** The struck paragraphs or tables beside it that go with it, in their order. */
   readonly beside: readonly number[];
 }
 
-/** The outermost paragraph or row an element stands in, or the element. */
+/** The outermost paragraph or table an element stands in, or the element. */
 export function wholeOf(n: Named, el: number): number {
   let whole = el;
-  for (let at = el; at >= 0; at = n.t.parent[at] ?? -1) if (n.name[at] === "w:p" || n.name[at] === "w:tr") whole = at;
+  for (let at = el; at >= 0; at = n.t.parent[at] ?? -1) if (n.name[at] === "w:p" || n.name[at] === "w:tbl") whole = at;
   return whole;
 }
 
@@ -45,7 +46,7 @@ export class Units {
 
   private besideOf(el: number): readonly number[] {
     const parent = this.n.t.parent[el] ?? -1;
-    const all = this.siblings.get(parent) ?? children(this.n, parent).filter((c) => ["w:p", "w:tr", "w:tbl", "w:sdt"].includes(this.n.name[c] ?? ""));
+    const all = this.siblings.get(parent) ?? children(this.n, parent).filter((c) => ["w:p", "w:tbl", "w:sdt"].includes(this.n.name[c] ?? ""));
     this.siblings.set(parent, all);
     return all;
   }
@@ -87,7 +88,7 @@ export class Units {
 export const elementsOf = (units: readonly Unit[]): number[] => [...new Set(units.flatMap((u) => [u.el, ...u.beside]))].sort((a, b) => a - b);
 
 /** The properties of an element that holds units, which a cut keeps with any of them. */
-const PROPERTIES = new Set(["w:tblPr", "w:tblGrid", "w:tblPrEx", "w:trPr", "w:tcPr", "w:sdtPr", "w:sdtEndPr", "w:customXmlPr"]);
+const PROPERTIES = new Set(["w:sdtPr", "w:sdtEndPr", "w:customXmlPr"]);
 export const isProperty = (name: string): boolean => PROPERTIES.has(name);
 
 /** What `make` makes of a part, once for as long as the part is held: no document is changed in place. */

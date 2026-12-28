@@ -9,7 +9,7 @@ import { aoFolders } from "../../build/assets.ts";
 import { sessionId } from "../sessions.ts";
 import { kindOf } from "./kinds.ts";
 import { holdsMore, madeFrom, Reader } from "./made-from.ts";
-import type { FileKind } from "./parts.ts";
+import type { FileKind } from "@agentic-office/service/ao/found";
 
 /** The folder in a session's own that holds what a look after its last turn goes by, laid out as that one is: the next
  *  request makes its copies while the look still works (plugin/hooks/stop.sh). */

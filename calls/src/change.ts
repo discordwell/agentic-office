@@ -1,6 +1,7 @@
 // changeWord: edits by line made in a Word file by the save the command makes, and what each of them changed.
 import type { FolderProblem } from "@agentic-office/contracts/folder";
 import { headerLinesPlaced, tracksChanges } from "@agentic-office/service/ao";
+import { giveWay } from "@agentic-office/contracts/turns";
 import { bindAnchors, viewOf } from "@agentic-office/service/core";
 import type { AnchorId, AnchorMap, CallId } from "@agentic-office/types";
 import { callUnread } from "./asked.ts";
@@ -49,12 +50,19 @@ type Outcome =
   /** `beside`: the edits of the lines that one is of (edits.ts). */
   | (Refused & { readonly beside?: Written["beside"] });
 
+/** Whose changes those of a call without a name are until they are accepted, which is before the file is given back. */
+const UNNAMED = "(no name)";
+const isRemark = (e: unknown): boolean => typeof e === "object" && e !== null && ("comment" in e || "answer" in e);
+
 /** `like`: what a new file has of the one it was made like. */
 export async function changeWord(file: Uint8Array, edits: readonly Edit[], options: ChangeOptions, like?: Writing["like"]): Promise<WordChanged | Refused> {
   const unread = callUnread(edits, options);
   if (unread !== null) return { ok: false, refused: [unread] };
-  const { author, allOrNothing = true, onlyAsked = true, now = new Date() } = options;
-  const given = openedFile(file);
+  const { allOrNothing = true, onlyAsked = true, now = new Date() } = options;
+  const unnamed = options.author.trim() === "" ? edits.findIndex(isRemark) : -1;
+  if (unnamed >= 0) return { ok: false, refused: [{ edit: unnamed, code: "author_missing", said: "`author` is the name that the comment carries." }] };
+  const author = options.author.trim() === "" ? UNNAMED : options.author;
+  const given = await openedFile(file);
   if (!given.ok) return { ok: false, refused: [given.refused] };
   const { doc } = given.file;
   const writing: Writing = { author, tracked: options.tracked ?? tracksChanges(doc), now, onlyAsked, ...(like === undefined ? {} : { like }) };
@@ -66,7 +74,7 @@ export async function changeWord(file: Uint8Array, edits: readonly Edit[], optio
     }
     const { s, before }: Opened = at;
     const { things, left, refused } = thingsIn(some.filter(([, e]) => !isObject(e)), before, author);
-    const asked = written(s.store.files(), before, left);
+    const asked = written(s.store.files(), before, left, writing);
     const objects = objectsAsked(before, some.filter(([, e]) => isObject(e)), left, asked);
     const not = [...refused, ...asked.refused, ...objects.refused];
     if (not.length > 0) return { ok: false, refused: not };
@@ -115,8 +123,10 @@ async function blamed(outcome: Extract<Outcome, { ok: false }>, edits: Numbered,
   };
   const named = outcome.refused.filter((r) => r.edit !== null);
   if (named.length === 0) {
-    const [edit] = await lastOf(edits, []);
-    return [{ edit, code: "check_failed", said: faultSaid(null) }];
+    const [edit, all] = await lastOf(edits, outcome.refused);
+    // A move that no save can write as it stands is one of the lines it passes, and what stops those is on them.
+    const why = all.find((r) => r.code === "moved");
+    return [why === undefined ? { edit, code: "check_failed", said: faultSaid(null) } : { ...why, edit, said: `${why.said} It stands between the line to move and its new place.` }];
   }
   const out = new Map<number | null, Refusal>();
   // A check of what the save would write can fail for one edit and name the lines of others.
@@ -166,7 +176,7 @@ interface LinesSaved {
   readonly base: Noted["base"];
 }
 async function linesSaved({ s, before }: Opened, asked: Written): Promise<LinesSaved | Extract<Outcome, { ok: false }>> {
-  for (const l of asked.moved) s.went.add(l.line);
+  for (const l of asked.moved.keys()) s.went.add(l.line);
   const base = new Map(s.store.files().map((f) => [f.path, f.text] as const));
   s.store.over = new Map([...asked.files, ...headerLinesPlaced(base, asked.files)]);
   const result = await s.folder.save({ outcome: "edited" }, CALL);
@@ -217,7 +227,7 @@ async function saved(file: Uint8Array, { s, before }: Opened, { edits, texts, wr
   const unwritten = await writeObjects(s, typed, before, objects, placesOf(before, edits, all, lines?.report.lines ?? [], lines?.receipts ?? []), all, writing);
   if (unwritten.length > 0) return { ok: false, refused: unwritten };
   if (typed.receipts.length > 0 && things.length > 0) await s.folder.relaid();
-  const done = await thingsWritten(s, things, before, asked?.removed ?? new Set(), writing.tracked);
+  const done = await thingsWritten(s, things, before, asked, writing.tracked);
   if (!done.ok) return done;
   if (!(await closed(s))) return { ok: false, refused: [] };
   const bytes = s.bytes();
@@ -229,17 +239,18 @@ async function saved(file: Uint8Array, { s, before }: Opened, { edits, texts, wr
   if (refresh === undefined && (lines?.report.changes ?? 0) === 0 && typed.receipts.length + done.receipts.length === 0)
     return { ok: true, made: { file, changes: [], moves: () => [], notes: noted(before.lineOf), did: done.did, stays: [] } };
   const map = await s.anchors();
-  const now = openedFile(bytes);
+  const now = await openedFile(bytes);
   if (!now.ok) return { ok: false, refused: [now.refused] };
   const brought = refresh === undefined && writing.onlyAsked ? null : await contentsBrought(file, now.file, map, writing, refresh?.pages ?? null);
   if (brought?.updated === null && refresh !== undefined)
     return { ok: false, refused: [{ edit: refresh.edit, ...(brought.reason === null ? { code: "check_failed", said: faultSaid(null) } : notWritten(brought.reason, before)) }] };
   const contents = brought?.updated === null ? null : brought;
   const last = contents?.bytes ?? bytes;
-  const again = contents === null ? now : openedFile(last);
+  const again = contents === null ? now : await openedFile(last);
   if (!again.ok) return { ok: false, refused: [again.refused] };
   const after = await linesOf(again.file, writing.author);
   const { lineNow, isOwn } = placesNow(contents?.map ?? map, after, contents === null);
+  await giveWay();
   const { changes, made, was } = changesOf({
     before,
     after,
@@ -256,6 +267,7 @@ async function saved(file: Uint8Array, { s, before }: Opened, { edits, texts, wr
     tracked: writing.tracked,
     author: writing.author,
   });
+  await giveWay();
   const notes = [
     ...noted(lineNow),
     ...done.notes.map(({ code, anchor, said }): Told => ({ code, line: lineNow(anchor)?.line ?? null, said })),

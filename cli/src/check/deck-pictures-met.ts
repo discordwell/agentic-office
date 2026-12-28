@@ -10,7 +10,7 @@ import { slideFit, type SlideFit } from "@agentic-office/deck/drawn";
 import { inksOf, pixelsIn } from "@agentic-office/deck/image-parts";
 import { drawingsBehind } from "@agentic-office/deck/over";
 import type { DeckLook } from "./parts.ts";
-import { slidesOf, type Spot } from "./said-once.ts";
+import { slidesOf, type Spot } from "@agentic-office/service/ao/found";
 
 /** The most of the slide that a mark of the layout takes: a larger picture is part of its ground. */
 const MARK = 0.05;

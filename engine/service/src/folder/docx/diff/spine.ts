@@ -34,16 +34,20 @@ function heaviest(
 }
 
 /**
- * The longest run of pairs in order; when it leaves out a line that cannot move (`fixed`, by b's index), the run that
+ * The longest run of pairs in order, and of several the one with the most of the lines `rather` left; when it leaves out a line that cannot move (`fixed`, by b's index), the run that
  * keeps the most such lines, and the most others beside them, unless that moves more than AROUND lines more.
  */
 export function spineOf(
   pairs: readonly (readonly [number, number])[],
   fixed: (j: number) => boolean,
+  rather: (j: number) => boolean = () => false,
 ): [number, number][] {
-  const plain = increasing(pairs);
+  const first = increasing(pairs);
+  const has = new Set(first.map(([, j]) => j));
+  const light = (k: number): number => (rather(pairs[k]?.[1] ?? -1) ? 1 + 1 / (pairs.length + 1) : 1);
+  const plain = pairs.every(([, j]) => has.has(j) || !rather(j)) ? first : heaviest(pairs, light);
   const on = new Set(plain.map(([, j]) => j));
   if (pairs.every(([, j]) => on.has(j) || !fixed(j))) return plain;
-  const heavy = heaviest(pairs, (k) => (fixed(pairs[k]?.[1] ?? -1) ? pairs.length + 1 : 1));
+  const heavy = heaviest(pairs, (k) => (fixed(pairs[k]?.[1] ?? -1) ? pairs.length + 1 : light(k)));
   return plain.length - heavy.length <= AROUND ? heavy : plain;
 }

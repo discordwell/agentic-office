@@ -6,13 +6,14 @@ import type { AnchorId } from "@agentic-office/types";
 import type { Anchored, BaseEntry, BaseView } from "./base.ts";
 import { FACTS } from "./block.ts";
 import { lineText } from "./line.ts";
-import { goesAsIs, stoodOn, underIt, wayThere } from "./moved-as-is.ts";
+import { asItStands, goesAsIs, stoodOn, underIt, wayThere } from "./moved-as-is.ts";
 import { goesWhole } from "./moved-line.ts";
 import { heldByPending, heldByReject, type Unmoved } from "./moved-pending.ts";
 import { problem } from "./problems.ts";
 import { isNested } from "./nested.ts";
 import type { Entry, Seq, Sink } from "./seq.ts";
 import { moreThanWords } from "./rows-leave.ts";
+import { rowSpot } from "./row-moved.ts";
 import { notWritten, rowsAside } from "./rows-order.ts";
 import { spineOf } from "./spine.ts";
 import { movedTables } from "./table-moved.ts";
@@ -132,7 +133,8 @@ function unmoved(view: BaseView, seq: Seq, k: number, e: Entry, b: BaseEntry): U
     const more = notWritten(view, e);
     if (more.length === 0) return heldByReject(view, seq, b);
     const why = `it holds ${more.join(" and ")}, which a row written anew cannot hold`;
-    return { why, or: "and move the rows around it instead", instead: null };
+    const or = view.tracked === true ? "or save the move in a save without --track" : "and move the rows around it instead";
+    return { why, or, instead: null };
   }
   // A row that goes to another table, or a new one, is a new row there.
   if (b.block.kind === "row" && e.line.kind === "row" && !isNested(e)) {
@@ -217,17 +219,34 @@ export function checkSpine(view: BaseView, seq: Seq, out: Sink): void {
     ),
   );
   // A line that cannot move, such as one that holds a note mark, which no new line can hold, or the section break under
-  // it, which no save moves: the spine keeps it if it can, and the lines around it move.
+  // it, which no save moves, or a table of contents: the spine keeps it if it can, and the lines around it move.
+  const stays = (k: number): boolean => {
+    const b = seq.entries[k]?.base?.block;
+    if (b?.kind === "opaque") return view.base.standsOn?.has(b.anchor) !== true;
+    if (b?.kind === "section_mark") return true;
+    return b !== undefined && "text" in b && b.scope === "body" && (breaks.get(b.ordinal) ?? -1) > k;
+  };
   const fixed = (k: number): boolean => {
     const e = seq.entries[k];
     const b = e?.base?.block;
-    if (e?.base !== null && e?.base !== undefined && (view.went?.size ?? 0) > 0) return view.went?.has(e.base.anchor) !== true;
+    if (stays(k)) return true;
     if (b === undefined || !("text" in b) || b.inCell !== null || e?.line.kind !== "block")
       return false;
-    const holds = b.scope === "body" && (breaks.get(b.ordinal) ?? -1) > k;
-    return holds || rebuildable(view, e) !== null;
+    return rebuildable(view, e) !== null;
   };
-  const spine = new Set(spineOf(pairs, fixed).map(([, k]) => k));
+  // Of two ways as short, the one that leaves a line with somebody's undecided change where it is.
+  const held = (k: number): boolean => {
+    const e = seq.entries[k];
+    return e?.base != null && e.line.kind === "block" && heldByPending(view, seq, e, e.base) !== null;
+  };
+  const by = (rule: (k: number) => boolean): Set<number> => new Set(spineOf(pairs, rule, held).map(([, k]) => k));
+  const parts = (on: ReadonlySet<number>, rule: (k: number) => boolean): boolean => pairs.some(([, k]) => rule(k) && !on.has(k));
+  // The lines known to have moved go, unless one of them cannot; and one that goes as it stands gives way to one that no
+  // save moves.
+  const { went } = view;
+  let spine = by((k) => stays(k) || went?.has(seq.entries[k]?.base?.anchor as AnchorId) !== true);
+  if (went === undefined || went.size === 0 || parts(spine, (k) => fixed(k) && asItStands(view, seq, k) === null)) spine = by(fixed);
+  if (parts(spine, stays)) spine = by(stays);
   const tables = movedTables(view, seq, spine);
   seq.entries.forEach((e, k) => {
     if (e.base === null || e.refused || spine.has(k) || e.relocated !== undefined) return;
@@ -247,6 +266,11 @@ export function checkSpine(view: BaseView, seq: Seq, out: Sink): void {
       return;
     }
     const b = e.base;
+    const spot = rowStays(seq, k, b) ? rowSpot(view, seq, spine, k) : null;
+    if (spot !== null) {
+      e.rowTo = spot;
+      return;
+    }
     // Direct, a paragraph with a picture goes there as it stands, not as a copy.
     if (view.tracked !== true && holdsObject(e.line) && goesAsIs(view, seq, k)) return;
     const no = unmoved(view, seq, k, e, b);

@@ -13,13 +13,13 @@ const edgeOf = remembering((name) => EDGE.exec(name));
 const CHANGED = new Set(["w:ins", "w:del", "w:moveFrom", "w:moveTo"]);
 const BLOCKS = new Set(["w:p", "w:tbl", "w:sdt"]);
 
-/** Whether all that starts in paragraph `p` ends in it, and none of it is in a pending change. */
-function closed(n: Named, p: number): boolean {
+/** Whether all that starts in element `p`, a paragraph or a row, ends in it, and none of it, but for `pending`, in a pending change. */
+export function closed(n: Named, p: number, pending = false): boolean {
   const open = new Set<string>();
   let fields = 0;
   for (let i = p + 1; i < (n.t.pair[p] ?? p); i++) {
     const name = n.name[i] ?? "";
-    if (CHANGED.has(name) || name === "w:sectPr") return false;
+    if ((!pending && CHANGED.has(name)) || name === "w:sectPr") return false;
     if (name === "w:fldChar") {
       const type = attr(n, i, "w", "fldCharType");
       fields += type === "begin" ? 1 : type === "end" ? -1 : 0;
@@ -34,9 +34,12 @@ function closed(n: Named, p: number): boolean {
   return open.size === 0 && fields === 0;
 }
 
-/** Whether `p` is a paragraph of the body `n` itself, not of a table or a control, in which all ends that starts there. */
-export const endsInItself = (n: Named, p: number): boolean =>
-  n.name[p] === "w:p" && n.name[n.t.parent[p] ?? -1] === "w:body" && closed(n, p);
+/** Whether element `el` is a paragraph of the body `n` itself, or a row of a table there, in which all ends that starts there. */
+export function endsInItself(n: Named, el: number): boolean {
+  const up = n.t.parent[el] ?? -1;
+  const stands = n.name[el] === "w:tr" ? n.name[up] === "w:tbl" && n.name[n.t.parent[up] ?? -1] === "w:body" : n.name[el] === "w:p" && n.name[up] === "w:body";
+  return stands && closed(n, el);
+}
 
 /** The body's next block after `el`, or -1. */
 function blockAfter(n: Named, el: number): number {

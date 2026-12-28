@@ -10,9 +10,10 @@ import type {
   FolderSwitches,
   LineAt,
 } from "@agentic-office/contracts/folder";
+import type { Steps } from "@agentic-office/contracts/turns";
 import type { AnchorId, Sha256 } from "@agentic-office/types";
 import { HEADER_FOOTER_FILE, NOTES_FILE } from "../parse/file.ts";
-import { joined, keptWith } from "../../../core/kept.ts";
+import { joined, keptSteps, keptWith } from "../../../core/kept.ts";
 import { numberedComments } from "./attach.ts";
 import { bodyUnits, nestedTables, type Unit } from "./body.ts";
 import { censusOf, markerDefaults } from "./census.ts";
@@ -116,12 +117,15 @@ interface Drawn {
   readonly parts: ReturnType<typeof renderHeaderFooter> | ReturnType<typeof noParts>;
 }
 /** By the source's blocks, which are made with it. */
-const drawnBy = keptWith<Drawn>();
+const drawnBy = keptSteps<Drawn>();
 
-function drawn(source: FolderSource, sw: FolderSwitches): Drawn {
+function* drawn(source: FolderSource, sw: FolderSwitches): Steps<Drawn> {
   const src = voiced(source, sw);
-  const faces = src.faces === undefined ? null : facesOf(src.stretches);
+  const faces = src.faces === undefined ? null : yield* facesOf(src.stretches);
+  yield;
   const ctx = contextOf(src, faces);
+  const units = yield* bodyUnits(src.stretches.flatMap((stretch, k) => (stretch.scope === "body" ? [{ stretch, faces: faces?.each[k] ?? [] }] : [])), ctx);
+  yield;
   const beside = src.stretches.flatMap((s) => (s.scope === "body" ? [] : s.blocks));
   const counts = noteCounts(beside);
   const hasNotes = counts.footnotes + counts.endnotes > 0;
@@ -129,7 +133,7 @@ function drawn(source: FolderSource, sw: FolderSwitches): Drawn {
   return {
     src,
     ctx,
-    units: bodyUnits(src.stretches.flatMap((stretch, k) => (stretch.scope === "body" ? [{ stretch, faces: faces?.each[k] ?? [] }] : [])), ctx),
+    units,
     counts,
     notes: hasNotes ? renderNotes(beside, ctx) : null,
     parts: hasParts ? renderHeaderFooter(beside, src.placement, ctx, sw.everyLine === true) : noParts(src, sw),
@@ -186,17 +190,18 @@ function placed(body: readonly BodyFile[], src: FolderSource, ctx: LineContext, 
  * The folder's files in the order README.md names them, and the base: every block with the line that shows it. A
  * rendering later in a turn passes the turn's `layout`, so the body keeps its files (split.ts splitOf).
  */
-export function renderFolder(
+export function* renderFolder(
   source: FolderSource,
   view: ViewContext,
   sw: FolderSwitches,
   layout?: Layout,
-): { readonly files: readonly FolderFile[]; readonly base: FolderBase } {
-  const { src, ctx, units, counts, notes, parts } = drawnBy(source.blocks, [sw.voice, sw.expressible, sw.notes, sw.everyLine, source.partsOpen], () => drawn(source, sw));
+): Steps<{ readonly files: readonly FolderFile[]; readonly base: FolderBase }> {
+  const { src, ctx, units, counts, notes, parts } = yield* drawnBy(source.blocks, [sw.voice, sw.expressible, sw.notes, sw.everyLine, source.partsOpen], () => drawn(source, sw));
   const faced = ctx.faces !== undefined;
   const hasNotes = notes !== null;
   const body = splitOf(units, { chars: sw.fileChars, lines: FILE_LINES }, layout);
   const { blocks, at, texts } = placedBy(units, body.flatMap((f) => [f.path, f.units.length]), () => placed(body, src, ctx, notes, parts));
+  yield;
   const props = propertiesShown(src, sw);
   const readme = sw.readme === false ? null : renderReadme({
     view,
@@ -229,6 +234,7 @@ export function renderFolder(
     ),
     faces: faced ? { shown: facesShown(src.blocks, ctx) } : undefined,
   });
+  yield;
   const stylesFacts = {
     stretches: src.stretches,
     at,
@@ -242,6 +248,7 @@ export function renderFolder(
     ...props,
   };
   const { styles, unseen } = stylesBy(at, [src, sw.voice, sw.expressible], () => ({ styles: renderStyles(stylesFacts), unseen: unseenRows(stylesFacts) }));
+  yield;
   const files = [
     ...(readme === null ? [] : [file("README.md", readme, why("README.md"))]),
     ...texts.map((f) => file(f.path, f.text, null)),

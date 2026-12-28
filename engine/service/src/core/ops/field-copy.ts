@@ -128,7 +128,7 @@ function copiesIn(story: Story, wdoc: WDoc): ReadonlyMap<string, string> {
   const led = new Map<string, string | null>();
   const several = new Set<string>();
   const notes = [...wdoc.noteNumbers].join();
-  for (const { token, to, xml } of shownByRun(story.blocks, [], [notes], (from, end) => shownIn(story.blocks.slice(from, end), story.named, wdoc)).flat()) {
+  for (const { token, to, xml } of [...shownByRun(story.blocks, [], [notes], (from, end) => shownIn(story.blocks.slice(from, end), story.named, wdoc))].flat()) {
     if (led.has(token) && led.get(token) !== to) several.add(token);
     led.set(token, to);
     if (xml !== null && !copies.has(token)) copies.set(token, xml);

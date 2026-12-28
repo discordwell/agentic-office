@@ -72,8 +72,16 @@ function categoryItems(t: XmlTokens, read: ChartRead): ChartTextItem[] {
   });
 }
 
-/** The chart's words in the view's order. */
-export function chartTextItems(t: XmlTokens, read: ChartRead): ChartTextItem[] {
+const ITEMS = new WeakMap<ChartRead, readonly ChartTextItem[]>();
+
+/** The chart's words in the view's order, looked for once in what was read of it. */
+export function chartTextItems(t: XmlTokens, read: ChartRead): readonly ChartTextItem[] {
+  const items = ITEMS.get(read) ?? itemsAnew(t, read);
+  ITEMS.set(read, items);
+  return items;
+}
+
+function itemsAnew(t: XmlTokens, read: ChartRead): ChartTextItem[] {
   const out: ChartTextItem[] = [];
   const put = (place: string, x: ChartText | null): void => {
     const write = x === null ? null : writeOf(t, x);

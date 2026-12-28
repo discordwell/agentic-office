@@ -1,6 +1,6 @@
 // A FieldPlan written: each place of the field by the writer of its kind (constructs/write-fill.ts, write-older.ts,
 // write-check.ts), and what each block that shows one then reads, worked out from its pieces with the new values in them.
-import type { AnchorId, OpId } from "@agentic-office/types";
+import type { AnchorId, OpId, PartName } from "@agentic-office/types";
 import type { ConstructState } from "../constructs/host.ts";
 import type { ConstructPlan } from "../constructs/resolve.ts";
 import { tickSplices } from "../constructs/write-check.ts";
@@ -61,7 +61,7 @@ function blocksWith(blocks: readonly WBlock[], now: Values): WBlock[] {
 const BEFORE_FLAG = ["w:rPr", "w:alias", "w:tag", "w:id", "w:lock", "w:placeholder", "w:temporary"];
 
 /** The flag that the words of a control are its hint and none of a person's. */
-function hintFlag(n: Named, props: ControlProps, w: W): XmlSplice {
+export function hintFlag(n: Named, props: ControlProps, w: W): XmlSplice {
   const last = Math.max(...BEFORE_FLAG.map((name) => child(n, props.pr, name)));
   const at = last < 0 ? (n.t.start[props.pr + 1] ?? 0) : elementRange(n.t, last).to;
   return { from: at, to: at, text: `<${w.el("showingPlcHdr")}/>` };
@@ -132,7 +132,7 @@ function splicesOf(s: ConstructState, item: FieldItem, plan: FieldPlan): { reado
 }
 
 export function writeField(s: ConstructState, plan: FieldPlan): void {
-  if (plan.data !== null) s.propertyEdit(plan.data.part, plan.data.splice);
+  for (const splice of plan.data?.splices ?? []) s.propertyEdit(plan.data?.part as PartName, splice);
   for (const { field, items } of plan.filled)
     for (const item of items) {
       const { splices, at, shows } = splicesOf(s, item, plan);

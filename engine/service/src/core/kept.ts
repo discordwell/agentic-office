@@ -1,5 +1,6 @@
 // What is worked out of a block, kept with it. A document is a value, and so is each part of it: a block no write
 // touched is the same object in every draft, and what is made of it by the same things is the same again.
+import type { Steps } from "@agentic-office/contracts/turns";
 
 /**
  * For each object, what `make` last made of it, given again while all it was made by is the same. `by` names everything
@@ -84,29 +85,47 @@ export function cutter<B extends object>(): (blocks: readonly B[], begins?: (at:
 }
 const runsOf = cutter<object>();
 
-type ByRun<T> = (blocks: readonly object[], beside: readonly (readonly unknown[])[], by: readonly unknown[], make: (from: number, to: number) => T) => readonly T[];
+type ByRun<T> = (blocks: readonly object[], beside: readonly (readonly unknown[])[], by: readonly unknown[], make: (from: number, to: number) => T) => Generator<T>;
 
 function overRuns<T>(placed: boolean): ByRun<T> {
   const kept = keptWith<T>();
-  return (blocks, beside, by, make) => {
+  return function* (blocks, beside, by, make) {
     let next = 0;
-    return runsOf(blocks).map((run) => {
+    for (const run of runsOf(blocks)) {
       const [from, to] = [next, next + run.length];
       next = to;
       const own = beside.length === 0 && !placed ? by : [...by, ...(placed ? [from] : []), ...beside.flatMap((xs) => xs.slice(from, to))];
-      return kept(run, own, () => make(from, to));
-    });
+      yield kept(run, own, () => make(from, to));
+    }
   };
 }
 
 /**
- * What `make` makes of each run of the blocks, in their order: of those from `from` to `to`, with what stands at the same
- * places in each list of `beside`. As in keptWith, `by` names everything else it reads. What it makes names no block by
- * its place, which a block put in before it changes.
+ * What `make` makes of each run of the blocks, one by one in their order: of those from `from` to `to`, with what stands
+ * at the same places in each list of `beside`. As in keptWith, `by` names everything else it reads. What it makes names
+ * no block by its place, which a block put in before it changes.
  */
 export const keptByRun = <T>(): ByRun<T> => overRuns(false);
 /** keptByRun, for what names blocks by their places. */
 export const keptInPlace = <T>(): ByRun<T> => overRuns(true);
+
+/** As keptWith, where `make` works in steps. Of two calls that make it side by side, both have what the first one made. */
+export function keptSteps<T>(): (of: object, by: readonly unknown[], make: () => Steps<T>) => Steps<T> {
+  const kept = new WeakMap<object, { readonly by: readonly unknown[]; readonly made: T }>();
+  const held = (of: object, by: readonly unknown[]): { readonly made: T } | undefined => {
+    const had = kept.get(of);
+    return had !== undefined && had.by.length === by.length && had.by.every((x, k) => Object.is(x, by[k])) ? had : undefined;
+  };
+  return function* (of, by, make) {
+    const had = held(of, by);
+    if (had !== undefined) return had.made;
+    const made = yield* make();
+    const first = held(of, by);
+    if (first !== undefined) return first.made;
+    kept.set(of, { by, made });
+    return made;
+  };
+}
 
 /** A map put together of parts, with those it was last put together of whole. */
 interface Whole {
@@ -200,7 +219,7 @@ export function placesByRun<B extends object>(is: (block: B) => boolean): (block
   const runs = keptByRun<{ readonly size: number; readonly at: readonly number[] }>();
   return (blocks) => {
     let from = 0;
-    return runs(blocks, [], [], (a, b) => ({ size: b - a, at: blocks.slice(a, b).flatMap((x, k) => (is(x) ? [k] : [])) })).flatMap(({ size, at }) => {
+    return [...runs(blocks, [], [], (a, b) => ({ size: b - a, at: blocks.slice(a, b).flatMap((x, k) => (is(x) ? [k] : [])) }))].flatMap(({ size, at }) => {
       const start = from;
       from += size;
       return at.map((k) => start + k);

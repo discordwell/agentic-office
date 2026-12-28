@@ -1,6 +1,7 @@
 // A Word file's bytes opened, or why they are not, and the facts of the file.
 import { randomBytes } from "node:crypto";
 import type { OpenDocument, PackageRefusal } from "@agentic-office/contracts";
+import { inTurns } from "@agentic-office/contracts/turns";
 import type { FileId } from "@agentic-office/files";
 import { newId, type Entropy } from "@agentic-office/ids";
 import { tracksChanges } from "@agentic-office/service/ao";
@@ -11,7 +12,7 @@ import {
   firstPageSections,
   mainDocumentPart,
   namedPart,
-  openPackage,
+  openSteps,
   packageParts,
   protectionOf,
   related,
@@ -19,6 +20,7 @@ import {
   sectionProps,
   setupOf,
   viewOf,
+  viewSteps,
 } from "@agentic-office/service/core";
 import type { Layout } from "./layout.ts";
 import { holdsMacros, isSigned } from "./kept.ts";
@@ -49,7 +51,7 @@ export type Opened =
   | { readonly ok: true; readonly file: WordFile }
   | { readonly ok: false; readonly refused: Refusal };
 
-export function openedFile(bytes: Uint8Array): Opened {
+export async function openedFile(bytes: Uint8Array): Promise<Opened> {
   const open = openFile(bytes);
   return open.held("word file", () => openedAnew(open));
 }
@@ -62,14 +64,17 @@ const wordFile = (open: OpenFile, doc: OpenDocument): WordFile => {
 /** Holds a file that a call wrote open, as the document it was written from. */
 export function holdFile(bytes: Uint8Array, doc: OpenDocument): OpenFile {
   const open = openFile(bytes);
-  open.held("word file", (): Opened => ({ ok: true, file: wordFile(open, doc) }));
+  open.held("word file", async (): Promise<Opened> => ({ ok: true, file: wordFile(open, doc) }));
   return open;
 }
 
-function openedAnew(open: OpenFile): Opened {
+async function openedAnew(open: OpenFile): Promise<Opened> {
   const { bytes } = open;
-  const read = openPackage(bytes, DEFAULT_LIMITS);
-  if (read.ok) return { ok: true, file: wordFile(open, read.doc) };
+  const read = await inTurns(openSteps(bytes, DEFAULT_LIMITS));
+  if (read.ok) {
+    await inTurns(viewSteps(read.doc));
+    return { ok: true, file: wordFile(open, read.doc) };
+  }
   const { reason, detail } = read.refusal;
   const refused = (code: string, said: string): Opened => ({ ok: false, refused: { edit: null, code, said } });
   if (reason === "encrypted") return refused("encrypted", "The file is encrypted: only its password opens it.");

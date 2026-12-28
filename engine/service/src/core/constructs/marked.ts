@@ -49,7 +49,7 @@ const slotsAmong = (blocks: readonly ViewBlock[]): readonly LanguageSlot[] => {
 /** The slots the document's text uses: Latin always, the East Asian and the complex-script one where it holds such. */
 export const slotsInUse = (view: DocView): readonly LanguageSlot[] =>
   slotsIn(view, [], () => {
-    const used = view.stories.flatMap((s) => slotsByRun(s.blocks, [], [], (from, to) => slotsAmong(s.blocks.slice(from, to))).flat());
+    const used = view.stories.flatMap((s) => [...slotsByRun(s.blocks, [], [], (from, to) => slotsAmong(s.blocks.slice(from, to)))].flat());
     return LANGUAGE_SLOTS.filter((s) => s === "val" || used.includes(s));
   });
 
@@ -94,7 +94,7 @@ function blocksOf({ blocks }: StoryView): (para: number) => number | undefined {
     });
     return out;
   });
-  const [text, other] = [joined(texts), others.filter((o) => o.size > 0)];
+  const [text, other] = [joined([...texts]), [...others].filter((o) => o.size > 0)];
   return (para) => text.get(para) ?? other.find((o) => o.has(para))?.get(para);
 }
 const blocksBy = keptInPlace<ReadonlyMap<number, number>>();

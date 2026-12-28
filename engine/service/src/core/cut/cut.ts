@@ -1,7 +1,8 @@
-// A small Word file of some lines of a long one: whole paragraphs, rows, tables and controls, as they look and read there.
+// A small Word file of some lines of a long one: whole paragraphs, tables and controls, as they look and read there.
 // Their markup stays as it is, and so do the ids by which it names a list, a note, a comment, a picture or a link, so that
 // a block of the cut can stand for the one in the long file. The parts that serve the whole file keep what the lines reach.
 import type { OpenDocument, PackageRefusal } from "@agentic-office/contracts";
+import { atOnce, type Steps } from "@agentic-office/contracts/turns";
 import type { PartName, StoryScope } from "@agentic-office/types";
 import { markupAt } from "../constructs/xml.ts";
 import { PartPlan } from "../deck-write/parts.ts";
@@ -10,7 +11,7 @@ import { namedXml } from "../join/parts.ts";
 import { first, placed, Source, type Item } from "../join/source.ts";
 import { asDocument } from "../join/stays.ts";
 import { packagePart, partKey, relationshipsOf, savePackage, type Relationship } from "../opc/index.ts";
-import { viewOf, type CountedItem, type StoryView } from "../projection/index.ts";
+import { viewSteps, type CountedItem, type StoryView } from "../projection/index.ts";
 import { PPR_ORDER } from "../revisions/write/para.ts";
 import { styleParaProps, type StyleSheet } from "../styles/index.ts";
 import { attr, child, children, namedPart, relTypeIs, wVal, type Named, type Story } from "../wml/index.ts";
@@ -56,8 +57,11 @@ const NOTES = { fn: "w:footnoteReference", en: "w:endnoteReference" } as const;
 const isNotes = (scope: StoryScope): scope is "fn" | "en" => scope === "fn" || scope === "en";
 
 /** `counts`: what the paragraphs of the body count in their lists, by their element, where `doc` has not all of them. */
-export function cutDocument(doc: OpenDocument, asked: readonly Asked[], counts?: ReadonlyMap<number, CountedItem>): CutOutcome {
-  const view = viewOf(doc);
+export const cutDocument = (doc: OpenDocument, asked: readonly Asked[], counts?: ReadonlyMap<number, CountedItem>): CutOutcome => atOnce(cutSteps(doc, asked, counts));
+
+/** As cutDocument, in steps. */
+export function* cutSteps(doc: OpenDocument, asked: readonly Asked[], counts?: ReadonlyMap<number, CountedItem>): Steps<CutOutcome> {
+  const view = yield* viewSteps(doc);
   const { wdoc } = view;
   const stories = new Map(wdoc.stories.map((s) => [s.scope, s] as const));
   const blocksOf = (scope: StoryScope): StoryView | undefined => view.stories.find((s) => s.scope === scope);
@@ -93,7 +97,9 @@ export function cutDocument(doc: OpenDocument, asked: readonly Asked[], counts?:
   const asBody = { n: body.named, body: bodyOf(body.named), elements: elementsOf(inBody), rels, settings };
   const sections = new CutSections({ ...asBody, heads: new Set(heads.map((h) => partKey(h.story.part))) }, source);
   const own = new CutStory(body.named, bodyOf(body.named), source, inBody);
+  yield;
   const last = sections.write(own);
+  yield;
   written(body, bodyOf(body.named), `${own.text()}${last}`, own.placed);
   // What a later section shows in the place of a header asked for comes whole.
   const stand = wdoc.stories.flatMap((story) => {
@@ -108,6 +114,7 @@ export function cutDocument(doc: OpenDocument, asked: readonly Asked[], counts?:
     written(story, story.named.t.root, head.text(), head.placed);
   }
 
+  yield;
   // The notes and the comments the lines have, each part as it is without the others.
   const made = new Map([...texts].map(([name, text]) => [name, namedXml(text)] as const));
   const partly = (name: PartName, n: Named, keep: (c: number) => boolean, more: readonly XmlSplice[] = []): void => {
@@ -145,6 +152,7 @@ export function cutDocument(doc: OpenDocument, asked: readonly Asked[], counts?:
     }
   }
 
+  yield;
   // What the lines reach of the parts that serve the whole file.
   const part = (kind: (typeof SERVE)[number]): { readonly name: PartName; readonly n: Named } | null => {
     const name = rels.find((r) => relTypeIs(r.type, kind))?.part ?? null;
@@ -169,6 +177,7 @@ export function cutDocument(doc: OpenDocument, asked: readonly Asked[], counts?:
     if (name !== null && text !== settings.t.source) texts.set(name, text);
   }
 
+  yield;
   // Only what the small file names, or is served by, stays related; what nothing leads to any more goes.
   const bound = boundData(doc, [...made.values()]);
   const serves = (r: Relationship): boolean =>
@@ -187,7 +196,9 @@ export function cutDocument(doc: OpenDocument, asked: readonly Asked[], counts?:
     if (n !== null && r.part !== null && n.name.some((x) => TITLES.test(x))) texts.set(r.part, without(n, (c) => !TITLES.test(n.name[c] ?? "")));
   }
   for (const [name, text] of texts) if (packagePart(doc, name) !== undefined) plan.reshape(name, () => text);
+  yield;
   const reduced = plan.build(true);
+  yield;
   const built = reduced.ok ? asDocument(reduced.doc) : reduced;
   if (!built.ok) return built;
   const beside = [...Map.groupBy(places, (p) => p.part)].flatMap(([name, own]) => {

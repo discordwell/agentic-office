@@ -6,6 +6,7 @@
 // by its place among the captions (caption-refs.ts). The other operations on those words name them as they stand then.
 import type { FolderChange, FolderLine, LineAt } from "@agentic-office/contracts/folder";
 import { refShown, wordPlaces } from "@agentic-office/contracts/marks";
+import type { Steps } from "@agentic-office/contracts/turns";
 import type { AnchorId, DocOp, MarkSpan, NewBlock, SetRef } from "@agentic-office/types";
 import { occurrences } from "../../../core/projection/span.ts";
 import { keptWith } from "../../../core/kept.ts";
@@ -32,7 +33,7 @@ export interface RefFacts {
   readonly captions: CaptionFacts;
 }
 
-export function refFacts(view: BaseView, now: ReadonlyMap<string, readonly FolderLine[]>): RefFacts {
+export function* refFacts(view: BaseView, now: ReadonlyMap<string, readonly FolderLine[]>): Steps<RefFacts> {
   const retyped = new Set<string>();
   for (const line of [...now].flatMap(([path, lines]) => (asItWas(view, path, lines) ? [] : lines))) {
     const was = line.kind === "attach" || line.anchor === "new" ? undefined : view.entries.get(line.anchor);
@@ -41,7 +42,10 @@ export function refFacts(view: BaseView, now: ReadonlyMap<string, readonly Folde
     if (had.length !== has.length) continue;
     for (const t of had) if (count(has, t) < count(had, t)) retyped.add(t);
   }
-  return { copies: new Set(view.base.copies ?? []), retyped, plain: plainOf(view.base, [], () => plainFacts(view.base)), captions: captionFacts(view, now) };
+  yield;
+  const plain = plainOf(view.base, [], () => plainFacts(view.base));
+  yield;
+  return { copies: new Set(view.base.copies ?? []), retyped, plain, captions: captionFacts(view, now) };
 }
 
 /** A text with its new references as words. */

@@ -3,6 +3,7 @@
 // parted from what its cells hold, nor a paragraph from the objects that stand in it.
 import type { InlineToken, Mark, ProjectedBlock, RunLook, TextBlock } from "@agentic-office/contracts";
 import { heightWord, type EquationPart, type Script } from "@agentic-office/contracts/marks";
+import type { Steps } from "@agentic-office/contracts/turns";
 import type { AnchorId, StoryScope } from "@agentic-office/types";
 import {
   attr,
@@ -62,7 +63,7 @@ export interface Stretch {
   readonly rowKeeps: Marked;
   readonly bookmarked: Marked;
   readonly styleListed: Marked;
-  /** The body's own paragraphs in which all ends that starts there (core/ops/paragraph-move.ts). */
+  /** The body's own paragraphs, and the rows of its tables that no cell joins to others, in which all ends that starts there (core/ops/paragraph-move.ts). */
   readonly whole: Marked;
   /** The captions that do not keep with what follows, each with whether that is a table; null at the stretch's end. */
   readonly captions: readonly (readonly [AnchorId, boolean | null])[];
@@ -150,12 +151,16 @@ const spaceOf = (t: WTable): SharedSpace => spaceBy(t, [], () => sharedSpace(t))
 
 const stretchBy = keptWith<Stretch>();
 /** The story's stretches. `looks`: the look of each paragraph style, by its name; `kept`: null where two styles have one name. */
-export const readStretches = (o: Reading, looks: ReadonlyMap<string, StyleLook>, kept: object | null): Stretch[] =>
-  [...overStretches(o)].map((run) => {
+export function* readStretches(o: Reading, looks: ReadonlyMap<string, StyleLook>, kept: object | null): Steps<Stretch[]> {
+  const out: Stretch[] = [];
+  for (const run of overStretches(o)) {
+    yield;
     const spaces = [...tablesIn(run.sources)].map((t) => JSON.stringify(spaceOf(t)));
     const by = [o.scope, o.withFaces, o.metric, o.wdoc.sheet, o.wdoc.numbering, o.notes, o.scripts.join(), markAuthors(run, o.named).map((a) => a === o.author).join(), kept, ...spaces, ...run.elements];
-    return stretchBy(run.blocks, by, () => readStretch(o, looks, run));
-  });
+    out.push(stretchBy(run.blocks, by, () => readStretch(o, looks, run)));
+  }
+  return out;
+}
 
 function readStretch(o: Reading, looks: ReadonlyMap<string, StyleLook>, { blocks, sources }: Run): Stretch {
   const { named, withFaces, wdoc } = o;
@@ -194,6 +199,7 @@ function readStretch(o: Reading, looks: ReadonlyMap<string, StyleLook>, { blocks
     }
     if (b.kind === "row" && source?.k === "row") {
       if (keeps(source.row)) out.rowKeeps.set(b.anchor, true);
+      if (o.scope === "body" && named !== undefined && endsInItself(named, source.row.at) && source.row.cells.every((c) => c.vmerge === null)) out.whole.set(b.anchor, true);
       if (source.row.height !== null) out.rowHeights.set(b.anchor, heightWord(source.row.height, o.metric));
       // A row's grid names its cells in the order its w:tr holds them (projection/table-view.ts).
       if (withFaces && named !== undefined)

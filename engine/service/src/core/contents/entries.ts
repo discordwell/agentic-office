@@ -24,7 +24,7 @@ export interface Entry {
   readonly words: string;
   /** Its page number; "" for an entry that shows none. */
   readonly page: string;
-  /** The paragraph it stands for, by its token, and the block of the body that shows it. */
+  /** The paragraph it stands for, by its token, and the block of the body it stands in. */
   readonly heading: number;
   readonly block: number;
 }
@@ -63,7 +63,7 @@ function listedAt(runs: readonly Levelled[], held: ContentsHeld): AtLevel[] {
 }
 
 /**
- * The entries `f` should show, from the body's blocks. `pages`: each block's page as its number reads (pages.ts),
+ * The entries `f` should show, from the body's blocks. `pages`: the page of a heading as its number reads (pages.ts),
  * which a layout gave where `laid`. The counts say which entries no layout checks: always those held in a control
  * or in a numbering not written; with a layout, also those on no page drawn. `held`: what the table held before the
  * save, which it goes on holding.
@@ -72,7 +72,7 @@ export function wantedEntries(
   f: TocField,
   sheet: StyleSheet,
   blocks: readonly ViewBlock[],
-  pages: readonly (string | null | undefined)[],
+  pages: (heading: Candidate) => string | null | undefined,
   laid: boolean,
   held: ContentsHeld = NOTHING_HELD,
 ): Wanted {
@@ -92,11 +92,12 @@ export function wantedEntries(
   let inControl = 0;
   let unnumbered = 0;
   const out = listed.map(({ c, text, level, label }, k): Entry => {
-    const given = laid ? pages[c.block] : undefined;
+    const numbered = pages(c);
+    const given = laid ? numbered : undefined;
     const checked = typeof given === "string" && !c.held;
     const bare = inRange(f.switches.noPages, level);
     if (!bare && c.held) inControl++;
-    else if (!bare && !checked && (laid || pages[c.block] === null)) unnumbered++;
+    else if (!bare && !checked && (laid || numbered === null)) unnumbered++;
     const page = bare ? "" : typeof given === "string" ? given : (kept[k] ?? "");
     return { level, words: parted(f.entries, level, label, text, held.starts), page, heading: c.para.at, block: c.block };
   });
@@ -142,11 +143,10 @@ function contentsOf(
   const blocks = view.stories.find((s) => s.scope === "body")?.blocks ?? [];
   if (story === undefined) return [];
   const sheet = view.wdoc.sheet;
-  const pages = blocks.map(() => undefined);
   const fields = contentsIn(story, sheet, blocks);
   return fields.map((f) => {
     const held = heldFor(before, f, fields);
-    return { f, held, entries: wantedEntries(f, sheet, blocks, pages, false, held).entries };
+    return { f, held, entries: wantedEntries(f, sheet, blocks, () => undefined, false, held).entries };
   });
 }
 
@@ -270,7 +270,7 @@ export interface ContentsList {
   readonly at: number;
   /** Why no save brings it up to date; null where one does. */
   readonly left: string | null;
-  /** The paragraphs whose pages its entries show, by their tokens, each with the block of the body that shows it. */
+  /** The paragraphs whose pages its entries show, by their tokens, each with the block of the body it stands in. */
   readonly paged: readonly { readonly at: number; readonly block: number }[];
 }
 
@@ -281,6 +281,10 @@ export const contentsLists = (doc: OpenDocument, before: readonly ContentsHeld[]
     left: f.unsupported ?? held.off,
     paged: entries.flatMap((e) => (inRange(f.switches.noPages, e.level) ? [] : [{ at: e.heading, block: e.block }])),
   }));
+
+/** What each list of the body shows, by where its field begins: the words of its entries, and their page numbers, "" for none. */
+export const contentsShow = (doc: OpenDocument): { readonly at: number; readonly entries: readonly { readonly words: string; readonly page: string }[] }[] =>
+  contentsNow(doc).map(({ f }) => ({ at: f.begin, entries: f.entries.map((e) => ({ words: words(e.words), page: e.page })) }));
 
 /** `doc` whose lists that begin at these tokens no more ask Word to bring them up to date on opening (w:dirty). */
 export function contentsSettled(doc: OpenDocument, at: readonly number[]): OpenDocument {

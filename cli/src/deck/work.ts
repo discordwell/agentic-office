@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { readJson, writeJson, type Paths } from "@agentic-office/host/state";
 import { seedOf } from "../look.ts";
-import type { StillFault } from "../still-faults.ts";
+import type { StillFault } from "@agentic-office/service/ao/found";
 import { deckSaid, DeckSaidSchema, type DeckSaid } from "./deck-said.ts";
 import type { DeckBase } from "@agentic-office/deck/folder";
 import { readBase } from "./on-disk.ts";

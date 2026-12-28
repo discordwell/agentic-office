@@ -4,63 +4,30 @@ import type { PartName } from "@agentic-office/types";
 import {
   atomsIn,
   attr,
-  attributesOf,
   authored,
   child,
-  childElements,
   children,
   decideWhole,
-  decodeAttribute,
   elementRange,
-  escapeAttribute,
-  localName,
   mainDocumentPart,
   namedPart,
-  packageParts,
-  partKey,
-  partXml,
-  PartPlan,
   readDocument,
   related,
   relationshipsOf,
-  replaceParts,
   savePackage,
   spliceXml,
   styledProps,
-  tagName,
   toggleOn,
-  usedParts,
   wVal,
   type Named,
   type PartEdit,
   type XmlSplice,
 } from "@agentic-office/service/core";
-import { PATH_VALUE, strayData } from "../check/office.ts";
 import { hiddenEquations, hiddenRows, hiddenRuns } from "../check/word.ts";
-import type { CleanCopy } from "./types.ts";
-
-interface Asked {
-  readonly changes: CleanCopy["changes"];
-  readonly keep: ReadonlySet<"comments" | "names" | "hidden">;
-  readonly author: string | null;
-  readonly now: Date;
-}
+import { chartBooksBare } from "./copy-charts.ts";
+import { namesBare, planned, replaced, withoutStrays, type Asked, type Cleaned } from "./copy-office.ts";
 
 const gone = (n: Named, el: number): XmlSplice => ({ ...elementRange(n.t, el), text: "" });
-
-function replaced(doc: OpenDocument, edits: readonly PartEdit[]): OpenDocument {
-  if (edits.length === 0) return doc;
-  const r = replaceParts(doc, edits);
-  if (!r.ok) throw new Error(`the copy's parts do not read: ${r.refusal.detail}`);
-  return r.doc;
-}
-function planned(doc: OpenDocument, plan: (p: PartPlan) => void): OpenDocument {
-  const p = new PartPlan(doc);
-  plan(p);
-  const r = p.build();
-  if (!r.ok) throw new Error(`the copy's parts do not read: ${r.refusal.detail}`);
-  return r.doc;
-}
 
 /** Each part that holds text, with the splices `of` finds in it made. */
 function inStories(doc: OpenDocument, of: (n: Named) => readonly XmlSplice[]): OpenDocument {
@@ -139,23 +106,6 @@ function withoutNotes(doc: OpenDocument, notes: ReadonlySet<string>): OpenDocume
   return notes.size === 0 ? doc : inStories(doc, (n) => children(n, n.t.root).filter((c) => notes.has(`${n.name[c] === "w:footnote" ? "fn" : n.name[c] === "w:endnote" ? "en" : ""} ${attr(n, c, "w", "id") ?? ""}`)).map((c) => gone(n, c)));
 }
 
-/** What the properties keep of who made the file, where, and how long it took. */
-const OF_THE_MAKER = new Set(["Manager", "Company", "Template", "TotalTime", "HyperlinkBase", "HLinks"]);
-/** What a mail program keeps in a file that was sent round, and a server in one that was shared from it. */
-const OF_THE_ROUND = /^(?:_(?:Author\w*|AdHocReviewCycleID|EmailSubject|PreviousAdHocReviewCycleID|ReviewingToolsShownOnce|NewReviewCycle|dlc_\w+)|SharedWith(?:Users|Details)|ContentTypeId)$/u;
-
-function propertiesBare(doc: OpenDocument): PartEdit[] {
-  return relationshipsOf(doc, null).flatMap((r): PartEdit[] => {
-    const kind = /\/(extended|custom)-properties$/u.exec(r.type)?.[1];
-    const read = r.part === null || kind === undefined ? undefined : partXml(doc, r.part);
-    if (r.part === null || read?.ok !== true) return [];
-    const t = read.xml.tokens;
-    const nameOf = (el: number): string => decodeAttribute(attributesOf(t, el).find((a) => localName(a.name) === "name")?.raw ?? "");
-    const goes = childElements(t, t.root).filter((el) => (kind === "extended" ? OF_THE_MAKER.has(localName(tagName(t, el))) : OF_THE_ROUND.test(nameOf(el))));
-    return goes.length === 0 ? [] : [{ part: r.part, text: spliceXml(t.source, goes.map((el) => ({ ...elementRange(t, el), text: "" }))) }];
-  });
-}
-
 /** The settings without the template's place and the mail merge's list, and without variables that no field shows. */
 function settingsBare(doc: OpenDocument): { readonly part: PartName; readonly n: Named; readonly cuts: readonly number[] } | null {
   const part = related(relationshipsOf(doc, mainDocumentPart(doc)), "settings");
@@ -167,51 +117,23 @@ function settingsBare(doc: OpenDocument): { readonly part: PartName; readonly n:
   return { part, n, cuts: [child(n, n.t.root, "w:attachedTemplate"), child(n, n.t.root, "w:mailMerge"), ...unshown].filter((el) => el >= 0) };
 }
 
-/** A picture's name that is the path it was put in from is its file's name alone. */
-function pathsBare(doc: OpenDocument): PartEdit[] {
-  return packageParts(doc).flatMap(({ name, xml }): PartEdit[] => {
-    if (xml === null || !name.startsWith("/word/") || name.endsWith(".rels")) return [];
-    const text = xml.text.replace(PATH_VALUE, (_, attribute: string, raw: string) => `${attribute}="${escapeAttribute(decodeAttribute(raw).split(/[\\/:]/u).at(-1) ?? "")}"`);
-    return text === xml.text ? [] : [{ part: name, text }];
-  });
-}
-
 function withoutNames(doc: OpenDocument, { author, now, changes, keep }: Asked): OpenDocument {
   const settings = settingsBare(doc);
-  const edits = [...propertiesBare(doc), ...(settings === null || settings.cuts.length === 0 ? [] : [{ part: settings.part, text: spliceXml(settings.n.t.source, settings.cuts.map((el) => gone(settings.n, el))) }])];
-  const bare = replaced(doc, edits);
-  const renamed = replaced(bare, pathsBare(bare));
+  const cuts = settings === null || settings.cuts.length === 0 ? [] : [{ part: settings.part, text: spliceXml(settings.n.t.source, settings.cuts.map((el) => gone(settings.n, el))) }];
+  const renamed = namesBare(replaced(doc, cuts));
   const main = mainDocumentPart(renamed);
   const cut = planned(renamed, (p) => {
     for (const r of relationshipsOf(renamed, main)) if (r.type.endsWith("/people") && changes !== "keep" && !keep.has("comments")) p.unrelate(main, r.id);
-    for (const d of strayData(renamed)) if (d.ofServer) p.unrelate(main, d.id);
     if (settings !== null) for (const r of relationshipsOf(renamed, settings.part)) if (/\/(?:attachedTemplate|mailMergeSource|mailMergeHeaderSource)$/u.test(r.type)) p.unrelate(settings.part, r.id);
   });
   return authored(cut, author, now);
 }
 
-/** The address of a link that nothing goes by any more. */
-const isStrayLink = (text: string, name: PartName, r: { readonly id: string; readonly type: string }): boolean => name.startsWith("/word/") && /\/(?:hyperlink|image)$/u.test(r.type) && !text.includes(`"${r.id}"`) && !text.includes(`'${r.id}'`);
-
-/** The file's parts that nothing in it shows, its preview picture and its signatures. */
-function withoutStrays(doc: OpenDocument): { readonly doc: OpenDocument; readonly signed: boolean } {
-  const used = usedParts(doc);
-  const own = relationshipsOf(doc, null);
-  const signed = own.some((r) => r.type.endsWith("/digital-signature/origin"));
-  const p = new PartPlan(doc);
-  for (const r of own) if (/\/(?:metadata\/thumbnail|digital-signature\/origin)$/u.test(r.type)) p.unrelate(null, r.id);
-  for (const { name, xml } of packageParts(doc))
-    if (!name.endsWith(".rels")) for (const r of relationshipsOf(doc, name)) if (r.part === null ? isStrayLink(xml?.text ?? "", name, r) : !used.has(partKey(r.part))) p.unrelate(name, r.id);
-  const made = p.build(true);
-  if (!made.ok) throw new Error(`the copy's parts do not read: ${made.refusal.detail}`);
-  return { doc: made.doc, signed };
-}
-
-export function cleanWord(given: OpenDocument, asked: Asked): { readonly bytes: Uint8Array; readonly signed: boolean } {
+export function cleanWord(given: OpenDocument, asked: Asked): Cleaned {
   let doc = asked.changes === "keep" ? given : decideWhole(given, asked.changes);
   if (!asked.keep.has("comments")) doc = withoutComments(doc);
   if (!asked.keep.has("hidden")) doc = withoutHidden(doc);
   if (!asked.keep.has("names")) doc = withoutNames(doc, asked);
-  const { doc: last, signed } = withoutStrays(doc);
+  const { doc: last, signed } = withoutStrays(chartBooksBare(doc, asked));
   return { bytes: savePackage(last), signed };
 }

@@ -2,13 +2,13 @@
 // by Word's id of them (pair.ts); a pair differs where its words, its look or its tracked changes do. For a file that
 // `change` gave back the list is the one `change` gave, but for which edit asked for what.
 import { DEFAULTS, keyOf, pairLines, styleLooks, turnsOf, turnsSaid, viewOf, type Item, type Look, type Turn } from "@agentic-office/service/core";
+import { giveWay } from "@agentic-office/contracts/turns";
 import { lineBefore, orderOf, toldChanges, type SaidChange } from "../changes.ts";
 import { commentChanges, commentPairs } from "../comments.ts";
 import { openedFile } from "../file.ts";
 import { placed, unsectioned, unworded, type Laid, type Layout } from "../layout.ts";
 import { lastPageRevisions, newRevisions } from "../revisions.ts";
-import { drawnOtherwise } from "../objects/drawn.ts";
-import { picturesOn } from "../objects/pictures.ts";
+import { drawingLines, drawnOtherwise } from "../objects/drawn.ts";
 import { linesOf } from "../session.ts";
 import type { Note, Pending, Refusal, Refused, Renamed, WordChange, WordCompared } from "../types.ts";
 import { among, lastPageChange, PAGE, stylesBeside, styleTurns, type StyleTurns } from "./beside.ts";
@@ -41,6 +41,16 @@ export function pairsOf(before: Layout, after: Layout, known: readonly (readonly
   kept.set(before, held);
   const pairs = held.get(after) ?? pairsIn(before, after, known, apart);
   held.set(after, pairs);
+  return pairs;
+}
+/** As pairsOf, for a call, which gives way before and after. */
+export async function paired(before: Layout, after: Layout): Promise<Pairs> {
+  for (const x of [before, after]) {
+    unitsOf(x);
+    await giveWay();
+  }
+  const pairs = pairsOf(before, after);
+  await giveWay();
   return pairs;
 }
 /** The pairs of two files that are held open, by the older one. */
@@ -184,7 +194,7 @@ export function changesBetween(before: Layout, after: Layout, all: Pairs, known:
   const habits = program === null ? NO_HABITS : habitsOf(found, before, after, pairs, program);
   // What the pictures and charts of a line show otherwise, whichever way the file writes them.
   const drawings = new Map<Laid, string>();
-  for (const l of picturesOn(after).keys()) {
+  for (const l of drawingLines(after)) {
     const old = was.get(l);
     const what = old === undefined ? null : drawnOtherwise(before, old, after, l);
     if (what !== null) drawings.set(l, what);
@@ -285,7 +295,7 @@ function ownKind(
 
 /** A file laid out as its lines. */
 export async function laidOut(file: Uint8Array): Promise<LaidOut> {
-  const opened = openedFile(file);
+  const opened = await openedFile(file);
   return opened.ok ? { ok: true, layout: await linesOf(opened.file) } : opened;
 }
 export type LaidOut = { readonly ok: true; readonly layout: Layout } | { readonly ok: false; readonly refused: Refusal };
@@ -302,7 +312,8 @@ export async function compareWord(old: Uint8Array, now: Uint8Array): Promise<Wor
     ...(b.ok ? [] : [{ ...b.refused, said: `The newer file: ${b.refused.said}` }]),
   ];
   if (!a.ok || !b.ok) return { ok: false, refused };
-  const pairs = pairsOf(a.layout, b.layout);
+  await giveWay();
+  const pairs = await paired(a.layout, b.layout);
   const { changes, notes } = changesBetween(a.layout, b.layout, pairs);
   return { ok: true, format: "word", changes, renamed: renamedIn(pairs), notes };
 }

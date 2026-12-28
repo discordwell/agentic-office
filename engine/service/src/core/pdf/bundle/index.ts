@@ -2,7 +2,7 @@
 // name over its own, and a number on every page. The pages themselves are copied as they are (core/pdf/pages); the list
 // and the numbers are the only things drawn.
 import type { ObjRef, StampAt } from "@agentic-office/types";
-import { stampTexts, type PagesFacts } from "@agentic-office/contracts";
+import type { PagesFacts } from "@agentic-office/contracts";
 import { zlibSync } from "fflate";
 import { num, stringOf } from "../fill/appearance.ts";
 import { fontFrom, type DrawFont } from "../fill/fonts.ts";
@@ -21,7 +21,7 @@ export interface BundleAsk {
   readonly papers: readonly PageGiver[];
   /** The title of the list in front; null for no list. */
   readonly list: string | null;
-  /** The first page's number as it shows, "1" or "Page 1 of 9", and where; null for none. */
+  /** The first page's number as it shows, "1", "- 1 -" or "Page 1 of 9", and where; null for none. */
   readonly numbers: { readonly first: string; readonly at: StampAt } | null;
   readonly about: { readonly title: string | null; readonly author: string | null; readonly made: Date };
 }
@@ -34,8 +34,9 @@ export type BundleMade =
       /** How many pages the list takes, and how many each paper has. */
       readonly front: number;
       readonly counts: readonly number[];
-      /** The pages, from 1, whose number lies over words of theirs. */
+      /** The pages, from 1, whose number lies over words or fields of theirs, and those too small for one. */
       readonly over: readonly number[];
+      readonly cut: readonly number[];
     }
   | Extract<PdfMade, { ok: false }>
   | { readonly ok: false; readonly why: "letters"; readonly letters: readonly string[] };
@@ -44,15 +45,27 @@ const standard = (name: string): PdfValue =>
   pdfDict([["Type", pdfName("Font")], ["Subtype", pdfName("Type1")], ["BaseFont", pdfName(name)], ["Encoding", pdfName("WinAnsiEncoding")]]);
 const [PLAIN, BOLD] = ["Helvetica", "Helvetica-Bold"].map(standard) as [PdfValue, PdfValue];
 
-/** "Page 1 of 9", "1/9": a count that ends what comes before the number of all pages. */
-const OF_ALL = /^(.*?\d+)(\s*(?:\/|of|von|de|sur|di|van|av|af|z|из)\s*)\d+(\D*)$/isu;
+/** "Page 1 of 9", "1/9", "Page 1 (of 9)": the number, and after it the count of all pages. */
+const OF_ALL = /^(?<before>.*?)(?<own>\d+)(?<between>\s*[([]?\s*(?:\/|\||(?:out )?of|von|v\.|de|sur|di|van|av|af|z|из)\s*)\d+(?<after>\D*)$/isu;
+/** "1", "Page 1.", "2027-001": of several numbers the last one counts. */
+const LAST = /^(?<before>.*?)(?<own>\d+)(?<after>\D*)$/su;
 
-/** The number's text on each page, the first page's as given; in "Page 1 of 9" the count of all pages is the file's own. */
-export function numberTexts(first: string, count: number): string[] {
-  const [, own, between, after] = OF_ALL.exec(first) ?? [];
-  if (own === undefined) return stampTexts(first, true, count);
-  const last = Number(/\d+$/u.exec(own)?.[0] ?? 1) + count - 1;
-  return stampTexts(own, true, count).map((t) => `${t}${between ?? ""}${last}${after ?? ""}`);
+export interface PageNumber {
+  readonly text: string;
+  /** What a list says for it: "1" of "Page 1 of 9", and "2027-001" as a whole. */
+  readonly own: string;
+}
+
+/** The number on each page, the first page's as given; in "Page 1 of 9" the count of all pages is the file's own. */
+export function pageNumbers(first: string, count: number): PageNumber[] {
+  const { before = "", own = "1", between = "", after = "" } = (OF_ALL.exec(first) ?? LAST.exec(first))?.groups ?? {};
+  const from = BigInt(own);
+  const all = between === "" ? "" : `${between}${from + BigInt(count - 1)}`;
+  const head = /[\p{L}\d][^\s([]*$/u.exec(before)?.[0] ?? "";
+  return Array.from({ length: count }, (_, k) => {
+    const n = String(from + BigInt(k)).padStart(own.length, "0");
+    return { text: `${before}${n}${all}${after}`, own: `${head}${n}` };
+  });
 }
 
 /** A page of A4, or of the size of the first paper's first page where that is one that stands upright. */
@@ -80,15 +93,20 @@ export async function bundlePdf({ papers, list, numbers, about }: BundleAsk): Pr
   const total = counts.reduce((a, b) => a + b, 0);
   let front: ListPage[] = [];
   // How many pages the list takes moves the papers, and so what it says of them.
-  for (let times = list === null ? 0 : 1; list !== null && front.length !== times; times = front.length) {
-    const shown = numbers === null ? null : numberTexts(numbers.first, times + total);
+  const listed = (times: number, title: string): ListPage[] => {
+    const shown = numbers === null ? null : pageNumbers(numbers.first, times + total);
     let at = times;
     const entries = papers.map((p, k) => {
-      const page = shown === null ? String(at + 1) : (/\d+/u.exec((shown[at] ?? "").replace(OF_ALL, "$1"))?.[0] ?? String(at + 1));
+      const page = shown?.[at]?.own ?? String(at + 1);
       at += counts[k] ?? 0;
       return { name: p.name, page };
     });
-    front = listPages(list, entries, fonts, size);
+    return listPages(title, entries, fonts, size);
+  };
+  if (list !== null) {
+    // Higher numbers take no less room, so the pages of the list only grow.
+    let times = 1;
+    while ((front = listed(times, list)).length !== times) times = front.length;
   }
   const titled = list === null ? papers : papers.map((p) => ({ ...p, bookmark: p.name }));
   const made = await pdfFrom(titled, { page: { ...blank, ...(list === null ? {} : { bookmark: list }) }, times: front.length, about });
@@ -97,7 +115,7 @@ export async function bundlePdf({ papers, list, numbers, about }: BundleAsk): Pr
   if (!opened.ok) throw new Error(`the bound file does not open: ${opened.refusal.reason}`);
   const taken = made.taken.map((t) => t.pages.length);
   const drawn = decorated(opened.doc, front, taken, fonts, numbers);
-  return { ok: true, bytes: drawn.bytes, facts: made.facts, front: front.length, counts: taken, over: drawn.over };
+  return { ok: true, bytes: drawn.bytes, facts: made.facts, front: front.length, counts: taken, over: drawn.over, cut: drawn.cut };
 }
 
 type Next = (value: PdfValue) => ObjRef;
@@ -122,7 +140,7 @@ function listPage(page: PageNode, own: ListPage, fonts: ListFonts, targets: read
 }
 
 /** The list's words and links, and each page's number, put on the pages of the bound file. */
-function decorated(doc: ObjectDoc, front: readonly ListPage[], counts: readonly number[], fonts: ListFonts, numbers: BundleAsk["numbers"]): { readonly bytes: Uint8Array; readonly over: readonly number[] } {
+function decorated(doc: ObjectDoc, front: readonly ListPage[], counts: readonly number[], fonts: ListFonts, numbers: BundleAsk["numbers"]): { readonly bytes: Uint8Array; readonly over: readonly number[]; readonly cut: readonly number[] } {
   const pages = pageTree(doc);
   const fresh: ObjectChange[] = [];
   const next: Next = (value) => {
@@ -137,7 +155,7 @@ function decorated(doc: ObjectDoc, front: readonly ListPage[], counts: readonly 
   let at = front.length;
   const targets = counts.map((n) => pages[(at += n) - n]);
   const values = new Map<ObjRef, PdfValue>();
-  const texts = numbers === null ? [] : numberTexts(numbers.first, pages.length);
+  const texts = numbers === null ? [] : pageNumbers(numbers.first, pages.length).map((n) => n.text);
   const places = numbers === null ? [] : numberPlaces(doc, pages, texts, numbers.at, fonts.plain);
   if (front.length > 0) {
     const resources = pdfDict([["Font", pdfDict([["AOPlain", pdfRef(helvetica())], ["AOBold", pdfRef(next(BOLD))]])]]);
@@ -147,19 +165,20 @@ function decorated(doc: ObjectDoc, front: readonly ListPage[], counts: readonly 
       if (page !== undefined) values.set(page.ref, listPage(page, { ...own, words: [...own.words, ...number] }, fonts, targets, next, resources));
     });
   }
-  const over: number[] = [];
+  const [over, cut]: [number[], number[]] = [[], []];
   if (numbers !== null) {
     const make = { stream: next, opening: once(openingStream), helvetica };
     places.forEach((place, k) => {
       const page = pages[k];
       const own = page === undefined ? null : doc.get(page.ref);
       if (page === undefined || own === null || values.has(page.ref)) return;
-      if (place.over) over.push(k + 1);
-      const mark = stampMark(page, { at: numbers.at, box: place.box, base: place.base, size: NUMBER_SIZE, font: fonts.plain, kept: false, text: texts[k] ?? "" });
+      if (place.cut) cut.push(k + 1);
+      else if (place.over) over.push(k + 1);
+      const mark = stampMark(page, { at: numbers.at, box: place.box, base: place.base, size: NUMBER_SIZE, font: fonts.plain, kept: false, text: texts[k] ?? "", white: place.white });
       values.set(page.ref, pageAfter(doc, { stamps: [], answers: [] }, own, page.resources, { cuts: [], marks: [mark] }, make));
     });
   }
   const changes: ObjectChange[] = [...values].map(([ref, value]) => ({ ref, value, why: "stamp" }));
-  if (changes.length === 0) return { bytes: doc.bytes, over };
-  return { bytes: doc.rewrite(new Set(doc.refs()), [...changes, ...fresh]), over };
+  if (changes.length === 0) return { bytes: doc.bytes, over, cut };
+  return { bytes: doc.rewrite(new Set(doc.refs()), [...changes, ...fresh]), over, cut };
 }

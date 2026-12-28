@@ -12,6 +12,7 @@ import type {
 import type { LineFaces } from "@agentic-office/contracts/folder";
 import type { AnchorId, RevisionKey } from "@agentic-office/types";
 import { TOKENS } from "@agentic-office/contracts/marks";
+import type { Steps } from "@agentic-office/contracts/turns";
 import { joined, keptWith } from "../../../core/kept.ts";
 import { endAttach, fixedAttach, rowAttach, rowKeys, textAttach } from "./attach.ts";
 import { ownWords } from "./faces.ts";
@@ -120,7 +121,7 @@ export interface Beside {
 }
 
 /** The body's blocks as units, in order. */
-export function bodyUnits(body: readonly Beside[], ctx: LineContext): Unit[] {
+export function* bodyUnits(body: readonly Beside[], ctx: LineContext): Steps<Unit[]> {
   const listed = new Set(body.flatMap(({ stretch: { blocks } }) => rowKeysBy(blocks, [], () => [...rowKeys(blocks)])));
   const defaults = JSON.stringify([[...ctx.defaults], [...(ctx.cellDefaults ?? [])]]);
   const units: Unit[] = [];
@@ -130,6 +131,7 @@ export function bodyUnits(body: readonly Beside[], ctx: LineContext): Unit[] {
     if (head !== undefined && rows.length > 0) units.splice(-1, 1, wholeBy(head, rows, () => withRows(head, rows)));
   };
   for (const { stretch, faces } of body) {
+    yield;
     const { blocks } = stretch;
     const own = textKeysBy(blocks, [], () => blocks.flatMap((b) => ("text" in b ? b.pending.map((p) => p.key) : [])));
     const sections = blocks.flatMap((b) => (b.kind === "section_mark" ? [JSON.stringify(ctx.sections?.marks.get(b.anchor))] : []));

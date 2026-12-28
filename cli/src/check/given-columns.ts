@@ -7,9 +7,8 @@ import { readColumn, readList, type DayOrder, type ListCell, type ListRead, type
 import { isFilled } from "@agentic-office/service/core/regions";
 import { formatKind, type CellModel, type SheetModel, type WorkbookModel } from "@agentic-office/service/core/sml";
 import { dateOfSerial } from "@agentic-office/service/workbook";
-import { codeOf } from "./book-columns.ts";
+import { codeOf, once } from "@agentic-office/service/ao/found";
 import { notesHere } from "./copy-of.ts";
-import { once } from "./parts.ts";
 
 interface Days {
   readonly each: readonly (string | null)[];

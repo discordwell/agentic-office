@@ -11,8 +11,7 @@ import { SMALLEST } from "./deck-size-ways.ts";
 import { TILTED } from "./deck-words-crossed.ts";
 import { wrappedIn } from "./deck-wrapped.ts";
 import type { DeckLook } from "./parts.ts";
-import { quoted, slidesOf, type Spot } from "./said-once.ts";
-import { upper } from "./say.ts";
+import { quoted, slidesOf, type Spot, upper } from "@agentic-office/service/ao/found";
 
 /** Out by less than this, 0.1 in in all, shows in no slide. */
 const SEEN = 91_440;
