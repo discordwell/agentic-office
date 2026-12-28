@@ -18,6 +18,12 @@ const DAY = /^(?:(?:mon|tues?|wed(?:nes)?|thu(?:rs)?|fri|sat(?:ur)?|sun)(?:day)?
 const namesIn = (cell: string): string[] => cell.split(/\s*(?:,|;|\n| and | & )\s*/u).map((n) => n.trim()).filter((n) => n !== "" && !NOBODY.test(n));
 const isNames = (t: Table, k: number): boolean => t.body.every((p) => p.formulas?.has(k) !== true && namesIn(cellOf(p, k)).every((n) => NAME.test(n))) && t.body.some((p) => namesIn(cellOf(p, k)).length > 0);
 
+/** A column of names turned round, "Alder, Ines" in each cell: one person each, and two of a family share the first word. */
+function areTurned(t: Table, k: number): boolean {
+  const cells = t.body.map((p) => cellOf(p, k)).filter((c) => c !== "");
+  return cells.length > 0 && cells.every((c) => /^[^,;\n&]+, [^,;\n&]+$/u.test(c));
+}
+
 interface Stand {
   readonly place: Place;
   readonly column: number;
@@ -66,7 +72,7 @@ function seatedTwice(was: Table, now: Table, k: number): ColumnOff[] {
 }
 
 export function onceUnkept(was: Table, now: Table): ColumnOff[] {
-  const names = was.heads.flatMap((_, k) => (isNames(was, k) && isNames(now, k) ? [k] : []));
+  const names = was.heads.flatMap((_, k) => (isNames(was, k) && isNames(now, k) && !areTurned(was, k) ? [k] : []));
   for (const k of names) {
     const seated = seatedTwice(was, now, k);
     if (seated.length > 0) return seated;

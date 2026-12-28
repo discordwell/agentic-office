@@ -75,6 +75,9 @@ it("names somebody who stands twice in one round, or at two tables, and not the 
   ]);
   const seats = (second: string): Block[] => ["# Seats", [["Table", "Guests"], ["1", "Ines Ode, Tove Berg, Per Strand"], ["2", second]]];
   expect(await said(seats("Marta Lind, Ann Teal, Per Strand"), seats("Marta Lind, Ann Teal, Karl Wren"))).toEqual([expect.stringContaining('"Per Strand" stands here and in the row "1" now, where each name stood once')]);
+  // Two of a family in a list with the first names behind the comma.
+  const rowers = (...more: readonly string[]): Block[] => ["# Rowers", [["Name", "Boat"], ...["Alder, Ines", "Berg, Tove", "Curlew, Per", ...more].map((n, k) => [n, `${k + 1}`])]];
+  expect(await said(rowers("Teal, Ann", "Alder, Britt"), rowers("Teal, Ann"))).toEqual([]);
   const holds = (...more: readonly (readonly string[])[]): Block[] => ["# Rules", [["Rule", "Holds for"], ["Tar in dry weather", "All"], ["Tie up at both ends", "Tern, Wren, Teal, Heron, Curlew, Gannet"], ["Keep the lamp lit", "All"], ...more]];
   expect(await said(holds(["Land at the slip", "Tern"]), holds())).toEqual([]);
   const survey = (last: string): Block[] => ["# Answers of the crew", [["ID", "First choice", "Second choice"], ["1", "Tern", "Heron"], ["2", "Heron", "Wren"], ["3", "Wren", "Tern"], ["4", "Tern", last]]];
