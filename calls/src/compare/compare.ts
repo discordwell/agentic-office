@@ -56,25 +56,30 @@ export async function paired(before: Layout, after: Layout): Promise<Pairs> {
   return pairs;
 }
 /**
- * The lines of page heads that are one before all others are looked at: in the part of one name, those that read the same,
- * and then those that say the same; and in a part that only one file has, as where Word numbered them anew. A header for
- * some pages that says what the one for all pages does is no other place of that.
+ * The lines of page heads that are one: those of the part of one name first, by all that tells lines apart, and only then
+ * those of a part that one file alone has, as where Word numbered them anew. A header for some pages that says what the
+ * one for all pages does is no other place of that.
  */
-function headsAlike(xs: readonly Unit[], ys: readonly Unit[]): (readonly [number, number])[] {
-  const [freeX, freeY] = [new Set(xs), new Set(ys)];
-  const [partsX, partsY] = [xs, ys].map((some) => new Set(some.map((u) => u.line.partName))) as [Set<string>, Set<string>];
+function headsPaired(xs: readonly Unit[], ys: readonly Unit[], item: (u: Unit) => Item): (readonly [number, number])[] {
+  const of = (some: readonly Unit[]): Map<string, Unit[]> => {
+    const out = new Map<string, Unit[]>();
+    for (const u of some) out.set(u.line.partName, [...(out.get(u.line.partName) ?? []), u]);
+    return out;
+  };
+  const [partsX, partsY] = [of(xs), of(ys)];
   const out: (readonly [number, number])[] = [];
-  const text = (u: Unit): string => unsectioned(u.line.text);
-  for (const is of [
-    (x: Unit, y: Unit) => x.line.partName === y.line.partName && text(x) === text(y),
-    (x: Unit, y: Unit) => x.line.partName === y.line.partName && x.kind === y.kind && x.words !== "" && x.words === y.words,
-    (x: Unit, y: Unit) => (!partsY.has(x.line.partName) || !partsX.has(y.line.partName)) && text(x) === text(y),
-  ])
-    for (const x of freeX) {
-      const y = [...freeY].find((u) => is(x, u));
+  for (const [name, some] of partsX) {
+    const others = partsY.get(name);
+    if (others === undefined) continue;
+    const among = (units: readonly Unit[]): Item[] => units.map((u, at) => ({ ...item(u), at, of: units.findIndex((t) => t.at === u.of) }));
+    for (const [i, j] of pairLines(among(some), among(others)).of) out.push([some[i]?.at ?? 0, others[j]?.at ?? 0]);
+  }
+  const free = new Set([...partsY].flatMap(([name, some]) => (partsX.has(name) ? [] : some)));
+  for (const [name, some] of partsX)
+    for (const x of partsY.has(name) ? [] : some) {
+      const y = [...free].find((u) => unsectioned(u.line.text) === unsectioned(x.line.text));
       if (y === undefined) continue;
-      freeX.delete(x);
-      freeY.delete(y);
+      free.delete(y);
       out.push([x.at, y.at]);
     }
   return out;
@@ -97,7 +102,7 @@ function pairsIn(before: Layout, after: Layout, known: readonly (readonly [strin
       const [i, j] = [atX?.get(x), atY?.get(y)];
       return i === undefined || j === undefined ? [] : [[i, j] as const];
     });
-    if ((part === "header" || part === "footer") && known.length === 0) told.push(...headsAlike(xs, ys));
+    if ((part === "header" || part === "footer") && known.length === 0) told.push(...headsPaired(xs, ys, (u) => itemOf(null, apart)(u)));
     const cuts = part === "body" && known.length + apart.size === 0 ? cutsBetween(xs, ys) : null;
     if (cuts !== null) told.push(...cuts.told);
     const item = (were: ((u: Unit) => string) | null) => (u: Unit): Item => ({ ...itemOf(were, apart)(u), ...(cuts?.apart.has(u) === true ? { alone: true as const } : {}) });
