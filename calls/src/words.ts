@@ -131,16 +131,16 @@ export function words(text: string): string {
   return seen.join("").replaceAll("⇥", "\t").replaceAll("↵", "\n");
 }
 
-const PASSAGES = new WeakMap<Layout, readonly Passage[]>();
-export function passagesOf(layout: Layout): readonly Passage[] {
-  const had = PASSAGES.get(layout);
+const PASSAGES = new WeakMap<Laid, readonly Passage[]>();
+/** The stretches of a line between which no match runs: the very same ones each time, as places are told apart by them. */
+export function passagesIn(line: Laid): readonly Passage[] {
+  const had = PASSAGES.get(line);
   if (had !== undefined) return had;
-  const all = layout.lines.flatMap((line) =>
-    stretchesOf(line.text, line.part).map((stretch): Passage => ({ line, stretch, shown: shownIn(line.text, stretch) })),
-  );
-  PASSAGES.set(layout, all);
+  const all = stretchesOf(line.text, line.part).map((stretch): Passage => ({ line, stretch, shown: shownIn(line.text, stretch) }));
+  PASSAGES.set(line, all);
   return all;
 }
+export const passagesOf = ({ lines }: Layout): readonly Passage[] => lines.flatMap(passagesIn);
 
 /** Where `sought`, folded, stands in a text, and whether as whole words. */
 function standsIn(text: string, sought: string): (Span & { readonly whole: boolean })[] {
