@@ -18,6 +18,7 @@ import type { AnchorId, CallId } from "@agentic-office/types";
 import { BUILT_FIELDS } from "../../session/kernel/built.ts";
 import { parseInput } from "../../session/kernel/input.ts";
 import { changedSinceLines } from "@agentic-office/contracts/view";
+import { normalizedText, STYLES_FILE } from "../docx/diff/index.ts";
 import { opLines, type FolderPlan } from "../docx/plan/index.ts";
 import { unshownIn, type SaveFacts } from "../results/index.ts";
 import { takeBack, type AppliedDoc } from "./apply.ts";
@@ -36,6 +37,7 @@ import { numbersMoved } from "./numbers-moved.ts";
 import { leftPointing } from "./pointing.ts";
 import { drawnAsCopies, keptLast, newNoteLines, replacedTables, sectionBlocks } from "./left-out.ts";
 import { keyOf } from "./key.ts";
+import { unasked } from "./unasked.ts";
 import {
   insertedAs,
   mintedLines,
@@ -145,6 +147,12 @@ function ledTo(read: ReadDoc, asked: ReturnType<typeof opsByChange>): Map<Anchor
   return out;
 }
 
+/** Whether the agent wrote in styles.md, whose lines' looks a save gives the paragraphs that have the style. */
+const restyled = (read: ReadDoc): boolean => {
+  const was = read.doc.base.files.find((f) => f.path === STYLES_FILE)?.text;
+  return was !== undefined && normalizedText(read.agent.get(STYLES_FILE) ?? was) !== normalizedText(was);
+};
+
 async function readBack(
   st: SessionState,
   docs: readonly ReadDoc[],
@@ -207,6 +215,8 @@ async function readBack(
         numbers: new Map([...read.outlined].map(([at, o]) => [at, o.label])),
         lettered: read.lettered,
       }),
+      // A person's version that came in after the apply changed lines of its own.
+      ...(moved ? [] : unasked({ before: read.doc.base, receipts: a.receipts, untouched: read.untouched, styled: restyled(read) })),
     ];
     const before = read.doc.base;
     out.push({ read, applied: a, plan, rendered, before, moved, blame, taken, typed });

@@ -1,0 +1,86 @@
+// What a save changed where nobody touched a line, read off what the core's receipts prove: a block of such a place in
+// other words or another form, and a header, a footer, the notes or the body with no line touched whose bytes differ. A
+// receipt that left such a part out of what it proves unchanged told nobody, so it refuses the save instead. What
+// follows from a line touched elsewhere is no such change: the number of a note or a reference, a style's look, a
+// section's header, a note that goes with its mark.
+import type { Applied, ChangedUnit } from "@agentic-office/contracts";
+import type { FolderBase, FolderProblem } from "@agentic-office/contracts/folder";
+import type { AnchorId, StoryScope } from "@agentic-office/types";
+import type { Untouched } from "../docx/diff/index.ts";
+import { problem } from "./problems.ts";
+
+/** A block's words without its note marks and what its fields show, which a change elsewhere works out anew. */
+const worded = (text: string): string =>
+  text.replace(/⟦(?:fn|en) [^⟧]*⟧/gu, "").replace(/⟦field [^⟧]*⟧/gu, "⟦field⟧");
+
+const isNotes = (scope: StoryScope | undefined): boolean => scope === "fn" || scope === "en";
+
+interface Saved {
+  readonly before: FolderBase;
+  readonly receipts: readonly Applied[];
+  readonly untouched: Untouched;
+  /** styles.md asks for another look of a style, which the lines in it take. */
+  readonly styled: boolean;
+}
+
+/**
+ * Whether the save was asked for another set of sections or pages: a section's setup, or the break a section ends with,
+ * with which its headers and footers go where no other section shows them.
+ */
+const sectionsAsked = (s: Saved): boolean =>
+  s.receipts.some((r) => r.asked.some((a) => a.kind === "set_section")) ||
+  [...s.before.blocks.values()].some(({ block: b }) => b.kind === "section_mark" && !s.untouched.blocks.has(b.anchor));
+
+/** Whether a change of a block nobody touched follows from what the save was asked elsewhere. */
+function follows(u: ChangedUnit, r: Applied, s: Saved, sections: boolean): boolean {
+  // A decision takes both halves of a move, and a comment is on its own line under the block's.
+  if (u.change === "comment" || r.asked.some((a) => a.kind === "review_revisions")) return true;
+  if (u.change === "text") return worded(u.before) === worded(u.after);
+  if (u.change !== "format") return sections || isNotes(s.before.blocks.get(u.anchor)?.block.scope);
+  return (
+    s.styled ||
+    sections ||
+    s.before.captions?.includes(u.anchor) === true ||
+    r.notes.some((n) => n.note === "languages_marked")
+  );
+}
+
+/** The part of the file a story is, as a sentence names it. */
+const partOf = (story: StoryScope): string =>
+  story === "fn" ? "the footnotes" : story === "en" ? "the endnotes" : story === "body" ? "the body" : story.startsWith("hdr") ? "a page header" : "a page footer";
+
+/** The refusal of a save that changed what no line asks for, by the first such place; none where there is none. */
+export function unasked(s: Saved): FolderProblem[] {
+  const sections = sectionsAsked(s);
+  const { blocks, lines } = s.untouched;
+  const scopeOf = (a: AnchorId): StoryScope | undefined => s.before.blocks.get(a)?.block.scope;
+  const units = s.receipts.flatMap((r) => r.changed.map((u) => ({ u, r })));
+  const stray = units.find(({ u, r }) => blocks.has(u.anchor) && !follows(u, r, s, sections));
+  if (stray !== undefined) {
+    const at = lines.get(stray.u.anchor);
+    const part = partOf(scopeOf(stray.u.anchor) ?? "body");
+    return [changedUnasked(at === undefined ? part : `${part} (${at.file} line ${at.line})`)];
+  }
+  // A story all of whose blocks nobody touched, changed though no unit names a block of it.
+  const whole = new Map<StoryScope, boolean>();
+  for (const [a, { block }] of s.before.blocks) whole.set(block.scope, (whole.get(block.scope) ?? true) && blocks.has(a));
+  const named = new Set(units.map(({ u }) => scopeOf(u.anchor)));
+  const decided = s.receipts.some((r) => r.asked.some((a) => a.kind === "review_revisions"));
+  if (s.styled || sections || decided) return [];
+  for (const r of s.receipts)
+    for (const f of r.surfaces) {
+      if (!("story" in f.surface) || whole.get(f.surface.story) !== true || named.has(f.surface.story)) continue;
+      if (f.state === "proven_unchanged" && f.proof === "bytes_equal") continue;
+      if (isNotes(f.surface.story) && units.some(({ u }) => u.change === "inserted" || u.change === "deleted")) continue;
+      return [changedUnasked(partOf(f.surface.story))];
+    }
+  return [];
+}
+
+const changedUnasked = (part: string): FolderProblem =>
+  problem(
+    "core",
+    null,
+    `The save would have changed ${part} too, which no line asks for. Nothing was saved.`,
+    { reason: { code: "core_fault", guard: "effect_mismatch", id: `unasked: ${part}` } },
+  );

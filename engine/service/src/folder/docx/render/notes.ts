@@ -13,11 +13,13 @@ import {
   renderMarked,
 } from "@agentic-office/contracts/marks";
 import { fixedAttach, rowAttach, rowKeys, textAttach } from "./attach.ts";
+import { enclosed } from "./body.ts";
 import {
   anchoredLines,
   blockContent,
   factsOf,
   fixedContent,
+  INDENT,
   rowContent,
   type LineContext,
 } from "./lines.ts";
@@ -117,7 +119,12 @@ export function renderHeaderFooter(
   const lines = editable ? [] : ["Headers and footers · read only: protected in this document"];
   const at = new Map<AnchorId, LineAt>();
   const listed = rowKeys(parts);
+  // What a cell holds is on its row's line, and a table there follows that line, indented, as in the body: a line of its
+  // own between two rows would part the table, and with it the cells joined down over them.
+  const nested = ctx.nested ?? new Set<AnchorId>();
+  const inRow = enclosed(parts, nested);
   for (const b of parts) {
+    if (inRow.has(b.anchor)) continue;
     const where = placeOf(b.scope, placement);
     if (editable && "text" in b && b.inCell === null) {
       at.set(b.anchor, { file: "header-footer.md", line: lines.length + 1 });
@@ -130,16 +137,16 @@ export function renderHeaderFooter(
     const content = protectedContent(b, ctx);
     if (content === null) continue;
     at.set(b.anchor, { file: "header-footer.md", line: lines.length + 1 });
-    lines.push(editable ? `{${b.anchor}} ${content}` : `${where}: ${content}`);
+    const indent = nested.has(b.anchor) ? INDENT : "";
+    lines.push(editable ? `{${b.anchor}} ${indent}${content}` : `${where}: ${content}`);
     if ("text" in b) lines.push(...textAttach(b, listed));
     else if (b.kind === "row") lines.push(...rowAttach(b, ctx.byAnchor, listed));
     else if (b.kind !== "cell") lines.push(...fixedAttach(b));
   }
-  // A cell's paragraphs are on their row's line, so a change in it finds the paragraph it is of, as in the body.
-  for (const b of parts) {
-    const row = b.kind === "row" ? at.get(b.anchor) : undefined;
-    if (b.kind !== "row" || row === undefined) continue;
-    for (const a of b.cells.flat()) if (!at.has(a)) at.set(a, row);
+  // What a row's cells hold is on its line, so a change in it finds the paragraph it is of, as in the body.
+  for (const [a, row] of inRow) {
+    const line = at.get(row);
+    if (line !== undefined && !at.has(a)) at.set(a, line);
   }
   return { text: lines.map((l) => `${l}\n`).join(""), at, editable };
 }

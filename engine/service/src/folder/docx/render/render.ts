@@ -16,7 +16,7 @@ import { bodyUnits, cellDefaults, markerDefaults, nestedTables } from "./body.ts
 import { facesOf } from "./faces.ts";
 import { manyOf, pendingOf } from "./holds.ts";
 import { factsOf, rowContent, type LineContext } from "./lines.ts";
-import { drawnParts, noteCounts, renderHeaderFooter, renderNotes } from "./notes.ts";
+import { drawnParts, isHeaderFooter, noteCounts, renderHeaderFooter, renderNotes } from "./notes.ts";
 import type { Properties } from "./properties.ts";
 import { renderReadme } from "./readme.ts";
 import type { FolderSource } from "./source.ts";
@@ -244,7 +244,7 @@ function contextOf(src: FolderSource): LineContext {
     byAnchor: new Map(src.blocks.map((b) => [b.anchor, b])),
     tableLooks: src.tableLooks,
     ...(src.rowHeights === undefined ? {} : { rowHeights: src.rowHeights }),
-    nested: nestedTables(src.blocks.filter((b) => b.scope === "body")),
+    nested: nestedTables(src.blocks.filter((b) => b.scope === "body" || isHeaderFooter(b.scope))),
     ...(src.sections === undefined ? {} : { sections: src.sections }),
     end: src.end,
     many: src.changes.filter(manyOf),

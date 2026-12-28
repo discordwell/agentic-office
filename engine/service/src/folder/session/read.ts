@@ -9,15 +9,18 @@ import type {
   FolderProblem,
 } from "@agentic-office/contracts/folder";
 import {
+  askedOnly,
   diffFolder,
   normalizedText,
   readFolderFile,
   STYLES_FILE,
   typedOver,
   typedPages,
+  untouched,
   type FolderDiff,
   type Places,
   type TableKeep,
+  type Untouched,
 } from "../docx/diff/index.ts";
 import { HEADER_FOOTER_FILE, NOTES_FILE } from "../docx/parse/file.ts";
 import { pastContents } from "../docx/diff/contents-lines.ts";
@@ -50,6 +53,8 @@ export interface ReadDoc extends DocSave {
   readonly headed: FolderDiff["headed"];
   /** The blocks of the lines with no anchor that are read as them (diff/typed-again.ts, repair.ts). */
   readonly given: FolderDiff["given"];
+  /** The places nobody touched a line of, where a save changes nothing (session/unasked.ts). */
+  readonly untouched: Untouched;
 }
 
 /**
@@ -135,13 +140,15 @@ async function readFolder(st: SessionState, d: DocFolder, apart: boolean): Promi
     d.kept,
     d.keptNow,
   );
+  const still = untouched(d.base, agent);
+  const asked = askedOnly(d.base, still, diff.newNotes.dropped.size > 0);
   return {
     doc: d,
     agent,
     lines: diff.lines,
     marksOn: diff.marksOn,
-    changes: diff.changes,
-    without: diff.without,
+    changes: asked(diff.changes),
+    without: (held) => asked(diff.without(held)),
     notes: [...noted, ...diff.notes],
     problems: [...parsed, ...diff.problems],
     places: diff.places,
@@ -151,5 +158,6 @@ async function readFolder(st: SessionState, d: DocFolder, apart: boolean): Promi
     lettered: diff.lettered,
     headed: diff.headed,
     given: diff.given,
+    untouched: still,
   };
 }

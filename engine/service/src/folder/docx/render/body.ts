@@ -88,8 +88,9 @@ export function markerDefaults(
 }
 
 /**
- * The tables in a cell of a table of the body's own, and their rows: each has a line of its own, indented under the
- * row whose cell holds it, its rows' lines after it. A table in one of their cells stays a part of its row's line.
+ * The tables in a cell of a table of the body's own, or of a header's or footer's, and their rows: each has a line of
+ * its own, indented under the row whose cell holds it, its rows' lines after it. A table in one of their cells stays a
+ * part of its row's line.
  */
 export function nestedTables(blocks: readonly ProjectedBlock[]): Set<AnchorId> {
   const tables = new Set(blocks.flatMap((b) => (b.kind === "table" ? [b.anchor] : [])));
@@ -108,7 +109,7 @@ export function nestedTables(blocks: readonly ProjectedBlock[]): Set<AnchorId> {
  * Every block a row line shows or holds, row by row: its cells' blocks and, in a table in a cell, all of that table's;
  * but a table `nested` names, and its rows, have lines of their own.
  */
-function enclosed(
+export function enclosed(
   blocks: readonly ProjectedBlock[],
   nested: ReadonlySet<AnchorId>,
 ): Map<AnchorId, AnchorId> {

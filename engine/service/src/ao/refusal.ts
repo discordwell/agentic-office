@@ -88,6 +88,9 @@ const checked = (kind: string): string =>
 /** A check the written file fails on no line of the save: the save writes nothing rather than that file. */
 const wholeChecked = (said: string): string =>
   `once written, the file would fail the save's own check (${said}) on no line this save changes, so nothing was written: save the lines in smaller parts to find the one that does it, and leave that line as the file has it.`;
+/** A part the save would have changed though no line of the folder asks for it (folder/session/unasked.ts). */
+const unaskedPart = (part: string): string =>
+  `once written, ${part} would have changed too, which none of your lines asks for, so nothing was written: that is the save's fault and not yours. Save your lines in smaller parts to find the one that does it, leave that line as the file has it, and tell the user what the save could not write.`;
 /** The read-back's words, its line as the save would leave it and why. */
 function readBack(r: Of<"core_fault">, back: string): string {
   if (back === "joins the list")
@@ -148,6 +151,8 @@ const SAID: { readonly [K in Code]?: (r: Of<K>) => string | null } = {
     if (check !== undefined) return checked(check);
     const whole = /^whole check: (.+)$/u.exec(r.id)?.[1];
     if (whole !== undefined) return wholeChecked(whole);
+    const part = /^unasked: (.+)$/u.exec(r.id)?.[1];
+    if (part !== undefined) return unaskedPart(part);
     // The id is the core's own (a check's or the read-back's name): only what the read-back found reaches the model.
     const back = /^readback: (.*?)(?: of \{[0-9a-z]{6}\})?$/u.exec(r.id)?.[1];
     const tag = /^the line's \[tag\]: (.+)$/u.exec(back ?? "")?.[1];

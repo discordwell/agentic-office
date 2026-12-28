@@ -54,6 +54,7 @@ import {
   UNTHREAD_AO,
 } from "./readme-ao.ts";
 import { nestedTables } from "./body.ts";
+import { isHeaderFooter } from "./notes.ts";
 import { protectionGuide } from "./protection.ts";
 import { docxFull } from "./readme-full.ts";
 import { sectionsSaid } from "./sections.ts";
@@ -463,7 +464,7 @@ export function renderReadme(facts: ReadmeFacts): string {
     ...(ao ? SIGNS_AO : SIGNS),
     ...holdsForms(facts).map(fact),
     ...(facts.expressible.has("insert_blocks") ? [voiced(ao).tables] : []),
-    ...(nestedTables(facts.blocks.filter((b) => b.scope === "body")).size > 0 ? [NESTED_AO] : []),
+    ...(nestedTables(facts.blocks.filter((b) => b.scope === "body" || isHeaderFooter(b.scope))).size > 0 ? [NESTED_AO] : []),
     ...(ao && facts.expressible.has("set_table") && facts.blocks.some((b) => b.kind === "table")
       ? [CELLS_AO]
       : []),

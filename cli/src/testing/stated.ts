@@ -20,6 +20,7 @@ import {
   NO_RENDERER,
   surfaceFor,
   type DocPolicy,
+  type DocSession,
   type DocSessionDeps,
   type FinishInput,
 } from "@agentic-office/contracts";
@@ -68,12 +69,13 @@ const call = (): CallId => `stated-${++calls}` as CallId;
 
 /**
  * One turn on `file`, its folder laid out beside it, in `mode`. `more`: deps a test adds, as a converter, with which
- * the folder draws pages.md.
+ * the folder draws pages.md. `over`: the session the folder writes through, as a test puts it round the file's own.
  */
 export async function statedTurn(
   file: string,
   mode: "direct" | "tracked" = "direct",
   more: Partial<DocSessionDeps> = {},
+  over: (doc: DocSession) => DocSession = (doc) => doc,
 ): Promise<Stated> {
   const p = pathsOf(file);
   const host = newHost();
@@ -106,7 +108,7 @@ export async function statedTurn(
     closing: "stated" as const,
     ...(mode === "tracked" ? { trackedBy: "asked" as const } : {}),
   };
-  const folder = await openFolderSession(doc, new DiskFolderStore(host.file, p.folder), switches);
+  const folder = await openFolderSession(over(doc), new DiskFolderStore(host.file, p.folder), switches);
   const path = join(p.folder, "body.md");
   return {
     folder,

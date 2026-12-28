@@ -74,6 +74,7 @@ export { Places, WHOLE } from "./places.ts";
 export type { TableKeep } from "./table-keep.ts";
 export { kindOfLabel, numberedLine, typedForm, withoutTypedLabel } from "./lists.ts";
 export { typedPages } from "./copies.ts";
+export { askedOnly, untouched, type Untouched } from "./untouched.ts";
 export { typedOver } from "./typed-over.ts";
 export { outlined } from "./outline.ts";
 
