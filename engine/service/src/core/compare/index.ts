@@ -10,6 +10,8 @@ export {
   pagesLook,
   paraLook,
   rowLook,
+  sideSaid,
+  styleLooks,
   tableLook,
   turnsOf,
   turnsSaid,

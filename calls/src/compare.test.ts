@@ -3,7 +3,7 @@ import { xlsxStarter } from "@agentic-office/service/core";
 import { expect, test } from "vitest";
 import { compare, type Change } from "./index.ts";
 import { changed, named, texts } from "./testing/calls.ts";
-import { field, HEADING, ITEM, marked, para, run, table, tracked, word } from "./testing/word.ts";
+import { commented, edited, field, HEADING, ITEM, marked, para, run, table, tracked, word } from "./testing/word.ts";
 
 async function between(old: Uint8Array, now: Uint8Array): Promise<readonly Change[]> {
   const r = await compare(old, now);
@@ -82,6 +82,21 @@ test("a look that changed under the same words is told in words", async () => {
   const r = await between(look("", ""), look('<w:spacing w:before="240"/><w:jc w:val="center"/>', "<w:rPr><w:b/></w:rPr>"));
   expect(r).toHaveLength(1);
   expect(r[0]).toMatchObject({ kind: "format", what: "left → centered · space before 0 pt → 12 pt · not bold → bold" });
+});
+
+test("comments, the paper and a style are told beside the lines", async () => {
+  const lines = (first: string): string => first + para(run("The tar is kept outside."), { props: HEADING });
+  const gate = para(commented(1, run("The gate is shut at dusk.")));
+  const old = word(lines(gate), { comments: { 1: "At nine in June." } });
+  const now = word(lines(gate), { comments: { 1: "At ten in June." } });
+  expect(await between(old, now)).toMatchObject([{ kind: "comment", was: "At nine in June.", now: "At ten in June.", line: await named(now, "gate") }]);
+  const gone = word(lines(para(run("The gate is shut at dusk."))));
+  expect(await between(old, gone)).toMatchObject([{ kind: "comment", was: "At nine in June.", now: null, line: await named(gone, "gate") }]);
+
+  const turned = edited(gone, "/word/document.xml", (xml) => xml.replace('w:w="11906" w:h="16838"', 'w:w="16838" w:h="11906"'));
+  expect(await between(gone, turned)).toMatchObject([{ kind: "pages", part: "body", line: null, what: "paper 595.3 pt × 841.9 pt → 841.9 pt × 595.3 pt" }]);
+  const large = edited(gone, "/word/styles.xml", (xml) => xml.replace(/(w:styleId="Heading1"[^]*?<w:sz w:val=")\d+/u, "$190"));
+  expect((await between(gone, large)).map((c) => [c.kind, c.part, c.line, c.now])).toEqual([["style", null, null, "Heading 1: 45 pt"]]);
 });
 
 test("a pending change that was accepted or rejected is told as that", async () => {

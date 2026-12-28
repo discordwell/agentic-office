@@ -106,8 +106,8 @@ function others(n: Named, pr: number, read: ReadonlySet<string>, names: Readonly
 const inkOf = (c: string | undefined): string => (c === undefined || /^(?:auto|000000)$/iu.test(c) ? "auto" : c.toUpperCase());
 const VERT = { sup: "superscript", sub: "subscript", base: "on the line" } as const;
 
-/** A run's look: `props` its effective properties, `text` its words, which say what scripts' fonts it draws. */
-function runLook(wdoc: WDoc, n: Named, run: number, props: RunProps, rStyle: string | null, text: string): Look {
+/** The look of a run, or of no run in particular: `props` its effective properties, `text` its words, whose scripts have a font each. */
+function runLook(wdoc: WDoc, n: Named | null, run: number, props: RunProps, rStyle: string | null, text: string): Look {
   const out = new Map<string, string>();
   const scripts = scriptsTold(text, props);
   for (const s of scripts) put(out, scripts.length < 2 || s === "latin" ? "font" : scriptFont(s), drawnIn(props, s));
@@ -123,8 +123,8 @@ function runLook(wdoc: WDoc, n: Named, run: number, props: RunProps, rStyle: str
   put(out, "highlight", props.highlight, "none");
   put(out, "language", langOf(props, textSlot(text)));
   if (rStyle !== null) put(out, "character style", wdoc.sheet.byId.get(rStyle)?.name ?? rStyle);
-  const rPr = n.name[run] === "w:r" ? child(n, run, "w:rPr") : -1;
-  if (rPr >= 0) {
+  const rPr = n?.name[run] === "w:r" ? child(n, run, "w:rPr") : -1;
+  if (n !== null && rPr >= 0) {
     const u = child(n, rPr, "w:u");
     const line = u < 0 ? undefined : attr(n, u, "w", "val");
     if (props.u === true && line !== undefined && line !== "single") out.set("underlined", `underlined (${line})`);
@@ -217,22 +217,8 @@ const alignWords = (p: ParaProps): string => {
   return { start: "left", end: "right", center: "centered", both: "justified" }[align] ?? align;
 };
 
-/** A paragraph's own look: its style, its list, and each value it has through them. */
-function ownLook({ wdoc, story }: LookIn, p: WPara): Look {
-  const out = new Map<string, string>();
-  const { sheet } = wdoc;
-  const n = story.named;
-  const pStyle = p.styleId ?? sheet.defaultParagraph;
-  const styled = p.cell === undefined ? styleParaProps(sheet, pStyle) : cellParaProps(sheet, p.cell.style, pStyle);
-  const num = numberingOf(wdoc, p, pStyle);
-  const level = num === null ? undefined : listLevel(wdoc.numbering, sheet, num.numId, num.ilvl);
-  const props = mergePara(mergePara(styled, level?.indent ?? {}), p.para);
-  put(out, "style", paragraphStyleName(sheet, p.styleId));
-  if (num !== null) {
-    out.set("list level", String(num.ilvl + 1));
-    if (level !== undefined) out.set("numbers", level.fmt === "bullet" ? `bullet ${bulletOf(level.text)}` : `${level.fmt} ${level.text}`);
-  }
-  if (p.outlineLvl !== null && p.outlineLvl < 9) out.set("outline level", String(p.outlineLvl + 1));
+/** A paragraph's values as its properties give them, through its styles. */
+function valuesOf(props: ParaProps, out: Map<string, string>): void {
   put(out, "alignment", alignWords(props), "left");
   put(out, "indent", pt(props.left ?? 0), "0 pt");
   put(out, "right indent", pt(props.right ?? 0), "0 pt");
@@ -249,10 +235,41 @@ function ownLook({ wdoc, story }: LookIn, p: WPara): Look {
   const edge = borderOf(props);
   if (edge.sides !== "none") out.set("border", edge.color === "AUTO" ? edge.sides : `${edge.sides} in ${edge.color}`);
   put(out, "shading", props.fill, "none");
+}
+
+/** A paragraph's own look: its style, its list, and each value it has through them. */
+function ownLook({ wdoc, story }: LookIn, p: WPara): Look {
+  const out = new Map<string, string>();
+  const { sheet } = wdoc;
+  const n = story.named;
+  const pStyle = p.styleId ?? sheet.defaultParagraph;
+  const styled = p.cell === undefined ? styleParaProps(sheet, pStyle) : cellParaProps(sheet, p.cell.style, pStyle);
+  const num = numberingOf(wdoc, p, pStyle);
+  const level = num === null ? undefined : listLevel(wdoc.numbering, sheet, num.numId, num.ilvl);
+  put(out, "style", paragraphStyleName(sheet, p.styleId));
+  if (num !== null) {
+    out.set("list level", String(num.ilvl + 1));
+    if (level !== undefined) out.set("numbers", level.fmt === "bullet" ? `bullet ${bulletOf(level.text)}` : `${level.fmt} ${level.text}`);
+  }
+  if (p.outlineLvl !== null && p.outlineLvl < 9) out.set("outline level", String(p.outlineLvl + 1));
+  valuesOf(mergePara(mergePara(styled, level?.indent ?? {}), p.para), out);
   const pPr = child(n, p.at, "w:pPr");
   const stops = stopsOver(styleStops(sheet, pStyle), readStops(n, pPr));
   if (stops.length > 0) out.set("tab stops", stops.map((s) => `${pt(s.pos)}${s.val === "left" ? "" : ` ${s.val}`}`).join(", "));
   others(n, pPr, PARA_READ, PARA_NAMES, out);
+  return out;
+}
+
+/** The look of each paragraph style, by its name: what its paragraphs have that set nothing themselves. */
+export function styleLooks(wdoc: WDoc): Map<string, Look> {
+  const { sheet } = wdoc;
+  const out = new Map<string, Look>();
+  for (const s of sheet.byId.values()) {
+    if (s.type !== "paragraph") continue;
+    const look = new Map(runLook(wdoc, null, -1, effectiveProps(sheet, s.id, null, {}), null, "a"));
+    valuesOf(styleParaProps(sheet, s.id), look);
+    out.set(paragraphStyleName(sheet, s.id), look);
+  }
   return out;
 }
 /** A bullet of a symbol font is a character of no meaning elsewhere: programs write one bullet by several. */
@@ -357,13 +374,18 @@ export function turnsOf(was: Look, now: Look): Turn[] {
     .map((name) => ({ name, was: was.get(name) ?? null, now: now.get(name) ?? null }));
 }
 
+/** One side of the turns, in words: "12 pt · centered". */
+export const sideSaid = (turns: readonly Turn[], side: "was" | "now"): string =>
+  turns
+    .filter((t) => !t.name.startsWith("~"))
+    .map((t) => `${PLAIN.has(t.name) ? "" : `${t.name} `}${t[side] ?? usualOf(t)}`)
+    .join(" · ");
+const usualOf = ({ name, was, now }: Turn): string => USUAL[name] ?? (was === "on" || now === "on" ? "off" : "none");
+
 /** The turns in words: "12 pt → 14 pt · changed: shading of words". */
 export function turnsSaid(turns: readonly Turn[]): string {
   const told = turns.filter((t) => !t.name.startsWith("~"));
-  const said = told.map(({ name, was, now }) => {
-    const usual = USUAL[name] ?? (was === "on" || now === "on" ? "off" : "none");
-    return `${PLAIN.has(name) ? "" : `${name} `}${was ?? usual} → ${now ?? usual}`;
-  });
+  const said = told.map((t) => `${PLAIN.has(t.name) ? "" : `${t.name} `}${t.was ?? usualOf(t)} → ${t.now ?? usualOf(t)}`);
   const names = turns.filter((t) => t.name.startsWith("~")).map((t) => t.name.slice(1));
   return [...new Set([...said, ...(names.length === 0 ? [] : [`changed: ${[...new Set(names)].join(", ")}`])])].join(" · ");
 }
