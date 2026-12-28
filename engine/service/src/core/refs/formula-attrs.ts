@@ -4,7 +4,7 @@
 // refused the op, so a ref here is wholly before the line or wholly moved. A deleted input cell of a data table is
 // a broken reference.
 import { quoteSheet, type PartName } from "@agentic-office/types";
-import type { SheetModel } from "../sml/index.ts";
+import type { CellRows, SheetModel } from "../sml/index.ts";
 import { addressAt } from "../sheet-ops/context.ts";
 import type { XmlTokens } from "../xml/index.ts";
 import {
@@ -14,11 +14,10 @@ import {
   attrSplice,
   cellOfText,
   cellText,
-  rowsOf,
-  sheetDataOf,
   tokensOf,
   type CellEl,
 } from "./sheet-xml.ts";
+import { isUnreached, rowsAsked } from "./unreached.ts";
 import { isDeleted, sameArea, shiftArea, shiftCell } from "./span.ts";
 import {
   EditsBuilder,
@@ -80,9 +79,11 @@ function rewrite(book: HolderBook, c: HolderChange): HolderResult {
   const sheet = book.model.sheets.find((s) => s.key === c.sheet);
   const part = sheet?.part;
   if (sheet === undefined || part == null) return NO_EDITS;
+  const isAsked = (x: CellRows): boolean => x.columns?.formulas.size !== 0 && !isUnreached(x, sheet.key, [c]);
+  if (!sheet.cells.parts.some(isAsked)) return NO_EDITS;
   const t = tokensOf(book.doc, part);
   const p: Pass = { book, sheet: { ...sheet, part }, t, c, out: new EditsBuilder() };
-  for (const row of rowsOf(t, sheetDataOf(t))) for (const cell of row.cells) master(p, cell);
+  for (const row of rowsAsked(book.doc, sheet, t, isAsked)) for (const cell of row.cells) master(p, cell);
   return p.out.done();
 }
 

@@ -16,7 +16,8 @@ import { addressOf, keyOf, sameValue } from "../calc/index.ts";
 import { renameSheet, shiftFormula, shownFormula, type SheetOrder } from "../formula/index.ts";
 import { packageParts, samePart } from "../opc/index.ts";
 import { panesAfter } from "../refs/panes.ts";
-import { rowsApart, type CellModel, type SheetModel, type WorkbookModel } from "../sml/index.ts";
+import { rowsToCompare } from "../refs/unreached.ts";
+import type { CellModel, SheetModel, WorkbookModel } from "../sml/index.ts";
 import { noteDiffs, printDiffs } from "./verify-notes.ts";
 
 export interface SheetState {
@@ -92,14 +93,10 @@ function expectedInput(c: CellModel, before: WorkbookModel, effect: SheetEffect)
   return { kind: "formula", text: `=${shownFormula(stored)}` };
 }
 
-/** The cells of `model` that `other` may hold otherwise; all of them where the batch moved lines or sheets. */
-function* cellsApart(model: WorkbookModel, other: WorkbookModel, effect: SheetEffect): Generator<CellModel> {
-  const { shifts, renames, removed } = effect.coordinates;
-  const stands = shifts.length + renames.length + removed.length === 0;
-  for (const s of model.sheets) {
-    const o = stands ? other.sheets.find((x) => x.key === s.key) : undefined;
-    for (const r of o === undefined ? s.cells.rowNumbers() : rowsApart(s.cells, o.cells).was) yield* s.cells.row(r);
-  }
+/** The cells of `model` that `other` may hold otherwise, or that the batch may have moved or rewritten. */
+function* cellsApart(model: WorkbookModel, other: WorkbookModel, { coordinates }: SheetEffect): Generator<CellModel> {
+  for (const s of model.sheets)
+    for (const r of rowsToCompare(s, other, [coordinates])) yield* s.cells.row(r);
 }
 
 const cellIn = (model: WorkbookModel, at: CellAt): CellModel | undefined =>

@@ -5,7 +5,7 @@
 // formula that names the sheet with its new name; a sheet delete names every formula that reads the sheet as a broken
 // reference.
 import { quoteSheet, type CellAt, type SheetKey } from "@agentic-office/types";
-import type { SheetModel } from "../sml/index.ts";
+import type { CellRows, SheetModel } from "../sml/index.ts";
 import { addressAt, labelOf } from "../sheet-ops/context.ts";
 import { shownFormula } from "../formula/index.ts";
 import type { XmlSplice, XmlTokens } from "../xml/index.ts";
@@ -24,6 +24,7 @@ import {
   type CellEl,
   type RowEl,
 } from "./sheet-xml.ts";
+import { isUnreached, rowsAsked } from "./unreached.ts";
 import { isDeleted, shiftLine, shiftSpan } from "./span.ts";
 import { formulaUnparsed, threeD } from "./refusals.ts";
 import { namesSheet, tableSheets, tabFormula, tabName } from "./parts/sheet-change.ts";
@@ -184,20 +185,17 @@ function rewriteCells(book: HolderBook, c: HolderChange): HolderResult {
   for (const sheet of book.model.sheets) {
     if (sheet.kind !== "worksheet" || sheet.part === null) continue;
     const edited = sheet.key === c.sheet;
-    if (!edited && !holdsFormulas(sheet)) continue;
+    const isReached = (x: CellRows): boolean => !isUnreached(x, sheet.key, [c]);
+    if (!sheet.cells.parts.some(isReached)) continue;
     const t = tokensOf(book.doc, sheet.part);
     const p: SheetPass = { book, sheet, t, c, edited, out, splices: [] };
-    for (const row of rowsOf(t, sheetDataOf(t))) rowPass(p, row, problems);
+    for (const row of rowsAsked(book.doc, sheet, t, isReached)) rowPass(p, row, problems);
     out.spliceAll(sheet.part, p.splices);
   }
   return refusedFor(c, problems) ?? out.done();
 }
 
-function holdsFormulas(sheet: SheetModel): boolean {
-  for (const r of sheet.cells.rowNumbers())
-    if (sheet.cells.row(r).some((x) => x.formula !== null)) return true;
-  return false;
-}
+const holdsFormulas = (sheet: SheetModel): boolean => sheet.cells.parts.some((p) => (p.columns === undefined ? p.rowNumbers().some((r) => p.row(r).some((x) => x.formula !== null)) : p.columns.formulas.size > 0));
 
 /** One formula through a tab change: a splice for a rename, broken references for a delete, or the problem. */
 function tabCell(

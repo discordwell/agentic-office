@@ -186,9 +186,15 @@ export function sqrefAreas(sqref: string): RefArea[] | null {
 
 /** <sheetData>'s rows and cells, numbered as a reader numbers them: one with no r follows the one before. */
 export function rowsOf(t: XmlTokens, sheetData: number): RowEl[] {
+  return t.kind[sheetData] === TOKEN.start ? rowsFrom(t, sheetData + 1, t.pair[sheetData] ?? sheetData) : [];
+}
+
+/** The rows that begin at the tokens from one to another, which stand in <sheetData>. */
+export function rowsFrom(t: XmlTokens, from: number, to: number): RowEl[] {
   const out: RowEl[] = [];
   let r = 0;
-  for (const el of childrenNamed(t, sheetData, "row")) {
+  for (let el = from; el < to; el = (t.pair[el] ?? el) + 1) {
+    if ((t.kind[el] !== TOKEN.start && t.kind[el] !== TOKEN.empty) || localOf(t, el) !== "row") continue;
     const n = Number(attrAt(t, el, "r")?.value ?? Number.NaN);
     r = Number.isInteger(n) && n > 0 ? n : r + 1;
     let col = 0;

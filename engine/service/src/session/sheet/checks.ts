@@ -19,6 +19,7 @@ import { printPagesOf } from "../../core/printing/index.ts";
 import { shownFormula } from "../../core/formula/index.ts";
 import { reopenPackage } from "../../core/opc/index.ts";
 import { mapForward, mapRangeForward } from "../../core/refs/map.ts";
+import { rowsToCompare } from "../../core/refs/unreached.ts";
 import { shownAt } from "../../core/sheet-ops/context.ts";
 import { readWorkbook, rowsApart, type CellModel, type SheetModel, type WorkbookModel } from "../../core/sml/index.ts";
 import { movedSince } from "./forward.ts";
@@ -70,15 +71,7 @@ function shiftedInput(c: CellModel, view: SheetView): CellModel["input"] {
   return { kind: "formula", text: `=${shownFormula(moved.text)}` };
 }
 
-/**
- * The rows of a sheet to look at against the other draft's: all but those a turn that moved no line and renamed no sheet
- * left as they were, by the pieces both share.
- */
-function rowsChanged(view: SheetView, s: SheetModel, other: WorkbookModel): readonly number[] {
-  const still = coordinatesOf(view).every((c) => c.shifts.length + c.renames.length === 0);
-  const was = still ? other.sheets.find((x) => x.key === s.key)?.cells : undefined;
-  return was === undefined ? s.cells.rowNumbers() : rowsApart(s.cells, was).was;
-}
+const rowsChanged = (view: SheetView, s: SheetModel, other: WorkbookModel): readonly number[] => rowsToCompare(s, other, coordinatesOf(view));
 
 /** Every base cell, mapped forward, against the draft: a change no receipt declared is scope.unreceipted_cell. */
 function scope(view: SheetView): SheetStatement[] {

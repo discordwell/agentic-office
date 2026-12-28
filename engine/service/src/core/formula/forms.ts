@@ -14,6 +14,11 @@ export interface FormulaForm extends Pick<FormulaReading, "parsed" | "functions"
   /** The formula of the first cell that has it, and that cell. */
   readonly stored: string;
   readonly at: CellPos;
+  /**
+   * The last row it names with a $, and how far under its own cell the last that moves with it is; null for a reference
+   * over several sheets, which a change of any of them concerns.
+   */
+  readonly rows: { readonly fixed: number; readonly down: number } | null;
   /** How far the references that move with the cell reach from it; null where a move may turn one's corners round. */
   readonly reach: { readonly up: number; readonly down: number; readonly left: number; readonly right: number } | null;
 }
@@ -102,6 +107,18 @@ function reachOf({ list }: Tokens, at: CellPos): FormulaForm["reach"] {
   return turns ? null : reach;
 }
 
+function rowsNamed({ list }: Tokens, at: CellPos): FormulaForm["rows"] {
+  let [fixed, down] = [0, -Infinity];
+  for (const t of list) {
+    if (t.kind !== "ref") continue;
+    if (t.prefix?.last != null) return null;
+    const g = t.target;
+    const corners = g.kind === "cell" ? [g.a.row] : g.kind === "area" ? [g.a.row, g.b.row] : g.kind === "rows" ? [g.a, g.b] : [];
+    for (const { n, abs } of corners) [fixed, down] = abs ? [Math.max(fixed, n), down] : [fixed, Math.max(down, n - at.row)];
+  }
+  return { fixed, down };
+}
+
 /** Whether the formula moved from the form's first cell to this one names cells of the sheet throughout, in the same order. */
 export const movesTo = ({ reach }: FormulaForm, { row, col }: CellPos): boolean =>
   reach !== null && row - reach.up >= 1 && row + reach.down <= MAX_ROWS && col - reach.left >= 1 && col + reach.right <= MAX_COLS;
@@ -130,6 +147,7 @@ export class Forms {
       relative: t.ok ? relativeTokens(t.tokens, at) : `=${stored}`,
       stored,
       at: { row: at.row, col: at.col },
+      rows: t.ok ? rowsNamed(t.tokens, at) : null,
       reach: t.ok ? reachOf(t.tokens, at) : null,
     };
     if (t.ok) this.#known.set(key, form);
