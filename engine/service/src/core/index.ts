@@ -41,6 +41,7 @@ export { docxLike, type MadeLike } from "./starters/like.ts";
 export { pptxLike, type MadeLikeDeck } from "./starters/deck-like.ts";
 export { askedAt, type Asked, type AskedBy } from "./cut/asked.ts";
 export { cutDocument, type CutOutcome, type CutPlace } from "./cut/cut.ts";
+export { cutThin } from "./cut/thin.ts";
 export { foundIn, type Beside } from "./cut/found.ts";
 export type { Renamed } from "./cut/carry.ts";
 export { pasteCut, type PasteOutcome, type Standing } from "./cut/paste.ts";

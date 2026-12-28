@@ -1,6 +1,7 @@
 // cut: some lines of a Word file as a small one, whole, with where each of them stands in the long one.
-import { askedAt, cutDocument, type Asked, type Standing } from "@agentic-office/service/core";
+import { askedAt, cutDocument, cutThin, DEFAULT_LIMITS, type Asked, type CutOutcome, type Standing } from "@agentic-office/service/core";
 import { openedFile, type WordFile } from "../file.ts";
+import { hashOf, isOpen } from "../open.ts";
 import { linesOf } from "../session.ts";
 import type { Cut, LineAt, Note, Places, Refusal, Refused } from "../types.ts";
 
@@ -55,6 +56,9 @@ function isLineAt(x: unknown): x is LineAt {
 export async function cut(file: Uint8Array, lines: readonly (string | LineAt)[]): Promise<Cut | Refused> {
   const refuse = (refused: Refusal): Refused => ({ ok: false, refused: [refused] });
   if (!Array.isArray(lines) || lines.length === 0) return refuse({ edit: null, code: "lines_missing", said: "`lines` is a list of lines, one or more: their names, as `read` gives them, or { partName, para } or { partName, at }." });
+  // A few lines of a file that nobody has opened are cut without opening it.
+  const thin = isOpen(file) || !lines.every(isLineAt) ? null : cutThin(file, DEFAULT_LIMITS, lines.map((l) => ({ ...l, part: l.partName })));
+  if (thin?.ok === true) return cutOf(hashOf(file), thin);
   const opened = openedFile(file);
   if (!opened.ok) return refuse(opened.refused);
   const { open, doc } = opened.file;
@@ -62,13 +66,18 @@ export async function cut(file: Uint8Array, lines: readonly (string | LineAt)[])
   if ("refused" in named) return { ok: false, refused: named.refused };
   const made = cutDocument(doc, named.asked);
   if (!made.ok) return refuse({ edit: null, code: "check_failed", said: `The lines do not make a file that opens: ${made.refusal.detail}. That is a fault of ao and not of the lines.` });
+  return cutOf(open.hash, made);
+}
+
+/** The answer for a cut made of the file with this hash. */
+function cutOf(hash: string, made: Extract<CutOutcome, { ok: true }>): Cut {
   const { bytes, places, lists, sections, beside, notesApart } = made;
   const notes: Note[] = notesApart ? [{ code: "note_numbers", line: null, said: "Notes stand between two that the cut has, so those after the first of them have other numbers in it." }] : [];
   return {
     ok: true,
     format: "word",
     file: bytes,
-    places: placesOf(open.hash, { blocks: places, lists, sections, renamed: [], beside }),
+    places: placesOf(hash, { blocks: places, lists, sections, renamed: [], beside }),
     notes,
   };
 }

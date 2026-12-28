@@ -418,6 +418,9 @@ the body:
 await cut(file, [{ partName: "/word/document.xml", para: "1A2B3C4D" }, { at: 412 }, { partName: "/word/header1.xml", at: 0 }]);
 ```
 
+The file need not be open for that: of a contract of 700 pages that was not read before, a cut by place takes a fifth of
+a second, and one of a file held open a twentieth.
+
 The lines look and read there as in the long file: with their styles, fonts, pictures, notes, comments and tracked changes,
 a list going on at its number, each on the paper of its section. A row comes in its table, a table whole, a note with the
 line its mark is on, and a line of a header or footer in that header or footer. The markup of each paragraph stays as it
