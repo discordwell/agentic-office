@@ -292,7 +292,7 @@ export function putOnto(asked: OntoAsk): Onto {
   const remarked = placed.size + twice.size + gone.length + changed.length + settled.length > 0;
   if (!remarked && [...splices.values()].every((s) => s.length === 0)) return { ok: true, doc: null, clashes, untracked: [] };
   const joined = carry.finish(splices);
-  const marked = typeof joined === "string" || !remarked ? joined : withRemarks(joined, ask.theirs, ask.remarks, placed, twice);
+  const marked = typeof joined === "string" || !remarked ? joined : withRemarks(joined, ask.theirs, ask.remarks, placed, twice, ask.stamp);
   if (typeof marked === "string") return { ok: false, why: marked };
   // A comment that has living words left keeps its mark out of what is struck, so that it is there however that is decided.
   let made: OpenDocument | string = ask.stamp === null ? marked : referencesKept(marked, { mode: "tracked", stamp: ask.stamp, floor: idFloor(marked) }).doc;

@@ -191,6 +191,16 @@ export function mergedParagraph(base: Version | null, theirs: Version, now: Vers
   });
   for (const [k, j] of objects) plan.put.set(k, (plan.put.get(k) ?? []).filter(([a, b]) => a !== j || b !== j + 1));
   const waits = new Map<string, Atom>();
+  /** Where in `out` each token of `now` stands that is struck there. */
+  const struck: { readonly k: number; readonly from: number; readonly to: number }[] = [];
+  const inNow = marksIn(now, N);
+  /** The struck words that a mark of `now` is round: it stays round them too, so that a rejection leaves it on them. */
+  const around = (name: string): { readonly least: number; readonly most: number } | null => {
+    const [kind = "", ...rest] = name.split(" ");
+    const [begin, end] = (kind.startsWith("<") ? ["<w:bookmarkStart", "<w:bookmarkEnd"] : ["start", "end"]).map((x) => inNow.get(`${x} ${rest.join(" ")}`));
+    const own = begin === undefined || end === undefined ? [] : struck.filter((x) => begin <= x.k && x.k < end);
+    return own.length === 0 ? null : { least: Math.min(...own.map((x) => x.from)), most: Math.max(...own.map((x) => x.to)) };
+  };
   /** The marks of `now` less those that `theirs` set elsewhere, which wait for their place. */
   const staying = (marks: readonly Atom[]): Atom[] =>
     marks.filter((a) => {
@@ -214,7 +224,10 @@ export function mergedParagraph(base: Version | null, theirs: Version, now: Vers
       if (stamp !== null && token.key === ENDS) {
         const [end] = token.atoms;
         if (end?.k === "split") out.push({ ...end, p: { ...end.p, pPr: withMark(end.p.pPr, { kind: "del", author: stamp.author, date: stamp.date, id: "" }, () => carry.next()) } });
-      } else if (stamp !== null && !pending && !own) out.push(...token.atoms.map((a) => (revsOf(a).some((w) => w.rev?.kind === "del") ? a : { ...a, chain: [...a.chain, ...dress.mine("del")] })));
+      } else if (stamp !== null && !pending && !own) {
+        struck.push({ k, from: out.length, to: out.length + token.atoms.length });
+        out.push(...token.atoms.map((a) => (revsOf(a).some((w) => w.rev?.kind === "del") ? a : { ...a, chain: [...a.chain, ...dress.mine("del")] })));
+      }
       return;
     }
     const [b, t] = [B.tokens[i], T.tokens[i < 0 ? -1 : (toTheirs.at[i] ?? -1)]];
@@ -264,9 +277,10 @@ export function mergedParagraph(base: Version | null, theirs: Version, now: Vers
   lay(N.tokens.length);
   out.push(...staying(N.tail));
   const lost = base === null || only !== null ? new Map<string, string>() : lostBookmarks(base, T, carry);
-  const marks = marksOf(T).flatMap(({ atom, before }): { atom: Atom; before: number }[] => {
-    const own = waits.get(theirs.mark(atom) ?? "");
-    if (own !== undefined) return [{ atom: own, before }];
+  const marks = marksOf(T).flatMap(({ atom, before }): Placed[] => {
+    const name = theirs.mark(atom) ?? "";
+    const own = waits.get(name);
+    if (own !== undefined) return [{ atom: own, before, ...around(name) }];
     const id = atom.kind === "bookmark" ? lost.get(atom.id ?? "") : undefined;
     if (id !== undefined) return [{ atom: { ...atom, id, xml: atom.xml.replace(/(\sw:id=)"[^"]*"/u, `$1"${id}"`), chain: [] }, before }];
     return dress.remarks([atom]).map((made) => ({ atom: made, before }));
@@ -366,16 +380,23 @@ function lostBookmarks(base: Version, T: Row, carry: Carrying): Map<string, stri
   }
   return out;
 }
+/** A mark with the token of `theirs` that it stands before there; it begins no later in `out` than at `least`, and ends no sooner than at `most`. */
+interface Placed {
+  readonly atom: Atom;
+  readonly before: number;
+  readonly least?: number;
+  readonly most?: number;
+}
 /**
  * Puts marks into `out`, given as they follow each other in `theirs`: what begins there goes before the next word of
  * `theirs` that stands, what ends after the last, and never before what began it.
  */
-function place(out: Atom[], stand: readonly { readonly j: number; readonly from: number; readonly to: number }[], marks: readonly { readonly atom: Atom; readonly before: number }[]): void {
+function place(out: Atom[], stand: readonly { readonly j: number; readonly from: number; readonly to: number }[], marks: readonly Placed[]): void {
   const opens = (a: Atom): boolean => a.k === "mark" && (a.kind === "start" || a.xml.startsWith("<w:bookmarkStart"));
   const began = new Map<string | null, number>();
-  const at = marks.map(({ atom, before }, order) => {
-    const next = stand.filter((x) => x.j >= before).reduce((least, x) => Math.min(least, x.from), out.length);
-    const last = stand.filter((x) => x.j < before).reduce((most, x) => Math.max(most, x.to), 0);
+  const at = marks.map(({ atom, before, least: first = out.length, most: end = 0 }, order) => {
+    const next = stand.filter((x) => x.j >= before).reduce((least, x) => Math.min(least, x.from), first);
+    const last = stand.filter((x) => x.j < before).reduce((most, x) => Math.max(most, x.to), end);
     const id = atom.k === "mark" ? `${String(atom.kind === "bookmark")} ${atom.id ?? ""}` : null;
     if (opens(atom)) began.set(id, next);
     return { atom, order, at: opens(atom) ? next : Math.max(last, began.get(id) ?? 0) };

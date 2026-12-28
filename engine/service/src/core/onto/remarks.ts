@@ -2,6 +2,7 @@
 // paragraphs they stand in (paragraph.ts, carry.ts); here the parts that hold their words are brought up to that, and
 // the marks of those taken out leave the text. At the end every comment stands on words of the text, or has left the file.
 import type { OpenDocument } from "@agentic-office/contracts";
+import type { TurnStamp } from "@agentic-office/types";
 import { paraOf } from "../bring/atoms.ts";
 import { commentWork, copyComments, type Brought } from "../bring/comments.ts";
 import { commentsPart, commentsPartName, copiedComment } from "../bring/comment-xml.ts";
@@ -118,7 +119,7 @@ export function withStruck(ask: Remarks, { base, theirs, now }: { readonly base:
  * `doc` is `now` with the text joined; `placed`: the ids there of the comments of `theirs` whose marks went in; `twice`:
  * by its id, the comment of `now` that a line put elsewhere as a tracked change has a copy of, as Word pastes one.
  */
-export function withRemarks(doc: OpenDocument, theirs: OpenDocument, ask: Remarks, placed: ReadonlyMap<string, string>, twice: ReadonlyMap<string, string>): OpenDocument | string {
+export function withRemarks(doc: OpenDocument, theirs: OpenDocument, ask: Remarks, placed: ReadonlyMap<string, string>, twice: ReadonlyMap<string, string>, stamp: TurnStamp | null): OpenDocument | string {
   let out = doc;
   const [mine, own] = [readDocument(doc), readDocument(theirs)];
   const edited = (edits: readonly PartEdit[]): string | null => {
@@ -128,7 +129,14 @@ export function withRemarks(doc: OpenDocument, theirs: OpenDocument, ask: Remark
     return null;
   };
   // One that went elsewhere leaves its old place once it stands at the new one.
-  const left = [...ask.gone.map((c) => c.now), ...ask.moved.flatMap((c) => (placed.has(c.theirs) ? [c.now] : []))];
+  // One whose words are struck as a tracked change goes when that is accepted.
+  const waits = (id: string): boolean =>
+    stamp !== null && mine.stories.some(({ named: n }) => n.name.some((name, i) => {
+      const p = name === "w:commentReference" && attr(n, i, "w", "id") === id ? paraRound(n, i) : -1;
+      const mark = p < 0 ? null : paraOf(n, p).mark;
+      return mark?.kind === "del" && mark.author === stamp.author && mark.date === stamp.date;
+    }));
+  const left = [...ask.gone.flatMap((c) => (waits(c.now) ? [] : [c.now])), ...ask.moved.flatMap((c) => (placed.has(c.theirs) ? [c.now] : []))];
   const gone = left.flatMap((id) => [...mine.comments.values()].filter((c) => c.id === id || c.replyTo === id));
   const ids = new Set(gone.map((c) => c.id));
   if (ids.size > 0) {
@@ -148,7 +156,10 @@ export function withRemarks(doc: OpenDocument, theirs: OpenDocument, ask: Remark
     const from = mine.comments.get(now);
     if (from !== undefined && !ids.has(now)) brought.push({ copy: 1, from, id, text: commentText(mine, now) });
   }
-  const copies = [copyComments(mine, doc, own, theirs, 0), { copy: 1, wdoc: mine, doc, key: (id: string) => `again:${id}`, matched: new Map<string, string>() }];
+  // An answer answers the comment that its own is here, whatever words each file has for that.
+  const first = copyComments(mine, doc, own, theirs, 0);
+  const matched = new Map([...first.matched, ...[...ask.same, ...ask.moved].map((c) => [c.theirs, c.now] as const)]);
+  const copies = [{ ...first, matched, key: (id: string) => (matched.has(id) ? `f${matched.get(id) ?? ""}` : `c0:${id}`) }, { copy: 1, wdoc: mine, doc, key: (id: string) => `again:${id}`, matched: new Map<string, string>() }];
   const work = commentWork(doc, mine, copies, brought, [], () => false);
   const marked: MarkedComment[] = ask.settled.flatMap(({ now, done }) => {
     const c = mine.comments.get(now);

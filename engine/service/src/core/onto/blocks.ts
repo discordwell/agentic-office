@@ -15,7 +15,8 @@ import { emptied, fitting, type Column } from "./columns.ts";
 import { DECIDED, mergedParagraph, paragraphLike } from "./paragraph.ts";
 import { decidedIn, elementsOf, insert, patched, propsIn, withProp, type Kind, type Prop } from "./props.ts";
 import type { Side } from "./side.ts";
-import { elements, struck, written } from "./tracked.ts";
+import { elements, movedHalf, struck, written } from "./tracked.ts";
+import { movesMarked } from "../revisions/write/index.ts";
 
 /** Which element of `base` is which of the others, for the lines a compare paired; `lines`: all that are lines. */
 export interface Kin {
@@ -82,6 +83,8 @@ interface Kids {
 const MARKED = /^<w:p\b[^>]*>\s*<w:pPr>(?:(?!<\/w:pPr>).)*?<w:rPr>\s*(<w:(?:ins|del|moveFrom|moveTo)\b)/su;
 /** Two new lines at one place are one line, further on in one file, where they share more than this of the longer one's words. */
 const ONE_LINE = 0.6;
+/** What a line weighs beside its letters where some keep their order and others moved (compare/pair-lines.ts). */
+const A_LINE = 5;
 /** So many letters tell that one paragraph holds the end of another. */
 const TELLS = 8;
 /** So many paragraphs to each side of a new one are looked at for one with its look. */
@@ -218,11 +221,8 @@ export class Blocks {
     const [atB, atT, atN] = [place(B), place(T), place(N)];
     const order = (to: ReadonlyMap<number, number>, at: ReadonlyMap<number, number>): Set<number> => {
       const all = [...to].map(([x, y]) => [atB.get(x) ?? 0, at.get(y) ?? 0] as const).sort((p, q) => p[0] - q[0]);
-      const length = (el: number): number => {
-        const { from, to } = elementRange(b.n.t, el);
-        return to - from;
-      };
-      return new Set(heaviest(all, ([i]) => length(B[i] as number)).map(([i]) => B[i] as number));
+      // As a compare weighs them, so that the line that moves here is the one it tells of.
+      return new Set(heaviest(all, ([i]) => A_LINE + this.#words(b, B[i] as number).length).map(([i]) => B[i] as number));
     };
     const [stayT, stayN] = [order(toT, atT), order(toN, atN)];
     const both = this.#bothPutIn(T, fromT, N, fromN);
@@ -252,7 +252,7 @@ export class Blocks {
         return true;
       };
       if (x !== undefined && z !== undefined) {
-        xml = this.#stamped(this.#ask.stamp === null ? this.#moved(z) : this.#ask.again(this.#moved(z)));
+        xml = this.#movedWhole(z) ?? this.#stamped(this.#ask.stamp === null ? this.#moved(z) : this.#ask.again(this.#moved(z)));
         gone.add(z);
       } else if (x !== undefined) {
         // `now` took out what `theirs` has still. What somebody said there since keeps the line, as words do.
@@ -483,10 +483,12 @@ export class Blocks {
     this.#drop(from, to);
     const xml = this.#n.source(z);
     if (xml.includes("<w:sectPr")) this.untracked.add("the pages of a section");
+    const move = this.#moves.get(z);
+    if (stamp !== null && move !== undefined) return void this.splices.push({ from, to, text: movedHalf(xml, "From", move, stamp, () => this.#carry.next()) });
     // What a pending change put in and `theirs` has no more was rejected there, of which Word keeps no change.
     const isRejected = stamp !== null && this.#isPutIn(z);
     if (isRejected) this.untracked.add(DECIDED);
-    if (stamp !== null && !isRejected && /^<w:(?:p|tbl|tr|tc)\b/u.test(xml)) this.splices.push({ from, to, text: struck(xml, stamp, () => this.#carry.next()) });
+    if (stamp !== null && !isRejected && /^<w:(?:p|tbl|tr|tc|sdt)\b/u.test(xml)) this.splices.push({ from, to, text: struck(xml, stamp, () => this.#carry.next()) });
     else this.splices.push({ from, to, text: halves(xml) });
   }
   /** What was to change inside a stretch goes with it. */
@@ -494,6 +496,19 @@ export class Blocks {
     const inside = this.splices.filter((s) => s.from >= from && s.to <= to && s.to > from && s.from < to);
     for (const s of inside) this.splices.splice(this.splices.indexOf(s), 1);
     return inside;
+  }
+  /** By a paragraph of `now` that a tracked move takes elsewhere, the move's name. */
+  readonly #moves = new Map<number, string>();
+  /** Its other half, where Word's own move can hold it and nothing changes in it; null for any other block. */
+  #movedWhole(z: number): string | null {
+    const { n } = this.#n;
+    const { stamp } = this.#ask;
+    const { from, to } = elementRange(n.t, z);
+    const isTouched = this.splices.some((s) => s.from >= from && s.to <= to && s.to > from && s.from < to);
+    if (stamp === null || n.name[z] !== "w:p" || isTouched || !movesMarked(n, z)) return null;
+    const name = `move${String(this.#carry.next())}`;
+    this.#moves.set(z, name);
+    return movedHalf(this.#n.source(z), "To", name, stamp, () => this.#carry.next());
   }
   /** A block of `now` with all that changes in it, on its way to another place. */
   #moved(z: number): string {

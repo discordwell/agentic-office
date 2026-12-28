@@ -29,7 +29,7 @@ export function elements(xml: string): string[] {
   return out;
 }
 
-function paragraph(xml: string, kind: "ins" | "del", stamp: TurnStamp, next: Next): string {
+function paragraph(xml: string, kind: "ins" | "del" | "moveFrom" | "moveTo", stamp: TurnStamp, next: Next): string {
   const { open, pPr, parts, close } = inside(xml);
   const tag = (): string => `<w:${kind} w:id="${String(next())}" w:author="${escaped(stamp.author)}" w:date="${escaped(stamp.date)}">`;
   let out = "";
@@ -98,6 +98,21 @@ function cell(xml: string, kind: "ins" | "del", stamp: TurnStamp, next: Next): s
   const [first = ""] = elements(inner.slice(open.length, inner.length - "</w:tc>".length));
   if (!first.startsWith("<w:tcPr")) return `${open}<w:tcPr>${mark}</w:tcPr>${inner.slice(open.length)}`;
   return inner.replace(first, () => first.replace(/\s*\/>$/u, "></w:tcPr>").replace(/(?=<w:tcPrChange\b|<\/w:tcPr>$)/u, mark));
+}
+
+/** What a moved paragraph leaves where it was until the move is decided: the ends of bookmarks and comments, and a comment's reference. */
+const STAYS = /^<w:(?:bookmark|commentRange|perm)(?:Start|End)\b|^<w:r\b[^>]*>(?:<w:rPr\b(?:[^>]*\/>|.*?<\/w:rPr>))?<w:commentReference\b[^>]*\/><\/w:r>$/su;
+
+/**
+ * One half of a paragraph that the author of `stamp` moved whole, as Word writes a move and `change` does
+ * (revisions/write/moves.ts): `name` links the two, and one decision takes both.
+ */
+export function movedHalf(xml: string, side: "From" | "To", name: string, stamp: TurnStamp, next: Next): string {
+  const id = String(next());
+  const { open, pPr, parts, close } = inside(xml);
+  const made = inside(paragraph(`${open}${pPr}${parts.filter((p) => side === "From" || !STAYS.test(p)).join("")}${close}`, `move${side}`, stamp, next));
+  const begins = `<w:move${side}RangeStart w:id="${id}" w:author="${escaped(stamp.author)}" w:date="${escaped(stamp.date)}" w:name="${name}"/>`;
+  return `${side === "To" ? made.open.replace(/\sw14:(?:paraId|textId)="[^"]*"/gu, "") : made.open}${made.pPr}${begins}${made.parts.join("")}${made.close}<w:move${side}RangeEnd w:id="${id}"/>`;
 }
 
 /** A block put in by the author of `stamp`. */

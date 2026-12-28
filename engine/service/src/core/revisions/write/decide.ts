@@ -171,8 +171,39 @@ export function rejectedChange(n: Named, el: number): XmlSplice[] {
 function removeRow(n: Named, tr: number, gone: ReadonlySet<number>, out: PartDecision): void {
   const tbl = ancestor(n, tr, "w:tbl");
   const rows = partsOf(n, tbl, "w:tr");
-  removeStructure(n, rows.every((r) => gone.has(r)) ? tbl : tr, out);
+  const el = rows.every((r) => gone.has(r)) ? tbl : tr;
+  removeStructure(n, el, out, keptAbove(n, el, gone, out));
 }
+
+/**
+ * A comment that begins above a row that goes and ends in it stays on the words above, as one does whose last line goes:
+ * its end and its reference are put behind the last of them. Those marks, which the row does not leave behind.
+ */
+function keptAbove(n: Named, el: number, gone: ReadonlySet<number>, out: PartDecision): ReadonlySet<number> {
+  const { t } = n;
+  const end = t.pair[el] ?? el;
+  const taken = new Set<number>();
+  const idOf = (i: number): string => attr(n, i, "w", "id") ?? "";
+  for (let ref = el + 1; ref < end; ref++) {
+    if (n.name[ref] !== "w:commentReference") continue;
+    const at = (name: string): number => n.name.findIndex((x, i) => x === name && idOf(i) === idOf(ref));
+    const [from, to] = [at("w:commentRangeStart"), at("w:commentRangeEnd")];
+    if (from < 0 || from > el || to < el || to > end) continue;
+    let last = -1;
+    for (let i = from + 1; i < el; i++)
+      if (n.name[i] === "w:p" && t.kind[i] === TOKEN.start && !insideOf(n, i, gone)) last = i;
+    if (last < 0) continue;
+    const behind = t.start[t.pair[last] ?? last] ?? 0;
+    const source = (i: number): string => t.source.slice(elementRange(t, i).from, elementRange(t, i).to);
+    out.splices.push({ from: behind, to: behind, text: `${source(to)}${source(t.parent[ref] ?? ref)}` });
+    taken.add(to);
+  }
+  return taken;
+}
+const insideOf = (n: Named, i: number, some: ReadonlySet<number>): boolean => {
+  for (let a = n.t.parent[i] ?? -1; a !== -1; a = n.t.parent[a] ?? -1) if (some.has(a)) return true;
+  return false;
+};
 
 const ancestor = (n: Named, el: number, name: string): number => {
   for (let a = n.t.parent[el] ?? -1; a !== -1; a = n.t.parent[a] ?? -1)

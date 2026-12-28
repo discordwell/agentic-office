@@ -610,8 +610,8 @@ function deletedWhole(p: WPara, pres: Presented): boolean {
 
 /** The paragraphs of a control, those of the controls in it too. */
 const parasOf = (blocks: readonly WBlock[]): WPara[] => blocks.flatMap((b) => (b.k === "p" ? [b] : b.k === "sdt" ? parasOf(b.blocks) : []));
-/** The paragraphs that a pending change deletes whole in a control that stays: their comments go with an acceptance. */
-export const goneIn = (s: WSdtBlock, wdoc: WDoc): WPara[] => parasOf(s.blocks).filter((p) => deletedWhole(p, present(p.pieces, wdoc)));
+/** The paragraphs of a control that a pending change deletes whole or put in: a decision can take them with their comments, and leave the control. */
+export const goneIn = (s: WSdtBlock, wdoc: WDoc): WPara[] => parasOf(s.blocks).filter((p) => p.mark?.kind === "ins" || deletedWhole(p, present(p.pieces, wdoc)));
 
 /** A control every paragraph of which, and of the controls in it, a pending change deletes whole: Accept takes it with them. */
 const goneWhole = (s: WSdtBlock, wdoc: WDoc): boolean =>

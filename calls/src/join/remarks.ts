@@ -15,9 +15,11 @@ interface Remark {
   readonly text: string;
   readonly resolved: boolean;
   readonly line: Laid;
+  /** Who said it, and when. */
+  readonly by: string;
 }
 const bare = (id: string): string => id.replace(/^cmt:/u, "");
-const remark = ({ of, said, line }: Said): Remark => ({ id: bare(said.id), root: bare(of.id), text: said.text, resolved: of.settled, line });
+const remark = ({ of, said, line }: Said): Remark => ({ id: bare(said.id), root: bare(of.id), text: said.text, resolved: of.settled, line, by: `${said.author} ${said.date}` });
 const remarksIn = (l: Layout): Remark[] => [...saidIn(l).values()].map(remark);
 
 /** A comment that one side took out or wrote anew, and the other too or spoke to. */
@@ -89,7 +91,10 @@ export function remarksOf(B: Layout, T: Layout, N: Layout, theirs: Pairs, now: P
   const gone = asGone.filter((c) => !spoken.has(c.root) && !rewordedByNow.has(c.id));
 
   const changed = did.pairs.filter((p) => (p.elsewhere || p.was.text !== p.is.text || p.was.resolved !== p.is.resolved) && takes(p.was, p.is));
-  const news = did.added.filter((n) => takes(null, n));
+  // One that both put in is there already, on whatever words it is by now.
+  const added = did.added.filter((n) => takes(null, n));
+  const there = added.length === 0 ? new Set<string>() : new Set(commentsBetween(T, N, mine()).pairs.flatMap((p) => (p.was.text === p.is.text && ((!p.elsewhere && !p.shifted) || (p.was.by === p.is.by && own.added.some((r) => r.id === p.is.id))) ? [p.was.id] : [])));
+  const news = added.filter((n) => !there.has(n.id));
   // What `theirs` said to a comment that `now` took out: it comes back with all that was said to it.
   const wasIn = new Map([...inTheirs].map(([was, is]) => [is.id, was] as const));
   const lost = (r: Remark): boolean => wasIn.has(r.root) && !inNow.has(wasIn.get(r.root) ?? "");
@@ -103,8 +108,6 @@ export function remarksOf(B: Layout, T: Layout, N: Layout, theirs: Pairs, now: P
   for (const [side, some] of [["theirs", news], ["now", own.added]] as const)
     for (const r of some) if (!met.some((m) => m.side === side && m.comment === r.root)) met.push({ comment: r.id, side, line: r.line, base: null, theirs: side === "theirs" ? r.text : null, now: side === "now" ? r.text : null, stands: side, said: [r.text] });
   if (did.pairs.length + gone.length + news.length + heard.size === 0) return { remarks: NO_REMARKS, met };
-  // One that both put in is there already.
-  const there = news.length === 0 ? new Set<string>() : new Set(commentsBetween(T, N, mine()).pairs.flatMap((p) => (p.was.text === p.is.text && !p.elsewhere && !p.shifted ? [p.was.id] : [])));
   const moved = changed.flatMap(({ was, is, elsewhere }) => {
     const to = inNow.get(was.id);
     return elsewhere && to !== undefined ? [{ was, theirs: is, now: to }] : [];
@@ -118,7 +121,7 @@ export function remarksOf(B: Layout, T: Layout, N: Layout, theirs: Pairs, now: P
   return {
     met,
     remarks: {
-      added: [...new Set([...news.filter((n) => !there.has(n.id)), ...allT.filter((r) => back.has(r.root))].map((n) => n.id))],
+      added: [...new Set([...news, ...allT.filter((r) => back.has(r.root))].map((n) => n.id))],
       gone: gone.flatMap((c) => {
         const now = inNow.get(c.id)?.id;
         return now === undefined ? [] : [{ base: c.id, now, went: asked === null && !theirs.nowOf.has(c.line) }];

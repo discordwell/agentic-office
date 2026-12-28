@@ -3,7 +3,7 @@
 import { expect, test } from "vitest";
 import { join, type Edit, type JoinOptions, type Versions, type WordJoined } from "./index.ts";
 import { changed, decided, linesOf, NOW, texts } from "./testing/calls.ts";
-import { commented, edited, para, partOf, run, table, word } from "./testing/word.ts";
+import { commented, control, edited, para, partOf, run, table, word } from "./testing/word.ts";
 
 async function joined(v: Versions, more: Partial<JoinOptions> = {}): Promise<WordJoined> {
   const r = await join(v, { author: "Ann Teal", date: NOW, tracked: false, ...more });
@@ -190,4 +190,43 @@ test("a tracked join that takes lines of a comment out, or brings them back, lea
       expect(await on(await decided(file, "reject"))).toEqual([was]);
     }
   }
+});
+
+test("an answer answers its comment though that has other words since, comes once however often it is joined, and stands on what the comment does", async () => {
+  const both = await said(line, { reword: "cmt:1", text: "Which one?" }, { answer: "cmt:1", text: "The old one." });
+  const once = await joined({ base: line, theirs: both, now: line });
+  const on = async (file: Uint8Array): Promise<unknown[]> => (await linesOf(file)).flatMap((l) => l.comments.map((c) => [c.text, c.on, c.answers.map((a) => a.text)]));
+  expect(await on(once.file)).toEqual([["Which one?", KEYS, ["The old one."]]]);
+  const answered = await said(over, { answer: "cmt:1", text: "The old one." });
+  const edited = await said(over, { find: "hang in", text: "lie in" });
+  const first = await joined({ base: over, theirs: answered, now: edited });
+  const again = await joined({ base: over, theirs: answered, now: first.file });
+  expect([await remarks(again.file), again.changes]).toEqual([["Which shed?", "The old one."], []]);
+  const less = await joined({ base: over, theirs: answered, now: await taken(answered, "keys") });
+  expect([await remarks(less.file), less.clashes]).toEqual([["Which shed?", "The old one."], []]);
+});
+
+test("a tracked join can be rejected and accepted wherever a comment stands: on words that others replace, a moved line, a control, rows", async () => {
+  const marked = `<w:bookmarkStart w:id="7" w:name="keys"/>${commented(1, run(KEYS))}<w:bookmarkEnd w:id="7"/>`;
+  const hang = word(para(run("The keys ") + commented(1, run("hang")) + run(" in the shed.")) + para(run(TAR)), ASKED);
+  const heavy = word([run(BOATS), marked, run(TAR), run("That is all there is to say of the boats, the keys and the tar.")].map((x) => para(x)).join(""), ASKED);
+  const framed = word(para(run(BOATS)) + control(5, para(commented(1, run(KEYS))) + para(run("More.")), { title: "Keys", kind: "<w:richText/>" }) + para(run(TAR)), ASKED);
+  const rows = word(table([["What", "Where"], ["Keys", "Shed"], ["Tar", "Loft"]]).replace(run("What"), start(1) + run("What")).replace(run("Loft"), run("Loft") + end(1)) + para(run(BOATS)), ASKED);
+  const without = word(para(run(BOATS)) + para(run(TAR)));
+  const seen = async (file: Uint8Array): Promise<unknown> => [await remarks(file), (await linesOf(file)).map((l) => [l.text, l.comments.map((c) => c.on)])];
+  for (const [base, theirs] of [
+    [hang, await said(hang, { find: "hang", text: "lie" })],
+    [heavy, (await changed(heavy, [{ move: await lineOf(heavy, "keys hang"), after: await lineOf(heavy, "Tar is") }], { tracked: false })).file],
+    [framed, without],
+    [rows, await taken(rows, "Tar")],
+    [await taken(rows, "Tar"), rows],
+  ] as const) {
+    const { file } = await joined({ base, theirs, now: base }, { tracked: true });
+    expect(partOf(file).match(/<w:bookmarkStart\b[^>]*w:name="keys"/gu)?.length ?? 1).toBe(1);
+    expect(await seen(await decided(file, "accept"))).toEqual(await seen(theirs));
+    expect(await seen(await decided(file, "reject"))).toEqual(await seen(base));
+  }
+  // A row that is struck and accepted leaves the comment on the rows above, in a change by itself too.
+  const struck = await changed(rows, [{ remove: await lineOf(rows, "Tar") }], { tracked: true });
+  expect(await remarks(await decided(struck.file, "accept"))).toEqual(["Which shed?"]);
 });
