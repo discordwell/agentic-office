@@ -40,6 +40,8 @@ export function keepStory(t: XmlTokens, by: ReadBy, known: ReadonlyMap<number, K
   STORIES.set(t, { ...by, known });
 }
 
+const sameRels = (a: ReadBy, b: ReadBy): boolean => a.rels.length === b.rels.length && a.rels.every((r, k) => r === b.rels[k]);
+
 /** Where a token of the old part is in the new one, less where it was; null for one that was not copied. */
 function movedBy(copied: readonly Copied[], from: number, to: number): number | null {
   let [low, high] = [0, copied.length - 1];
@@ -54,13 +56,16 @@ function movedBy(copied: readonly Copied[], from: number, to: number): number | 
 
 /** What is known of the blocks of a part from an earlier draft of it, by the token each stands at now. */
 export function knownOf(t: XmlTokens, by: ReadBy): Map<number, Known> {
+  // The same tokens, as a header has in every draft no edit wrote it in.
+  const own = STORIES.get(t);
+  if (own !== undefined && own.sheet === by.sheet && sameRels(own, by)) return new Map(own.known);
   const from = earlier(t, (was) => {
     const story = STORIES.get(was);
     return story?.sheet === by.sheet ? { story, was } : undefined;
   });
   if (from === null) return new Map();
   const { story, was } = from.was;
-  const led = story.rels.length === by.rels.length && story.rels.every((r, k) => r === by.rels[k]);
+  const led = sameRels(story, by);
   // All before and after what an edit stirred stands where it stood.
   const { from: a, to: b } = stirred(from.copied, was.count);
   const out = new Map(story.known);

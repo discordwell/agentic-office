@@ -14,6 +14,8 @@ import type {
 import type { FolderBase } from "@agentic-office/contracts/folder";
 import { everyPendingLine, NOT_SHOWN, pendingLine, struckSaid, type AuthorChanges } from "@agentic-office/contracts/view";
 import type { CommentKey, RevisionKey } from "@agentic-office/types";
+import { keptWith } from "../../../core/kept.ts";
+import type { Stretch } from "./stretch.ts";
 
 const ATTACH = "  ";
 const number = (key: string): string => key.replace(/^cmt:/u, "");
@@ -145,8 +147,9 @@ function rootOf(
  * a comment's own id can be #122 in a file of a handful. A reply names its thread's first comment, and takes a key
  * past theirs, since no line prints it.
  */
-export function numberedComments(blocks: readonly ProjectedBlock[]): ProjectedBlock[] {
-  const all = blocks.flatMap((b) => ("comments" in b ? b.comments : []));
+export function numberedComments(stretches: readonly Stretch[]): Stretch[] {
+  const each = stretches.map((s) => commentsBy(s, [], () => s.blocks.flatMap((b) => ("comments" in b ? b.comments : []))));
+  const all = each.flat();
   const tops = all.filter((c) => c.replyTo === null);
   const replies = all.filter((c) => c.replyTo !== null);
   const n = new Map<string, CommentKey>(
@@ -159,10 +162,18 @@ export function numberedComments(blocks: readonly ProjectedBlock[]): ProjectedBl
     own: c.key,
     replyTo: c.replyTo === null ? null : (n.get(rootOf(c, byKey).key) ?? c.replyTo),
   });
-  return blocks.map((b) =>
-    "comments" in b && b.comments.length > 0 ? { ...b, comments: b.comments.map(renumbered) } : b,
-  );
+  return stretches.map((s, k) => {
+    const own = each[k] ?? [];
+    if (own.length === 0) return s;
+    const shown = own.map(renumbered);
+    return numberedBy(s, shown.flatMap((c) => [c.key, c.replyTo]), () => ({
+      ...s,
+      blocks: s.blocks.map((b) => ("comments" in b && b.comments.length > 0 ? { ...b, comments: b.comments.map(renumbered) } : b)),
+    }));
+  });
 }
+const commentsBy = keptWith<readonly ProjectedComment[]>();
+const numberedBy = keptWith<Stretch>();
 
 /** A row's own changes and its cells': what v1's grid lists under the row, and no text block lists again. */
 export function gridChanges(row: RowBlock): PendingChange[] {

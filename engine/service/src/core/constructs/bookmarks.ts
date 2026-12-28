@@ -3,13 +3,14 @@
 import { bookmarkNameFault, freeBookmarkName, type ReceiptNote } from "@agentic-office/contracts";
 import type { AddBookmark, OpId } from "@agentic-office/types";
 import { found, ownBy, refuse, type Context, type Found } from "../ops/targets.ts";
-import { attr, placesOf, type Named, type WDoc } from "../wml/index.ts";
+import { bookmarkStarts } from "../wml/bookmarks.ts";
+import type { Named, WDoc } from "../wml/index.ts";
 import { edgesOf, type Edge } from "./edges.ts";
 import { issue, resolveWords, type Words } from "./words.ts";
 
 /** Each name once, in the order the parts first give it. */
 const namesIn = (parts: readonly Named[]): string[] => [
-  ...new Set(parts.flatMap((n) => placesOf(n, "w:bookmarkStart").flatMap((i) => attr(n, i, "w", "name") ?? []))),
+  ...new Set(parts.flatMap((n) => bookmarkStarts(n).flatMap(({ name }) => name ?? []))),
 ];
 
 export function bookmarkNames(wdoc: WDoc): string[] {

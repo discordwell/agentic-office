@@ -30,7 +30,6 @@ import {
   onlyOwnLines,
   openFolderSession,
   STYLES_FILE,
-  type Layout,
   type OpenedFolderSession,
 } from "@agentic-office/service/folder";
 import { openDocSession } from "@agentic-office/service/session";
@@ -57,6 +56,7 @@ import {
   writeLayout,
   type HostRecord,
   type Paths,
+  type WholeLayout,
 } from "./state.ts";
 import { DiskFolderStore } from "./store.ts";
 
@@ -164,7 +164,7 @@ export function newHost(): HostRecord {
 const isBody = (path: string): boolean => path === "body.md" || path.startsWith("body/");
 
 /** The body files of a folder's files by path, in their order, and the file each anchored line is in. */
-function layoutOf(files: ReadonlyMap<string, string>): Layout {
+function layoutOf(files: ReadonlyMap<string, string>): WholeLayout {
   const fileOf = new Map<AnchorId, string>();
   const paths = [...files.keys()].filter(isBody);
   for (const path of paths)

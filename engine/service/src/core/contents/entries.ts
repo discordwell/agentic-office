@@ -10,8 +10,8 @@ import { viewOf } from "../projection/view.ts";
 import { paragraphStyleName, type StyleSheet } from "../styles/index.ts";
 import type { Named, WDoc, WPara } from "../wml/index.ts";
 import { tocFields, type TocField } from "./fields.ts";
-import { candidates, levelOf, titles } from "./headings.ts";
-import { contentsHeld, contentsIn, heldFor, LISTED_UNDER, levelHeld, NOTHING_HELD, numberShown } from "./held.ts";
+import { candidates, titles } from "./headings.ts";
+import { contentsHeld, contentsIn, heldFor, LISTED_UNDER, levelsHeld, NOTHING_HELD, numberShown } from "./held.ts";
 import { keptPages } from "./kept-pages.ts";
 import { parted, unnumbered as withoutNumber, words } from "./parted.ts";
 
@@ -56,10 +56,12 @@ export function wantedEntries(
   const old = f.entries.map((e) => ({ text: words(e.words), page: e.page }));
   // A caption's number stands in its words, and is another where one was put in before it.
   const same = f.switches.captions === null ? words : withoutNumber;
-  const listed = candidates(f, blocks).flatMap((c) => {
-    const text = words(c.text);
-    const level = levelHeld(held, c, text, levelOf(f.switches, sheet, c.para));
+  const { all, levels } = candidates(f, sheet, blocks);
+  const levelled = levelsHeld(held);
+  const listed = all.flatMap((c, k) => {
+    const level = levelled(c, levels[k] ?? null);
     if (level === null) return [];
+    const text = c.words;
     const label = numberShown(held, c);
     const key = words(`${label} ${text}`);
     return titles(f, sheet, c.para) && !old.some((e) => e.text === key) ? [] : [{ c, text, level, label, key }];
@@ -171,12 +173,13 @@ export interface ContentsListed {
 export function contentsListed(doc: OpenDocument, before: readonly ContentsHeld[]): ContentsListed[] {
   const held = [...before, ...contentsHeld(doc).filter((h) => before.every((b) => b.instr !== h.instr))];
   const listed = (e: ListedEntry): ListedEntry => ({ level: e.level, words: words(e.words), page: e.page });
-  const blocks = viewOf(doc).stories.find((s) => s.scope === "body")?.blocks ?? [];
+  const { stories, wdoc: { sheet } } = viewOf(doc);
+  const blocks = stories.find((s) => s.scope === "body")?.blocks ?? [];
   return contentsOf(doc, held).flatMap(({ f, entries }) => {
     if (f.unsupported !== null) return [];
     const shows = f.entries.map(listed);
     // The heading the table stands under is its title, which it does not list unless it did.
-    const title = candidates(f, blocks).findLast((c) => c.para.at < (f.paras[0]?.at ?? 0))?.para.at;
+    const title = candidates(f, sheet, blocks).all.findLast((c) => c.para.at < (f.paras[0]?.at ?? 0))?.para.at;
     const wants = entries.filter((e) => e.heading !== title || shows.some((x) => x.words === words(e.words))).map(listed);
     return [{ shows, wants, captions: f.switches.captions }];
   });

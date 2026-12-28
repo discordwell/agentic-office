@@ -6,7 +6,7 @@
 // file's own has where files were joined. Any other switch builds a list a save does not make (of TC entries), so such
 // a field is left as it is. Words and breaks beside the field in its first or last paragraph, a page break after its end among them, are kept as they are.
 import { allPieces, type Named, type WBlock, type WPara } from "../wml/index.ts";
-import { keptWith } from "../kept.ts";
+import { joined, keptByRun, keptWith } from "../kept.ts";
 import { attr, children, fieldName, placesAmong } from "../wml/index.ts";
 import { elementRange, textContent, TOKEN } from "../xml/index.ts";
 import { isCaption, seriesIn } from "./captions.ts";
@@ -105,7 +105,7 @@ export function tocSwitches(instr: string): { readonly switches: TocSwitches; re
 /** The tokens between which a bookmark of this name, its case aside, stands; null for none. */
 function marked(n: Named, name: string): TocField["part"] | null {
   let [from, id] = [-1, ""];
-  for (let i = 0; i < n.t.count; i++) {
+  for (const i of placesAmong(n, ["w:bookmarkStart", "w:bookmarkEnd"])) {
     if (from < 0 && n.name[i] === "w:bookmarkStart" && attr(n, i, "w", "name")?.toLowerCase() === name)
       [from, id] = [i, attr(n, i, "w", "id") ?? ""];
     else if (from >= 0 && n.name[i] === "w:bookmarkEnd" && attr(n, i, "w", "id") === id) return { from, to: i };
@@ -135,10 +135,13 @@ export function textBetween(n: Named, from: number, to: number): string {
 }
 
 /** Each paragraph of the story, its controls' too, by its token. */
-function parasOf(blocks: readonly WBlock[], out: Map<number, WPara>): Map<number, WPara> {
+const parasOf = (blocks: readonly WBlock[]): ReadonlyMap<number, WPara> =>
+  joined(parasByRun(blocks, [], [], (from, to) => parasInto(new Map(), blocks.slice(from, to))));
+const parasByRun = keptByRun<ReadonlyMap<number, WPara>>();
+function parasInto(out: Map<number, WPara>, blocks: readonly WBlock[]): Map<number, WPara> {
   for (const b of blocks)
     if (b.k === "p") out.set(b.at, b);
-    else if (b.k === "sdt") parasOf(b.blocks, out);
+    else if (b.k === "sdt") parasInto(out, b.blocks);
   return out;
 }
 
@@ -202,7 +205,7 @@ function tocFieldsIn(
   blocks: readonly WBlock[],
   styleName: (para: WPara) => string,
 ): TocField[] {
-  const paras = parasOf(blocks, new Map());
+  const paras = parasOf(blocks);
   const out: Omit<TocField, "under">[] = [];
   const stack: { begin: number; instr: string; separate: number }[] = [];
   for (const i of placesAmong(n, ["w:instrText", "w:fldChar"])) {

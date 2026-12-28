@@ -32,6 +32,7 @@ import {
   type WSdtBlock,
   type WTable,
 } from "../wml/index.ts";
+import { keptWith } from "../kept.ts";
 import { boxForms, boxWords, plainParts } from "./box-words.ts";
 import { headingOf, listOf, sectionFacts } from "./describe.ts";
 import { storyLock } from "./lock.ts";
@@ -730,7 +731,15 @@ function flat(story: Story, wdoc: WDoc): Flat {
   return f;
 }
 
+const besideBy = keptWith<StoryView>();
+/** The view of a story: that of an earlier draft for a header or footer, of which a long file can have a hundred, where it reads the same. */
 export function flattenStory(story: Story, wdoc: WDoc): StoryView {
+  if (!/^(?:hdr|ftr)/u.test(story.scope)) return flattened(story, wdoc);
+  const by = [story.scope, JSON.stringify(story.shows), [...story.rels].join(), wdoc.sheet, wdoc.numbering, wdoc.restricted, [...wdoc.noteNumbers].join(), ...story.blocks];
+  return besideBy(story.named, by, () => flattened(story, wdoc));
+}
+
+function flattened(story: Story, wdoc: WDoc): StoryView {
   const f = flat(story, wdoc);
   const lock = storyLock(story.scope, wdoc, f.blocks);
   const closed: Editability = { edit: false, why: "protected_part" };

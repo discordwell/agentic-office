@@ -3,7 +3,9 @@
 // accepted, so a REF or PAGEREF field that leads there is written anew, to a copy in the new place (moved-marks.ts). A
 // table of contents is built again whole. Nothing else can be led elsewhere as a tracked change: such a paragraph stays.
 import { keptWith } from "../kept.ts";
-import { attr, fieldName, placesAmong, type Named, type WDoc } from "../wml/index.ts";
+import { bookmarkEnds, bookmarkStarts } from "../wml/bookmarks.ts";
+import { attr, fieldName, placesAmong, placesOf, type Named, type WDoc } from "../wml/index.ts";
+import { keptByNames } from "../wml/names.ts";
 import { textContent, TOKEN } from "../xml/index.ts";
 import { paraOf } from "../contents/fields.ts";
 
@@ -57,8 +59,12 @@ interface Open {
   nests: boolean;
 }
 
+const LEADING = ["w:instrText", "w:hyperlink", "w:fldSimple", "w:fldChar"];
+const pointersBy = keptByNames<readonly Pointer[]>(LEADING);
 /** Everything of a part that may lead to a bookmark, outside what a pending change takes away. */
-export function pointersIn(n: Named): Pointer[] {
+export const pointersIn = (n: Named): readonly Pointer[] => pointersBy(n, [], () => pointersAnew(n));
+
+function pointersAnew(n: Named): Pointer[] {
   const out: Pointer[] = [];
   const open: Open[] = [];
   const closed = (f: Open, end: number): void => {
@@ -67,7 +73,7 @@ export function pointersIn(n: Named): Pointer[] {
     const plain = alone && inLine(n, f.at) && inLine(n, end) && paraOf(n, f.at) === paraOf(n, end);
     out.push({ at: f.at, names: wordsOf(f.code), k: within ? "contents" : plain ? "reference" : "fixed" });
   };
-  for (const i of placesAmong(n, ["w:instrText", "w:hyperlink", "w:fldSimple", "w:fldChar"])) {
+  for (const i of placesAmong(n, LEADING)) {
     const name = n.name[i];
     const top = open.at(-1);
     if (name === "w:instrText" && top?.shown === false) top.code += textContent(n.t, i);
@@ -93,37 +99,50 @@ export function pointersIn(n: Named): Pointer[] {
 /** Each part of the document once, its stories' names read. */
 const partsOf = (wdoc: WDoc): Named[] => [...new Set(wdoc.stories.map((s) => s.named))];
 
+interface Led {
+  readonly all: ReadonlySet<string>;
+  readonly fixed: ReadonlySet<string>;
+}
+const ledBy = keptWith<Led>();
 /** The names something of the document leads to, by whether a save can lead it elsewhere. */
-export function namesLedTo(wdoc: WDoc): { readonly all: Set<string>; readonly fixed: Set<string> } {
-  const pointers = partsOf(wdoc).flatMap(pointersIn);
-  const names = (of: readonly Pointer[]): Set<string> => new Set(of.flatMap((p) => p.names));
-  return { all: names(pointers), fixed: names(pointers.filter((p) => p.k === "fixed")) };
+export function namesLedTo(wdoc: WDoc): Led {
+  const each = partsOf(wdoc).map(pointersIn);
+  return ledBy(each[0] ?? wdoc, each, () => {
+    const names = (of: readonly Pointer[]): Set<string> => new Set(of.flatMap((p) => p.names));
+    return { all: names(each.flat()), fixed: names(each.flat().filter((p) => p.k === "fixed")) };
+  });
 }
 
 /**
  * The body's paragraphs a tracked move would take a place from that the document leads to: something that no save leads
  * elsewhere leads there, or the bookmark reaches past the paragraph.
  */
-export const heldPlaces = (wdoc: WDoc): ReadonlySet<number> => heldBy(wdoc, [], () => heldIn(wdoc));
-const heldBy = keptWith<ReadonlySet<number>>();
-
-function heldIn(wdoc: WDoc): ReadonlySet<number> {
-  const out = new Set<number>();
+export function heldPlaces(wdoc: WDoc): ReadonlySet<number> {
   const n = wdoc.stories.find((s) => s.scope === "body")?.named;
-  if (n === undefined) return out;
+  if (n === undefined) return new Set();
   const led = namesLedTo(wdoc);
-  const starts = new Map<string, { readonly para: number; readonly name: string }>();
-  for (const i of placesAmong(n, ["w:bookmarkStart", "w:bookmarkEnd"])) {
-    const end = n.name[i] === "w:bookmarkEnd";
-    const id = attr(n, i, "w", "id") ?? "";
+  return heldBy(n, [led], () => heldIn(n, led));
+}
+const heldBy = keptByNames<ReadonlySet<number>>(["w:bookmarkStart", "w:bookmarkEnd"]);
+
+function heldIn(n: Named, led: Led): ReadonlySet<number> {
+  const out = new Set<number>();
+  const [starts, ends] = [bookmarkStarts(n), bookmarkEnds(n)];
+  const ids = new Set(starts.flatMap((s) => (led.all.has(s.name ?? "") ? [s.id] : [])));
+  const at = (name: string, k: number): number => placesOf(n, name)[k] ?? -1;
+  const edges = [
+    ...starts.flatMap(({ id, name = "" }, k) => (ids.has(id) ? [{ i: at("w:bookmarkStart", k), id, name }] : [])),
+    ...ends.flatMap((id, k) => (ids.has(id) ? [{ i: at("w:bookmarkEnd", k), id, name: null }] : [])),
+  ].sort((a, b) => a.i - b.i);
+  const open = new Map<string, { readonly para: number; readonly name: string }>();
+  for (const { i, id, name } of edges) {
     const para = paraOf(n, i);
-    if (!end) {
-      const name = attr(n, i, "w", "name") ?? "";
-      starts.set(id, { para, name });
+    if (name !== null) {
+      open.set(id, { para, name });
       if (led.fixed.has(name)) out.add(para);
       continue;
     }
-    const from = starts.get(id);
+    const from = open.get(id);
     if (from !== undefined && from.para !== para && led.all.has(from.name))
       out.add(from.para).add(para);
   }

@@ -12,6 +12,7 @@ import {
   firstPageSections,
   mainDocumentPart,
   namedPart,
+  placesOf,
   related,
   relationshipsOf,
   viewOf,
@@ -99,8 +100,8 @@ export function placementOf(doc: OpenDocument): Map<StoryScope, string> {
     ownPagesOf(doc),
   );
   let section = 0;
-  for (let i = 0; i < n.t.count; i++) {
-    if (n.name[i] !== "w:sectPr" || n.name[n.t.parent[i] ?? -1] === "w:sectPrChange") continue;
+  for (const i of placesOf(n, "w:sectPr")) {
+    if (n.name[n.t.parent[i] ?? -1] === "w:sectPrChange") continue;
     section++;
     for (const c of children(n, i)) placement.reference(c, section);
   }

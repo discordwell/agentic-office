@@ -23,18 +23,19 @@ import {
 import { TABLE_LOOK } from "../parse/table-words.ts";
 import type { SharedSpace } from "./look-words.ts";
 
-const parasOf = (r: WRow): WPara[] =>
+/** The paragraphs that stand in the row's cells themselves. */
+export const cellParas = (r: WRow): WPara[] =>
   r.cells.flatMap((c) => c.blocks.flatMap((b) => (b.k === "p" ? [b] : [])));
 
 /** A table of more cell paragraphs than this shows a space most of them state on none of them. */
 const FEW = 12;
 
 /**
- * The space a table's cell paragraphs state alike, by each of them: what no one cell's [ ] shows. In a small table that
- * is what they all state, in a larger one what more than half do, or most of its cells would show one look.
+ * The space a table's cell paragraphs state alike: what no one cell's [ ] shows. In a small table that is what they all
+ * state, in a larger one what more than half do, or most of its cells would show one look.
  */
-export function sharedSpaces(t: WTable): (readonly [WPara, SharedSpace])[] {
-  const all = t.rows.flatMap(parasOf);
+export function sharedSpace(t: WTable): SharedSpace {
+  const all = t.rows.flatMap(cellParas);
   const need = all.length > FEW ? all.length / 2 : Math.max(1, all.length - 1);
   const same = (k: keyof SharedSpace): SharedSpace => {
     const count = new Map<number, number>();
@@ -45,8 +46,7 @@ export function sharedSpaces(t: WTable): (readonly [WPara, SharedSpace])[] {
     const most = [...count].find(([, n]) => n > need);
     return most === undefined ? {} : { [k]: most[0] };
   };
-  const shared = { ...same("before"), ...same("after"), ...same("line") };
-  return all.map((p) => [p, shared]);
+  return { ...same("before"), ...same("after"), ...same("line") };
 }
 
 /** Twentieths of a point as points, to a tenth. */
@@ -88,7 +88,7 @@ function noLines(n: Named, t: WTable, style: Borders): boolean {
 
 /** Whether every paragraph of a row keeps with the next by its own properties. */
 export function keeps(r: WRow): boolean {
-  const ps = parasOf(r);
+  const ps = cellParas(r);
   return ps.length > 0 && ps.every((p) => p.para.keepNext === true);
 }
 
@@ -108,7 +108,7 @@ export function tableLookWords(
   // The row before the last kept with the last, the rows above it not all kept.
   const pen = t.rows.at(-2);
   const last = !withNext && !kept && pen !== undefined && keeps(pen);
-  const all = t.rows.flatMap(parasOf);
+  const all = t.rows.flatMap(cellParas);
   // The cells' space before and after, each where every cell paragraph states the same, more than none.
   const spaced = (side: "before" | "after"): string[] => {
     const x = all[0]?.para[side];

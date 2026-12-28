@@ -32,7 +32,8 @@ import { leaves } from "../docx/diff/leaves.ts";
 import { untyped as isLine } from "../docx/diff/line.ts";
 import { wordless } from "../docx/diff/mark-look.ts";
 import { END_LINE } from "../docx/parse/line.ts";
-import { markerDefaults } from "../docx/render/body.ts";
+import { blocksIn } from "../docx/diff/base.ts";
+import { censusOf, markerDefaults } from "../docx/render/census.ts";
 import { textOf, type DecidedText } from "./decided.ts";
 import { asTurned, keptMarks, linkDiffers, type StyleMarks } from "./kept-marks.ts";
 import { coreFault, problem } from "./problems.ts";
@@ -404,7 +405,7 @@ export function readsAsFolder(
       listed: rendered.styleListed?.has(l.anchor as AnchorId) === true,
     };
   };
-  const plainStyles = markerDefaults([...(before?.blocks.values() ?? [])].map((b) => b.block));
+  const plainStyles = markerDefaults(censusOf(before === null ? [] : blocksIn(before)));
   const problems: FolderProblem[] = [];
   for (let i = 0; i < Math.max(wrote.length, lines.length); i++) {
     const [a, r] = [wrote[i], lines[i]];

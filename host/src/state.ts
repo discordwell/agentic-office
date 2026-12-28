@@ -168,7 +168,12 @@ export function readLayout(p: Paths): Layout | null {
     : { paths: l.paths, fileOf: new Map(Object.entries(l.fileOf) as [AnchorId, string][]) };
 }
 
-export function writeLayout(p: Paths, l: Layout): void {
+/** A layout whose blocks are all known, as the host keeps it. */
+export interface WholeLayout extends Layout {
+  readonly fileOf: ReadonlyMap<AnchorId, string>;
+}
+
+export function writeLayout(p: Paths, l: WholeLayout): void {
   const fileOf = Object.fromEntries(l.fileOf);
   writeJson(layoutPath(p), { paths: l.paths, fileOf });
 }

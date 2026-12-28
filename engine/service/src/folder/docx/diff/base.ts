@@ -2,9 +2,9 @@
 import type { ProjectedBlock } from "@agentic-office/contracts";
 import type { FolderBase, FolderFile, FolderLine, LineAt } from "@agentic-office/contracts/folder";
 import type { AnchorId } from "@agentic-office/types";
-import { keptWith } from "../../../core/kept.ts";
+import { keptWith, partsOf } from "../../../core/kept.ts";
 import { readFolderFile } from "./read.ts";
-import { cellDefaults, markerDefaults } from "../render/body.ts";
+import { censusOf, markerDefaults } from "../render/census.ts";
 
 export type Anchored = Exclude<FolderLine, { kind: "attach" }>;
 export interface BaseEntry {
@@ -53,18 +53,22 @@ export interface BaseView {
 export const isBody = (path: string): boolean => path === "body.md" || path.startsWith("body/");
 export const groupOf = (path: string): string => (isBody(path) ? "body" : path);
 
-const textBlocks = (blocks: readonly ProjectedBlock[]) =>
-  blocks.flatMap((b) => ("text" in b ? [b] : []));
+const blocksBy = keptWith<readonly ProjectedBlock[]>();
+/** The blocks of a folder's base in the parts it was put together of, each a list of its own in every rendering that has it. */
+export const blocksIn = (base: FolderBase): readonly (readonly ProjectedBlock[])[] =>
+  partsOf(base.blocks).map((part) => blocksBy(part, [], () => [...part.values()].map((b) => b.block)));
 
 const BOOKMARK_FIELD = /⟦field (REF|PAGEREF)\b/u;
+const refersBy = keptWith<boolean>();
 
-function refersToBookmarks(blocks: readonly ProjectedBlock[]): boolean {
-  return textBlocks(blocks).some(
-    (b) =>
-      BOOKMARK_FIELD.test(b.text) ||
-      b.inline.some((t) => t.t === "link" && t.target.startsWith("#")),
+const refersToBookmarks = (blocks: readonly ProjectedBlock[]): boolean =>
+  refersBy(blocks, [], () =>
+    blocks.some(
+      (b) =>
+        "text" in b &&
+        (BOOKMARK_FIELD.test(b.text) || b.inline.some((t) => t.t === "link" && t.target.startsWith("#"))),
+    ),
   );
-}
 
 export const baseView = (base: FolderBase): BaseView => viewBy(base, [], () => viewOfBase(base));
 const viewBy = keptWith<BaseView>();
@@ -100,7 +104,8 @@ function viewOfBase(base: FolderBase): BaseView {
     groups.set(group, seq);
     attach.set(group, own);
   }
-  const blocks = [...base.blocks.values()].map((b) => b.block);
+  const blocks = blocksIn(base);
+  const census = censusOf(blocks);
   return {
     base,
     entries,
@@ -108,8 +113,8 @@ function viewOfBase(base: FolderBase): BaseView {
     attach,
     files,
     readOnly,
-    defaults: markerDefaults(blocks),
-    cellDefaults: cellDefaults(blocks),
-    moveSafe: !refersToBookmarks(blocks),
+    defaults: markerDefaults(census),
+    cellDefaults: markerDefaults(census, true),
+    moveSafe: !blocks.some(refersToBookmarks),
   };
 }

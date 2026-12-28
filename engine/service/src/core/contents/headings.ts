@@ -1,6 +1,7 @@
 // The paragraphs a table of contents may collect, and which of them its switches name: a style \t gives at its level,
 // a heading of \o's levels, a paragraph's own outline level where \u asks for it, or a caption of \c's series.
-import { keptWith } from "../kept.ts";
+import { remembering } from "@agentic-office/contracts/marks";
+import { keptInPlace, keptWith } from "../kept.ts";
 import type { ViewBlock } from "../projection/model.ts";
 import {
   headingLevel,
@@ -41,8 +42,9 @@ export const titles = (f: TocField, sheet: StyleSheet, p: WPara): boolean => {
 };
 
 /**
- * A paragraph a table may collect: its words and label, whether a list numbers it in a form not worked out, the block
- * it shows in, and whether a control holds it.
+ * A paragraph a table may collect: its text and label, whether a list numbers it in a form not worked out, the block it
+ * shows in, and whether a control holds it; its text as entries compare it, the last word of that, which its entry ends
+ * in, and its kind, by style, own outline level and whether a list numbers it.
  */
 export interface Candidate {
   readonly para: WPara;
@@ -51,23 +53,51 @@ export interface Candidate {
   readonly uncounted: boolean;
   readonly block: number;
   readonly held: boolean;
+  readonly words: string;
+  readonly tail: string;
+  readonly kind: string;
+}
+
+/** The last word of a paragraph. */
+export const tailOf = (text: string): string => text.slice(text.lastIndexOf(" ") + 1);
+
+/** The paragraphs of the text that `f` may collect, each with the level its switches give it, or null. */
+export interface Collected {
+  readonly all: readonly Candidate[];
+  readonly levels: readonly (number | null)[];
 }
 
 /** The paragraphs of the text with words that `f` may collect: those of its part, its own apart. */
-export function candidates(f: TocField, blocks: readonly ViewBlock[]): Candidate[] {
+export function candidates(f: TocField, sheet: StyleSheet, blocks: readonly ViewBlock[]): Collected {
   const own = new Set(f.paras.map((p) => p.at));
-  return worded(blocks, [], () => candidatesIn(blocks)).filter(({ para }) => !own.has(para.at) && para.at >= f.part.from && para.at < f.part.to);
+  const [first, last] = [Math.min(...own), Math.max(...own)];
+  const { styles, levels: range, outline, captions } = f.switches;
+  const levelled = levelsBy(JSON.stringify([range, outline, captions, ...styles]));
+  const runs = worded(blocks, [], [], (from, to) => candidatesIn(blocks.slice(from, to), from)).flatMap((all) => {
+    const [a, b] = [all[0]?.para.at, all.at(-1)?.para.at];
+    if (a === undefined || b === undefined) return [];
+    const levels = levelled(all, [sheet], () => all.map((c) => levelOf(f.switches, sheet, c.para)));
+    if (a >= f.part.from && b < f.part.to && (b < first || a > last)) return [{ all, levels }];
+    const within = all.map(({ para }) => !own.has(para.at) && para.at >= f.part.from && para.at < f.part.to);
+    return [{ all: all.filter((_, k) => within[k]), levels: levels.filter((_, k) => within[k]) }];
+  });
+  return { all: runs.flatMap((r) => r.all), levels: runs.flatMap((r) => r.levels) };
 }
-const worded = keptWith<readonly Candidate[]>();
+const worded = keptInPlace<readonly Candidate[]>();
+/** The levels of a run's paragraphs, by the switches that give them. */
+const levelsBy = remembering(() => keptWith<readonly (number | null)[]>());
 
-/** The paragraphs with words of a story's blocks. */
-const candidatesIn = (blocks: readonly ViewBlock[]): Candidate[] =>
-  blocks.flatMap((b, block): Candidate[] => {
+/** The paragraphs with words of a story's blocks, the first of them its `from`th. */
+const candidatesIn = (blocks: readonly ViewBlock[], from: number): Candidate[] =>
+  blocks.flatMap((b, k): Candidate[] => {
+    const of = (para: WPara, text: string, label: string | null, uncounted: boolean, held: boolean): Candidate[] => {
+      const shown = words(text);
+      const kind = `${para.styleId ?? ""}|${para.outlineLvl ?? ""}|${label === null ? "" : "numbered"}`;
+      return shown === "" ? [] : [{ para, text, label, uncounted, block: from + k, held, words: shown, tail: tailOf(shown), kind }];
+    };
     if (b.body.k === "text" && b.source.k === "p") {
       const label = b.body.list?.label ?? null;
-      const uncounted = b.body.list !== null && label === null;
-      return [{ para: b.source.para, text: b.body.text, label, uncounted, block, held: false }];
+      return of(b.source.para, b.body.text, label, b.body.list !== null && label === null, false);
     }
-    if (b.body.k !== "opaque") return [];
-    return (b.body.held ?? []).map((h) => ({ ...h, uncounted: false, block, held: true }));
-  }).filter(({ text }) => words(text) !== "");
+    return b.body.k !== "opaque" ? [] : (b.body.held ?? []).flatMap((h) => of(h.para, h.text, h.label, false, true));
+  });

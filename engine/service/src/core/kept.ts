@@ -50,43 +50,146 @@ export function sameAsBefore<T>(): (of: object, made: T) => T {
 
 /** About so many blocks make a run. */
 const RUN = 128;
-const RUNS = new WeakMap<object, readonly object[]>();
-const CUT = new WeakMap<readonly object[], readonly (readonly object[])[]>();
+/** Lists of the same blocks, one without the cells of its tables, may each begin a run of its own with a block. */
+const LISTS = 3;
 
-/** The blocks in runs, each the very run it was in an earlier draft where it holds the same blocks. */
-function runsOf<B extends object>(blocks: readonly B[]): readonly (readonly B[])[] {
-  const had = CUT.get(blocks);
-  if (had !== undefined) return had as readonly (readonly B[])[];
-  const out: (readonly B[])[] = [];
-  for (let i = 0; i < blocks.length; ) {
-    const first = blocks[i] as B;
-    const was = RUNS.get(first) as readonly B[] | undefined;
-    let run = was !== undefined && was.every((b, k) => b === blocks[i + k]) ? was : null;
-    if (run === null) {
-      let j = i + 1;
-      while (j < blocks.length && j - i < RUN && !RUNS.has(blocks[j] as B)) j++;
-      run = blocks.slice(i, j);
-      RUNS.set(first, run);
+/**
+ * Cuts blocks into runs, each the very run it was in an earlier draft where it holds the same blocks. `begins`: whether a
+ * run may begin with a block.
+ */
+export function cutter<B extends object>(begins: (b: B) => boolean): (blocks: readonly B[]) => readonly (readonly B[])[] {
+  const starting = new WeakMap<B, readonly (readonly B[])[]>();
+  const cut = new WeakMap<readonly B[], readonly (readonly B[])[]>();
+  return (blocks) => {
+    const had = cut.get(blocks);
+    if (had !== undefined) return had;
+    const out: (readonly B[])[] = [];
+    for (let i = 0; i < blocks.length; ) {
+      const first = blocks[i] as B;
+      const were = starting.get(first) ?? [];
+      let run = were.find((was) => was.every((b, k) => b === blocks[i + k]) && (i + was.length === blocks.length || begins(blocks[i + was.length] as B)));
+      if (run === undefined) {
+        let j = i + 1;
+        while (j < blocks.length && !(begins(blocks[j] as B) && (j - i >= RUN || starting.has(blocks[j] as B)))) j++;
+        run = blocks.slice(i, j);
+        starting.set(first, [run, ...were.slice(0, LISTS - 1)]);
+      }
+      out.push(run);
+      i += run.length;
     }
-    out.push(run);
-    i += run.length;
-  }
-  CUT.set(blocks, out);
-  return out;
+    cut.set(blocks, out);
+    return out;
+  };
+}
+const runsOf = cutter<object>(() => true);
+
+type ByRun<T> = (blocks: readonly object[], beside: readonly (readonly unknown[])[], by: readonly unknown[], make: (from: number, to: number) => T) => readonly T[];
+
+function overRuns<T>(placed: boolean): ByRun<T> {
+  const kept = keptWith<T>();
+  return (blocks, beside, by, make) => {
+    let next = 0;
+    return runsOf(blocks).map((run) => {
+      const [from, to] = [next, next + run.length];
+      next = to;
+      const own = beside.length === 0 && !placed ? by : [...by, ...(placed ? [from] : []), ...beside.flatMap((xs) => xs.slice(from, to))];
+      return kept(run, own, () => make(from, to));
+    });
+  };
 }
 
 /**
  * What `make` makes of each run of the blocks, in their order: of those from `from` to `to`, with what stands at the same
- * places in each list of `beside`. As in keptWith, `by` names everything else it reads.
+ * places in each list of `beside`. As in keptWith, `by` names everything else it reads. What it makes names no block by
+ * its place, which a block put in before it changes.
  */
-export function keptByRun<T>(): (blocks: readonly object[], beside: readonly (readonly unknown[])[], by: readonly unknown[], make: (from: number, to: number) => T) => readonly T[] {
-  const kept = keptWith<T>();
-  return (blocks, beside, by, make) => {
-    let from = 0;
-    return runsOf(blocks).map((run) => {
-      const [at, to] = [from, from + run.length];
-      from = to;
-      return kept(run, beside.length === 0 ? by : [...by, ...beside.flatMap((xs) => xs.slice(at, to))], () => make(at, to));
-    });
-  };
+export const keptByRun = <T>(): ByRun<T> => overRuns(false);
+/** keptByRun, for what names blocks by their places. */
+export const keptInPlace = <T>(): ByRun<T> => overRuns(true);
+
+/** A map put together of parts, with those it was last put together of whole. */
+interface Whole {
+  readonly parts: ReadonlySet<object>;
+  readonly all: ReadonlyMap<unknown, unknown>;
+}
+const WHOLE = new WeakMap<object, Whole>();
+/** So many parts may be others before a map is put together whole again. */
+const OTHERS = 8;
+const GONE = Symbol();
+
+/** A map as an earlier one of the same parts but a few: `over` holds what those few change of it. */
+class Joined<K, V> implements ReadonlyMap<K, V> {
+  readonly size: number;
+  private readonly parts: readonly ReadonlyMap<K, V>[];
+  private readonly all: ReadonlyMap<K, V>;
+  private readonly over: ReadonlyMap<K, V | typeof GONE>;
+  constructor(parts: readonly ReadonlyMap<K, V>[], all: ReadonlyMap<K, V>, over: ReadonlyMap<K, V | typeof GONE>) {
+    this.parts = parts;
+    this.all = all;
+    this.over = over;
+    this.size = parts.reduce((n, p) => n + p.size, 0);
+  }
+  get(key: K): V | undefined {
+    const own = this.over.get(key);
+    return own === undefined ? this.all.get(key) : own === GONE ? undefined : (own as V);
+  }
+  has(key: K): boolean {
+    const own = this.over.get(key);
+    return own === undefined ? this.all.has(key) : own !== GONE;
+  }
+  *entries(): MapIterator<[K, V]> {
+    for (const p of this.parts) yield* p;
+  }
+  *keys(): MapIterator<K> {
+    for (const p of this.parts) yield* p.keys();
+  }
+  *values(): MapIterator<V> {
+    for (const p of this.parts) yield* p.values();
+  }
+  [Symbol.iterator](): MapIterator<[K, V]> {
+    return this.entries();
+  }
+  forEach(each: (value: V, key: K, map: ReadonlyMap<K, V>) => void): void {
+    for (const p of this.parts) p.forEach((v, k) => each(v, k, this));
+  }
+}
+
+const PARTS = new WeakMap<object, readonly ReadonlyMap<unknown, unknown>[]>();
+/** The maps one was joined of, the very ones; itself where it was not. */
+export const partsOf = <K, V>(map: ReadonlyMap<K, V>): readonly ReadonlyMap<K, V>[] =>
+  (PARTS.get(map) as readonly ReadonlyMap<K, V>[] | undefined) ?? [map];
+
+const joinedBy = keptWith<unknown>();
+/**
+ * Maps as one, in their order: no two hold the same key, and none holds undefined. Each is what a run was made into, and
+ * only those of the runs that are others than before are read.
+ */
+export function joined<K, V>(maps: readonly ReadonlyMap<K, V>[]): ReadonlyMap<K, V> {
+  const parts = maps.filter((m) => m.size > 0);
+  const [first] = parts;
+  if (first === undefined) return new Map();
+  if (parts.length === 1) return first;
+  const all = joinedBy(first, parts, () => joinedAnew(parts)) as ReadonlyMap<K, V>;
+  PARTS.set(all, parts);
+  return all;
+}
+
+function joinedAnew<K, V>(parts: readonly ReadonlyMap<K, V>[]): ReadonlyMap<K, V> {
+  const whole = parts.map((p) => WHOLE.get(p)).find((w) => w !== undefined);
+  if (whole !== undefined) {
+    const now = new Set<object>(parts);
+    const came = parts.filter((p) => !whole.parts.has(p));
+    const left = ([...whole.parts] as ReadonlyMap<K, V>[]).filter((p) => !now.has(p));
+    if (came.length + left.length <= OTHERS) {
+      const over = new Map<K, V | typeof GONE>();
+      for (const p of left) for (const k of p.keys()) over.set(k, GONE);
+      for (const p of came) for (const [k, v] of p) over.set(k, v);
+      return new Joined(parts, whole.all as ReadonlyMap<K, V>, over);
+    }
+  }
+  const all = new Map<K, V>();
+  for (const p of parts) for (const [k, v] of p) all.set(k, v);
+  const made = { parts: new Set<object>(parts), all };
+  for (const p of parts) WHOLE.set(p, made);
+  return all;
 }

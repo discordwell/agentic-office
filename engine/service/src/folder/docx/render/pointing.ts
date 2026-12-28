@@ -19,7 +19,8 @@ import {
   type ViewBlock,
   type WDoc,
 } from "../../../core/index.ts";
-import { keptByRun, keptWith } from "../../../core/kept.ts";
+import { joined, keptByRun, keptInPlace, keptWith } from "../../../core/kept.ts";
+import { bookmarkStarts } from "../../../core/wml/bookmarks.ts";
 import { keptByNames } from "../../../core/wml/names.ts";
 
 const REFS: ReadonlySet<string> = new Set(["REF", "PAGEREF", "NOTEREF"]);
@@ -33,27 +34,39 @@ function paraOf(n: Named, i: number): number {
   return p;
 }
 
-/** A paragraph whose mark a pending change deletes: accepted, its bookmarks go with it. */
-function markDeleted(n: Named, p: number): boolean {
-  const pPr = p < 0 ? -1 : child(n, p, "w:pPr");
-  const rPr = pPr < 0 ? -1 : child(n, pPr, "w:rPr");
-  return rPr >= 0 && child(n, rPr, "w:del") >= 0;
+/** The paragraphs whose mark a pending change deletes: accepted, their bookmarks go with them. */
+function markDeleted(n: Named): ReadonlySet<number> {
+  const up = (el: number, name: string): number => (n.name[n.t.parent[el] ?? -1] === name ? (n.t.parent[el] ?? -1) : -1);
+  return new Set(
+    placesOf(n, "w:del").flatMap((del) => {
+      const p = up(up(up(del, "w:rPr"), "w:pPr"), "w:p");
+      return p < 0 ? [] : [p];
+    }),
+  );
 }
 
 /** Every bookmark of every story that the accepted file keeps. */
-const liveBookmarks = (wdoc: WDoc): Set<string> =>
-  new Set(
-    wdoc.stories.flatMap(({ named: n }) =>
-      bookmarksBy(n, [], () => placesOf(n, "w:bookmarkStart").flatMap((i) => (markDeleted(n, paraOf(n, i)) ? [] : [attr(n, i, "w", "name") ?? ""]))),
-    ),
-  );
-const bookmarksBy = keptByNames<readonly string[]>(["w:bookmarkStart", "w:del"]);
+function liveBookmarks(wdoc: WDoc): Set<string> {
+  const out = new Set<string>();
+  for (const { named: n } of wdoc.stories) {
+    const gone = markDeleted(n);
+    bookmarkStarts(n).forEach(({ name = "" }, k) => {
+      if (gone.size === 0 || !gone.has(paraOf(n, placesOf(n, "w:bookmarkStart")[k] ?? -1))) out.add(name);
+    });
+  }
+  return out;
+}
 
+const ownersBy = keptInPlace<ReadonlyMap<number, number>>();
 /** The index of the shown block whose paragraph or control holds a token, the last of more than one; -1 for none. */
 function owners(n: Named, shown: readonly ViewBlock[]): (token: number) => number {
-  let at: Map<number, number> | null = null;
+  const at = joined(
+    ownersBy(shown, [], [], (from, to) => {
+      const own = shown.slice(from, to).entries();
+      return new Map(own.flatMap(([k, { source: s }]) => (s.k === "p" ? [[s.para.at, from + k] as const] : s.k === "sdt" ? [[s.sdt.at, from + k] as const] : [])));
+    }),
+  );
   return (token) => {
-    at ??= new Map(shown.flatMap(({ source: s }, k) => (s.k === "p" ? [[s.para.at, k]] : s.k === "sdt" ? [[s.sdt.at, k]] : [])));
     let owner = -1;
     for (let e = token; e >= 0; e = n.t.parent[e] ?? -1) owner = Math.max(owner, at.get(e) ?? -1);
     return owner;
@@ -165,9 +178,13 @@ const startsPage = (facts: string): boolean => !/^(?:continuous|next column)/u.t
 /** Words or an object other than a break: what a page or a section shows. */
 const filled = (text: string): boolean => text.replaceAll("⟦column break⟧", "").trim() !== "";
 
-const unbroken = keptByRun<{ readonly size: number; readonly shows: boolean | null }>();
+interface Unbroken {
+  readonly size: number;
+  readonly shows: boolean | null;
+}
+const unbroken = keptByRun<Unbroken>();
 /** Whether a run of blocks shows words or an object; null where a page or a section breaks in it. */
-const unbrokenIn = (run: readonly ProjectedBlock[]): { readonly size: number; readonly shows: boolean | null } => ({
+const unbrokenIn = (run: readonly ProjectedBlock[]): Unbroken => ({
   size: run.length,
   shows: run.some((b) => b.kind === "section_mark" || ("text" in b && b.text.includes(PAGE_BREAK))) ? null : run.some((b) => !("text" in b) || filled(b.text)),
 });
@@ -187,7 +204,14 @@ function lastSection(n: Named): string {
  * before the next page starts is one too.
  */
 function blanks(blocks: readonly ProjectedBlock[], last: string): Pointing[] {
-  const marks = blocks.flatMap((b) => (b.kind === "section_mark" ? [b] : []));
+  let next = 0;
+  // Each run where no page or section breaks, and the blocks of each other.
+  const runs = unbroken(blocks, [], [], (at, to) => unbrokenIn(blocks.slice(at, to))).map(({ size, shows }) => {
+    const from = next;
+    next += size;
+    return { shows, broken: shows === null ? blocks.slice(from, next) : [] };
+  });
+  const marks = runs.flatMap(({ broken }) => broken.flatMap((b) => (b.kind === "section_mark" ? [b] : [])));
   const typeOf = (k: number): string => marks[k]?.facts ?? last;
   const out: Pointing[] = [];
   const one = (anchor: AnchorId, what: PointingKind): void => {
@@ -213,11 +237,9 @@ function blanks(blocks: readonly ProjectedBlock[], last: string): Pointing[] {
       });
     else [page, section] = [true, true];
   };
-  let from = 0;
-  for (const { size, shows } of unbroken(blocks, [], [], (at, to) => unbrokenIn(blocks.slice(at, to)))) {
-    if (shows === null) blocks.slice(from, from + size).forEach(read);
-    else if (shows) [page, section] = [true, true];
-    from += size;
+  for (const { shows, broken } of runs) {
+    broken.forEach(read);
+    if (shows === true) [page, section] = [true, true];
   }
   const end = marks.at(-1);
   if (!section && end !== undefined && startsPage(typeOf(k))) one(end.anchor, "section");
@@ -235,12 +257,11 @@ export function spansOf(
   shown: readonly ViewBlock[],
   rebuilt: ReadonlySet<number>,
 ): FieldSpan[] {
-  const body = blocks.filter((b) => b.kind !== "cell");
   const own = owners(n, shown);
   return crossingBy(n, [], () => crossingIn(n)).flatMap(({ field, begin, end }): FieldSpan[] => {
     const [from, to] = [own(begin), own(end)];
     if (from < 0 || to <= from) return [];
-    return [{ field, ...(rebuilt.has(begin) ? { rebuilt: true } : {}), anchors: body.slice(from, to + 1).map((b) => b.anchor) }];
+    return [{ field, ...(rebuilt.has(begin) ? { rebuilt: true } : {}), anchors: blocks.slice(from, to + 1).map((b) => b.anchor) }];
   });
 }
 
@@ -275,12 +296,12 @@ export function pointingOf(
   blocks: readonly ProjectedBlock[],
   shown: readonly ViewBlock[],
 ): Pointing[] {
-  const body = blocks.filter((b) => b.kind !== "cell");
   const found = pointingBy(n, [wdoc], () => {
-    const places = new Map(body.map((b, k) => [b.anchor, k] as const));
-    return [...fieldFaults(wdoc, n, body, shown), ...blanks(body, lastSection(n))].map((p) => ({ p, k: places.get(p.anchor) ?? -1 }));
+    const points = [...fieldFaults(wdoc, n, blocks, shown), ...blanks(blocks, lastSection(n))];
+    const places = new Map(points.length === 0 ? [] : blocks.map((b, k) => [b.anchor, k] as const));
+    return points.map((p) => ({ p, k: places.get(p.anchor) ?? -1 }));
   });
-  return found.map(({ p, k }) => ({ ...p, anchor: body[k]?.anchor ?? p.anchor }));
+  return found.map(({ p, k }) => ({ ...p, anchor: blocks[k]?.anchor ?? p.anchor }));
 }
 /** By the document, each with the place of its block, whose name another session may have given anew. */
 const pointingBy = keptWith<readonly { readonly p: Pointing; readonly k: number }[]>();
