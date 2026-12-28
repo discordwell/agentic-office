@@ -17,6 +17,7 @@ import { AnchorMapMismatch, bindAnchors, type BoundDoc } from "../anchors/bind.t
 import { inheritAnchors, type StoryParts } from "../anchors/inherit.ts";
 import { referencesKept } from "../comments/kept-ref.ts";
 import { listedUnder, takenThreads } from "../comments/threads.ts";
+import { dataDecided } from "../fields/decided.ts";
 import { staysOnAccept } from "../comments/visible.ts";
 import { rangesShown } from "../comments/widen.ts";
 import { packagePart, packageParts, replaceParts, withoutLostLinks } from "../opc/index.ts";
@@ -252,11 +253,12 @@ function reviewed(
   if (refs === null) return refused(fault("the cross-references' part no longer reads"), null);
   if (!binds(refs.state)) return refused(fault("the reviewed draft's references and its anchors differ"), null);
   const notes = [...takenThreads(base, r.next, false), ...refs.notes];
-  return {
+  const out: NumberedOutcome = {
     outcome: { ok: true, next: refs.state, effect: refs.effect, notes },
     perOp: new Map(reviews.map((o) => [o.id, []])),
     decisions: new Map(r.decisions),
   };
+  return withPart(out, dataDecided(base.doc, refs.state.doc));
 }
 
 /** `out` with the addresses of the links the batch took away or gave another gone from the file (opc/link-rels.ts). */

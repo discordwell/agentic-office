@@ -255,6 +255,7 @@ const LOOKS: ReadonlySet<ReceiptNote["note"]> = new Set([
   "table_look",
   "style_changed",
   "spacers_removed",
+  "tied_followed",
   "paragraph_emptied",
   "style_first_use",
   "fields_left",

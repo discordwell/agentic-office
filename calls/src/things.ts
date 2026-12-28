@@ -25,11 +25,19 @@ export interface Asks {
   /** The thing it is about, and the one that holds it, as an answer's comment does; null for a new one. */
   readonly of: { readonly thing: string; readonly within: string } | null;
   readonly does: "adds" | "rewords" | "settles" | "removes" | "fills";
+  /** The data a field is tied to, and what that takes with its value. */
+  readonly tied?: { readonly key: string; readonly held: string };
+  /** What a note says of the file as it was found. */
+  readonly found?: string;
+  /** What a note says of a tracked call, for a change Word keeps no revision of. */
+  readonly untracked?: string;
   /** Its operations; none where the file has already what it asks for. */
   readonly ops: (now: Now) => readonly DocOp[] | Fault;
 }
 export interface Thing extends Asks {
   readonly edit: number;
+  /** An edit before it gives its data the same value, and it with that. */
+  readonly echoes: boolean;
 }
 
 /** The edits that ask something of a thing, read, and those left, which are of lines. */
@@ -41,7 +49,13 @@ export function thingsIn(edits: Numbered, before: Layout, author: string): { rea
     if (asks === null) left.push([edit, given]);
     else if ("code" in asks) refused.push({ edit, ...asks });
     else if (things.some((x) => clash(x, asks))) refused.push({ edit, code: "thing_named_twice", said: `Another edit asks the same or the opposite of ${asks.of?.thing} already.` });
-    else things.push({ ...asks, edit });
+    else {
+      const { tied } = asks;
+      const same = tied === undefined ? undefined : things.find((x) => x.tied?.key === tied.key);
+      if (same !== undefined && same.tied?.held !== tied?.held)
+        refused.push({ edit, code: "thing_named_twice", said: `Another edit gives ${same.of?.thing}, which is tied to the same data as ${asks.of?.thing}, another value already: Word shows one value in both.` });
+      else things.push({ ...asks, edit, echoes: same !== undefined });
+    }
   }
   return { things, refused, left };
 }
@@ -60,19 +74,21 @@ export type ThingsWritten =
       readonly receipts: readonly Applied[];
       /** The edits that changed something, those of comments by what each did, and the line whose words one changed. */
       readonly did: ReadonlySet<number>;
-      readonly notes: readonly WidenedNote[];
+      readonly notes: readonly LineNote[];
       readonly asked: AskedOf;
       readonly lines: ReadonlyMap<Laid, number>;
     }
   | { readonly ok: false; readonly refused: readonly Refusal[] };
 
-/** A comment that reaches on to words beside those it stood on, by the block that lists it. */
-export interface WidenedNote {
+/** What a note says, by the block it is on. */
+export interface LineNote {
+  readonly code: string;
   readonly anchor: AnchorId;
   readonly said: string;
 }
-const notesOf = (receipts: readonly Applied[]): WidenedNote[] =>
-  receipts.flatMap((r) => r.notes).flatMap((n) => (n.note !== "thread_moved" ? [] : [{
+const widened = ({ notes }: Applied): LineNote[] =>
+  notes.flatMap((n) => (n.note !== "thread_moved" ? [] : [{
+    code: "comment_reaches",
     anchor: n.anchor,
     said: `The words this comment is on are struck, and Word shows no comment on struck words alone: it reaches "${n.words}" beside them as well now, so that it is seen.`,
   }]));
@@ -96,22 +112,50 @@ function kindOf(op: DocOp): CommentKind | null {
 }
 
 /** The things' edits written in the session, whose lines are saved. */
-export async function thingsWritten(s: Session, things: readonly Thing[], before: Layout, removed: ReadonlySet<Laid>): Promise<ThingsWritten> {
+export async function thingsWritten(s: Session, things: readonly Thing[], before: Layout, removed: ReadonlySet<Laid>, tracked: boolean): Promise<ThingsWritten> {
+  const done = { receipts: [] as Applied[], did: new Set<number>(), asked: new Map<string, number>(), lines: new Map<Laid, number>(), notes: [] as LineNote[] };
+  // A comment names words as the other edits leave them, those a field shows among them.
+  const [fills, others] = [things.filter((x) => x.does === "fills"), things.filter((x) => x.does !== "fills")];
+  for (const some of [fills, others]) {
+    if (some === others && some.length > 0 && done.receipts.length > 0) await s.folder.relaid();
+    const refused = await phaseWritten(s, some, before, removed, tracked, done);
+    if (refused.length > 0) return { ok: false, refused };
+  }
+  return { ok: true, ...done };
+}
+
+interface Done {
+  readonly receipts: Applied[];
+  readonly did: Set<number>;
+  readonly asked: Map<string, number>;
+  readonly lines: Map<Laid, number>;
+  readonly notes: LineNote[];
+}
+
+async function phaseWritten(s: Session, things: readonly Thing[], before: Layout, removed: ReadonlySet<Laid>, tracked: boolean, done: Done): Promise<readonly Refusal[]> {
   const refused: Refusal[] = [];
   const all: { readonly edit: number; readonly op: DocOp }[] = [];
-  const lines = new Map<Laid, number>();
-  const asked = new Map<string, number>();
   const now: Now = { ...s.folder, takenOut: (line) => removed.has(line) };
-  for (const { edit, ops, does, line, of } of things) {
-    const made = ops(now);
+  for (const { edit, ops, does, line, of, untracked, echoes, found } of things) {
+    const made = echoes ? [] : ops(now);
+    if ("code" in made) {
+      refused.push({ edit, ...made });
+      continue;
+    }
+    all.push(...made.map((op) => ({ edit, op })));
+    if (made.length > 0) done.did.add(edit);
     // A comment that went with its line is gone as this edit asks too.
-    if (does === "removes" && of !== null && !("code" in made) && made.length === 0) asked.set(askedKey("uncommented", of.thing), edit);
-    if ("code" in made) refused.push({ edit, ...made });
-    else all.push(...made.map((op) => ({ edit, op })));
-    if (does === "fills" && !("code" in made) && made.length > 0 && !lines.has(line)) lines.set(line, edit);
+    else if (does === "removes" && of !== null) {
+      done.asked.set(askedKey("uncommented", of.thing), edit);
+      done.did.add(edit);
+    }
+    if (echoes) done.did.add(edit);
+    if (does !== "fills" || (made.length === 0 && !echoes)) continue;
+    if (found !== undefined && !echoes) done.notes.push({ code: "data_differed", anchor: line.line, said: found });
+    if (!done.lines.has(line)) done.lines.set(line, edit);
+    if (tracked && untracked !== undefined) done.notes.push({ code: "not_tracked", anchor: line.line, said: untracked });
   }
-  if (refused.length > 0) return { ok: false, refused };
-  const receipts: Applied[] = [];
+  if (refused.length > 0) return refused;
   const batchOf = (ops: readonly { readonly op: DocOp }[]): OpBatch => {
     const draft = s.doc.drafts().find((d) => d.file === s.file)?.draft;
     if (draft === undefined) throw new Error("the session has no draft of the file");
@@ -121,20 +165,20 @@ export async function thingsWritten(s: Session, things: readonly Thing[], before
     const { result } = await s.doc.apply(s.file, batchOf(ops), CALL);
     if (result.outcome === "unknown") throw new Error("a session in this process answered UNKNOWN");
     if (result.outcome === "refused") return result.reason;
-    receipts.push(result);
+    done.receipts.push(result);
+    done.notes.push(...widened(result));
     result.asked.forEach((a, k) => {
       const x = ops[k];
       const kind = x === undefined ? null : kindOf(x.op);
-      for (const id of a.evidence.kept) if (x !== undefined && kind !== null) asked.set(askedKey(kind, id), x.edit);
+      for (const id of a.evidence.kept) if (x !== undefined && kind !== null) done.asked.set(askedKey(kind, id), x.edit);
     });
     return null;
   };
-  const no = (at: number, reason: RefusalReason): ThingsWritten => ({ ok: false, refused: [{ edit: all[at]?.edit ?? null, ...reasonOf(reason, before.lines) }] });
+  const no = (at: number, reason: RefusalReason): Refusal[] => [{ edit: all[at]?.edit ?? null, ...reasonOf(reason, before.lines) }];
   // One batch reads the file once. Where that is refused, each alone tells which edit is at fault, and those that no
   // batch takes together are written one after the other.
   const reason = all.length === 0 ? null : await apply(all);
-  const written = (): ThingsWritten => ({ ok: true, receipts, did: new Set([...all.map((x) => x.edit), ...asked.values()]), notes: notesOf(receipts), asked, lines });
-  if (reason === null) return written();
+  if (reason === null) return [];
   if (all.length === 1) return no(0, reason);
   const tried = await s.doc.trial(s.file, all.map((x) => batchOf([x])), CALL);
   for (const [k, r] of tried.entries()) if (r.outcome === "refused") return no(k, r.reason);
@@ -142,5 +186,5 @@ export async function thingsWritten(s: Session, things: readonly Thing[], before
     const why = await apply([x]);
     if (why !== null) return no(k, why);
   }
-  return written();
+  return [];
 }

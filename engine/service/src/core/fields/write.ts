@@ -4,16 +4,17 @@ import type { AnchorId, OpId } from "@agentic-office/types";
 import type { ConstructState } from "../constructs/host.ts";
 import type { ConstructPlan } from "../constructs/resolve.ts";
 import { tickSplices } from "../constructs/write-check.ts";
-import { inlineSplices, writeBlock } from "../constructs/write-fill.ts";
+import { inlineSplices, ownLook, valueProps, writeBlock } from "../constructs/write-fill.ts";
 import { olderWords, olderWritten } from "../constructs/write-older.ts";
 import type { Target } from "../ops/targets.ts";
 import { boxWords, isTextBox, shownText } from "../projection/box-words.ts";
 import { atomToken, quote } from "../projection/coverage.ts";
 import { present } from "../projection/present.ts";
 import { wordsAlone } from "@agentic-office/contracts/marks";
+import type { ParagraphLike } from "../revisions/write/blocks.ts";
 import { newRun, wAt, type W } from "../revisions/write/xml.ts";
 import { holdsLine } from "../wml/held.ts";
-import { child, type ControlProps, type Named, type Piece, type WBlock } from "../wml/index.ts";
+import { child, children, type ControlProps, type Named, type Piece, type WBlock } from "../wml/index.ts";
 import { elementRange, type XmlSplice } from "../xml/index.ts";
 import { hintOf, type Hint } from "./hint.ts";
 import type { FieldItem, FieldPlan } from "./resolve.ts";
@@ -21,7 +22,10 @@ import type { FieldItem, FieldPlan } from "./resolve.ts";
 /** What the control or older field at a token shows once written. */
 type Values = ReadonlyMap<number, string | boolean>;
 
-const leaf = (text: string): Piece => ({ k: "text", text, run: -1, el: -1, revs: [], props: {}, direct: {}, rStyle: null, format: null });
+const LEAF = { run: -1, el: -1, revs: [], props: {}, direct: {}, rStyle: null, format: null } as const;
+/** Words as pieces, a line's end and a tab each one of its own. */
+const leaves = (text: string): Piece[] =>
+  text.split(/([↵⇥])/u).flatMap((x): Piece[] => (x === "" ? [] : x === "↵" ? [{ ...LEAF, k: "break" }] : x === "⇥" ? [{ ...LEAF, k: "tab" }] : [{ ...LEAF, k: "text", text: x }]));
 
 function piecesWith(pieces: readonly Piece[], now: Values): Piece[] {
   return pieces.map((p): Piece => {
@@ -33,17 +37,21 @@ function piecesWith(pieces: readonly Piece[], now: Values): Piece[] {
       if (value === undefined) return { ...p, children: piecesWith(p.children, now) };
       const { box } = p.props;
       if (typeof value === "boolean") return box === null ? p : { ...p, props: { ...p.props, box: { ...box, checked: value } } };
-      return { ...p, children: value === "" ? [] : [leaf(value)] };
+      return { ...p, children: leaves(value) };
     }
     if (value === undefined) return { ...p, result: piecesWith(p.result, now) };
     if (typeof value === "boolean") return { ...p, box: value };
     if (p.form?.k === "list") return { ...p, form: { ...p.form, chosen: p.form.entries.indexOf(value) } };
-    return { ...p, result: [leaf(value)] };
+    return { ...p, result: leaves(value) };
   });
 }
 function blocksWith(blocks: readonly WBlock[], now: Values): WBlock[] {
   return blocks.map((b): WBlock => {
     if (b.k === "p") return { ...b, pieces: piecesWith(b.pieces, now) };
+    const lines = b.k === "sdt" ? now.get(b.at) : undefined;
+    const like = b.k === "sdt" ? b.blocks.find((x) => x.k === "p") : undefined;
+    if (b.k === "sdt" && typeof lines === "string" && like !== undefined)
+      return { ...b, blocks: lines.split("\n").map((t) => ({ ...like, mark: null, pieces: leaves(t) })) };
     if (b.k === "sdt") return { ...b, blocks: blocksWith(b.blocks, now) };
     return { ...b, rows: b.rows.map((r) => ({ ...r, cells: r.cells.map((c) => ({ ...c, blocks: blocksWith(c.blocks, now) })) })) };
   });
@@ -61,13 +69,24 @@ function hintFlag(n: Named, props: ControlProps, w: W): XmlSplice {
 
 type InlineItem = Extract<FieldItem, { k: "inline" }>;
 
+/** The look of a hint in a control that held words in look `rPr`: theirs, which the next words take, in its style. */
+function hintLook(rPr: string, hint: Hint | null, w: W): string {
+  if (hint?.style === undefined) return rPr;
+  const style = `<${w.el("rStyle")} ${w.el("val")}="${hint.style}"/>`;
+  const own = new RegExp(`<${w.el("rStyle")}\\b[^>]*/>`, "u");
+  return rPr === "" ? `<${w.el("rPr")}>${style}</${w.el("rPr")}>` : rPr.replace(own, "").replace(/^<[^>]*>/u, (open) => `${open}${style}`);
+}
+
 /** A run at the end of a control that no decision takes: a control with nothing left in it goes with what was decided. */
-function lastingRun({ n, slot }: InlineItem, hint: Hint | null = null): XmlSplice {
+function lastingRun(s: ConstructState, { n, slot, layout }: InlineItem, hint: Hint | null): XmlSplice {
   const { props, at } = slot.control;
   // A control round the whole paragraph holds its runs in that.
   const holder = at < slot.para.at ? slot.para.at : props.content;
   const end = n.t.start[n.t.pair[holder] ?? holder] ?? 0;
-  return { from: end, to: end, text: newRun(wAt(n.t, props.content), hint?.rPr ?? "", hint?.words ?? "") };
+  const first = layout.segments.find((x) => x.k === "text" || x.k === "char");
+  const look = valueProps(s.host.wdoc.sheet, n, first?.k === "text" || first?.k === "char" ? first.leaf.run : undefined);
+  const w = wAt(n.t, props.content);
+  return { from: end, to: end, text: newRun(w, hintLook(look, hint, w), hint?.words ?? "") };
 }
 
 /**
@@ -79,7 +98,21 @@ function emptied(s: ConstructState, item: InlineItem): { readonly splices: XmlSp
   const { props } = item.slot.control;
   const hint = s.host.ctx.mode === "direct" && props.pr >= 0 ? hintOf(s.host.state.doc, s.host.wdoc, n, props) : null;
   const flag = hint === null ? [] : [hintFlag(n, props, wAt(n.t, props.content))];
-  return { splices: [...inlineSplices(s, item), ...(item.layout.segments.length === 0 ? [] : [lastingRun(item, hint)]), ...flag], shows: hint?.words ?? "" };
+  return { splices: [...inlineSplices(s, item), ...(item.layout.segments.length === 0 ? [] : [lastingRun(s, item, hint)]), ...flag], shows: hint?.words ?? "" };
+}
+
+/** What line `k` of a control's new words looks like: the paragraph it stands in the place of, and that one's first words. */
+function paragraphLook(s: ConstructState, { n, slot }: Extract<FieldItem, { k: "block" }>, k: number): ParagraphLike {
+  const paras = slot.sdt.blocks.flatMap((b) => (b.k === "p" ? [b] : []));
+  const like = paras[Math.min(k, paras.length - 1)];
+  if (like === undefined) return null;
+  const pPr = child(n, like.at, "w:pPr");
+  const source = (el: number): string => n.t.source.slice(elementRange(n.t, el).from, elementRange(n.t, el).to);
+  const props = pPr < 0 ? [] : children(n, pPr).filter((c) => !["w:rPr", "w:pStyle", "w:sectPr", "w:pPrChange"].includes(n.name[c] ?? ""));
+  const run = like.pieces.find((p) => p.k === "text");
+  const rPr = ownLook(n, slot.sdt.props) ?? valueProps(s.host.wdoc.sheet, n, run?.k === "text" ? run.run : undefined);
+  const each = rPr.replace(/^<[^>]*>|<\/[^>]*>$/gu, "").match(/<([\w.-]+:[\w.-]+)\b(?:[^>]*\/>|[^>]*>.*?<\/\1>)/gsu) ?? [];
+  return { style: like.styleId, look: { pPr: props.map(source).join(""), run: each.map((xml) => ({ name: /^<([\w.:-]+)/u.exec(xml)?.[1] ?? "", xml })) } };
 }
 
 function splicesOf(s: ConstructState, item: FieldItem, plan: FieldPlan): { readonly splices: XmlSplice[]; readonly at: number; readonly shows: string | boolean } {
@@ -87,7 +120,7 @@ function splicesOf(s: ConstructState, item: FieldItem, plan: FieldPlan): { reado
   if (item.k === "typed" || item.k === "chosen") return { splices: olderWritten(s, item), at: item.field.at, shows: olderWords(item) };
   if (item.k === "block") {
     const splices: XmlSplice[] = [];
-    writeBlock(s, item, plan.op, item.target.story.story.part, splices);
+    writeBlock(s, item, plan.op, item.target.story.story.part, splices, (k) => paragraphLook(s, item, k));
     return { splices, at: item.slot.sdt.at, shows: item.blocks.map((b) => b.text).join("\n") };
   }
   if (item.k === "merge") return { splices: [], at: -1, shows: "" };
@@ -99,15 +132,17 @@ function splicesOf(s: ConstructState, item: FieldItem, plan: FieldPlan): { reado
 }
 
 export function writeField(s: ConstructState, plan: FieldPlan): void {
-  for (const item of plan.items) {
-    const { splices, at, shows } = splicesOf(s, item, plan);
-    s.host.part(item.target.story.story.part).splices.push(...splices);
-    const had = s.shown.get(item.target.anchor) ?? { target: item.target, op: plan.op, now: new Map<number, string | boolean>() };
-    if (at >= 0) had.now.set(at, shows);
-    s.shown.set(item.target.anchor, had);
-    const [before, after] = [String(plan.field.value), String(item.k === "tick" ? item.checked : item.k === "block" ? item.blocks.map((b) => b.text).join("\n") : item.text)];
-    s.declare({ op: plan.op, kind: item.k === "tick" ? "control" : "fill", on: item.target.anchor, key: plan.field.tag, before, after });
-  }
+  if (plan.data !== null) s.propertyEdit(plan.data.part, plan.data.splice);
+  for (const { field, items } of plan.filled)
+    for (const item of items) {
+      const { splices, at, shows } = splicesOf(s, item, plan);
+      s.host.part(item.target.story.story.part).splices.push(...splices);
+      const had = s.shown.get(item.target.anchor) ?? { target: item.target, op: plan.op, now: new Map<number, string | boolean>() };
+      if (at >= 0) had.now.set(at, shows);
+      s.shown.set(item.target.anchor, had);
+      const [before, after] = [String(field.value), String(item.k === "tick" ? item.checked : item.k === "block" ? item.blocks.map((b) => b.text).join("\n") : item.text)];
+      s.declare({ op: plan.op, kind: item.k === "tick" ? "control" : "fill", on: item.target.anchor, key: field.tag, before, after });
+    }
 }
 
 /** What each block the fields' plans wrote in reads now, whole. */

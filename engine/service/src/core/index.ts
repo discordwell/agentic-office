@@ -31,7 +31,8 @@ export {
 export { contentsHeld } from "./contents/held.ts";
 export { docxStarter } from "./starters/docx.ts";
 export { dateNames, dateOf, type DateNames } from "./constructs/date.ts";
-export { formFields, numberOf, numberShown, type FieldKind, type FormField, type Shut } from "./fields/index.ts";
+export { tieOf } from "./fields/data.ts";
+export { formFields, heldFor, nthOf, numberOf, numberShown, type FieldKind, type FormField, type Shut } from "./fields/index.ts";
 export { LANGUAGES, languageOfProse, languageOfWords, leansTo, SMALL_WORDS, smallWordHits } from "./starters/language.ts";
 export { otherScript, paperOfLanguage } from "./starters/paper.ts";
 export { pptxStarter } from "./starters/pptx.ts";

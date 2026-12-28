@@ -233,7 +233,7 @@ export interface Comment extends Answer {
 
 /** A field of a form on a line: a content control, or an older form field. */
 export interface Field {
-  /** What an edit's `field` names: the same at every read of the same file, and in the file given back. */
+  /** What an edit's `field` names: the same at every read of the same file. */
   readonly id: string;
   /** What its maker called it: its title, else its tag or an older field's bookmark; "" for none. */
   readonly name: string;
@@ -256,6 +256,13 @@ export interface Field {
   readonly day?: string;
   /** The most characters it takes. */
   readonly longest?: number;
+  /**
+   * What the file keeps its value in beside the text, as "the file's title" or "<Tenant> in customXml/item1.xml". A new
+   * value goes there, and into every field tied to the same.
+   */
+  readonly tied?: string;
+  /** The words the text shows still where that holds another value, which Word puts in their place as it opens the file. */
+  readonly shows?: string;
   /** False: it takes no value here, as one its maker locked or one Word works out. */
   readonly open: boolean;
 }

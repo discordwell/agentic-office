@@ -305,7 +305,9 @@ export const SetFieldSchema: Schema<SetField> = z.strictObject({
   op: z.literal("set_field"),
   anchor: AnchorIdSchema,
   field: z.string(),
+  nth: opt(z.number().int().min(1)),
   value: z.union([z.string(), z.boolean()]),
+  day: opt(z.string()),
 });
 export const InsertNoteSchema: Schema<InsertNote> = z.strictObject({
   op: z.literal("insert_note"),

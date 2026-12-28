@@ -195,7 +195,7 @@ function readCell(r: BlockReader, tc: number, cell: CellStyle): WCell {
   const mark = readMark(n, pr, CELL_REVISIONS);
   const outer = r.cell;
   r.cell = cell;
-  const blocks = heldCell(
+  const held = heldCell(
     n,
     tc,
     underMark(r, mark, () => readBlocks(r, tc)),
@@ -206,7 +206,7 @@ function readCell(r: BlockReader, tc: number, cell: CellStyle): WCell {
     span: span < 0 ? 1 : Math.max(1, intAttr(n, span, "w", "val") ?? 1),
     vmerge: vmVal === null ? null : vmVal === "restart" ? "restart" : "continue",
     mark,
-    blocks,
+    ...held,
   };
 }
 
@@ -257,15 +257,18 @@ function readTable(r: BlockReader, tbl: number): WTable {
   return { k: "tbl", at: tbl, styleId, rows };
 }
 
-/** The blocks of a cell; those of one a control stands round, as Word puts a field in an empty cell, by held.ts. */
-function heldCell(n: Named, tc: number, blocks: readonly WBlock[]): readonly WBlock[] {
+/**
+ * The blocks of a cell; those of one a control stands round, as Word puts a field in an empty cell, by held.ts, and the
+ * control beside them where they do not read as holding it.
+ */
+function heldCell(n: Named, tc: number, blocks: readonly WBlock[]): Pick<WCell, "blocks" | "control"> {
   const content = n.t.parent[tc] ?? -1;
   const sdt = n.name[content] === "w:sdtContent" ? (n.t.parent[content] ?? -1) : -1;
   const [only, more] = blocks;
-  if (sdt < 0 || children(n, content).length !== 1 || only?.k !== "p" || more !== undefined)
-    return blocks;
+  if (sdt < 0 || children(n, content).length !== 1) return { blocks };
   const props = controlProps(n, sdt);
-  return holdsLine(props) ? [heldLine(only, sdt, props)] : blocks;
+  if (only?.k === "p" && more === undefined && holdsLine(props)) return { blocks: [heldLine(only, sdt, props)] };
+  return { blocks, control: { at: sdt, props } };
 }
 
 /** A block-level content control; one round one paragraph may read as that paragraph holding it (held.ts). */

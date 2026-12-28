@@ -30,7 +30,6 @@ type Bare = Omit<Laid, "para" | "comments" | "fields">;
 
 export interface Layout {
   readonly doc: OpenDocument;
-  readonly view: DocView;
   readonly lines: readonly Laid[];
   /** The line of the block at a place, or of the nearest block round it that has one. */
   lineAt(scope: StoryScope, path: BlockPath): Laid | undefined;
@@ -41,7 +40,7 @@ export interface Layout {
 }
 
 /** An anchored line, or with "+" one that goes on with it. */
-const ANCHORED = /^\{([0-9a-z]{6})\}(\+?) ?(.*)$/u;
+const ANCHORED = /^\{([0-9a-z]{6})\}(\+?) ?(.*)$/su;
 /** A line under another: a tracked change or a comment. */
 export const UNDER: RegExp = /^\s*↳ /u;
 /** Ids below this are counted up from 1, as Google Docs writes them, and name no paragraph for good (word-names.ts). */
@@ -207,13 +206,12 @@ export function layoutOf(files: readonly FolderFile[], base: FolderBase, doc: Op
     }
   }
   const paras = parasOf(view, lines);
-  const [comments, fields] = [commentsBy(view, lines), fieldsBy(view, lines)];
+  const [comments, fields] = [commentsBy(view, lines), fieldsBy(doc, lines)];
   const all = lines.map((l): Laid => ({ ...l, para: paras.get(l.line) ?? null, comments: comments.get(l.line) ?? [], fields: fields.get(l.line) ?? [] }));
   const lineAt = atPlace(all);
   const names = new Map(map.entries.map((e) => [placeOf(e.scope, e.path), e.anchor] as const));
   return {
     doc,
-    view,
     lines: all,
     lineAt,
     anchorAt: (scope, path) => names.get(placeOf(scope, path)),

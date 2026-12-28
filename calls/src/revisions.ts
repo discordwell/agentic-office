@@ -100,7 +100,9 @@ export function newRevisions(
       if (id === "" || !mine.has(id)) return;
       const round = up(n, i);
       const k = round.findIndex((at) => shown.has(at));
-      const line = shown.get(round[k] ?? -1) ?? null;
+      // What stands in a text box is on the box's own line.
+      const boxed = round.slice(0, k).some((at) => n.name[at] === "w:txbxContent");
+      const line = (boxed ? floats.find((l) => l.el === round[k]) : undefined) ?? shown.get(round[k] ?? -1) ?? null;
       const el = round.slice(0, k < 0 ? round.length : k).findLast((at) => n.name[at] === "w:p" || n.name[at] === "w:tr");
       // A paragraph struck in a cell that stays is on its row's line.
       if (el === undefined || (n.name[el] === "w:p" && line?.kind === "row")) {

@@ -34,7 +34,7 @@ function typedSplices(
   const w = wAt(n.t, field.at);
   const first = layout.segments.find((x) => x.k === "text" || x.k === "char");
   const run = first?.k === "text" || first?.k === "char" ? first.leaf.run : field.at;
-  const xml = inserted(s, w, valueProps(n, run), words);
+  const xml = inserted(s, w, valueProps(s.host.wdoc.sheet, n, run), words);
   const replaced = replaceShown(s, n, w, layout, xml);
   return replaced.length > 0 ? replaced : [intoField(n, field, w, xml)];
 }
