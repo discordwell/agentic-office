@@ -47,8 +47,12 @@ export type FaceOf = (look: RunLook | undefined, text?: string) => string;
 const WHITE = /^\s+$/u;
 const isWhite = (it: Item | undefined): boolean => it?.text !== null && WHITE.test(it?.text ?? "");
 
+/** A character that escapeAll writes otherwise than it is. */
+const WRITTEN_OTHERWISE = new RegExp(`[${RegExp.escape([...ESCAPABLE, NBSP, "\n", "\r"].join(""))}]`, "u");
+
 /** Text as the folder writes it: ⍽ for a no-break space, a backslash before every escapable character. */
 export function escapeAll(text: string): string {
+  if (!WRITTEN_OTHERWISE.test(text)) return text;
   let out = "";
   for (const ch of text) {
     if (ch === NBSP) out += "⍽";
@@ -262,6 +266,17 @@ function emit(list: readonly Item[], open: Readonly<Record<Mark, string>>): stri
   return out;
 }
 
+/** The words of tokens that are text alone, with no mark or face to print; null for any others. */
+function plainWords(tokens: readonly InlineToken[], drop: readonly Mark[], face?: FaceOf): string | null {
+  let words = "";
+  for (const t of tokens) {
+    if (t.t !== "text" || without(t.marks, drop).length > 0) return null;
+    if (face !== undefined && face(t.look, t.text) !== "") return null;
+    words += t.text;
+  }
+  return words;
+}
+
 /**
  * Tokens with marks in Markdown's forms, or in tags where Markdown's runs read otherwise: the tags, which pair by
  * name alone, say what the line means.
@@ -271,6 +286,8 @@ export function renderMarked(
   drop: readonly Mark[],
   face?: FaceOf,
 ): string {
+  const words = plainWords(tokens, drop, face);
+  if (words !== null) return escapeAll(words);
   const list = itemsOf(tokens, drop, face);
   carryThrough(list);
   carryFaces(list);

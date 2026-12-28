@@ -8,5 +8,14 @@ export const normalizedText = (text: string): string =>
   text.replace(/\r\n?/gu, "\n").replace(/ +$/gmu, "");
 
 /** A folder file as the diff reads it: the parser over the text with its line-end noise taken off. */
-export const readFolderFile = (file: FolderFile, text: string): FolderParse =>
-  parseFolderFile(file, normalizedText(text));
+export function readFolderFile(file: FolderFile, text: string): FolderParse {
+  if (text !== file.text) return parseFolderFile(file, normalizedText(text));
+  const had = asWritten.get(file);
+  if (had !== undefined) return had;
+  const read = parseFolderFile(file, normalizedText(text));
+  asWritten.set(file, read);
+  return read;
+}
+
+/** What each file reads as with the text ao wrote in it, which a save asks for several times over. */
+const asWritten = new WeakMap<FolderFile, FolderParse>();

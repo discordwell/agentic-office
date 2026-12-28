@@ -2,7 +2,7 @@
 // and the form read as words and a link would leave "!The quay" in the text. So it is read as an object the line holds,
 // which every line, cell and note refuses where it is typed (problems.ts), and the rest of what the save writes goes on.
 import type { InlineToken } from "@agentic-office/contracts";
-import { textOf, unitsOf } from "./units.ts";
+import { tokensMatchText } from "@agentic-office/contracts/marks";
 
 const IMAGE = String.raw`\.(?:png|jpe?g|jfif|gif|svg|webp|bmp|tiff?|emf|wmf|heic|avif)`;
 const LEADS = new RegExp(`${IMAGE}(?:[?#].*)?$`, "iu");
@@ -32,7 +32,7 @@ function inWords(t: Extract<InlineToken, { t: "text" }>, had: string): InlineTok
 
 /** A line's words with each picture typed in them as an object; one that stood in `was` stays what it was. */
 export function picturesRead(tokens: readonly InlineToken[], was: readonly InlineToken[]): readonly InlineToken[] {
-  const had = textOf(unitsOf(was));
+  const had = tokensMatchText(was);
   const links = new Set(was.flatMap((t) => (t.t === "link" ? [t.target] : [])));
   const out: InlineToken[] = [];
   for (const t of tokens) {
@@ -40,7 +40,7 @@ export function picturesRead(tokens: readonly InlineToken[], was: readonly Inlin
     if (t.t === "link" && before?.t === "text" && before.text.endsWith("!") && LEADS.test(t.target) && !links.has(t.target)) {
       out.pop();
       if (before.text !== "!") out.push({ ...before, text: before.text.slice(0, -1) });
-      out.push(tokenOf(`![${textOf(unitsOf(t.children)).replace(/[⟦⟧]/gu, "")}](${t.target})`));
+      out.push(tokenOf(`![${tokensMatchText(t.children).replace(/[⟦⟧]/gu, "")}](${t.target})`));
     } else if (t.t === "text") out.push(...inWords(t, had));
     else out.push(t);
   }

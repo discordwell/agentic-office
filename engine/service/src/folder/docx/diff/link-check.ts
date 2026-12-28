@@ -4,7 +4,7 @@
 // write, and the line's other edits go on. A line with no other edit is refused, so its files keep it as it was typed.
 import type { InlineToken } from "@agentic-office/contracts";
 import type { FolderLine, LineAt } from "@agentic-office/contracts/folder";
-import { isAddress, linkedForm, linkedWords, targetsIn } from "@agentic-office/contracts/marks";
+import { isAddress, linkedForm, linkedWords, targetsIn, tokensMatchText } from "@agentic-office/contracts/marks";
 import type { Anchored, BaseView } from "./base.ts";
 import { quotesIn, withQuotes } from "./box-lines.ts";
 import type { Collect } from "./collect.ts";
@@ -12,7 +12,7 @@ import type { HeadingLinks } from "./heading-links.ts";
 import { lineText } from "./line.ts";
 import { picturesRead } from "./new-picture.ts";
 import { problem } from "./problems.ts";
-import { textOf, unitsOf } from "./units.ts";
+import { unitsOf } from "./units.ts";
 
 type Link = Extract<InlineToken, { t: "link" }>;
 /** Where a link on these words leads that was typed to lead to `target`, or why it cannot be written. */
@@ -22,7 +22,7 @@ const linksOf = (tokens: readonly InlineToken[]): Link[] =>
   tokens.flatMap((t) => (t.t === "link" ? [t] : []));
 const partsOf = (l: FolderLine): readonly (readonly InlineToken[])[] =>
   l.kind === "block" ? [l.text] : l.kind === "row" ? l.cells.flat() : [];
-const wordsOf = (tokens: readonly InlineToken[]): string => textOf(unitsOf(tokens));
+const wordsOf = (tokens: readonly InlineToken[]): string => tokensMatchText(tokens);
 
 /** The text boxes a line shows, ⟦text box: "…"⟧. */
 const boxesOf = (l: FolderLine): string[] =>

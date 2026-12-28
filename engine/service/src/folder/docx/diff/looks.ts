@@ -301,13 +301,15 @@ export function movedLooks(base: FolderBase, text: string | undefined): Readonly
 function paraChange(view: BaseView, e: Entry, style: string, restyled: boolean): OwnFields {
   const base = readLook(metaOf(e.base?.line), false).look?.para ?? {};
   const now = e.look?.para ?? {};
-  const styled = fieldsOf({ ...PLAIN, ...styleSpacing(view.base, style) }) ?? {};
+  // Read only where a look word was taken off: styles.md is read whole for it.
+  const styled = (k: keyof LookFields): LookFields[keyof LookFields] =>
+    (fieldsOf({ ...PLAIN, ...styleSpacing(view.base, style) }) ?? {})[k];
   const follows = (k: keyof LookFields): boolean =>
     k !== "borderColor" && (restyled || view.movedLooks?.has(k) === true);
   const out: { -readonly [K in keyof OwnFields]: OwnFields[K] } = {};
   const keys = new Set([...Object.keys(base), ...Object.keys(now)]) as Set<keyof LookFields>;
   for (const k of keys) {
-    const value = k in now ? now[k] : follows(k) ? null : styled[k];
+    const value = k in now ? now[k] : follows(k) ? null : styled(k);
     if (value !== undefined && JSON.stringify(value) !== JSON.stringify(base[k]))
       Object.assign(out, { [k]: value });
   }
