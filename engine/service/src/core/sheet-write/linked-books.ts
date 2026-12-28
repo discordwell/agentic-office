@@ -23,6 +23,8 @@ interface Reads {
   /** The cells read of each sheet, by its name in small letters. */
   readonly cells: Map<string, Area[]>;
   readonly names: Set<string>;
+  /** Sheets that are read and that the workbook has not. */
+  readonly lost: Set<string>;
 }
 
 const quoted = (s: string): string => escapeText(s).replaceAll('"', "&quot;");
@@ -37,9 +39,10 @@ function areaOf(t: Target, sheet: SheetModel): Area | null {
 
 /** What `formulas` read of the workbook that `isIt` says a prefix names. */
 function readsOf(formulas: Iterable<string>, isIt: (book: string) => boolean, other: WorkbookModel): Reads {
-  const out: Reads = { cells: new Map(), names: new Set() };
+  const out: Reads = { cells: new Map(), names: new Set(), lost: new Set() };
   const take = (p: Prefix, t: Target): void => {
     const sheet = p.first === null ? undefined : sheetIn(other, p.first);
+    if (sheet === undefined && p.first !== null && t.kind !== "error") out.lost.add(p.first);
     const area = sheet === undefined ? null : areaOf(t, sheet);
     if (sheet === undefined || area === null) return;
     const key = sheet.name.toLowerCase();
@@ -74,11 +77,16 @@ function listsOf({ model }: OtherBook, reads: Reads): string {
   const names = model.names.filter((n) => n.scope === null && reads.names.has(n.name.toLowerCase())).map((n) => `<definedName name="${quoted(n.name)}" refersTo="=${quoted(n.formula)}"/>`);
   const data = model.sheets.map((s, k) => {
     const areas = reads.cells.get(s.name.toLowerCase()) ?? [];
-    const rows = areas.length === 0 ? [] : s.cells.rowNumbers().flatMap((row) => {
-      const on = areas.filter((a) => a.top <= row && row <= a.bottom);
-      const cells = on.length === 0 ? [] : s.cells.row(row).flatMap((c) => (c.cached !== null && on.some((a) => a.left <= c.at.col && c.at.col <= a.right) ? [cellXml(`${columnLetters(c.at.col)}${row}`, c.cached)] : []));
-      return cells.length === 0 ? [] : [`<row r="${row}">${cells.join("")}</row>`];
-    });
+    const by = new Map<number, Map<number, string>>();
+    const put = (row: number, col: number, text: string): void => void by.set(row, (by.get(row) ?? new Map<number, string>()).set(col, text));
+    if (areas.length > 0)
+      for (const row of s.cells.rowNumbers()) {
+        const on = areas.filter((a) => a.top <= row && row <= a.bottom);
+        if (on.length > 0) for (const c of s.cells.row(row)) if (c.cached !== null && on.some((a) => a.left <= c.at.col && c.at.col <= a.right)) put(row, c.at.col, cellXml(`${columnLetters(c.at.col)}${row}`, c.cached));
+      }
+    // Where nothing stands in what is read, one empty cell of it says so.
+    for (const a of areas) if (![...by].some(([row, cells]) => row >= a.top && row <= a.bottom && [...cells.keys()].some((col) => col >= a.left && col <= a.right))) put(a.top, a.left, `<cell r="${columnLetters(a.left)}${a.top}"/>`);
+    const rows = [...by].sort(([a], [b]) => a - b).map(([row, cells]) => `<row r="${row}">${[...cells].sort(([a], [b]) => a - b).map(([, text]) => text).join("")}</row>`);
     return `<sheetData sheetId="${k}"${rows.length === 0 ? "/>" : `>${rows.join("")}</sheetData>`}`;
   });
   return `<sheetNames>${sheets}</sheetNames>${names.length === 0 ? "" : `<definedNames>${names.join("")}</definedNames>`}<sheetDataSet>${data.join("")}</sheetDataSet>`;
@@ -132,17 +140,29 @@ function added(doc: OpenDocument, model: WorkbookModel, others: readonly { reado
   return [...fresh.flatMap((f) => f.edits), { part: model.part, text }, ...registryEdits(doc, [{ source: model.part, fresh: fresh.map(({ name, id }) => ({ name, id, rel: `${REL}/externalLink`, type: TYPE })) }]).edits];
 }
 
+export interface Linked {
+  readonly edits: readonly PartEdit[];
+  /** Sheets that formulas read and the workbook handed in has not. */
+  readonly lost: readonly { readonly file: string; readonly sheet: string }[];
+  /** Workbooks handed in that no formula reads. */
+  readonly unread: readonly string[];
+}
+
 /** The edits that have a workbook remember `others` as they are now; `formulas`: every formula it holds or is to hold. */
-export function linkEdits(doc: OpenDocument, model: WorkbookModel, others: readonly OtherBook[], formulas: readonly string[]): PartEdit[] {
+export function linkEdits(doc: OpenDocument, model: WorkbookModel, others: readonly OtherBook[], formulas: readonly string[]): Linked {
   const by = (file: string) => (book: string, n: number | null): boolean => book.slice(1, -1).toLowerCase() === file.toLowerCase() || (n !== null && book === `[${n}]`);
   const out: PartEdit[] = [];
+  const [lost, unread]: [Linked["lost"][number][], string[]] = [[], []];
   const more: { other: OtherBook; reads: Reads }[] = [];
   for (const other of others) {
     const k = model.links.findIndex((l) => l.target !== null && fileName(l.target).toLowerCase() === other.file.toLowerCase());
     const [link, is] = [model.links[k], by(other.file)];
     const reads = readsOf(formulas, (book) => is(book, k < 0 ? null : k + 1), other.model);
+    lost.push(...[...reads.lost].map((sheet) => ({ file: other.file, sheet })));
+    const isRead = reads.cells.size + reads.names.size + reads.lost.size > 0;
     if (link !== undefined) out.push(...anew(doc, link, other, reads));
-    else if (reads.cells.size + reads.names.size > 0) more.push({ other, reads });
+    else if (isRead) more.push({ other, reads });
+    if (!isRead) unread.push(other.file);
   }
-  return more.length === 0 ? out : [...out, ...added(doc, model, more)];
+  return { edits: more.length === 0 ? out : [...out, ...added(doc, model, more)], lost, unread };
 }

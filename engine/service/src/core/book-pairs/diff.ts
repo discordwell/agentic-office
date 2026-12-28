@@ -289,7 +289,7 @@ export function diffBooks(old: WorkbookModel, now: WorkbookModel, every = false)
     const k = kept.get(b);
     return k === undefined ? [] : [new SheetReader(reader, k.a, b, k.map, still, without !== null && !every, isDay).diff()];
   });
-  const isReasoned = every ? () => true : reasoned(old, now, sheetsKept, sheetsAdded.length + sheetsRemoved.length > 0);
+  const isReasoned = every ? () => true : reasoned(old, now, sheetsKept, sheetsRemoved, sheetsAdded);
   return {
     ...maps,
     sheetsAdded,

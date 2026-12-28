@@ -16,6 +16,7 @@ const HANDED = new WeakMap<WorkbookModel["links"], Handed>();
 function sheetOf(from: LinkedSheet, like: SheetModel, key: SheetKey, name: string): SheetModel {
   const rows = new Map<number, CellModel[]>();
   for (const [at, value] of from.cells) {
+    if (value === null) continue;
     const [row = 0, col = 0] = at.split(",").map(Number);
     const cell: CellModel = { at: { sheet: key, row, col }, input: value, cached: value, xf: 0 as XfIndex, formula: null, cm: null, vm: null, rich: false, role: "own", inRow: { start: 0, end: 0 } };
     const on = rows.get(row);

@@ -4,7 +4,7 @@ import { formulaCells, nameOf, type AsOfWhich } from "@agentic-office/service/co
 import { printWith, refText, storedFormula, tokenizeFormula, type Target, type Token } from "@agentic-office/service/core/formula";
 import { checkFormula } from "@agentic-office/service/core/sheet-ops";
 import { namesSet, type NameSet } from "@agentic-office/service/core/sheet-write";
-import { readWorkbook } from "@agentic-office/service/core/sml";
+import { readWorkbook, type WorkbookModel } from "@agentic-office/service/core/sml";
 import { replaceParts } from "@agentic-office/service/core";
 import { formatA1, parseA1, quoteSheet } from "@agentic-office/types";
 import type { Note, Refusal } from "../types.ts";
@@ -33,8 +33,7 @@ function nameWhy(name: string): string | null {
 }
 
 /** What a name is to stand for, as a file holds it; or why it cannot. */
-function standsFor(refers: string, at: InMemory): { readonly formula: string } | { readonly why: string } {
-  const { model } = at.book;
+function standsFor(refers: string, model: WorkbookModel): { readonly formula: string } | { readonly why: string } {
   const place = refers.trim().startsWith("=") ? null : parseA1(refers.trim());
   if (place !== null) {
     if (!place.ok || place.sheet === null) return { why: `"${refers}" names no cells: they are named with their sheet, as "${quoteSheet(model.sheets[0]?.name ?? "Hires")}!B2:B40", and a formula begins with "="` };
@@ -95,6 +94,9 @@ export async function withNames(from: InMemory, edits: Numbered, reader: Reader,
     ]);
     return [...cells, ...beside, ...model.names.filter((n) => reads(n.formula)).map((n) => `the name ${n.name}`)];
   };
+  // A name may use another one that the call gives.
+  const given = own.flatMap(({ name, refers }) => (typeof name === "string" && refers !== null && !model.names.some((n) => n.name.toLowerCase() === name.toLowerCase()) ? [{ name, scope: null, formula: "0", refs: [], hidden: false, builtin: null, src: { start: 0, end: 0 } }] : []));
+  const known: WorkbookModel = { ...model, names: [...model.names, ...given] };
   for (const { k, name, refers } of own) {
     const no = (code: string, said: string): void => void refused.push({ edit: k, code, said });
     if (typeof name !== "string" || (refers !== null && typeof refers !== "string")) {
@@ -103,7 +105,7 @@ export async function withNames(from: InMemory, edits: Numbered, reader: Reader,
     }
     const had = model.names.find((n) => n.scope === null && n.name.toLowerCase() === name.toLowerCase());
     const alone = had === undefined ? model.sheets.find((s) => model.names.some((n) => n.scope === s.key && n.name.toLowerCase() === name.toLowerCase())) : undefined;
-    const [why, to] = [nameWhy(name), refers === null ? null : standsFor(refers, from)];
+    const [why, to] = [nameWhy(name), refers === null ? null : standsFor(refers, known)];
     if (of.has(name.toLowerCase())) no("name_twice", `Edit ${of.get(name.toLowerCase())} gives the name ${name} already.`);
     else if (refers === null && had !== undefined && users(name).length > 0) {
       const [first = "", ...more] = users(name);

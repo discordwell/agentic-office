@@ -105,3 +105,17 @@ export function listChosen(all: readonly List[], name: string, { sheet, area }: 
 }
 
 export const listSaid = ({ sheet, cells, table, headings, header, total }: List): BookList => ({ sheet, cells, table, headings, header, total });
+
+/**
+ * The word each column of a list goes by: its heading, or its letters where that is empty or stands twice. A heading that
+ * is another column's letters gives way to its own, so that no two columns go by one word.
+ */
+export function columnKeys({ headings, left }: List): string[] {
+  const texts = headings.map((h) => h.text.trim());
+  const keys = texts.map((t, k) => (t === "" || texts.indexOf(t) !== texts.lastIndexOf(t) ? columnLetters(left + k) : t));
+  for (;;) {
+    const k = keys.findIndex((key, n) => key !== columnLetters(left + n) && keys.indexOf(key) !== keys.lastIndexOf(key));
+    if (k < 0) return keys;
+    keys[k] = columnLetters(left + k);
+  }
+}

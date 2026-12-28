@@ -45,6 +45,10 @@ export function notGrown(sheet: SheetModel, t: TableModel, r: RangeAt): string |
 }
 
 /** The table part's splices for `r`, whose header cells read `columns`, left to right. */
+/** The table asked for by its name on fewer of its own rows, its headings among them: null where it is none. */
+export const shrunkTo = (sheet: SheetModel, r: RangeAt, name: string | null | undefined): TableModel | null =>
+  sheet.tables.find((t) => t.name.toLowerCase() === name?.toLowerCase() && !t.totals && r.top === t.range.top && r.left === t.range.left && r.right === t.range.right && r.bottom < t.range.bottom && r.bottom > r.top) ?? null;
+
 export function grownSplices(t: XmlTokens, table: TableModel, r: RangeAt, columns: readonly string[]): XmlSplice[] {
   const filter = childNamed(t, t.root, "autoFilter");
   const list = childNamed(t, t.root, "tableColumns");

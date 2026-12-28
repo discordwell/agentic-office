@@ -261,6 +261,9 @@ export async function composeBatch(
 const inTheWay = (model: WorkbookModel): CellAt[] =>
   formulaCells(model).flatMap((c) => (c.formula?.storage === "dynamic_array" && c.cached?.kind === "error" && c.cached.e === "#SPILL!" ? [c.at] : []));
 
+/** The formulas that read the same cells of several sheets, =SUM(Jan:Dec!B2), where a sheet put in may stand among those. */
+const acrossNew = (model: WorkbookModel, isNew: boolean): CellAt[] => (isNew ? formulaCells(model).flatMap((c) => (c.formula?.refs.some((r) => r.kind === "three_d") === true ? [c.at] : [])) : []);
+
 /** Phase 7: one recalculation of everything the batch reached, then the effect the guard verifies. */
 async function settled(
   draft: SheetDraft,
@@ -291,7 +294,7 @@ async function settled(
   const named = [...headings.seeds, ...[...anew].flatMap((name) => tableReaders(tabled.book.model, name))];
   const trusted = askedAt(ctx.trusted, (at) => cellBefore(at, changes));
   const through = (cells: readonly CellAt[]): CellAt[] => cells.flatMap((at) => cellThrough(at, changes) ?? []);
-  const reached = [...re.all, ...joins.seeds, ...tabs.seeds, ...through(ph.fold?.cells ?? []), ...inTheWay(tabled.book.model)];
+  const reached = [...re.all, ...joins.seeds, ...tabs.seeds, ...acrossNew(tabled.book.model, tabs.added.length > 0), ...through(ph.fold?.cells ?? []), ...inTheWay(tabled.book.model)];
   const sheetsOf = (m: WorkbookModel): string => JSON.stringify(m.sheets.map((x) => [x.key, x.name]));
   const moved = later || sheetsOf(draft.model) !== sheetsOf(tabled.book.model) ? { placed: [...re.placed, ...tabs.placed], was: (at: CellAt) => cellBefore(at, changes) } : null;
   const s = await settle({ ...ctx, trusted }, draft, tabled.book, writes, { rewritten: reached, named, moved, cleared: through(ph.fold?.cells ?? []) });

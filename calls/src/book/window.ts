@@ -20,11 +20,18 @@ export interface Host {
   headed(list: List, heading: string): number;
   /** A line put into the sheet's rules. */
   rule(sheet: SheetModel, text: string): void;
+  /** The rules for what may be typed on a sheet, each with its line. */
+  typing(sheet: SheetModel): readonly { readonly line: string; readonly text: string; readonly at: readonly Area[] }[];
+  /** A line written another way, or taken out. */
+  line(name: string, text: string): void;
+  remove(name: string): void;
   set(sheet: string, row: number, col: number, value: ValueInput, from: From): void;
   /** Marks a cell as written by this edit. */
   takes(sheet: string, row: number, col: number): void;
   push(e: SheetEdit): void;
   from(sheet: string, after: string): From;
+  /** Refuses what Protect Sheet keeps from changing: the sizes of its rows and columns, and which are hidden. */
+  open(sheet: SheetModel): void;
   /** Refuses what changes the workbook's sheets where Protect Workbook is on. */
   unlocked(): void;
   refuse(code: string, said: string): never;
@@ -53,9 +60,10 @@ export function windowEdit(e: Loose, h: Host): boolean {
 
 function sort(name: string, by: unknown, h: Host): void {
   const list = h.list(name);
-  const keys = (Array.isArray(by) ? by : [by]).map((b: unknown) => {
+  const all = Array.isArray(by) ? by : [by];
+  const keys = (all.length === 0 ? [null] : all).map((b: unknown) => {
     const { heading, descending } = (isText(b) ? { heading: b } : (b ?? {})) as { readonly heading?: unknown; readonly descending?: unknown };
-    if (!isText(heading)) h.refuse("edit_unread", '`by` is headings of the list in turn, each as "Fee" or { heading: "Fee", descending: true }.');
+    if (!isText(heading) || (descending !== undefined && typeof descending !== "boolean")) h.refuse("edit_unread", '`by` is headings of the list in turn, each as "Fee" or { heading: "Fee", descending: true }.');
     return { col: h.headed(list, heading), descending: descending === true };
   });
   const { at, first, last, left, right } = list;
@@ -68,6 +76,7 @@ function hidden(name: string, isHidden: boolean, h: Host): void {
     h.unlocked();
     return h.push({ kind: "tab", item: isHidden ? { hide: sheet.name } : { unhide: sheet.name }, from: h.from(sheet.name, isHidden ? "hidden" : "shown") });
   }
+  h.open(sheet);
   if (whole === null) h.refuse("place_unread", `Whole rows, columns or a sheet are hidden and shown, as ${addressOf(sheet.name, "5:7")}, ${addressOf(sheet.name, "C:D")} or ${sheet.name}.`);
   h.push({ kind: "lines", sheet: sheet.name, axis: whole, spans: [whole === "rows" ? { first: area.top, last: area.bottom } : { first: area.left, last: area.right }], set: { hidden: isHidden }, from: h.from(sheet.name, "lines") });
 }
@@ -90,23 +99,32 @@ function sized(name: string, what: "width" | "height", size: unknown, h: Host): 
   if (size !== "fit" && !(typeof size === "number" && size > 0 && size <= most)) h.refuse("value_unread", `\`${what}\` is ${what === "width" ? "in characters" : "in points"}, up to ${most}, or "fit".`);
   if (area === null || whole !== (what === "width" ? "cols" : "rows"))
     h.refuse("place_unread", `\`of\` names whole ${what === "width" ? `columns, as ${addressOf(sheet.name, "B:D")}` : `rows, as ${addressOf(sheet.name, "5:7")}`}.`);
+  h.open(sheet);
   const from = h.from(sheet.name, what);
+  // Excel shows a hidden row or column that is given a size.
+  const [axis, first, last] = what === "width" ? (["cols", area.left, area.right] as const) : (["rows", area.top, area.bottom] as const);
+  const lines = axis === "cols" ? sheet.cols : sheet.rows;
+  for (let n = first; n <= last; n++) if (lines.get(n)?.hidden === true) h.push({ kind: "lines", sheet: sheet.name, axis, spans: [{ first: n, last: n }], set: { hidden: false }, from });
   if (what === "width") h.push({ kind: "look", sheet: sheet.name, target: { range: `${columnLetters(area.left)}:${columnLetters(area.right)}`, width: size }, from });
   else h.push({ kind: "lines", sheet: sheet.name, axis: "rows", spans: [{ first: area.top, last: area.bottom }], set: { height: size }, from });
 }
 
 function filter(name: string, off: boolean, h: Host): void {
-  const place = h.place(name);
-  const { sheet } = place;
+  const table = h.model.sheets.flatMap((s) => s.tables).find((t) => t.name.toLowerCase() === name.trim().toLowerCase());
+  const ofTable = (own: string): never => h.refuse("filter_of_table", `${own} is an Excel table, whose filter buttons are its own: Excel alone takes them off and puts them back.`);
+  if (table !== undefined) ofTable(table.name);
+  const { sheet } = h.place(name);
   const had = sheet.autoFilter === null ? [] : [areaOf(sheet.autoFilter)];
-  if (off && had.length === 0) return;
-  let to: Area[] = [];
-  if (!off) {
-    const list = h.list(name);
-    if (list.table !== null) h.refuse("filter_of_table", `${list.table} is an Excel table, which has filter buttons of its own.`);
-    to = [{ top: list.header ?? list.first, bottom: list.last, left: list.left, right: list.right }];
+  const from = h.from(sheet.name, "filter");
+  if (off) {
+    const [own] = sheet.tables;
+    if (had.length === 0 && own !== undefined) ofTable(own.name);
+    if (had.length > 0) h.push({ kind: "rule", sheet: sheet.name, rule: { kind: "filter", from: had, to: [] }, from });
+    return;
   }
-  h.push({ kind: "rule", sheet: sheet.name, rule: { kind: "filter", from: had, to }, from: h.from(sheet.name, "filter") });
+  const list = h.list(name);
+  if (list.table !== null) ofTable(list.table);
+  h.push({ kind: "rule", sheet: sheet.name, rule: { kind: "filter", from: had, to: [{ top: list.header ?? list.first, bottom: list.last, left: list.left, right: list.right }] }, from });
 }
 
 const areaOf = ({ top, bottom, left, right }: Area): Area => ({ top, bottom, left, right });
@@ -115,30 +133,38 @@ function choices(name: string, given: unknown, h: Host): void {
   const { sheet, area } = h.place(name);
   if (area === null) h.refuse("place_unread", `\`of\` names the cells, as ${addressOf(sheet.name, "B2:B40")}.`);
   const said = cellsSaid(area);
-  const nth = new Map<string, number>();
-  // A cell has one list: those that stand on these cells alone go, and one that reaches past them is named.
-  for (const v of sheet.validations) {
-    const key = v.at.map(cellsSaid).join(" ");
-    const n = nth.get(key) ?? 0;
-    nth.set(key, n + 1);
-    if (!v.at.some((a) => meets(a, area))) continue;
-    const within = v.at.every((a) => a.top >= area.top && a.bottom <= area.bottom && a.left >= area.left && a.right <= area.right);
-    if (!within) h.refuse("rule_overlaps", `A rule for what may be typed stands on ${key} already, which reaches past ${said}: name those cells in \`of\`.`);
-    h.push({ kind: "rule", sheet: sheet.name, rule: { kind: "validation", from: v.at.map(areaOf), nth: n, to: [] }, from: h.from(sheet.name, `validation ${key}`) });
+  const within = (a: Area): boolean => a.top >= area.top && a.bottom <= area.bottom && a.left >= area.left && a.right <= area.right;
+  // A cell has one rule: those that stand on these cells alone go, and one that reaches past them is named.
+  const standing = h.typing(sheet).filter((r) => r.at.some((a) => meets(a, area)));
+  const past = standing.find((r) => !r.at.every(within));
+  if (past !== undefined) h.refuse("rule_overlaps", `A rule for what may be typed stands on ${past.at.map(cellsSaid).join(" ")} already, which reaches past ${said}: name those cells in \`of\`.`);
+  const words = given === null ? null : `validation ${said}: takes one of: ${choicesSaid(given, h)}`;
+  const [own, ...others] = [...standing.filter((r) => r.at.map(cellsSaid).join(" ") === said), ...standing.filter((r) => r.at.map(cellsSaid).join(" ") !== said)];
+  for (const r of words === null && own !== undefined ? [own, ...others] : others) h.remove(r.line);
+  if (words === null) return;
+  if (own === undefined) h.rule(sheet, words);
+  else if (own.text !== words) h.line(own.line, words);
+}
+
+/** The choices as the line of a rule has them. */
+function choicesSaid(given: unknown, h: Host): string {
+  if (isText(given) && given.trim() !== "") {
+    h.place(given);
+    return `(from ${given})`;
   }
-  if (given === null) return;
-  if (isText(given)) return h.rule(sheet, `validation ${said}: takes one of: (from ${given})`);
   if (!Array.isArray(given) || given.length === 0 || !given.every(isText)) h.refuse("edit_unread", '`choices` is a list of words, the cells that hold them, as "Lists!A2:A9", or null for none.');
   const words = given as string[];
   const bad = words.find((w) => /[,\n]/u.test(w) || w.trim() === "");
   if (bad !== undefined || words.join(",").length > 255)
     h.refuse("choices_unheld", `${bad === undefined ? "The choices are longer than the 255 characters Excel holds in a rule" : `"${bad}" cannot stand among choices, which a comma parts`}: put them in cells of their own and name those, as { choices: "Lists!A2:A9", of }.`);
-  h.rule(sheet, `validation ${said}: takes one of: ${words.join(", ")}`);
+  return words.join(", ");
 }
 
 function table(name: string, over: string, h: Host): void {
   const { sheet, area } = h.place(over);
   if (area === null) h.refuse("place_unread", `\`over\` names the table's cells with their headings, as ${addressOf(sheet.name, "A1:D20")}.`);
+  const several = [...cellsIn(sheet, area)].find((c) => c.role === "spill_anchor" || c.role === "spill_member" || c.role === "array_master" || c.role === "array_member");
+  if (several !== undefined) h.refuse("cells_filled", `${addressOf(sheet.name, cellSaid(several.at.row, several.at.col))} is one of several cells that one formula fills, which no Excel table holds: write a formula for each row in its place, or leave those cells out.`);
   h.push({ kind: "look", sheet: sheet.name, target: { range: cellsSaid(area), table: { name } }, from: h.from(sheet.name, `table ${name}`) });
 }
 

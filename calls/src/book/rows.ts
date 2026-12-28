@@ -2,11 +2,11 @@
 // no formula worked out for them.
 import type { Refusal } from "../types.ts";
 import type { WorkbookModel } from "@agentic-office/service/core/sml";
-import { columnLetters } from "@agentic-office/types";
 import { addressOf, isPlace, placeOf } from "./address.ts";
 import { valueIn } from "./cells.ts";
 import { ofCell, ofGiven } from "./doubles.ts";
-import { listChosen, listsOf, type List } from "./lists.ts";
+import { Unread, valueGiven } from "./given.ts";
+import { columnKeys, listChosen, listsOf, type List } from "./lists.ts";
 import type { BookListRow, CellValue } from "./types.ts";
 
 export interface RowsAsked {
@@ -26,6 +26,7 @@ const isCount = (n: unknown): boolean => n === undefined || (typeof n === "numbe
 
 export function rowsOf(model: WorkbookModel, { list: name, where, from = 0, count = Infinity }: RowsAsked): RowsFound | Refusal {
   if (typeof name !== "string") return refuse("list_unknown", "`list` is an Excel table's name, a sheet that holds one list, or an address in a list.");
+  if (where !== undefined && (typeof where !== "object" || where === null || Array.isArray(where))) return refuse("rows_unread", '`where` says what a row holds under some headings, as { Boat: "Gig 1" }.');
   if (!isCount(from) || !(count === Infinity || isCount(count))) return refuse("rows_unread", "`from` and `count` are whole numbers, `from` counted from 0.");
   const all = model.sheets.flatMap((s) => listsOf(model, s));
   const table = all.find((l) => l.table?.toLowerCase() === name.trim().toLowerCase());
@@ -33,14 +34,23 @@ export function rowsOf(model: WorkbookModel, { list: name, where, from = 0, coun
   if (place !== null && !isPlace(place)) return { edit: null, ...place };
   const list = table ?? (place === null ? undefined : listChosen(all, name, place));
   if (list === undefined || "code" in list) return refuse(list?.code ?? "list_unknown", list?.said ?? `${name} is no list.`);
-  const { at, first, last, left, headings } = list;
-  const texts = headings.map((h) => h.text.trim());
-  const keys = texts.map((t, k) => (t === "" || texts.indexOf(t) !== texts.lastIndexOf(t) ? columnLetters(left + k) : t));
+  const { at, first, last, left } = list;
+  const keys = columnKeys(list);
   const asked: (readonly [number, readonly string[]])[] = [];
   for (const [heading, wanted] of Object.entries(where ?? {})) {
     const k = [keys.indexOf(heading), keys.findIndex((x) => x.toLowerCase() === heading.trim().toLowerCase())].find((n) => n >= 0);
     if (k === undefined) return refuse("heading_unknown", `No column of the list is headed "${heading}": its headings are ${keys.join(", ")}.`);
-    asked.push([left + k, (Array.isArray(wanted) ? wanted : [wanted]).map((v) => ofGiven(typeof v === "string" ? { text: v } : v, model.date1904))]);
+    const of: string[] = [];
+    for (const v of Array.isArray(wanted) ? wanted : [wanted]) {
+      const error = typeof v === "object" && v !== null && "error" in v && typeof v.error === "string" ? v.error : null;
+      try {
+        of.push(error === null ? ofGiven(valueGiven(v, heading), model.date1904) : `e${error}`);
+      } catch (e) {
+        if (e instanceof Unread) return refuse(e.code, e.message);
+        throw e;
+      }
+    }
+    asked.push([left + k, of]);
   }
   const rows: BookListRow[] = [];
   let found = 0;

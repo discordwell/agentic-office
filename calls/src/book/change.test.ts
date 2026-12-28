@@ -803,3 +803,43 @@ test("a hidden last row that goes is not told as shown again, and how the pages 
   const wide = await changed(shop, [{ line: "Dues", text: "1. Dues · A4 · landscape" }]);
   expect(wide.changes.map((c) => [c.kind, c.was, c.now, c.edit])).toEqual([["format", "Dues", "Dues · A4 · landscape", 0]]);
 });
+
+test("choices given again stay, given otherwise change their rule, and a table is made shorter", async () => {
+  const once = await changed(shop, [{ choices: ["Gig", "Punt"], of: "Dues!B2:B4" }]);
+  const said = async (edit: BookEdit): Promise<unknown[]> => (await changed(once.file, [edit])).changes.map((c) => c.now);
+  expect(await said({ choices: ["Gig", "Punt"], of: "Dues!B2:B4" })).toEqual([]);
+  expect(await said({ choices: ["Gig", "Punt"], of: "Dues!B2:B9" })).toEqual(["validation B2:B9: takes one of: Gig, Punt"]);
+  expect(await said({ choices: ["Dory"], of: "Dues!B2:B4" })).toEqual(["validation B2:B4: takes one of: Dory"]);
+  expect(await said({ choices: null, of: "Dues!B2:B4" })).toEqual([null]);
+  const table = book([{ name: "Dues", rows: [["Boat", "Fee"], ["Gig", 1], ["Punt", 2]], table: { name: "Boats", ref: "A1:B3", columns: ["Boat", "Fee"] } }]);
+  expect((await changed(table, [{ table: "Boats", over: "Dues!A1:B2" }])).changes.map((c) => c.now)).toEqual(["table Boats: Dues!A1:B2"]);
+});
+
+test("a name stands for what Excel reads, and a formula that uses it spills and follows as it would by itself", async () => {
+  const codes = async (refers: string): Promise<string | undefined> => (await refused(shop, [{ name: "Rate", refers }])).refused[0]?.code;
+  expect([await codes("=1+"), await codes("=1 2"), await codes("=Dues!B2:"), await codes("=FOO(1)")]).toEqual(["formula_invalid", "formula_invalid", "formula_invalid", "formula_invalid"]);
+  const r = await changed(shop, [{ name: "Fees", refers: "=Dues!C2:C4" }, { name: "Ranked", refers: "=SORT(Dues!C2:C4)" }, { name: "Double", refers: "=Fees*2" }, { cell: "Quay!F1", formula: "=Ranked" }, { cell: "Quay!G1", formula: "=SUM(Double)" }]);
+  expect(partsOf(r.file).get("/xl/workbook.xml")).toContain(">Dues!$C$2:$C$4</definedName>");
+  expect(await valuesOf(r.file)).toMatchObject({ "Quay!F1": 9, "Quay!F2": 27, "Quay!F3": 30, "Quay!G1": 132 });
+  expect(await valuesOf((await changed(r.file, [{ name: "Fees", refers: "Dues!C2:C3" }])).file)).toMatchObject({ "Quay!G1": 114 });
+  const lot = await changed(shop, [{ name: "Lot", refers: "Quay!A1:A2" }]);
+  const ruled = over(lot.file, { "/xl/worksheets/sheet1.xml": (xml) => xml.replace("</sheetData>", '</sheetData><dataValidations count="1"><dataValidation type="list" sqref="B2"><formula1>Lot</formula1></dataValidation></dataValidations>') });
+  expect((await refused(ruled, [{ name: "Lot", refers: null }])).refused[0]?.code).toBe("name_used");
+});
+
+test("a sheet put in among several that a formula adds up is counted, and a filter goes with its cells", async () => {
+  const run = book([{ name: "Jan", rows: [[1, { f: "SUM(Jan:Mar!A1)", v: 13 }]] }, { name: "Mar", rows: [[12]] }, { name: "Dory", rows: [[100]] }]);
+  expect(await valuesOf((await changed(run, [{ addSheet: "Feb", copyOf: "Dory", after: "Jan" }])).file)).toMatchObject({ "Jan!B1": 113 });
+  const filtered = book([{ name: "Dues", rows: [["Boat", "Fee", "x"], ["Gig", 1]], after: '<autoFilter ref="A1:B2"/>' }], '<definedName name="_xlnm._FilterDatabase" localSheetId="0" hidden="1">Dues!$A$1:$B$2</definedName>');
+  expect(partsOf((await changed(filtered, [{ remove: "Dues!A:B" }])).file).get("/xl/workbook.xml")).not.toContain("_FilterDatabase");
+});
+
+test("a workbook handed in without its values has them, lacks no sheet that is read, and an empty cell of it is 0", async () => {
+  const rates = book([{ name: "Rates", rows: [["Gig", { f: "1+4" }]] }]);
+  const file = book([{ name: "Dues", rows: [[10]] }]);
+  const books = { "Rates.xlsx": rates };
+  const r = await changed(file, [{ cell: "Dues!B1", formula: "=A1*[Rates.xlsx]Rates!B1" }, { cell: "Dues!C1", formula: "=[Rates.xlsx]Rates!Z9+1" }], { books });
+  expect(await valuesOf(r.file)).toMatchObject({ "Dues!B1": 50, "Dues!C1": 1 });
+  const not = await change(r.file, [], { ...BY, books: { "Rates.xlsx": file } });
+  expect(not.ok ? null : not.refused[0]?.code).toBe("books_unfit");
+});

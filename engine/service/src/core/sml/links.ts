@@ -9,8 +9,8 @@ import { attr, int, kid, kids, relId } from "./xml.ts";
 
 export interface LinkedSheet {
   readonly name: string;
-  /** The remembered cells by "row,col". */
-  readonly cells: ReadonlyMap<string, CellValue>;
+  /** The remembered cells by "row,col"; null for one that is known to be empty. */
+  readonly cells: ReadonlyMap<string, CellValue | null>;
 }
 export interface LinkedBook {
   readonly part: PartName;
@@ -47,12 +47,12 @@ function bookOf(t: XmlTokens, book: number): Pick<LinkedBook, "sheets" | "names"
   const names = inside(t, book, "sheetNames", "sheetName").map((n) => attr(t, n, "val") ?? "");
   const sets = inside(t, book, "sheetDataSet", "sheetData");
   const sheets = names.map((name, k): LinkedSheet => {
-    const cells = new Map<string, CellValue>();
+    const cells = new Map<string, CellValue | null>();
     for (const data of sets.filter((s) => int(attr(t, s, "sheetId")) === k))
       for (const row of kids(t, data, "row"))
         for (const cell of kids(t, row, "cell")) {
           const [at, v] = [parseA1(attr(t, cell, "r") ?? ""), valueOf(t, cell)];
-          if (at.ok && v !== null) cells.set(`${at.range.top},${at.range.left}`, v);
+          if (at.ok && (v !== null || kid(t, cell, "v") === undefined)) cells.set(`${at.range.top},${at.range.left}`, v);
         }
     return { name, cells };
   });

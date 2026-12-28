@@ -125,6 +125,8 @@ function nameEdit(p: NamesPass, el: number, scope: SheetKey | null): RefusalReas
     const unread = readsUnnamed(c, scope) || namesSheet(body.text, changedName(p.book.model, c));
     return unread ? formulaUnparsed(c, [`name ${name}`]) : null;
   }
+  // The hidden name of a filter goes with the cells the filter was on.
+  if (r.broken.length > 0 && name.toLowerCase() === "_xlnm._filterdatabase") return "gone";
   const print = r.broken.length === 0 ? null : printLeft(p, name, body.text, r.text);
   if (print === "") return "gone";
   if (print !== null) {

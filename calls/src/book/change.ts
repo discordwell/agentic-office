@@ -46,8 +46,9 @@ export async function changeBook(file: Uint8Array, edits: readonly Edit[], optio
   const writing: Writing = { author, now, reader, onlyAsked, limitMs, left: () => Math.max(0, Math.floor(end - performance.now())) };
   const own = inMemory(opened.file, opened.book);
   const was = bringsLooks(edits) ? withStyles(own) : own;
-  const linked = options.books === undefined ? was : await withBooks(was, options.books, edits, reader, writing.left());
-  if ("code" in linked) return { ok: false, refused: [linked] };
+  const books = options.books === undefined ? { at: was, notes: [] } : await withBooks(was, options.books, edits, reader, writing.left());
+  if ("code" in books) return { ok: false, refused: [books] };
+  const linked = books.at;
   const refused: Refusal[] = [];
   let named = await withNames(linked, [...(edits as readonly BookEdit[]).entries()], reader, writing.left());
   if ("refused" in named) {
@@ -57,7 +58,7 @@ export async function changeBook(file: Uint8Array, edits: readonly Edit[], optio
     named = await withNames(linked, [...(edits as readonly BookEdit[]).entries()].filter(([k]) => !not.some((r) => r.edit === k)), reader, writing.left());
     if ("refused" in named) return { ok: false, refused: [...refused, ...named.refused] };
   }
-  const given: Given = { was, at: named.at, writing, named: named.of };
+  const given: Given = { was, at: named.at, writing, named: named.of, notes: [...books.notes, ...named.notes] };
   if (edits.length === 0) return anew(file, opened.book, given, [options.now, options.country, options.timeZone].some((x) => x !== undefined) ? "all" : "missing");
   // The edits that can be made are made without the others, from the file as it was given: no edit is half done.
   let { left } = named;
@@ -66,7 +67,7 @@ export async function changeBook(file: Uint8Array, edits: readonly Edit[], optio
     if (outcome.ok) {
       const { file: bytes, changes, moved, notes } = outcome.made;
       const more = [...(tracked === true ? [NOT_TRACKED] : []), ...(bytes !== null ? [...macroNotes(opened.book.doc, changes, moved), ...signatureNotes(opened.book.doc)] : [])];
-      return { ok: true, format: "workbook", file: bytes ?? file, changes, moved, notes: [...named.notes, ...notes, ...more], refused: inOrder(refused) };
+      return { ok: true, format: "workbook", file: bytes ?? file, changes, moved, notes: [...given.notes, ...notes, ...more], refused: inOrder(refused) };
     }
     const why = outcome.refused.length > 0 ? outcome.refused : [await failing(given, left)];
     refused.push(...why);
@@ -78,7 +79,7 @@ export async function changeBook(file: Uint8Array, edits: readonly Edit[], optio
 }
 
 /** With no edit: every formula worked out for the day and the country given, or those with no value where none is. */
-async function anew(file: Uint8Array, book: Book, { was: before, at, writing }: Given, what: AsOfWhat): Promise<BookChanged> {
+async function anew(file: Uint8Array, book: Book, { was: before, at, writing, notes: known }: Given, what: AsOfWhat): Promise<BookChanged> {
   const { at: after, older } = await workedOut(at, writing.reader, what, writing.left());
   const why = (cell: string): Reason => {
     const own = older.get(cell);
@@ -89,7 +90,7 @@ async function anew(file: Uint8Array, book: Book, { was: before, at, writing }: 
   const valueless = new Set(formulaCells(model).flatMap((c) => (c.cached === null ? [placeOf(model, c.at)] : [])));
   const [first, ...more] = [...older.keys()].filter((at) => !valueless.has(at));
   const kept: Note[] = first === undefined ? [] : [{ code: "values_kept", line: null, said: `${more.length === 0 ? `The formula in ${first} keeps` : `${more.length + 1} formulas keep`} the value the file has${more.length === 0 ? "" : `, the first in ${first}`}: ${why(first).said}` }];
-  const notes = [...kept, ...valuesMissing(model, changes), ...(after === before ? [] : [...macroNotes(book.doc, changes, []), ...signatureNotes(book.doc)])];
+  const notes = [...known, ...kept, ...valuesMissing(model, changes), ...(after === before ? [] : [...macroNotes(book.doc, changes, []), ...signatureNotes(book.doc)])];
   return { ok: true, format: "workbook", file: after === before ? file : new Uint8Array(after.file.bytes), changes, moved: [], notes, refused: [] };
 }
 
@@ -115,6 +116,8 @@ interface Given {
   readonly writing: Writing;
   /** The edits that gave names, by the names in small letters. */
   readonly named: ReadonlyMap<string, number>;
+  /** What the names and the workbooks handed in left to say. */
+  readonly notes: readonly Note[];
 }
 
 /** The edits written in a save of their own; or why nothing of them stands, with none named where a check of the file failed. */
@@ -256,7 +259,7 @@ function refusedBy(saved: Saved<InMemory>, plan: Planned): Refusal[] {
 }
 
 /** The words of ao for a cell that two lines write, or a line and a typed edit: the one code covers them all. */
-const WRITTEN_TWICE = /^(?:line \d+ writes \S+ too;|a second line for )/u;
+const WRITTEN_TWICE = /^(?:line \d+ writes \S+ too;|a second line for |another new list of this )/iu;
 
 /** The formula an edit types, for the words of a refusal that names what to write in its place. */
 function typedIn(e: SheetEdit): { readonly formula: string; readonly at: string } | undefined {

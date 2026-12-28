@@ -19,7 +19,7 @@ export {
 export { chainDrop, type ChainDrop } from "./chain.ts";
 export { namesSet, type NameSet } from "./named.ts";
 export { firstStyles } from "./first-styles.ts";
-export { linkEdits, type OtherBook } from "./linked-books.ts";
+export { linkEdits, type Linked, type OtherBook } from "./linked-books.ts";
 export { bookMarks, marksOf, marksText } from "./marks.ts";
 export { mended, mends } from "./mend.ts";
 export { printingOnly } from "./printing.ts";

@@ -3,7 +3,7 @@
 // program that worked it out.
 import type { Area, RangeAt, SheetKey } from "@agentic-office/types";
 import { MAX_COLS, MAX_ROWS } from "@agentic-office/types";
-import type { CellModel, DefinedName, FormulaRef, WorkbookModel } from "../sml/index.ts";
+import type { CellModel, DefinedName, FormulaRef, SheetModel, WorkbookModel } from "../sml/index.ts";
 import type { CellDiff, SheetDiff } from "./diff.ts";
 
 /** The changed places of one file, asked for by area. */
@@ -49,7 +49,14 @@ class Places {
 function ledElsewhere(a: WorkbookModel, b: WorkbookModel): ReadonlySet<string> {
   const nameIn = (m: WorkbookModel): Map<string, string> => new Map(m.names.map((n) => [n.name.toLowerCase(), n.formula]));
   const [had, has] = [nameIn(a), nameIn(b)];
-  return new Set([...had.keys(), ...has.keys()].filter((n) => had.get(n) !== has.get(n)));
+  const out = new Set([...had.keys(), ...has.keys()].filter((n) => had.get(n) !== has.get(n)));
+  // One that uses such a name leads elsewhere with it.
+  const all = [...a.names, ...b.names];
+  for (let n = -1; n !== out.size; ) {
+    n = out.size;
+    if (n > 0) for (const x of all) if (x.refs.some((r) => r.kind === "name" && out.has(r.name.toLowerCase()))) out.add(x.name.toLowerCase());
+  }
+  return out;
 }
 
 /** The areas a formula reads, names and tables followed; null for one that no reading of its text tells. */
@@ -78,12 +85,15 @@ function areasRead(m: WorkbookModel, on: SheetKey, refs: readonly FormulaRef[], 
 
 const PASSES = 12;
 
-/** Tells whether a result that differs has its reason; `sheetsChanged`: a sheet was put in or taken out. */
-export function reasoned(old: WorkbookModel, now: WorkbookModel, sheets: readonly SheetDiff[], sheetsChanged: boolean): (c: CellDiff) => boolean {
+/** Tells whether a result that differs has its reason; `gone` and `fresh`: the sheets taken out and put in. */
+export function reasoned(old: WorkbookModel, now: WorkbookModel, sheets: readonly SheetDiff[], gone: readonly SheetModel[], fresh: readonly SheetModel[]): (c: CellDiff) => boolean {
   const followed = sheets.flatMap((s) => s.cells.filter((c) => c.followed).map((c) => ({ c, s })));
   if (followed.length === 0) return () => true;
   const [had, has] = [new Places(), new Places()];
-  let changed = sheetsChanged;
+  let changed = gone.length + fresh.length > 0;
+  const whole: Area = { top: 1, bottom: MAX_ROWS, left: 1, right: MAX_COLS };
+  for (const s of gone) had.addArea(s.key, whole);
+  for (const s of fresh) has.addArea(s.key, whole);
   for (const s of sheets) {
     const [a, b] = [s.old.key, s.now.key];
     for (const c of s.cells) {
