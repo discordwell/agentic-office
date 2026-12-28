@@ -5,13 +5,14 @@ import { lineNamed } from "@agentic-office/service/ao/pdf";
 import { wholeOf } from "@agentic-office/service/core/pdf/notes";
 import { unsigned } from "@agentic-office/service/core/pdf/sig";
 import type { ChangeOptions, Note, Refusal, Refused } from "../types.ts";
+import { blackedOut, type BlackMade } from "./black.ts";
 import { changesOf, type Pair } from "./compare.ts";
 import { askedOf, type Asked } from "./edits.ts";
 import { linesOf, markName, unwritten } from "./lines.ts";
 import { opened, type Opened, type PagesOf, type Read } from "./open.ts";
-import { countsOf, pageNotes, pagesOp, readAfter } from "./pages.ts";
+import { countsOf, pageNotes, pagesOp, readAfter, type PageList } from "./pages.ts";
 import { openFile } from "../open.ts";
-import { asTheyWere, facesOf, pairPages } from "./same-pages.ts";
+import { asTheyWere, facesOf, pairPages, withBlack } from "./same-pages.ts";
 import { pagesTouched, type Beside } from "./touched.ts";
 import { namesOf, refusalOf, refuse } from "./said.ts";
 import { openTurn, type By } from "./session.ts";
@@ -20,7 +21,7 @@ import type { PdfChange, PdfChanged, PdfLine } from "./types.ts";
 
 type Numbered = readonly (readonly [number, unknown])[];
 
-const starts = (file: Uint8Array, head: Uint8Array): boolean => file.length >= head.length && head.every((b, i) => file[i] === b);
+const starts = (file: Uint8Array, head: Uint8Array): boolean => file.length >= head.length && Buffer.compare(file.subarray(0, head.length), head) === 0;
 
 export async function changePdf(file: Uint8Array, edits: readonly unknown[], options: ChangeOptions): Promise<PdfChanged | Refused> {
   const unread = callUnread(edits, options);
@@ -125,20 +126,34 @@ interface Made {
   readonly laid: ReadonlyMap<string, number>;
   /** What became of the pages, where they are other ones now. */
   readonly pages: PagesFacts | null;
-  /** What somebody should know of the printed words. */
+  /** What somebody should know of the printed words and of what is blacked out. */
   readonly notes: readonly Note[];
+  /** What is blacked out on each page of the file made, from 0. */
+  readonly black: BlackMade["black"];
 }
 
 /** The edits made: first what stands on the pages, then what they print, then the pages themselves. */
 async function written(file: Uint8Array, read: Read, asked: Asked, by: By): Promise<Made> {
-  const marked = await onPages({ file, read, refused: [], applied: null, laid: new Map(), pages: null, notes: [] }, asked, by);
+  const marked = await onPages({ file, read, refused: [], applied: null, laid: new Map(), pages: null, notes: [], black: [] }, asked, by);
   if (marked.refused.length > 0) return marked;
   const on = asked.words.any ? { ...marked, ...(await wordsWritten(asGiven(marked.read), asked.words, by)) } : marked;
-  if (on.refused.length > 0 || asked.pages === null) return on;
+  if (on.refused.length > 0) return on;
+  const paged = asked.pages === null ? on : await pagesMade(on, asked.pages, by);
+  if (paged.refused.length > 0 || asked.black.asked.length === 0) return paged;
+  const items = asked.pages?.items;
+  const now = (page: number): number | null => {
+    const at = items === undefined ? page : items.findIndex((i) => "own" in i && i.own === page);
+    return at < 0 ? null : at;
+  };
+  const done = await blackedOut(paged.file, asGiven(paged.read), asked.black, now);
+  return { ...paged, ...done, notes: [...paged.notes, ...done.notes] };
+}
+
+async function pagesMade(on: Made, list: PageList, by: By): Promise<Made> {
   // Of the file with the pages as they are asked, those are read that were read of the one given, and the new ones.
   const { engine } = on.read;
-  if (engine.only !== undefined) engine.only = readAfter(asked.pages, engine.only);
-  const { op, attachments } = pagesOp(asked.pages, on.read);
+  if (engine.only !== undefined) engine.only = readAfter(list, engine.only);
+  const { op, attachments } = pagesOp(list, on.read);
   const turn = openTurn(asGiven(on.read), by, {}, attachments);
   const out = await turn.apply([op]);
   if (out.outcome !== "applied") return { ...on, refused: [refusalOf(null, out.reason, namesOf([]))] };
@@ -169,9 +184,9 @@ async function onPages(none: Made, { ops, beside }: Asked, by: By): Promise<Made
 }
 
 /** What the call answers: what is different in the file it gives, each change with the edit that asked for it. */
-function answer(file: Uint8Array, given: Read, before: readonly PdfLine[], made: Made, { of, joined, running, words, pages }: Asked, edits: Numbered, refused: readonly Refusal[]): PdfChanged {
+function answer(file: Uint8Array, given: Read, before: readonly PdfLine[], made: Made, { of, joined, running, words, pages, black }: Asked, edits: Numbered, refused: readonly Refusal[]): PdfChanged {
   const after = made.file === file ? before : linesOf(made.read);
-  const paired = pages === null && !words.any ? asTheyWere(given.model.pages.length) : pairPages(facesOf(given.doc, before), facesOf(made.read.doc, after));
+  const paired = pages === null && !words.any && black.asked.length === 0 ? asTheyWere(given.model.pages.length) : withBlack(pairPages(facesOf(given.doc, before), facesOf(made.read.doc, after)), given, made.read);
   /** The page of the file given that a page of the new one is, both from 1. */
   const givenPage = (page: number): number => {
     const item = pages?.items[page - 1];
@@ -191,7 +206,7 @@ function answer(file: Uint8Array, given: Read, before: readonly PdfLine[], made:
     return was === null ? undefined : of.get(was.line);
   };
   const changes = changesOf(before, after, paired).map(({ change, pair }): PdfChange => {
-    const edit = editOf(pair);
+    const edit = editOf(pair) ?? blackBy(change, pair, made.black, paired.was);
     return { ...change, ...(edit === undefined ? { followed: true as const } : { edit }) };
   });
   // New lines that stand together may be read as one, and are then one change.
@@ -209,6 +224,14 @@ function answer(file: Uint8Array, given: Read, before: readonly PdfLine[], made:
     refused,
     written: same ? "as_given" : starts(made.file, file) ? "added" : "whole",
   };
+}
+
+/** The edit that blacked out what a change is of: the one whose box it stands under, or the first where what went was said elsewhere too. */
+function blackBy(change: PdfChange, [was]: Pair, black: BlackMade["black"], from: readonly (number | null)[]): number | undefined {
+  if (black.length === 0 || was === null) return undefined;
+  const here = black.filter((b) => (from[b.page] ?? -1) === was.page - 1);
+  const under = here.find(({ box: [x, y, w, h] }) => was.box !== null && x < was.box[0] + was.box[2] && was.box[0] < x + w && y < was.box[1] + was.box[3] && was.box[1] < y + h);
+  return (under ?? (was.part === "pages" ? here[0] : change.kind === "removed" || was.part !== "words" ? black[0] : undefined))?.k;
 }
 
 /** Marks that go on past the page they stand on, where nobody sees them. */

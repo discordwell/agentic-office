@@ -149,6 +149,8 @@ export interface JoinOptions {
   readonly only?: readonly string[];
   /** The date the tracked changes carry; now where it is left out. */
   readonly date?: Date;
+  /** Of a PDF: words that nothing of `theirs` may bring over, as those that were blacked out of `now`. */
+  readonly never?: { readonly words: readonly string[] };
 }
 
 /** A place that `theirs` and `now` both changed, each its own way: what it says in each file, null where it is gone. */

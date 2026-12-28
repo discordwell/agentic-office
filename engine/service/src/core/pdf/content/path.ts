@@ -14,6 +14,8 @@ export interface PathDrawn {
   readonly clips: boolean;
   /** Painted, not only a clip. */
   readonly painted: boolean;
+  /** Painted with a tile that has a content of its own. */
+  readonly tiled?: true;
 }
 
 const BUILDS: ReadonlySet<string> = new Set(["m", "l", "c", "v", "y", "h", "re"]);
