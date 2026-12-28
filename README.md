@@ -270,6 +270,19 @@ what a field shows, and with straight quotes for curly ones. The new words look 
 stand in several places the call is refused with the code `words_in_places`: `lines` has the lines, and the sentence
 names longer words that stand in one. Where they stand in none the code is `words_not_found`, and `lines` has the nearest.
 
+A line that a tracked change strikes to its end is not among the lines, as the letter no longer says it. Whoever shows the
+file with its tracked changes asks for those too:
+
+```js
+const { lines } = await read(file, { struck: true });
+for (const l of lines) if (l.struck) console.log(l.text, l.pending[0].author, l.pending[0].date);
+```
+
+Such a line stands at its place, with the text and the name it had, and `pending` says who struck it and when. So does a row,
+a table, and a line at the place that a tracked move takes it from. The other lines are as they are without `struck`: one
+struck in part is among them, and what is told of a struck line on the line beside it is told there still. Where lines read
+alike and the one that stays has the name now that the struck one had, the struck one has another.
+
 A line has its comments too: who wrote each and when, its words, the words of the line it stands on, whether it is
 settled, and its answers in order. They have ids of their own, which hold in the file given back as well.
 
