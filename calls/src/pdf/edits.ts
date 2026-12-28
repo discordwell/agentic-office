@@ -14,6 +14,7 @@ import { ofPages, pageList, type PageList } from "./pages.ts";
 import { Running } from "./running.ts";
 import { namesOf, refusalOf, refuse } from "./said.ts";
 import type { Beside } from "./touched.ts";
+import { isUnder, Words } from "./words.ts";
 import type { PdfField, PdfLine } from "./types.ts";
 
 /** What a call asks of a file, in the core's own operations, each with the edit it comes from. */
@@ -25,6 +26,7 @@ export interface Asked {
   /** Edits that are one with another edit of the call, each with that one. */
   readonly joined: ReadonlyMap<number, number>;
   readonly running: Running;
+  readonly words: Words;
   /** What becomes of the pages once the rest is done; null where they stay as they are. */
   readonly pages: PageList | null;
   readonly refused: readonly Refusal[];
@@ -166,7 +168,7 @@ const NOT_SERVED = "This edit of a PDF is not served yet";
 
 /** Each edit read, on a file whose lines are `lines`. */
 export function askedOf(edits: readonly (readonly [number, unknown])[], read: Read, lines: readonly PdfLine[], { from, counts }: Beside): Asked {
-  const [fields, marks, running] = [new Fields(read, lines), new Marks(read, from), new Running(read)];
+  const [fields, marks, running, words] = [new Fields(read, lines), new Marks(read, from), new Running(read), new Words(read)];
   const { list, refused: unlisted } = pageList(edits, read.model.pages.length, counts);
   const barred = forbiddenFor(read.model, "pages");
   const byLine = new Map(lines.map((l) => [l.line, l] as const));
@@ -180,10 +182,11 @@ export function askedOf(edits: readonly (readonly [number, unknown])[], read: Re
       return "part" in line ? fields.set(k, line, e["value"]) : line;
     }
     if (has(e, "back") || has(e, "answer") || has(e, "mark") || (has(e, "page") && has(e, "at"))) return marks.take(k, e);
-    if (!has(e, "line") && !has(e, "remove")) return refuse(k, "not_served", NOT_SERVED);
-    const name = lineIn(e["line"] ?? e["remove"]);
+    if (!has(e, "line") && !has(e, "remove") && !has(e, "after")) return refuse(k, has(e, "blackOut") ? "not_served" : "edit_unread", has(e, "blackOut") ? NOT_SERVED : "The edit is none that a PDF takes: `{ field, value }`, `{ line, text }`, `{ after, text }`, `{ remove }`, `{ page, at, text }`, `{ pages }` and others");
+    const name = lineIn(e["line"] ?? e["remove"] ?? e["after"]);
     const line = byLine.get(name);
     if (line === undefined) return refuse(k, "line_not_found", `The file has no line "${name}". The names are those that \`read\` gives of these same bytes`);
+    if (has(e, "after")) return isUnder(line) ? words.after(k, line, e["text"]) : refuse(k, "line_unread", "A new line stands `after` a printed one, or after a page's own line at the head of that page");
     if (line.part === "marks") {
       if (!has(e, "text")) return marks.take(k, e);
       const words = wordsIn(line, lineIn(e["text"]));
@@ -191,7 +194,10 @@ export function askedOf(edits: readonly (readonly [number, unknown])[], read: Re
     }
     if (line.part === "running") return has(e, "remove") ? running.remove(k, line) : running.text(k, line, lineIn(e["text"] ?? line.text));
     if (line.part === "pages") return refuse(k, "line_fixed", `A page's line takes no text: \`{ pages: [...] }\` puts pages in another order or turns them, and \`{ remove: "${name}" }\` takes this one out`);
-    if (line.part !== "fields") return refuse(k, "not_served", NOT_SERVED);
+    if (line.part === "words") {
+      if (!has(e, "remove") && typeof e["text"] !== "string") return refuse(k, "edit_unread", "A printed line takes a `text`");
+      return words.text(k, line, has(e, "remove") ? "" : lineIn(e["text"]));
+    }
     if (has(e, "remove")) return fields.set(k, line, line.kind === "checkbox" ? false : null);
     return has(e, "text") ? fields.text(k, line, lineIn(e["text"])) : refuse(k, "edit_unread", "A field's line takes a `text`, and its name a `value`");
   };
@@ -202,9 +208,10 @@ export function askedOf(edits: readonly (readonly [number, unknown])[], read: Re
   return {
     ops: [...fields.ops, ...marks.ops, ...running.ops],
     beside: { pictures: marks.pictures, files: marks.files },
-    of: new Map([...fields.of, ...marks.of, ...running.of]),
+    of: new Map([...fields.of, ...marks.of, ...running.of, ...words.of]),
     joined: marks.joined,
     running,
+    words,
     pages: list,
     refused,
   };

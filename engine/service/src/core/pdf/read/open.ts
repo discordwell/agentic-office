@@ -26,6 +26,12 @@ function byOwnPages(doc: ObjectDoc, engine: EngineDoc): EngineDoc {
 /** PDFium's document as the core reads it: each page by its own number, without what a switched-off layer holds. */
 export const shownDoc = (doc: ObjectDoc, engine: EngineDoc): ShownDoc => withoutLayersOff(doc, byOwnPages(doc, engine));
 
+/** PDFium's document of a file whose objects are read already; null where it does not open. */
+export async function shownAgain(doc: ObjectDoc, engine: PdfEngine): Promise<ShownDoc | null> {
+  const opened = await engine.open(doc.plain, PDF_OPEN_LIMITS.openMs);
+  return "refused" in opened ? null : shownDoc(doc, opened);
+}
+
 /** The one way a PDF is opened to be read or drawn (objects/open.ts), its pages by the core's numbers. */
 export async function openPdf(
   bytes: Uint8Array,

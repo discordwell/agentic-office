@@ -38,7 +38,7 @@ export type {
   TextSpan,
 } from "./model.ts";
 export { xmpOf } from "./meta.ts";
-export { openPdf, openPdfToRead, shownDoc } from "./open.ts";
+export { openPdf, openPdfToRead, shownAgain, shownDoc } from "./open.ts";
 export {
   boxOf,
   displaySize,

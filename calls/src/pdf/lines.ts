@@ -9,7 +9,7 @@ import { unfillable } from "@agentic-office/service/core/pdf/fill";
 import { dictOf } from "@agentic-office/service/core/pdf/objects";
 import { fieldLine, formatted, formatText, isBox, noteLineOf, pageView, shownValue } from "@agentic-office/service/core/pdf/projection";
 import { displaySize, pageTree, quadsOf, sizeName, type PageModel, type PageNode } from "@agentic-office/service/core/pdf/read";
-import type { ObjRef, PageKey, Rect } from "@agentic-office/types";
+import type { AnchorId, ObjRef, PageKey, Rect } from "@agentic-office/types";
 import type { Box } from "../types.ts";
 import { colourOf, stampKind } from "./look.ts";
 import type { Read } from "./open.ts";
@@ -38,12 +38,13 @@ function placeNames(page: number): (r: Rect) => string {
 /** Letters that the file gives no meaning, as a typeface without its list of letters does, are each told as one unknown. */
 const readable = (text: string): string => text.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ue000-\uf8ff]/gu, "\ufffd");
 
-function wordsOf({ model }: Read, index: number): PdfWords[] {
+/** What a page prints, each line with the block of the page that it is. */
+export function printedOn({ model }: Read, index: number): { readonly line: PdfWords; readonly block: AnchorId }[] {
   const page = model.pages[index];
   if (page === undefined) return [];
   const named = placeNames(index + 1);
   const views = new Map(pageView(model, index, { ...FB_VIEW, view: "plain" }, true).blocks.map((b) => [b.anchor, b]));
-  return page.blocks.flatMap((b): PdfWords[] => {
+  return page.blocks.flatMap((b) => {
     const view = views.get(b.anchor);
     const lines = b.lines.flatMap((i) => page.lines[i] ?? []);
     const boxes = lines.map((l) => boxOf(l.rect));
@@ -51,7 +52,8 @@ function wordsOf({ model }: Read, index: number): PdfWords[] {
     const read = lines.map(readText);
     const turned = lines.some((l, i) => l.text !== read[i]);
     const text = readable(fileLine(turned ? { ...view, text: read.join(" "), covered: [] } : view));
-    return [{ line: named(b.rect), part: "words", text, page: index + 1, field: null, box: boxOf(b.rect), boxes }];
+    const line: PdfWords = { line: named(b.rect), part: "words", text, page: index + 1, field: null, box: boxOf(b.rect), boxes };
+    return [{ line, block: b.anchor }];
   });
 }
 
@@ -282,7 +284,7 @@ export function linesOf(read: Read, pages?: ReadonlySet<number>): PdfLine[] {
   const pageOf = new Map(model.pages.map((p, i) => [p.key, i + 1] as const));
   const fields = model.form?.fields ?? [];
   const byAnchor = new Map(fields.map((f) => [f.anchor, f] as const));
-  const printed = model.pages.map((_, i) => wordsOf(read, i));
+  const printed = model.pages.map((_, i) => printedOn(read, i).map((p) => p.line));
   const all: PdfLine[] = [
     ...printed.flat(),
     ...fields.map((f) => fieldOf(read, f, byAnchor, pageOf)),

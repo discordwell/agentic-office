@@ -333,8 +333,8 @@ With `onlyAsked`, as it is unless a call says otherwise, no box, column, row or 
 ##### PDFs
 
 `read` serves PDFs, and `change` serves the fields of their forms, what lies on their pages (marks, and words, ticks and
-pictures put at a place), the pages themselves and lines that run over many of them. The edits of printed words and of
-what is blacked out are the shape of what it will take: until a version serves one, it is refused with the code
+pictures put at a place), the pages themselves, lines that run over many of them and the words they print. The edits that
+black something out are the shape of what it will take: until a version serves them, they are refused with the code
 `not_served`.
 
 ```js
@@ -404,9 +404,24 @@ await change(file, [{ pages: [2, { page: 1, turn: 90 }, { from: await readFile("
 A page put elsewhere, turned, taken out or brought in is one change, and the pages that only have another number are none.
 In every edit of a call a page is meant by the number it has in the file given, whatever becomes of the pages.
 
-A printed line is changed on its own place, in the page's typeface: `{ line, text }`, `{ after: line, text }` and
-`{ remove: line }`. `{ running: "Page 1", pages: [1, 2, 3], at: "bottom centre", numbered: true }` prints a line on many
-pages.
+A printed line is changed in its own place, in the page's typeface, and a new one goes under another:
+
+```js
+await change(
+  file,
+  [
+    { line: of("words")[3].line, text: "The berth is let until May." },
+    { after: of("words")[3].line, text: "It can be renewed in April." },
+    { remove: of("words")[5].line },
+    { running: "Page 1", pages: [1, 2, 3], at: "bottom centre", numbered: true },
+  ],
+  { author },
+);
+```
+
+No word of a PDF moves to another line, so a text that has no room where the old one stood is refused as `no_room`, with
+how many characters fit. What stands under a new line goes down for it where the page has room. A page that is a scan
+stays as it is: `{ page, at, text }` puts words over it.
 
 Words are blacked out for good: what is under the black is taken out of the file, and so are its copies in the
 properties, the attached files and the text a search finds. Where that cannot be shown, the call is refused:

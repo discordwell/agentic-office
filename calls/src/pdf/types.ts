@@ -231,7 +231,7 @@ export type PageAsked =
 export type PdfEdit =
   /** The line's new text, as a `PdfLine` writes it. */
   | { readonly line: string; readonly text: string }
-  /** New printed lines under a printed one, a line for each line of `text`. */
+  /** New printed lines under a printed one, a line for each line of `text`; under a page's own line, at the head of that page. `# ` before the words makes a heading. */
   | { readonly after: string; readonly text: string }
   /** The mark, the printed line, the running line or the page goes. */
   | { readonly remove: string }

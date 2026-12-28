@@ -14,6 +14,7 @@ import { asTheyWere, facesOf, pairPages } from "./same-pages.ts";
 import { pagesTouched, type Beside } from "./touched.ts";
 import { namesOf, refusalOf, refuse } from "./said.ts";
 import { openTurn, type By } from "./session.ts";
+import { wordsWritten } from "./words.ts";
 import type { PdfChange, PdfChanged, PdfLine } from "./types.ts";
 
 type Numbered = readonly (readonly [number, unknown])[];
@@ -117,11 +118,15 @@ interface Made {
   readonly laid: ReadonlyMap<string, number>;
   /** What became of the pages, where they are other ones now. */
   readonly pages: PagesFacts | null;
+  /** What somebody should know of the printed words. */
+  readonly notes: readonly Note[];
 }
 
-/** The edits made: first what stands on the pages, then the pages themselves. */
+/** The edits made: first what stands on the pages, then what they print, then the pages themselves. */
 async function written(file: Uint8Array, read: Read, asked: Asked, by: By): Promise<Made> {
-  const on = await onPages({ file, read, refused: [], applied: null, laid: new Map(), pages: null }, asked, by);
+  const marked = await onPages({ file, read, refused: [], applied: null, laid: new Map(), pages: null, notes: [] }, asked, by);
+  if (marked.refused.length > 0) return marked;
+  const on = asked.words.any ? { ...marked, ...(await wordsWritten(asGiven(marked.read), asked.words, by)) } : marked;
   if (on.refused.length > 0 || asked.pages === null) return on;
   // Of the file with the pages as they are asked, those are read that were read of the one given, and the new ones.
   const { engine } = on.read;
@@ -157,15 +162,18 @@ async function onPages(none: Made, { ops, beside }: Asked, by: By): Promise<Made
 }
 
 /** What the call answers: what is different in the file it gives, each change with the edit that asked for it. */
-function answer(file: Uint8Array, given: Read, before: readonly PdfLine[], made: Made, { of, joined, running, pages }: Asked, edits: Numbered, refused: readonly Refusal[]): PdfChanged {
+function answer(file: Uint8Array, given: Read, before: readonly PdfLine[], made: Made, { of, joined, running, words, pages }: Asked, edits: Numbered, refused: readonly Refusal[]): PdfChanged {
   const after = made.file === file ? before : linesOf(made.read);
-  const paired = pages === null ? asTheyWere(given.model.pages.length) : pairPages(facesOf(given.doc, before), facesOf(made.read.doc, after));
+  const paired = pages === null && !words.any ? asTheyWere(given.model.pages.length) : pairPages(facesOf(given.doc, before), facesOf(made.read.doc, after));
   const editOf = ([was, now]: Pair): number | undefined => {
     if (now !== null && (was === null || now.part === "pages")) {
       const item = pages?.items[now.page - 1];
       if (item !== undefined && (now.part === "pages" || !("own" in item))) return item.k;
+      if (now.part === "words") return words.by(now);
       return now.part === "running" ? running.by(now) : made.laid.get(now.line);
     }
+    // A new line may be read as one with the line it stands under.
+    if (was !== null && now?.part === "words" && !of.has(was.line)) return words.by(now);
     return was === null ? undefined : (of.get(was.line) ?? (now === null ? pages?.gone.get(was.page - 1) : undefined));
   };
   const changes = changesOf(before, after, paired).map(({ change, pair }): PdfChange => {
@@ -181,7 +189,7 @@ function answer(file: Uint8Array, given: Read, before: readonly PdfLine[], made:
     format: "pdf",
     file: same ? file : made.file,
     changes,
-    notes: [...idle, ...pastEdge(changes, after), ...(made.applied === null ? [] : fillNotes(made.applied, after)), ...(made.pages === null ? [] : pageNotes(made.pages))],
+    notes: [...idle, ...pastEdge(changes, after), ...(made.applied === null ? [] : fillNotes(made.applied, after)), ...made.notes, ...(made.pages === null ? [] : pageNotes(made.pages))],
     refused,
     written: same ? "as_given" : starts(made.file, file) ? "added" : "whole",
   };

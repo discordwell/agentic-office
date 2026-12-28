@@ -38,9 +38,12 @@ function over(a: Box, b: Box): number {
   return (side(0) * side(1)) / Math.max(0.01, Math.min(a[2] * a[3], b[2] * b[3]));
 }
 
+/** What a printed line says. Whether it is a heading is told from how large the rest of its page is, and is no difference that anybody sees. */
+const words = (l: PdfWords): string => l.text.replace(/^# /u, "");
+
 /** The words of one page in two states: a line is the one that says the same, or else the one that stood in its place. */
 function wordsOf(was: readonly PdfWords[], now: readonly PdfWords[]): Pair[] {
-  const pairs = byKey(was, now, (l) => l.text);
+  const pairs = byKey(was, now, words);
   const gone = pairs.flatMap(([w, n]) => (n === null && w?.part === "words" ? [w] : []));
   const instead = new Map<PdfLine, PdfWords>();
   for (const [w, n] of pairs) {
@@ -57,8 +60,8 @@ function wordsOf(was: readonly PdfWords[], now: readonly PdfWords[]): Pair[] {
  * its fields and marks are told by themselves. The words of a page drawn from the same streams are as they were.
  */
 export function pairsOf(was: readonly PdfLine[], now: readonly PdfLine[], pages: PagesPaired): Pair[] {
-  const words = (lines: readonly PdfLine[]): Map<number, PdfWords[]> => Map.groupBy(partOf(lines, "words"), (l) => l.page - 1);
-  const [oldWords, newWords] = [words(was), words(now)];
+  const onPages = (lines: readonly PdfLine[]): Map<number, PdfWords[]> => Map.groupBy(partOf(lines, "words"), (l) => l.page - 1);
+  const [oldWords, newWords] = [onPages(was), onPages(now)];
   const [oldPages, newPages] = [partOf(was, "pages"), partOf(now, "pages")];
   const kept = new Set(pages.was);
   const running = byKey(partOf(was, "running"), partOf(now, "running"), (l) => `${l.at} ${l.words}`);
@@ -101,7 +104,7 @@ const looks = (l: PdfLine): unknown => {
       return null;
   }
 };
-const says = (l: PdfLine): unknown => (l.part === "fields" ? l.value : l.part === "marks" || l.part === "running" ? l.words : l.part === "pages" ? null : l.text);
+const says = (l: PdfLine): unknown => (l.part === "fields" ? l.value : l.part === "marks" || l.part === "running" ? l.words : l.part === "pages" ? null : words(l));
 
 /** A box as it lies on its page before the page is turned. */
 function unturned(box: Box, page: PdfPage | undefined): Box {
