@@ -13,7 +13,7 @@ import { paragraphStyleName, type StyleSheet } from "../styles/index.ts";
 import type { ViewBlock } from "../projection/model.ts";
 import type { Story, WPara } from "../wml/index.ts";
 import { tocFields, type TocField } from "./fields.ts";
-import { candidates, levelOf, type Candidate } from "./headings.ts";
+import { candidates, tailOf, type Candidate, type Levelled } from "./headings.ts";
 import { leadBefore, startOf, words } from "./parted.ts";
 
 type Numbers = ContentsHeld["takes"][number]["numbers"];
@@ -27,32 +27,22 @@ export const NOTHING_HELD: ContentsHeld = {
   off: null,
 };
 
-export const kindOf = (c: Candidate): string =>
-  `${c.para.styleId ?? ""}|${c.para.outlineLvl ?? ""}|${c.label === null ? "" : "numbered"}`;
-
 const bareOf = (number: string): string => number.replace(/\.$/u, "");
 /** The figures and letters of a number, without what stands round them. */
 const signless = (number: string): string => number.replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 
-/** The level a rebuild lists `c` at, its words `text`, where the switches give it `named`; null to leave it out. */
-export function levelHeld(
-  held: ContentsHeld,
-  c: Candidate,
-  text: string,
-  named: number | null,
-): number | null {
-  const kind = kindOf(c);
-  const kept = held.keeps.find((k) => k.text === text);
-  if (kept !== undefined) return kept.level;
-  return held.leaves.includes(kind)
-    ? null
-    : (held.takes.find((t) => t.kind === kind)?.level ?? named);
+/** The level a rebuild lists a paragraph at, where the switches give it `named`; null to leave it out. */
+export function levelsHeld(held: ContentsHeld): (c: Candidate, named: number | null) => number | null {
+  const keeps = new Map(held.keeps.map((k) => [k.text, k.level] as const).reverse());
+  const leaves = new Set(held.leaves);
+  const takes = new Map(held.takes.map((t) => [t.kind, t.level] as const).reverse());
+  return (c, named) => keeps.get(c.words) ?? (leaves.has(c.kind) ? null : (takes.get(c.kind) ?? named));
 }
 
 /** The number a rebuild writes before `c`'s words, "" for none. */
 export function numberShown(held: ContentsHeld, c: Candidate): string {
   const label = c.label?.trim() ?? "";
-  const numbers = held.takes.find((t) => t.kind === kindOf(c))?.numbers ?? "whole";
+  const numbers = held.takes.find((t) => t.kind === c.kind)?.numbers ?? "whole";
   return numbers === "whole" ? label : numbers === "bare" ? bareOf(label) : "";
 }
 
@@ -68,32 +58,30 @@ interface Match {
   readonly start: ReturnType<typeof startOf>;
 }
 
-/** The last word of a paragraph, which its entry ends in. */
-const tail = (text: string): string => text.slice(text.lastIndexOf(" ") + 1);
-
 /**
  * Each entry's paragraph: one whose number it writes as the heading has it before one whose number it writes in a form
  * of its own; of those one its switches name before any other, after the entry before's before any.
  */
-function matches(f: TocField, sheet: StyleSheet, all: readonly Candidate[]): (Match | null)[] {
-  const texts = all.map((c) => words(c.text));
-  const byTail = Map.groupBy(texts.keys(), (k) => tail(texts[k] ?? ""));
-  const named = all.map((c) => levelOf(f.switches, sheet, c.para) !== null);
+function matches(f: TocField, { all, levels }: Levelled): (Match | null)[] {
+  // Those whose last word the entry's last word ends in, and no other can be its paragraph.
+  const endsOf = (e: TocField["entries"][number]): string[] => [...tailOf(words(e.words))].map((_, k, chars) => chars.slice(k).join(""));
+  const asked = new Set(f.entries.flatMap(endsOf));
+  const byTail = Map.groupBy(all.flatMap((c, k) => (asked.has(c.tail) ? [k] : [])), (k) => all[k]?.tail);
+  const named = levels.map((l) => l !== null);
   const used = new Set<number>();
   let from = 0;
   return f.entries.map((e): Match | null => {
     const shown = words(e.words);
-    // Those whose last word the entry's last word ends in, and no other can be its paragraph.
-    const last = tail(shown);
-    const ends = [...last].map((_, k, chars) => chars.slice(k).join("")).flatMap((end) => byTail.get(end) ?? []).sort((a, b) => a - b);
+    const ends = endsOf(e).flatMap((end) => byTail.get(end) ?? []).sort((a, b) => a - b);
     const order = [true, false].flatMap((n) => [
       ...ends.filter((k) => named[k] === n && k >= from),
       ...ends.filter((k) => named[k] === n && k < from),
     ]);
     let best: Match | null = null;
     for (const at of order) {
-      const [c, text] = [all[at], texts[at]];
-      if (c === undefined || text === undefined || used.has(at)) continue;
+      const c = all[at];
+      if (c === undefined || used.has(at)) continue;
+      const text = c.words;
       const label = c.label?.trim() ?? "";
       const lead = leadBefore(shown, label, text);
       const start = startOf(e, label, text);
@@ -137,7 +125,7 @@ function unnumbered(found: readonly Match[], uptodate: boolean): string | null {
   for (const m of found) {
     const label = m.c.label?.trim() ?? "";
     if (m.lead === "" || signless(m.lead) === signless(label)) continue;
-    const text = words(m.c.text);
+    const text = m.c.words;
     if (m.c.uncounted) return `it shows "${m.shown}", a number of a form ao does not work out`;
     if (uptodate)
       return `it shows "${m.shown}" where the file's numbering gives "${`${label} ${text}`.trim()}"`;
@@ -150,14 +138,14 @@ export const LISTED_UNDER =
   "the lines under its field go on listing its headings, so type over those: an update, in Word too, would list them twice";
 
 /** Whether lines under the field show headings its switches name that its own entries do not. */
-function listedUnder(f: TocField, sheet: StyleSheet, all: readonly Candidate[]): boolean {
+function listedUnder(f: TocField, { all, levels }: Levelled): boolean {
   if (f.under.length === 0) return false;
   const own = new Set(f.entries.map((e) => words(e.words)));
-  const named = all.filter((c) => levelOf(f.switches, sheet, c.para) !== null);
+  const named = all.filter((_, k) => levels[k] !== null);
   return f.under.some((e) => {
     const shown = words(e.words);
     const names = (c: Candidate): boolean =>
-      leadBefore(shown, c.label?.trim() ?? "", words(c.text)) !== null;
+      leadBefore(shown, c.label?.trim() ?? "", c.words) !== null;
     return !own.has(shown) && named.some(names);
   });
 }
@@ -166,23 +154,24 @@ function listedUnder(f: TocField, sheet: StyleSheet, all: readonly Candidate[]):
 function* heldBy(f: TocField, sheet: StyleSheet, blocks: readonly ViewBlock[]): Steps<ContentsHeld> {
   const none = { ...NOTHING_HELD, instr: f.instr };
   if (f.unsupported !== null || f.switches.captions !== null) return none;
-  const all = candidates(f, blocks);
+  const collected = candidates(f, sheet, blocks);
   yield;
-  if (listedUnder(f, sheet, all)) return { ...none, off: LISTED_UNDER };
+  if (listedUnder(f, collected)) return { ...none, off: LISTED_UNDER };
   yield;
-  const tried = matches(f, sheet, all);
+  const { all, levels } = collected;
+  const tried = matches(f, collected);
   yield;
   const found = tried.filter((m) => m !== null);
   if (found.length === 0 || found.length * 2 < tried.length) return none;
-  const isNamed = (c: Candidate): boolean => levelOf(f.switches, sheet, c.para) !== null;
+  const isNamed = (k: number): boolean => levels[k] !== null;
   const at = new Set(found.map((m) => m.at));
-  const kinds = Map.groupBy(found, (m) => kindOf(m.c));
-  const missed = (kind: string): boolean => all.some((c, k) => kindOf(c) === kind && !at.has(k));
-  const leaves = new Set(all.filter(isNamed).map(kindOf).filter((k) => !kinds.has(k)));
+  const kinds = Map.groupBy(found, (m) => m.c.kind);
+  const missed = (kind: string): boolean => all.some((c, k) => c.kind === kind && !at.has(k));
+  const leaves = new Set(all.flatMap((c, k) => (isNamed(k) && !kinds.has(c.kind) ? [c.kind] : [])));
   const uptodate =
     found.length === tried.length &&
     found.every((m, k) => k === 0 || (found[k - 1]?.at ?? -1) < m.at) &&
-    all.every((c, k) => at.has(k) || !isNamed(c) || leaves.has(kindOf(c)));
+    all.every((c, k) => at.has(k) || !isNamed(k) || leaves.has(c.kind));
   // The levels of styles that \t names as the file does not: what is listed there is in such a style.
   const abroad = new Set([...f.switches.styles].flatMap(([name, level]) => (hasStyle(sheet, name) ? [] : [level])));
   const takes: { kind: string; level: number; numbers: Numbers }[] = [];
@@ -190,11 +179,11 @@ function* heldBy(f: TocField, sheet: StyleSheet, blocks: readonly ViewBlock[]): 
   for (const [kind, ms] of kinds) {
     const level = ms[0]?.level ?? null;
     if (level === null || ms.some((m) => m.level !== level)) continue;
-    if (ms.some((m) => isNamed(m.c)) || ((ms.length > 1 || abroad.has(level)) && !missed(kind)))
+    if (ms.some((m) => isNamed(m.at)) || ((ms.length > 1 || abroad.has(level)) && !missed(kind)))
       takes.push({ kind, level, numbers: numbersOf(ms, uptodate) });
-    else keeps.push(...ms.map((m) => ({ text: words(m.c.text), level })));
+    else keeps.push(...ms.map((m) => ({ text: m.c.words, level })));
   }
-  const pages = found.map((m) => ({ text: words(m.c.text), page: m.page }));
+  const pages = found.map((m) => ({ text: m.c.words, page: m.page }));
   const off = unnumbered(found, uptodate);
   const starts = startsOf(found);
   return { instr: f.instr, takes, keeps, leaves: [...leaves], pages, starts, off };
@@ -207,12 +196,13 @@ function* heldBy(f: TocField, sheet: StyleSheet, blocks: readonly ViewBlock[]): 
 function levelled(f: TocField, sheet: StyleSheet, blocks: readonly ViewBlock[]): TocField {
   if (f.entries.every((e) => e.level !== null)) return f;
   const some = { ...f, entries: f.entries.map((e) => ({ ...e, level: e.level ?? 0 })) };
-  const named = candidates(f, blocks).filter((c) => levelOf(f.switches, sheet, c.para) !== null);
-  const found = matches(some, sheet, named);
+  const { all, levels: own } = candidates(f, sheet, blocks);
+  const isNamed = (_: unknown, k: number): boolean => own[k] !== null;
+  const named = { all: all.filter(isNamed), levels: own.filter(isNamed) };
+  const found = matches(some, named);
   const look = (p: WPara): string => [p.styleId, p.para.left ?? 0, p.para.first ?? 0].join("|");
   const levels = f.entries.map((e, k) => {
-    const c = found[k]?.c;
-    return e.level ?? (c === undefined ? null : levelOf(f.switches, sheet, c.para));
+    return e.level ?? named.levels[found[k]?.at ?? -1] ?? null;
   });
   const like = new Map(f.entries.flatMap((e, k) => (levels[k] == null ? [] : [[look(e.para), levels[k]] as const])));
   const entries = f.entries.map((e, k) => ({ ...e, level: levels[k] ?? like.get(look(e.para)) ?? null }));

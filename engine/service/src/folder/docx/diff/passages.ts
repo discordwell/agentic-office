@@ -9,7 +9,7 @@ import { countried, isLangWord, tokensMatchText } from "@agentic-office/contract
 import { languageOfProse, languageOfWords, leansTo } from "../../../core/index.ts";
 import { inLook } from "../parse/word-look.ts";
 import { isPropertiesLine, readProperties } from "../render/properties.ts";
-import { isBody, type BaseView } from "./base.ts";
+import { asItWas, isBody, type BaseView } from "./base.ts";
 import { likeness } from "./cells.ts";
 
 type Tokens = readonly InlineToken[];
@@ -152,7 +152,7 @@ export function markPassages(
   };
   const found: Passage[] = [];
   for (const [path, lines] of files) {
-    if (!isBody(path)) continue;
+    if (!isBody(path) || asItWas(view, path, lines)) continue;
     let blocks: Piece[] = [];
     let rows: Piece[][] = [];
     const close = (): void => {

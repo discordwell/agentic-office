@@ -3,7 +3,7 @@ import { xlsxStarter } from "@agentic-office/service/core";
 import { expect, test } from "vitest";
 import { compare, join, type WordChange } from "./index.ts";
 import { changed, compared, named, texts } from "./testing/calls.ts";
-import { commented, edited, field, HEADING, ITEM, marked, para, run, table, tracked, word } from "./testing/word.ts";
+import { commented, edited, field, HEADING, ITEM, marked, para, replaced, run, table, tracked, word } from "./testing/word.ts";
 
 const between = async (old: Uint8Array, now: Uint8Array): Promise<readonly WordChange[]> => (await compared(old, now)).changes;
 const brief = (changes: readonly WordChange[]): unknown[] => changes.map((c) => [c.kind, c.was, c.now]);
@@ -166,4 +166,11 @@ test("change, compare and join say which lines are called otherwise, and which o
 test("a file that is no Word document is refused by name", async () => {
   expect(await compare(rules, xlsxStarter())).toMatchObject({ ok: false, refused: [{ edit: null, code: "formats_differ" }] });
   expect(await compare(rules, new Uint8Array([1, 2]))).toMatchObject({ ok: false, refused: [{ edit: null, code: "format_not_served" }] });
+});
+
+test("two files that differ in the indent of a list alone have the change on each of its lines", async () => {
+  const old = word(para(run("The gate is shut.")) + para(run("The keeper pays."), { props: ITEM }) + para(run("Tar is kept outside."), { props: ITEM }));
+  const now = replaced(old, "/word/numbering.xml", (xml) => xml.replace(/w:left="\d+"/gu, 'w:left="2880"'));
+  const { changes } = await compared(old, now);
+  expect(changes.map((c) => [c.kind, c.now, c.what])).toEqual(["- ⟨1.⟩ The keeper pays.", "- ⟨2.⟩ Tar is kept outside."].map((line) => ["format", line, "indent 18 pt → 144 pt"]));
 });

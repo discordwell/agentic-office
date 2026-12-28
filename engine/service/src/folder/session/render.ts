@@ -51,11 +51,10 @@ const POLICY_NOT_READ: DocPolicy = {
 };
 
 /** The turn's body files, and the file each block of the folder's base is in. */
-function layoutOf(base: FolderBase): Layout {
-  const fileOf = new Map<AnchorId, string>();
-  for (const [a, b] of base.blocks) if (isBody(b.at.file)) fileOf.set(a, b.at.file);
-  return { paths: base.files.filter((f) => isBody(f.path)).map((f) => f.path), fileOf };
-}
+const layoutOf = (base: FolderBase): Layout => ({
+  paths: base.files.filter((f) => isBody(f.path)).map((f) => f.path),
+  fileOf: { get: (a) => base.blocks.get(a)?.at.file },
+});
 
 /**
  * The rendering in the turn's files: the body keeps its files, and a file the turn had that the draft no longer

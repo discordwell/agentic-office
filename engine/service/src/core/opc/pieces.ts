@@ -1,10 +1,12 @@
-// A long part packed in pieces, each by itself, one deflate stream together: a write that changed a line of it packs the
-// piece the line is in and takes the others as they were packed the last time, where packing a body of 700 pages whole
-// takes a tenth of a second at every write. Where a piece ends hangs on the words there and on nothing else, or in a
-// sheet on the numbers of the rows there, so the same bytes are always packed to the same bytes, whatever was written
-// before.
+// A long part packed in pieces, one deflate stream together: a write that changed a line of it packs the piece the line is
+// in and takes the others as they were packed before, where packing a body of 700 pages whole takes a tenth of a second
+// at every write. Where a piece ends hangs on the words there and on nothing else, or in a sheet on the numbers of the
+// rows there, and what it is packed as on its own bytes and, but in a sheet, those just before it, so the same bytes are
+// always packed to the same bytes, whatever was written before.
 import { Buffer } from "node:buffer";
-import { constants, deflateRawSync } from "node:zlib";
+import { createHash } from "node:crypto";
+import { constants, deflateRawSync, inflateRawSync } from "node:zlib";
+import { emptiedToo } from "@agentic-office/contracts/marks";
 
 /** From this many bytes on a part is packed in pieces, and from fewer a sheet, which a caller changes a value at a time. */
 const LONG = 1 << 20;
@@ -17,17 +19,15 @@ const SAYING = 24;
 /** What a sheet's row begins with: a piece begins with the first row of each so many. */
 export const ROW = "<row ";
 const ROWS = 128;
+/** So many bytes before a piece an unpacker still has, and the piece may refer back to them. */
+const WINDOW = 1 << 15;
 
-interface Piece {
-  readonly from: number;
-  readonly to: number;
-  readonly packed: Uint8Array;
-}
-/** The pieces of each part's bytes, for as long as something holds these. */
-const PACKED = new WeakMap<Uint8Array, readonly Piece[]>();
-
-/** Whether a write packed these bytes in pieces, which the next one can take. */
-export const isInPieces = (bytes: Uint8Array): boolean => PACKED.has(bytes);
+/** The packed pieces asked for last, by the hash of what they were packed from, of so many bytes or at most twice that. */
+const HELD = 1 << 23;
+let late = new Map<string, Uint8Array>();
+let early = new Map<string, Uint8Array>();
+let held = 0;
+emptiedToo(() => ([early, late, held] = [new Map(), new Map(), 0]));
 
 const viewOf = (bytes: Uint8Array): Buffer => Buffer.from(bytes.buffer, bytes.byteOffset, bytes.length);
 
@@ -67,31 +67,47 @@ function paragraphsIn(bytes: Buffer): number[] {
   return out;
 }
 
-function endsIn(bytes: Buffer): number[] {
-  const out = bytes.includes(ROW) ? rowsIn(bytes) : paragraphsIn(bytes);
+function endsIn(bytes: Buffer, isSheet: boolean): number[] {
+  const out = isSheet ? rowsIn(bytes) : paragraphsIn(bytes);
   return out.at(-1) === bytes.length ? out : [...out, bytes.length];
 }
 
-export const packedPiece = (bytes: Uint8Array): Uint8Array => deflateRawSync(bytes, { level: 6, finishFlush: constants.Z_FULL_FLUSH });
 /** The last block of the stream, empty. */
 export const LAST_BLOCK: Uint8Array = Uint8Array.of(0x03, 0x00);
 
-/** `data` packed; `before`: the bytes the part had when it was written last, whose pieces serve again. */
-export function deflated(data: Uint8Array, before: Uint8Array | null): Uint8Array {
+/** The bytes [from, to) packed as they go on from the `window` bytes before them, with more to follow. */
+function packed(bytes: Buffer, from: number, to: number, window: number): Uint8Array {
+  const before = Math.max(0, from - window);
+  const key = createHash("sha256").update(bytes.subarray(before, to)).update(`${to - from}`).digest("latin1");
+  const had = late.get(key);
+  if (had !== undefined) return had;
+  const piece = early.get(key) ?? packedPiece(bytes.subarray(from, to), bytes.subarray(before, from));
+  if (held > HELD) [early, late, held] = [late, new Map(), 0];
+  late.set(key, piece);
+  held += piece.length;
+  return piece;
+}
+
+/** The bytes packed as they go on from those `before` them, and unpacked again once to see that they come out. */
+export function packedPiece(own: Uint8Array, before: Uint8Array | null = null): Uint8Array {
+  const flush = { finishFlush: constants.Z_SYNC_FLUSH, ...(before === null || before.length === 0 ? {} : { dictionary: before }) };
+  const piece = deflateRawSync(own, { level: 6, ...flush });
+  if (Buffer.compare(inflateRawSync(piece, flush), own) !== 0) throw new Error("a packed piece of a part does not unpack to its bytes");
+  return piece;
+}
+
+/** Whether these bytes are packed in pieces. */
+export const isInPieces = (bytes: Uint8Array): boolean => bytes.length >= LONG || (bytes.length >= LONG_SHEET && viewOf(bytes).includes(ROW));
+
+export function deflated(data: Uint8Array): Uint8Array {
+  if (!isInPieces(data)) return deflateRawSync(data, { level: 6 });
   const bytes = viewOf(data);
-  if (data.length < LONG_SHEET || (data.length < LONG && !bytes.includes(ROW))) return deflateRawSync(data, { level: 6 });
-  const old = before === null ? [] : (PACKED.get(before) ?? []);
-  const was = before === null ? bytes : viewOf(before);
-  // By their length: two alike of a length are the same bytes, or not, whatever stands before them.
-  const byLength = Map.groupBy(old, (p) => p.to - p.from);
+  const isSheet = bytes.includes(ROW);
   let from = 0;
-  const pieces = endsIn(bytes).map((to): Piece => {
-    const own = bytes.subarray(from, to);
-    const had = byLength.get(own.length)?.find((p) => was.subarray(p.from, p.to).equals(own));
-    const piece = { from, to, packed: had?.packed ?? packedPiece(own) };
+  const pieces = endsIn(bytes, isSheet).map((to) => {
+    const piece = packed(bytes, from, to, isSheet ? 0 : WINDOW);
     from = to;
     return piece;
   });
-  PACKED.set(data, pieces);
-  return Buffer.concat([...pieces.map((p) => p.packed), LAST_BLOCK]);
+  return Buffer.concat([...pieces, LAST_BLOCK]);
 }

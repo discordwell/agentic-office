@@ -5,8 +5,7 @@ export const sameBytes = (x: Uint8Array, y: Uint8Array): boolean => Buffer.compa
 
 /** Whether two entries hold the same bytes packed alike, so what one inflates to the other does. */
 export function samePacked(a: ZipEntry, b: ZipEntry): boolean {
-  const packed = (e: ZipEntry): Uint8Array =>
-    e.record.subarray(e.dataStart, e.dataStart + e.compressedSize);
+  const packed = (e: ZipEntry): Uint8Array => e.record.subarray(e.dataStart, e.dataStart + e.compressedSize);
   return (
     a === b ||
     (a.method === b.method &&

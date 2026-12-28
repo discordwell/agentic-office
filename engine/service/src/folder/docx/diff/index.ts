@@ -223,7 +223,7 @@ export function* diffFolder(
     const gone = missing.filter((b) => !back.some((e) => e.base === b));
     const deleted = withEmptied(view, seq, gone);
     if (lists) readKinds(seq, into);
-    places.add(view, seq, parsed);
+    places.add(view, seq, now, parsed);
     if (quotes !== null) typeQuotes(view, seq, quotes, into);
     readNoteRefs(seq, notes, used, into);
     yield;
@@ -284,9 +284,10 @@ export function* diffFolder(
   };
 }
 
+const NOTHING: [string, AnchorId][] = [];
 const givenBack = ({ line, base, from, refused }: Entry): [string, AnchorId][] => {
   const b = base ?? from;
   return line.anchor !== "new" || b === undefined || refused
-    ? []
+    ? NOTHING
     : [[`${line.at.file}:${line.at.line}`, b.anchor]];
 };

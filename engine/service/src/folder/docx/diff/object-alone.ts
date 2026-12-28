@@ -4,8 +4,8 @@
 import type { FolderLine } from "@agentic-office/contracts/folder";
 import { atomText } from "@agentic-office/contracts/marks";
 import type { AnchorId } from "@agentic-office/types";
-import { type BaseView, groupOf } from "./base.ts";
-import { lineText } from "./line.ts";
+import { type BaseView, groupOf, linesGone } from "./base.ts";
+import { lineText, mapped } from "./line.ts";
 
 type Lines = ReadonlyMap<string, readonly FolderLine[]>;
 
@@ -28,15 +28,13 @@ interface Missing {
 
 /** The objects whose lines no anchor names, by file group and words. A table's and a section's have their own rules. */
 function missingObjects(view: BaseView, now: Lines): Map<string, Missing[]> {
-  const held = new Set([...now.values()].flat().flatMap((l) => (l.kind === "attach" ? [] : [l.anchor])));
   const missing = new Map<string, Missing[]>();
-  for (const [group, entries] of view.groups)
-    entries.forEach(({ anchor, line }, k) => {
-      if (line.kind !== "fixed" || line.nested === true || held.has(anchor)) return;
-      if (/^⟦(?:table|section break)\b/u.test(line.raw)) return;
-      const key = `${group}\n${line.raw}`;
-      missing.set(key, [...(missing.get(key) ?? []), { anchor, under: bare(entries[k - 1]?.line) }]);
-    });
+  for (const { anchor, line, group, order } of linesGone(view, now)) {
+    if (line.kind !== "fixed" || line.nested === true) continue;
+    if (/^⟦(?:table|section break)\b/u.test(line.raw)) continue;
+    const key = `${group}\n${line.raw}`;
+    missing.set(key, [...(missing.get(key) ?? []), { anchor, under: bare(view.groups.get(group)?.[order - 1]?.line) }]);
+  }
   return missing;
 }
 
@@ -51,5 +49,5 @@ export function objectLinesBack(view: BaseView, now: Lines): Lines {
     const [b] = left.splice(Math.max(own, 0), 1);
     return raw === null || b === undefined ? l : { kind: "fixed", at: l.at, anchor: b.anchor, raw };
   };
-  return new Map([...now].map(([path, lines]) => [path, lines.map((l, k) => back(path, l, lines[k - 1]))]));
+  return new Map([...now].map(([path, lines]) => [path, mapped(lines, (l, k) => back(path, l, lines[k - 1]))]));
 }

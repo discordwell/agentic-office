@@ -14,7 +14,8 @@ import type { ZipEntry } from "./zip-read.ts";
 /** Whether the entry of the new package holds what the slot does. */
 function holds(entry: ZipEntry, s: Slot, limits: OpenLimits): boolean {
   if (s.data === null) return s.entry !== null && samePacked(s.entry, entry);
-  if (s.data.isProven && entry.method === 8 && liesIn(entry, s.data.packed)) return true;
+  // The packed pieces of a long part were unpacked again as they were made.
+  if (entry.method === 8 && s.data.isProven && liesIn(entry, s.data.packed)) return true;
   const now = entryBytes(entry, limits, workMeter());
   return now.ok && sameBytes(now.bytes, s.data.bytes);
 }

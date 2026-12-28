@@ -1,7 +1,6 @@
 // The paragraph and table styles a file defines that no line uses: styles.md names them, so a new table or line can
 // take the look the document was made with. Without them a new table comes plain, or a reader looks in the file's
 // styles.xml for its table styles.
-import type { ProjectedBlock } from "@agentic-office/contracts";
 import type { StyleGap } from "@agentic-office/contracts/folder";
 import {
   displayName,
@@ -11,20 +10,17 @@ import {
   type LanguageSlot,
   type StyleSheet,
 } from "../../../core/index.ts";
+import { keptWith } from "../../../core/kept.ts";
 import { lookOf, styleLook, type StyleLook } from "./style-look.ts";
 
 /** At most this many are named; the rest are counted. */
 const NAMED = 24;
 
-const usedIn = (blocks: readonly ProjectedBlock[]): Set<string> =>
-  new Set(blocks.flatMap((b) => ("style" in b ? [b.style.toLowerCase()] : [])));
-
-/** The paragraph styles no line uses, each as its id and name, in the file's order. */
+/** The paragraph styles no line uses, each as its id and name, in the file's order. `used`: the names of those lines use. */
 export function unusedParagraphs(
   sheet: StyleSheet,
-  blocks: readonly ProjectedBlock[],
+  used: ReadonlySet<string>,
 ): (readonly [string, string])[] {
-  const used = usedIn(blocks);
   return [...sheet.byId].flatMap(([id, s]) => {
     const name = displayName(sheet, id, id);
     const unused = s.type === "paragraph" && id !== sheet.defaultParagraph;
@@ -39,21 +35,20 @@ export function unusedParagraphs(
  */
 export function unseenLooks(
   sheet: StyleSheet,
-  blocks: readonly ProjectedBlock[],
+  used: ReadonlySet<string>,
   looks: Map<string, StyleLook>,
   slots: readonly LanguageSlot[],
 ): ReadonlyMap<string, StyleLook> {
   return new Map([
     ...freshStyles(sheet).map((s) => [s.name, lookOf(s.sheet, s.id, slots.map((x) => SLOT_SCRIPT[x]))] as const),
-    ...unusedParagraphs(sheet, blocks).map(
+    ...unusedParagraphs(sheet, used).map(
       ([id, name]) => [name, styleLook(looks, sheet, name, id, slots)] as const,
     ),
   ]);
 }
 
 /** "[Quote]" for a paragraph style, "table Grid Table 4" for a table style, in the file's order; none when all are used. */
-export function unusedStyles(sheet: StyleSheet, blocks: readonly ProjectedBlock[]): string[] {
-  const used = usedIn(blocks);
+export function unusedStyles(sheet: StyleSheet, used: ReadonlySet<string>): string[] {
   const out: string[] = [];
   for (const [id, s] of sheet.byId) {
     if (s.type !== "paragraph" && s.type !== "table") continue;
@@ -65,7 +60,10 @@ export function unusedStyles(sheet: StyleSheet, blocks: readonly ProjectedBlock[
 }
 
 /** Each paragraph style's space before and after, used or not, by its name: what a gap is written beside. */
-export function styleGaps(sheet: StyleSheet): ReadonlyMap<string, StyleGap> {
+export const styleGaps = (sheet: StyleSheet): ReadonlyMap<string, StyleGap> => gapsBy(sheet, [], () => gapsIn(sheet));
+const gapsBy = keptWith<ReadonlyMap<string, StyleGap>>();
+
+function gapsIn(sheet: StyleSheet): ReadonlyMap<string, StyleGap> {
   const out = new Map<string, StyleGap>();
   for (const [id, s] of sheet.byId) {
     if (s.type !== "paragraph") continue;

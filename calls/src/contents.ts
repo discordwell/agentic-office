@@ -49,8 +49,8 @@ export async function contentsBrought(
   const names = new Map((await s.anchors()).entries.map((e) => [placeOf(e), e.anchor] as const));
   const { numbers, lists } = numbersKnown(written, held, map, names, pages);
   const { outcome, wrote, reason } = await updateContents(s.doc, s.file, held, numbers, "contents" as CallId);
-  const { documents } = await s.doc.closeTurn("end_of_turn");
-  if (outcome === "refused" || documents.some((d) => d.applied === "failed_checks")) return { updated: null, reason };
+  const closed = await s.doc.closeTurn("end_of_turn");
+  if (outcome === "refused" || closed.outcome === "failed_checks") return { updated: null, reason };
   const now = new Map((await s.anchors()).entries.map((e) => [e.anchor, e] as const));
   const at = (anchor: AnchorId | undefined): AnchorMap["entries"] => {
     const e = anchor === undefined ? undefined : now.get(anchor);

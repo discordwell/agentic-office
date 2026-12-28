@@ -78,6 +78,7 @@ function splitFields(
  * goes with them, as a table has rows, and its line is no line of the sequence any more.
  */
 export function withEmptied(view: BaseView, seq: Seq, deleted: readonly BaseEntry[]): BaseEntry[] {
+  if (deleted.length === 0) return [];
   const gone = new Set(deleted.map((b) => b.anchor));
   const heads = seq.entries.flatMap((e, k) => {
     const b = e.base;

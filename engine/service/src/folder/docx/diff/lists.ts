@@ -8,7 +8,7 @@ import type { InlineToken } from "@agentic-office/contracts";
 import { typedNumbers } from "../../../core/styles/typed-numbers.ts";
 import { tagOf } from "./block.ts";
 import type { BlockLine } from "./line.ts";
-import type { Entry, Seq, Sink } from "./seq.ts";
+import { isOwn, type Entry, type Seq, type Sink } from "./seq.ts";
 
 export type ListKind = "bullet" | "number";
 
@@ -46,10 +46,11 @@ export function kindOfLabel(label: string | null): ListKind | null {
 export function withoutTypedLabel(
   text: readonly InlineToken[],
 ): { readonly kind: ListKind; readonly text: InlineToken[]; readonly label: string } | null {
-  const [first, ...rest] = text;
+  const [first] = text;
   if (first?.t !== "text" || first.signs === true) return null;
   const m = LABEL.exec(first.text);
   if (m === null) return null;
+  const rest = text.slice(1);
   const after = first.text.slice(m[0].length);
   const [kind, label]: [ListKind, string] = [m[2] === undefined ? "number" : "bullet", m[0]];
   if (after === "" && rest[0]?.t === "tab") return { kind, label, text: rest.slice(1) };
@@ -232,8 +233,9 @@ function markOf(e: Entry): Mark | null {
 
 /** A new line's words without the spaces before them, which name no level after a marker, or where no number follows them. */
 function unindented(line: BlockLine): BlockLine {
+  if (line.anchor !== "new") return line;
   const [first, ...rest] = line.text;
-  if (line.anchor !== "new" || first?.t !== "text") return line;
+  if (first?.t !== "text") return line;
   const left = first.text.replace(/^ +/u, "");
   if (left === first.text) return line;
   return { ...line, text: left === "" ? rest : [{ ...first, text: left }, ...rest] };
@@ -265,8 +267,13 @@ function numberedAlone(entries: readonly Entry[], k: number): boolean {
 export function readLists(seq: Seq, out: Sink, asGiven = false): void {
   if (!asGiven)
     for (const e of seq.entries) if (e.line.kind === "block" && e.line.marker !== null) e.line = unindented(e.line);
-  const marks = seq.entries.map(markOf);
+  // Read once a letter and dot asks what stands beside it, as the lines are before any is read.
+  const marks = seq.entries.some((e) => !isOwn(e) && LETTER_DOT.test(typedOn(e)?.label ?? "")) ? seq.entries.map(markOf) : [];
   for (const [k, e] of seq.entries.entries()) {
+    if (isOwn(e)) {
+      if (e.line.kind === "block" && e.line.marker?.m === "item" && !e.refused && e.outline === undefined) e.kind = kindOfLabel(shownLabel(e)) ?? "bullet";
+      continue;
+    }
     // A line an outline numbers was read already (outline.ts).
     if (e.line.kind !== "block" || e.refused || e.outline !== undefined) continue;
     const base = e.base?.line.kind === "block" ? e.base.line : null;
