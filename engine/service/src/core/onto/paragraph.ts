@@ -57,6 +57,8 @@ export interface Asking {
   readonly shifted: ReadonlySet<string>;
   /** A text box of `now` as markup, with what that of `theirs` has otherwise than that of `base` in its paragraphs. */
   readonly box: (base: number, theirs: number, now: number) => string;
+  /** The number in `now` of a bookmark, by its name, that stands there in a line which goes: it comes along with its words. */
+  readonly leaves?: (bookmark: string) => string | null;
   /** The line of `now` that a new one of `theirs`, by its element, looks like, as it does like that one there; null for none. */
   readonly beside?: (el: number) => number | null;
   /** The change that waits at the paragraph's end in `theirs` is of another one's end in `now`. */
@@ -432,13 +434,16 @@ export function mergedParagraph(base: Version | null, theirs: Version, now: Vers
       out.push(...dress.brought([t], null, null, true).flat());
       return;
     }
+    // A mark that nobody wrote, as of Word's spell checker, can part what a field shows in one file alone. The field is one all the same.
+    const isInPieces = new Set([b, t, token].map((some) => some.atoms.length)).size > 1;
     token.atoms.forEach((a, c) => {
-      const [x, y] = [b.atoms[c], t.atoms[c]];
+      const [x, y] = isInPieces ? [undefined, undefined] : [b.atoms[c], t.atoms[c]];
+      const its = isInPieces ? t.atoms[0] : y;
       let made: Atom = a;
-      if (y !== undefined && decided && revsOf(b.atoms[0] as Atom).length > revsOf(t.atoms[0] as Atom).length) untracked.add(DECIDED);
-      if (y !== undefined && decided) made = { ...made, chain: [...boxesOf(made), ...revsOf(y).map((w) => revsOf(a).find((own) => markKey(own.rev) === markKey(w.rev)) ?? dress.revision(w.key, w.name, w.rev as Rev))] };
-      if (y !== undefined && linked && only === null && !(bothLink && ask.prefer === "now")) untracked.add("a link or a control");
-      if (y !== undefined && linked && only === null && !(bothLink && ask.prefer === "now")) made = { ...made, chain: [...dress.chained({ ...y, chain: boxesOf(y) } as Atom), ...revsOf(made)] };
+      if (its !== undefined && decided && revsOf(b.atoms[0] as Atom).length > revsOf(t.atoms[0] as Atom).length) untracked.add(DECIDED);
+      if (its !== undefined && decided) made = { ...made, chain: [...boxesOf(made), ...revsOf(its).map((w) => revsOf(a).find((own) => markKey(own.rev) === markKey(w.rev)) ?? dress.revision(w.key, w.name, w.rev as Rev))] };
+      if (its !== undefined && linked && only === null && !(bothLink && ask.prefer === "now")) untracked.add("a link or a control");
+      if (its !== undefined && linked && only === null && !(bothLink && ask.prefer === "now")) made = { ...made, chain: [...dress.chained({ ...its, chain: boxesOf(its) } as Atom), ...revsOf(made)] };
       if (base !== null && x !== undefined && y !== undefined && made.k !== "split" && made.run !== null && x.k !== "split" && y.k !== "split" && x.run !== null && y.run !== null && (only === null || decidedIn(x.run.rPr, y.run.rPr, only).size > 0)) {
         if (decidedIn(x.run.rPr, "").size > decidedIn(y.run.rPr, "").size) untracked.add(DECIDED);
         dress.style = styleIn(lookOf(lineT[toTheirs.at[i] ?? -1] ?? 0).pPr);
@@ -484,7 +489,7 @@ export function mergedParagraph(base: Version | null, theirs: Version, now: Vers
   if (met.length > 0) clash = true;
   const stands = met.length > 0 && met.every((x) => x === met[0]) ? (met[0] ?? null) : null;
   out.push(...before(N.tail, N.tokens.length));
-  const lost = base === null || only !== null ? new Map<string, string>() : lostBookmarks(base, T, carry);
+  const lost = base === null || only !== null ? new Map<string, string>() : lostBookmarks(base, T, carry, (name) => (inNow.has(`<w:bookmarkStart ${name}`) ? null : (ask.leaves?.(name) ?? null)));
   const marks = marksOf(T).flatMap(({ atom, before }): Placed[] => {
     const name = theirs.mark(atom) ?? "";
     const own = waits.get(name);
@@ -640,14 +645,19 @@ function shiftedMarks([b, B]: Side3, [t, T]: Side3, [n, N]: Side3, toTheirs: Dif
   }
   return out;
 }
-/** The bookmarks round words of `theirs` that neither other file has, by their ids there with new ones: whoever changed the words let them go. */
-function lostBookmarks(base: Version, T: Row, carry: Carrying): Map<string, string> {
+/**
+ * The bookmarks round words of `theirs` that neither other file has, by their ids there with new ones: whoever changed the
+ * words let them go. And those that `now` has in a line that goes, `leaves`, with the ids they have there.
+ */
+function lostBookmarks(base: Version, T: Row, carry: Carrying, leaves: (name: string) => string | null): Map<string, string> {
   const all = marksOf(T).map(({ atom }) => atom);
   const out = new Map<string, string>();
   for (const { id, xml } of all) {
     const name = xml.startsWith("<w:bookmarkStart") ? /\sw:name="([^"]*)"/u.exec(xml)?.[1] : undefined;
     if (id === null || name === undefined || name === "_GoBack" || !all.some((x) => x.id === id && x.xml.startsWith("<w:bookmarkEnd"))) continue;
-    if (!base.n.t.source.includes(` w:name="${name}"`) && carry.takesBookmark(name)) out.set(id, String(carry.next()));
+    const own = leaves(name);
+    if (own !== null) out.set(id, own);
+    else if (!base.n.t.source.includes(` w:name="${name}"`) && carry.takesBookmark(name)) out.set(id, String(carry.next()));
   }
   return out;
 }

@@ -716,6 +716,16 @@ export class Blocks {
         // One line for another is no line parted: it comes as it stands, or the two are what they are.
         if (taken !== null || some[0].length + some[1].length > 2) group(...some, taken);
       }
+    // Both made two lines one, and each side has that by the name of another of the two.
+    if (this.#ask.only === null || whole)
+      all.B.forEach((x, k) => {
+        const next = all.B[k + 1];
+        if (!isP(b, x) || !isP(b, next) || done.has(x) || done.has(next)) return;
+        const [y, z] = [all.toT.get(x) ?? all.toT.get(next), all.toN.get(x) ?? all.toN.get(next)];
+        const isOther = (all.toT.has(x) && !all.toT.has(next) && !all.toN.has(x) && all.toN.has(next)) || (!all.toT.has(x) && all.toT.has(next) && all.toN.has(x) && !all.toN.has(next));
+        const holds = (s: Side, el: number): boolean => [x, next].every((p) => bare(b, p) !== "" && bare(s, el).includes(bare(b, p)));
+        if (isOther && isP(t, y) && isP(n, z) && holds(t, y) && holds(n, z)) group([x, next], [y], [z]);
+      });
     for (const x of all.B) {
       const [y, z] = [all.toT.get(x), all.toN.get(x)];
       if (!isP(b, x) || !isP(t, y) || !isP(n, z) || done.has(x)) continue;
@@ -741,13 +751,15 @@ export class Blocks {
         }
       }
       const [y2, z2] = second === undefined ? [] : [all.toT.get(second), all.toN.get(second)];
-      /** The second line that a side has still, with the parts that it cut that in; those before it are of the first. */
-      const parts = (s: Side, kids: readonly number[], at: ReadonlyMap<number, number>, from: ReadonlyMap<number, number>, el: number, other: string): number[] => {
-        const some = second === undefined || !isP(s, el) ? [el] : cut(s, kids, at, from, el, [bare(b, second), other], second);
-        return some.slice(some.indexOf(el));
+      /** The two lines that a side has still, each with the parts that it cut it in, where nothing else stands between. */
+      const parts = (s: Side, kids: readonly number[], at: ReadonlyMap<number, number>, from: ReadonlyMap<number, number>, el: number, next: number, other: string): number[] => {
+        const of = (line: number, own: number): number[] => (isP(s, line) ? cut(s, kids, at, from, line, [bare(b, own), other], own) : [line]);
+        const [first, last] = [of(el, x), of(next, second as number)];
+        const some = [...first, ...last.slice(last.indexOf(next))];
+        return some.every((p, k) => k === 0 || at.get(p) === (at.get(some[k - 1] as number) ?? -1) + 1) ? some : [el, ...last.slice(last.indexOf(next))];
       };
-      const gT = y2 !== undefined ? [y, ...parts(t, all.T, atT, all.fromT, y2, bare(n, z))] : cut(t, all.T, atT, all.fromT, y, [reads, bare(n, z)], x);
-      const gN = z2 !== undefined ? [z, ...parts(n, all.N, atN, all.fromN, z2, bare(t, y))] : cut(n, all.N, atN, all.fromN, z, [reads, bare(t, y)], x);
+      const gT = y2 !== undefined ? [...parts(t, all.T, atT, all.fromT, y, y2, bare(n, z))] : cut(t, all.T, atT, all.fromT, y, [reads, bare(n, z)], x);
+      const gN = z2 !== undefined ? parts(n, all.N, atN, all.fromN, z, z2, bare(t, y)) : cut(n, all.N, atN, all.fromN, z, [reads, bare(t, y)], x);
       const gB = second === undefined ? [x] : [x, second];
       // What `theirs` puts in behind a line that `now` parted stands behind the last part.
       if (gB.length === 1 && gN[0] === z && gN.length > 1) done.parted.set(z, gN.at(-1) as number);
@@ -1296,12 +1308,30 @@ export class Blocks {
     return true;
   }
 
+  #going: Map<string, string> | null = null;
+  /** The number in `now` of a bookmark that stands whole in a line which `theirs` took out, and `now` has as it was. */
+  #leaving(name: string): string | null {
+    if (this.#going === null) {
+      this.#going = new Map();
+      const { n } = this.#n;
+      for (const [x, z] of this.#kin.now) {
+        if (this.#kin.theirs.has(x) || this.together.has(x) || n.name[z] !== "w:p" || !this.#told("base", x) || !this.#same(this.#b, x, this.#n, z)) continue;
+        const marks = Array.from({ length: (n.t.pair[z] ?? z) - z + 1 }, (_, k) => z + k).filter((i) => /^w:bookmark(?:Start|End)$/u.test(n.name[i] ?? ""));
+        for (const i of marks) {
+          const id = attr(n, i, "w", "id") ?? "";
+          if (n.name[i] === "w:bookmarkStart" && marks.some((o) => o > i && n.name[o] === "w:bookmarkEnd" && attr(n, o, "w", "id") === id)) this.#going.set(attr(n, i, "w", "name") ?? "", id);
+        }
+      }
+    }
+    return this.#going.get(name) ?? null;
+  }
+
   #paragraph(x: number, y: number, z: number, whole: boolean): void {
     const { only, ...ask } = this.#ask;
     if (!whole && (only === null || only.revisions.size === 0) && !this.#ask.remarked.has(y) && !this.#ending.has(y) && !this.#within(x, y)) return;
     const [b, t, n] = [this.#b, this.#t, this.#n];
     if (whole && this.#emptied(x, y, z)) return;
-    const m = mergedParagraph(b.version(x), t.version(y), n.version(z), this.#carry, { ...ask, endStays: this.#endsElsewhere.has(y), only: whole ? null : (only?.revisions ?? null), box: (p, q, r) => this.#box(p, q, r, whole) });
+    const m = mergedParagraph(b.version(x), t.version(y), n.version(z), this.#carry, { ...ask, leaves: (name) => (ask.stamp === null ? this.#leaving(name) : null), endStays: this.#endsElsewhere.has(y), only: whole ? null : (only?.revisions ?? null), box: (p, q, r) => this.#box(p, q, r, whole) });
     const met = { base: x, theirs: y, now: z };
     if (m.clash) this.clashes.push({ ...met, ...(m.stands === null ? {} : { stands: m.stands }) });
     for (const what of m.untracked) this.untracked.add(what);
