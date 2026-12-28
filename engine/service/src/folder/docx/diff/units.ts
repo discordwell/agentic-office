@@ -3,6 +3,7 @@
 // say which words the agent kept, which it changed, and how each kept word's marks moved.
 import type { AtomKind, InlineToken, Mark, RunLook } from "@agentic-office/contracts";
 import type { Fit } from "../../../core/ops/added-fit.ts";
+import { keptOutOf } from "../../../core/ops/comment-edges.ts";
 import { tokenize, wordDiff, type Token } from "../../../core/ops/diff.ts";
 import { faceKey, MARK_ORDER } from "@agentic-office/contracts/marks";
 
@@ -117,7 +118,8 @@ export interface Words {
   readonly from: readonly number[];
 }
 
-export function wordsOf(units: readonly Unit[]): Words {
+/** `cuts`: offsets at which a word ends, though the text goes on without a space. */
+export function wordsOf(units: readonly Unit[], cuts: readonly number[] = []): Words {
   const starts = new Map<number, number>();
   let at = 0;
   units.forEach((u, i) => {
@@ -125,7 +127,8 @@ export function wordsOf(units: readonly Unit[]): Words {
     at += u.ch.length;
   });
   const text = textOf(units);
-  const tokens = tokenize(text);
+  const ends = [...new Set([0, ...cuts, text.length])].sort((a, b) => a - b);
+  const tokens = ends.slice(1).flatMap((end, k) => tokenize(text.slice(ends[k], end)).map((t) => ({ ...t, at: t.at + (ends[k] ?? 0) })));
   const from = [...tokens.map((t) => starts.get(t.at) ?? units.length), units.length];
   return { units, tokens, from };
 }
@@ -190,10 +193,18 @@ function looksFit(b: Words, n: Words): Fit {
  * text alone leaves open which of like words are new, the looks tell.
  */
 export function align(base: readonly Unit[], now: readonly Unit[], looks = false): Alignment {
-  const b = wordsOf(base);
-  const n = wordsOf(now);
+  let b = wordsOf(base);
+  let n = wordsOf(now);
   const fit = looks ? looksFit(b, n) : null;
-  const { regions } = wordDiff(textOf(base), 0, textOf(now), false, null, fit);
+  const text = textOf(base);
+  const linked = b.tokens.flatMap((t, k) => (k > 0 && base[(b.from[k] ?? 0) - 1]?.link !== base[b.from[k] ?? 0]?.link ? [t.at] : []));
+  const whole = wordDiff(text, 0, textOf(now), false, null, fit).regions;
+  const regions = keptOutOf(whole, text, linked);
+  // A change that stops at a link's edge stops there in the new text too, "icon." before "icon.net" for one word.
+  if (regions.some((r, k) => r !== whole[k])) {
+    b = wordsOf(base, regions.flatMap((r) => [r.from, r.to]));
+    n = wordsOf(now, regions.flatMap((r) => [r.at ?? 0, (r.at ?? 0) + r.text.length]));
+  }
   const pairs: [number, number][] = [];
   const stretches: Stretch[] = [];
   let i = 0;
