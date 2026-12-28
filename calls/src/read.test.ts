@@ -2,14 +2,10 @@
 // facts.
 import { xlsxStarter } from "@agentic-office/service/core";
 import { expect, test } from "vitest";
-import { read, type Line, type Reading } from "./index.ts";
+import { read, type Line } from "./index.ts";
+import { reading } from "./testing/calls.ts";
 import { HEADING, ITEM, para, run, table, tracked, word } from "./testing/word.ts";
 
-async function reading(file: Uint8Array, options = {}): Promise<Reading> {
-  const r = await read(file, options);
-  if (!r.ok) throw new Error(JSON.stringify(r.refused));
-  return r;
-}
 const texts = (lines: readonly Line[]): string[] => lines.map((l) => l.text);
 
 test("a file's lines are its paragraphs, items and rows as the folder writes them, in their order", async () => {

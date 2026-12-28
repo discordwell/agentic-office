@@ -179,7 +179,7 @@ export function diffFolder(
   const lettered = new Map<string, readonly InlineToken[]>();
   const headed: Headed = new Map();
   const atoms = heldAtoms(view, now);
-  const quotes = sw.voice === "ao" ? quoteKinds(base) : null;
+  const quotes = sw.voice === "ao" ? quoteKinds(base, sw.onlyAsked) : null;
   const places = new Places();
   const seqs: Seq[] = [];
   for (const group of view.groups.keys()) {

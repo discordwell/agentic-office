@@ -296,6 +296,10 @@ export function shownGrid(row: RowBlock): GridCell[] {
   });
 }
 
+/** The paragraphs of a row by place of its line: none in one that the cell before it covers. */
+export const rowPlaces = (row: RowBlock): (readonly AnchorId[])[] =>
+  row.grid.flatMap((g, k) => (deleted(g) ? [] : [row.cells[k] ?? [], ...Array.from({ length: g.span - 1 }, () => [])]));
+
 export function rowContent(
   row: RowBlock,
   ctx: LineContext,
