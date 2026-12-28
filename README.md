@@ -890,7 +890,8 @@ A comment goes with the line that somebody took out, with the answers to it, and
 one side said to a comment that the other had not seen when it took the comment or its line out keeps it, with its line,
 and is a clash: `comments` has the new words for which a line stands, and `comment` the id of a comment that itself is what
 both changed. A comment over several lines stands on those that are left. Word has no comment in a header or a footer, so
-one that `theirs` put there is left out, and a note, `no_comment_here`, has all that it says.
+one that `theirs` put there is left out, and a note, `no_comment_here`, has all that it says. A sign of a footnote or
+an endnote in `theirs` that leads to no note is refused as `marks_broken`, with the line and the number.
 
 Tracked changes in `theirs` come over under their own authors, each once, and one that `theirs` accepted or rejected
 is decided. What it did directly is tracked where `now` tracks changes, or as `tracked` says. Word keeps no tracked

@@ -6,7 +6,7 @@ import { expect, test } from "vitest";
 import { cut, join, type CutFile } from "../index.ts";
 import { changed, linesOf, texts } from "../testing/calls.ts";
 import { BY, cutOf, joined } from "../testing/cuts.ts";
-import { field, ITEM, link, marked, noteMark, para, partOf, replaced, run, table, word } from "../testing/word.ts";
+import { commented, field, ITEM, link, marked, noteMark, para, partOf, replaced, run, table, word } from "../testing/word.ts";
 
 const DOC = "/word/document.xml";
 const RELS = "/word/_rels/document.xml.rels";
@@ -432,4 +432,69 @@ test("a bookmark that begins in a line of the cut and ends outside it stays whol
   const next = await joined({ base: asKept(first.cut), theirs: swap(first.cut.file, "gloves", "a spade"), now: first.file });
   expect(linesIn(next.file)).toEqual(["The beds.", "Please bring a spade.", "Roses by the wall."]);
   expect(partOf(next.file).match(/<w:bookmark(?:Start|End)/gu)).toEqual(["<w:bookmarkStart", "<w:bookmarkEnd"]);
+});
+
+test("a line parted, joined or changed stands in its own place, whatever else goes in the same save", async () => {
+  const lines = ["One dark night.", "Two boats left.", "Three men stayed.", "Four ropes held.", "Five."];
+  const TAB = "<w:r><w:tab/></w:r>";
+  const at = (k: number): { id: string } => ({ id: `1111000${k}` });
+  const file = word(lines.map((t, k) => para(k === 3 ? run("Four") + TAB + run("ropes held.") : run(t), at(k))).join(""));
+  const base = await cut(file, [{ at: 1 }, { at: 3 }]);
+  if (!base.ok) throw new Error("no cut");
+  const [TWO, FOUR] = [para(run("Two boats left."), at(1)), para(run("Four") + TAB + run("ropes held."), at(3))];
+  const read = ["One dark night.", "Three men stayed.", "Five."];
+  const cases: readonly (readonly [theirs: string, reads: readonly string[]])[] = [
+    // Enter in the one and the other taken out.
+    [para(run("Two boats"), at(1)) + para(run(" left.")), [read[0] ?? "", "Two boats", " left.", read[1] ?? "", read[2] ?? ""]],
+    // Enter behind a tab, the id with the second part.
+    [TWO + para(run("Four") + TAB) + para(run("ropes held."), at(3)), [read[0] ?? "", "Two boats left.", read[1] ?? "", "Four", "ropes held.", read[2] ?? ""]],
+    // Backspace that makes the two one, and a word changed in the first.
+    [para(run("Two ships left.") + run("Four") + TAB + run("ropes held."), at(1)), [read[0] ?? "", "Two ships left.Fourropes held.", read[1] ?? "", read[2] ?? ""]],
+  ];
+  for (const [theirs, reads] of cases) expect(linesIn((await joined({ base, theirs: swap(base.file, TWO + FOUR, theirs), now: file })).file)).toEqual(reads);
+});
+
+test("Enter in a line with a comment takes the comment, or its end, along, and the next save finds it", async () => {
+  const [open = "", close = ""] = commented(5, "|").split("|");
+  const file = word(para(run("One."), { id: "11110001" }) + para(run("Two ") + open + run("boats left.") + close, { id: "11110002" }) + para(run("Three."), { id: "11110003" }), { comments: { 5: "Which boats?" } });
+  const base = await cutOf(file, "boats");
+  const line = /<w:p w14:paraId="11110002">.*?<\/w:p>/u.exec(partOf(base.file))?.[0] ?? "";
+  for (const [first, second] of [[run("Two "), open + run("boats left.") + close], [run("Two ") + open + run("boats left."), close]] as const) {
+    const parted = await joined({ base, theirs: swap(base.file, line, para(first, { id: "11110002" }) + para(second)), now: file });
+    expect((await linesOf(parted.file)).flatMap((l) => l.comments.map((c) => [c.text, c.on.trim()]))).toEqual([["Which boats?", "boats left."]]);
+    expect(linesIn(parted.file)).toHaveLength(4);
+    const typed = await joined({ base: asKept(parted.cut), theirs: swap(parted.cut.file, "Two ", "Three "), now: parted.file });
+    const undone = await joined({ base: asKept(typed.cut), theirs: base.file, now: typed.file });
+    expect(linesIn(undone.file)).toEqual(["One.", "Two boats left.", "Three."]);
+    expect((await linesOf(undone.file)).flatMap((l) => l.comments.map((c) => c.text))).toEqual(["Which boats?"]);
+  }
+});
+
+test("the end of a bookmark that stands on a line outside the cut stays there when the two lines round it are made one", async () => {
+  const lines = ["One.", "Two boats.", "Three men.", "Four ropes.", "Five."];
+  const [start, end] = ['<w:bookmarkStart w:id="7" w:name="M"/>', '<w:bookmarkEnd w:id="7"/>'];
+  const file = word(lines.map((t, k) => para(k === 1 ? start + run(t) : k === 2 ? run(t) + end : run(t), { id: `1111000${k}` })).join(""));
+  const base = await cut(file, [{ at: 1 }, { at: 3 }]);
+  if (!base.ok) throw new Error("no cut");
+  // Backspace at the start of the second takes what stands between the two along.
+  const theirs = replaced(base.file, DOC, (x) => x.replace(/(<w:p w14:paraId="11110001">.*?)<\/w:p>(.*?)<w:p w14:paraId="11110003">/u, "$1$2"));
+  const r = await joined({ base, theirs, now: file });
+  expect(linesIn(r.file)).toEqual(["One.", "Two boats.Four ropes.", "Three men.", "Five."]);
+  expect(partOf(r.file)).toMatch(/Three men\.<\/w:t><\/w:r><w:bookmarkEnd [^>]*\/><\/w:p>/u);
+  expect(partOf(r.file).match(/<w:bookmark/gu)).toHaveLength(2);
+});
+
+test("a bookmark that begins on a line outside the cut does not end before it, though the line it ended in goes", async () => {
+  const [start, end] = ['<w:bookmarkStart w:id="7" w:name="M"/>', '<w:bookmarkEnd w:id="7"/>'];
+  const lines = [run("One."), run("Two boats left the quay."), start + run("Three men."), marked("N", 8, run("Four oars at the wharf.") + end), run("Five.")];
+  const file = word(lines.map((x) => para(x)).join(""));
+  const base = await cut(file, [{ at: 1 }, { at: 3 }]);
+  if (!base.ok) throw new Error("no cut");
+  // An editor leaves the end of a bookmark in the line above the one that it takes out; then a word is changed there, and Enter.
+  const [above = "", below = ""] = partOf(base.file).match(/<w:p>.*?<\/w:p>/gu) ?? [];
+  const theirs = replaced(base.file, DOC, (x) => x.replace(below, "").replace(above, para(run("Two boats")) + para(run(" left the yard.") + end)));
+  const r = await joined({ base, theirs, now: file });
+  expect(linesIn(r.file)).toEqual(["One.", "Two boats", " left the yard.", "Three men.", "Five."]);
+  const at = (mark: string): number => partOf(r.file).indexOf(mark);
+  expect([at("<w:bookmarkStart w:id=\"7\"") > 0, at("<w:bookmarkEnd w:id=\"7\"") > at("<w:bookmarkStart w:id=\"7\"")]).toEqual([true, true]);
 });
