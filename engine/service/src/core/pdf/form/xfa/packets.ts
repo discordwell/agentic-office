@@ -34,13 +34,13 @@ function parse(doc: ObjectDoc, ref: ObjRef): XmlTokens | string {
   return t.ok ? t.tokens : `${t.fault.reason}: ${t.fault.detail}`;
 }
 
-/** The first element named `name` at or under `from`, by local name. */
-function find(t: XmlTokens, from: number, name: string, depth = 0): number | null {
-  if (!isElement(t, from) || depth > 4) return null;
-  if (localName(tagName(t, from)) === name) return from;
-  for (const c of childElements(t, from)) {
-    const hit = find(t, c, name, depth + 1);
-    if (hit !== null) return hit;
+/** The first element named `name` at or under `from`, by local name: the least deep, as settings have a <template> too. */
+function find(t: XmlTokens, from: number, name: string): number | null {
+  let level = isElement(t, from) ? [from] : [];
+  for (let depth = 0; depth <= 4; depth++) {
+    const hit = level.find((el) => localName(tagName(t, el)) === name);
+    if (hit !== undefined) return hit;
+    level = level.flatMap((el) => childElements(t, el));
   }
   return null;
 }
@@ -76,7 +76,9 @@ export function xfaSources(doc: ObjectDoc): XfaSources | null {
   const template = packet(doc, templateRef, "template");
   if (typeof template === "string")
     return { ok: false, why: `the template: ${template}`, ref: first };
-  const datasetsRef = streams.get("datasets");
+  // One stream that holds the whole layer has no data part where it has no such element.
+  const whole = one !== null && templateRef === one;
+  const datasetsRef = whole && find(template.tokens, template.tokens.root, "datasets") === null ? undefined : streams.get("datasets");
   const datasets = datasetsRef === undefined ? null : packet(doc, datasetsRef, "datasets");
   if (typeof datasets === "string")
     return { ok: false, why: `the datasets: ${datasets}`, ref: first };
