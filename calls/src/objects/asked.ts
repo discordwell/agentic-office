@@ -9,7 +9,8 @@ import type { Refusal } from "../types.ts";
 import { listAsked, type AskedList } from "./asked-lists.ts";
 import { pagesAsked, type AskedPages } from "./asked-pages.ts";
 import { stylesAsked, type AskedStyles } from "./asked-styles.ts";
-import { chartAsked, type AskedChart } from "./chart-asked.ts";
+import { chartAsked, drawnTwice, type AskedChart } from "./chart-asked.ts";
+import { noteAsked, type AskedNote } from "./foot.ts";
 import { picturesOn, type PictureAt } from "./pictures.ts";
 import { no, only, record, UNHELD, type Given, type Read } from "./unread.ts";
 
@@ -38,6 +39,7 @@ export type Asked =
     }
   | AskedChart
   | AskedList
+  | AskedNote
   | AskedPages
   | AskedStyles;
 
@@ -54,6 +56,8 @@ const READERS: readonly (readonly [string, Reader])[] = [
   ["section", pagesAsked],
   ["contents", listAsked],
   ["caption", listAsked],
+  ["footnote", noteAsked],
+  ["endnote", noteAsked],
 ];
 const readerOf = (edit: unknown): Reader | undefined => READERS.find(([k]) => record(edit)?.[k] !== undefined)?.[1];
 /** Whether an edit is one of these: it is told by the key that names what it is of. */
@@ -186,6 +190,8 @@ export function objectsAsked(
       refused.push({ edit, code: "line_named_twice", said: "Another edit gives one of these lines a style already: name each line in one of them." });
     else if ((value.k === "picture" || value.k === "chart") && asked.some((x) => x.k === value.k && x.of.picture.id === value.of.picture.id))
       refused.push({ edit, code: `${value.k}_named_twice`, said: `Another edit changes the ${value.k} ${value.of.picture.id} already: ask all of one ${value.k} in one edit.` });
+    else if (value.k === "chart" && asked.some((x) => x.k === "chart" && drawnTwice(x, value)))
+      refused.push({ edit, code: "chart_named_twice", said: `The chart ${value.of.picture.id} is drawn from the same figures as another that an edit changes, and shows what that does: ask all of them in one edit.` });
     else asked.push(value);
   }
   return { asked, refused };

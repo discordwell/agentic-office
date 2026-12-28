@@ -50,6 +50,9 @@ export const toldChanges = (changes: readonly SaidChange[]): WordChange[] =>
 /** The lines whose text says how their paragraphs look beside their styles; another such text of the same markup is a style's change. */
 const PARAGRAPHS: ReadonlySet<string> = new Set(["paragraph", "heading", "list_item", "row"]);
 
+/** A text without the numbers of its notes, which count on where a new one stands before them, as those of a list do. */
+const unnumbered = (text: string): string => text.replace(/\[\^(e?)\d+\]/gu, "[^$1]");
+
 /** Where the folder as written has each block a save wrote. */
 function placesOf(said: readonly ChangeLine[]): Map<AnchorId, LineAt> {
   const out = new Map<AnchorId, LineAt>();
@@ -165,7 +168,7 @@ export function changesOf({ before, after, entries, lineNow, receipts, contents,
       // A decision beside a line, or in its table, names it too where it leaves it as it was.
       const still =
         !moved.has(l) && !beside.has(l) && old !== undefined && now !== null && !revisions.has(l) &&
-        (old.text === l.text || (PARAGRAPHS.has(l.kind) && unlooked(old) === unlooked(l))) && sameMarkup(before, old, after, l);
+        (old.text === l.text || (PARAGRAPHS.has(l.kind) && unnumbered(unlooked(old)) === unnumbered(unlooked(l)))) && sameMarkup(before, old, after, l);
       const own: SaidChange[] =
         t === undefined || still || decisions.some((d) => edit === undefined || edit === d.edit)
           ? []

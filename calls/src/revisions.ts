@@ -194,7 +194,8 @@ export function sameMarkup(before: Layout, was: Laid, after: Layout, now: Laid):
     if (n === undefined || l.el < 0) return null;
     const last = n.t.pair[l.el] ?? l.el;
     const row = l.kind === "table" ? n.name.findIndex((name, i) => i > l.el && i < last && name === "w:tr") : -1;
-    return n.t.source.slice(n.t.start[l.el], n.t.start[row < 0 ? last : row]);
+    // A note before this one gives it another id, as it does another number, and it is the same.
+    return n.t.source.slice(n.t.start[l.el], n.t.start[row < 0 ? last : row]).replace(/(<(?:\w+:)?(?:foot|end)noteReference\b[^>]*?) (?:\w+:)?id="\d+"/gu, "$1");
   };
   const old = markup(before.doc, was);
   return old !== null && old === markup(after.doc, now);

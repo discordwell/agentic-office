@@ -21,6 +21,50 @@ export interface BlockMove {
 const same = (a: Area, b: Area): boolean =>
   a.top === b.top && a.left === b.left && a.bottom === b.bottom && a.right === b.right;
 
+/** The range of a table after the write: that of the block it was over, where the write moved that. */
+const rangeAfter = (sheet: SheetModel, range: Area, moves: readonly BlockMove[]): Area =>
+  moves.find((m) => m.sheet === sheet.name && same(m.from, range))?.to ?? range;
+
+/** A table's head that a write leaves empty, and the words Excel gives such a one. */
+interface HeadCell {
+  readonly sheet: SheetModel;
+  readonly row: number;
+  readonly col: number;
+  readonly name: string;
+}
+
+/**
+ * The heads that the write empties, as where a series goes and its column stays in the table; or why a table cannot have
+ * the heads it is given: no two of a table's are alike but for case, and none is empty.
+ */
+export function headCells(model: WorkbookModel, given: ReadonlyMap<string, string | number | null>, moves: readonly BlockMove[]): HeadCell[] | string {
+  const out: HeadCell[] = [];
+  for (const sheet of model.sheets)
+    for (const table of sheet.tables) {
+      if (!table.header) continue;
+      const { top: row, left, right } = rangeAfter(sheet, table.range, moves);
+      const heads = Array.from({ length: right - left + 1 }, (_, k) => {
+        const key = `${sheet.name}|${row}|${left + k}`;
+        const v = given.has(key) ? given.get(key) : cellPoint(sheet.cells.get(row, left + k));
+        return { col: left + k, given: given.has(key), text: String(v ?? ""), empty: v === null || v === undefined };
+      });
+      if (heads.some((h) => h.given && h.text === "" && !h.empty)) return "a table there heads each column with a name, and one here is empty";
+      const alike = heads.find((h, k) => h.text !== "" && heads.some((x, j) => j < k && (h.given || x.given) && x.text.toLowerCase() === h.text.toLowerCase()));
+      if (alike !== undefined) {
+        const said = heads.filter((h) => h.text.toLowerCase() === alike.text.toLowerCase()).map((h) => `"${h.text}"`);
+        return `a table there heads each column with a name of its own, whatever the capitals, and ${said.join(" and ")} are one`;
+      }
+      const names = new Set(heads.map((h) => h.text.toLowerCase()));
+      for (const h of heads.filter((x) => x.given && x.empty)) {
+        let n = h.col - left + 1;
+        while (names.has(`column${n}`)) n++;
+        names.add(`column${n}`);
+        out.push({ sheet, row, col: h.col, name: `Column${n}` });
+      }
+    }
+  return out;
+}
+
 /** The header texts of a table over `range`, each unique, a cell the write gave first. */
 function headerNames(
   sheet: SheetModel,
@@ -58,13 +102,12 @@ export function tableEdits(
   const out: PartEdit[] = [];
   for (const sheet of model.sheets)
     for (const table of sheet.tables) {
-      const move = moves.find((m) => m.sheet === sheet.name && same(m.from, table.range));
-      const range: Area = move?.to ?? table.range;
+      const range = rangeAfter(sheet, table.range, moves);
       const names = table.header
         ? headerNames(sheet, range, given)
         : table.columns.map((c) => c.name);
       const unchanged =
-        move === undefined &&
+        same(range, table.range) &&
         names.length === table.columns.length &&
         names.every((n, i) => n === table.columns[i]?.name);
       if (unchanged) continue;

@@ -343,8 +343,11 @@ await change(file, [
 `title`, `categories` and `series` each take the place of what the chart had, on the page and in the workbook that "Edit
 Data" opens in Word, and what is left out stays. `series` is every series the chart then draws. One keeps its look by its
 name, or under a new name by its place, and one more takes the look of the one before it, in the next colour. `title: null` takes the title off.
-The points of a scatter have an `x` each and no categories. Where a chart's workbook is not in the file, the page alone
-changes and a note, `chart_no_workbook`, says so. `readOnly` says why a chart takes no other figures, as a waterfall.
+What is drawn at one category alone, as a column in a colour of its own or a label, goes with the category by its name; a
+note says what stays: words that somebody typed (`chart_labels_left`), or error bars and trend lines, which go by place
+(`chart_by_place`). The points of a scatter have an `x` each and no categories. Where a chart's workbook is not in the
+file, the page alone changes and a note, `chart_no_workbook`, says so. `readOnly` says why a chart takes no other figures,
+as a waterfall.
 
 `facts.sections` says of each section its paper, margins, columns and page numbers, and which headers and footers its
 pages show. An edit names a section by its place, from 1:
@@ -394,6 +397,19 @@ heading's number, its words and a link, and no page number, which only a program
 on opening whether to update the fields and then fills them in, as F9 in the list does. The note `pages_unknown` says
 so. A list that the file has is not made twice. One that no longer shows what it lists is named by a note,
 `contents_left`; `onlyAsked: false` brings it up to date with the edits of a call.
+
+A footnote or an endnote, the first of a file too, is an edit of its own. Its mark goes after the words `on` of the line,
+as the other edits leave them, or after all its words, and Word's numbers count on from it:
+
+```js
+await change(file, [
+  { footnote: line, on: "a day", text: "In *winter*, two." },
+  { endnote: line, text: "Agreed in May." }, // a line of text a paragraph
+], { author: "Ann Teal" });
+```
+
+The words of a note have a line among the file's, "[^1]: In *winter*, two.", and are changed there as any others. A note
+goes when its mark is left out of the line it stands on.
 
 An edit that cannot be made refuses the whole call, and the answer says which edit, with a code and a sentence. With
 `allOrNothing: false` the others are written. With `onlyAsked: false` a call also does what `ao save` does for an agent
