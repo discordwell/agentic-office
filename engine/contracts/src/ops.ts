@@ -36,6 +36,13 @@ import type {
   SetControl,
   SetCustomXml,
   SetAlt,
+  NewCaption,
+  NewContents,
+  NewPicture,
+  SetPicture,
+  MakeStyle,
+  ChartFigures,
+  SetChart,
   SetCheck,
   SetBox,
   SetEquation,
@@ -56,6 +63,7 @@ import {
   AnchorIdSchema,
   CommentKeySchema,
   DraftRevSchema,
+  FileIdSchema,
   opt,
   OpIdSchema,
   RevisionKeySchema,
@@ -161,6 +169,18 @@ const RowHeightSchema: Schema<RowHeight> = z.strictObject({
   points: z.number().positive().max(1584),
   rule: z.enum(["exact", "atLeast"]),
 });
+const NewPictureSchema: Schema<NewPicture> = z.strictObject({
+  image: FileIdSchema,
+  svg: opt(FileIdSchema),
+  alt: z.string(),
+  width: opt(z.number().positive().max(1584)),
+});
+const NewContentsSchema: Schema<NewContents> = z.union([
+  z.strictObject({ levels: z.number().int().min(1).max(9) }),
+  z.strictObject({ captions: z.string().min(1) }),
+]);
+/** A caption's label: words with no mark that a field's code reads as its own. */
+const NewCaptionSchema: Schema<NewCaption> = z.strictObject({ label: opt(z.string().regex(/^[^"\\⟦⟧\s]+(?: [^"\\⟦⟧\s]+)*$/u)) });
 export const NewBlockSchema: Schema<NewBlock> = z.strictObject({
   text: opt(z.string()),
   fields: opt(z.array(FIELD_TOKEN)),
@@ -209,6 +229,9 @@ export const NewBlockSchema: Schema<NewBlock> = z.strictObject({
       setup: opt(PageLayoutSchema),
     }),
   ),
+  picture: opt(NewPictureSchema),
+  contents: opt(NewContentsSchema),
+  caption: opt(NewCaptionSchema),
 });
 export const InsertBlocksSchema: Schema<InsertBlocks> = z.strictObject({
   op: z.literal("insert_blocks"),
@@ -350,6 +373,29 @@ export const SetAltSchema: Schema<SetAlt> = z.strictObject({
   picture: z.number().int().min(1),
   text: z.string(),
 });
+export const SetPictureSchema: Schema<SetPicture> = z.strictObject({
+  op: z.literal("set_picture"),
+  anchor: AnchorIdSchema,
+  picture: z.number().int().min(1),
+  width: opt(z.number().positive().max(1584)),
+  height: opt(z.number().positive().max(1584)),
+  image: opt(FileIdSchema),
+  svg: opt(FileIdSchema),
+});
+const POINTS = z.array(z.number().nullable());
+const ChartFiguresSchema: Schema<ChartFigures> = z.strictObject({
+  name: z.string(),
+  values: POINTS,
+  x: opt(POINTS),
+});
+export const SetChartSchema: Schema<SetChart> = z.strictObject({
+  op: z.literal("set_chart"),
+  anchor: AnchorIdSchema,
+  picture: z.number().int().min(1),
+  title: opt(z.string().nullable()),
+  categories: opt(z.array(z.string())),
+  series: opt(z.array(ChartFiguresSchema)),
+});
 export const SetEquationSchema: Schema<SetEquation> = z.strictObject({
   op: z.literal("set_equation"),
   anchor: AnchorIdSchema,
@@ -402,6 +448,11 @@ export const SetStyleSchema: Schema<SetStyle> = z.strictObject({
   anchor: AnchorIdSchema,
   style: z.string().min(1),
   clear: opt(z.boolean()),
+});
+export const MakeStyleSchema: Schema<MakeStyle> = z.strictObject({
+  op: z.literal("make_style"),
+  name: z.string().min(1).max(253),
+  like: z.string().min(1),
 });
 export const SetListSchema: Schema<SetList> = z.strictObject({
   op: z.literal("set_list"),
@@ -475,7 +526,7 @@ export const SetParagraphSchema: Schema<SetParagraph> = z.strictObject({
     }),
   ),
   size: opt(z.number().min(1).max(1638)),
-  color: opt(HexColorSchema),
+  color: opt(z.string().regex(/^(?:[0-9A-Fa-f]{6}|auto)$/u)),
   bold: opt(z.boolean()),
   italic: opt(z.boolean()),
   language: opt(z.string().regex(WRITTEN_TAGS).nullable()),
@@ -572,6 +623,7 @@ export const DocOpSchema: Schema<DocOp> = z.union([
   DeleteCommentSchema,
   RewordCommentSchema,
   SetStyleSchema,
+  MakeStyleSchema,
   SetListSchema,
   FormatRunsSchema,
   SetParagraphSchema,
@@ -586,6 +638,8 @@ export const DocOpSchema: Schema<DocOp> = z.union([
   SetCustomXmlSchema,
   SetCheckSchema,
   SetAltSchema,
+  SetPictureSchema,
+  SetChartSchema,
   SetEquationSchema,
   SetRefSchema,
   SetBoxSchema,
@@ -605,6 +659,7 @@ export const DOC_OP_KINDS: readonly [DocOp["op"], ...DocOp["op"][]] = [
   "delete_comment",
   "reword_comment",
   "set_style",
+  "make_style",
   "set_list",
   "format_runs",
   "set_paragraph",
@@ -619,6 +674,8 @@ export const DOC_OP_KINDS: readonly [DocOp["op"], ...DocOp["op"][]] = [
   "set_custom_xml",
   "set_check",
   "set_alt",
+  "set_picture",
+  "set_chart",
   "set_equation",
   "set_ref",
   "set_box",

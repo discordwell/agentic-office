@@ -71,3 +71,22 @@ test("half a move, a cell put in and a table's old grid are decided with the res
   expect(partOf(made.file)).not.toMatch(/Change|cellIns|moveFrom|moveTo/u);
   expect(made.left).toEqual([]);
 });
+
+test("changes that all have one id, as some programs write them, are counted and decided one by one", async () => {
+  const by = 'w:id="0" w:author="Tove Berg" w:date="2027-03-02T09:00:00Z"';
+  const gone = (text: string): string => `<w:del ${by}><w:r><w:delText xml:space="preserve">${text}</w:delText></w:r></w:del>`;
+  const made = await copied(word(para(run("One ") + gone("two ") + `<w:ins ${by}>${run("three")}</w:ins>`) + para(run("Four") + gone(" five"))));
+  expect(await texts(made.file)).toEqual(["One three", "Four"]);
+  expect(made.took).toMatchObject([{ kind: "tracked", count: 3 }]);
+});
+
+test("a row that is marked as not hidden stays, and a hidden note, box and its copy for old programs go", async () => {
+  const rows = table([["Boat"], ["Gig 4"]]).replaceAll("<w:tr>", '<w:tr><w:trPr><w:hidden w:val="false"/></w:trPr>');
+  const inner = `<w:txbxContent>${para(run("Seen ") + hidden("SECRET"))}</w:txbxContent>`;
+  const box = `<w:r><mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"><mc:Choice Requires="wps"><w:drawing><wps:txbx xmlns:wps="http://schemas.microsoft.com/office/word/2010/wordprocessingShape">${inner}</wps:txbx></w:drawing></mc:Choice><mc:Fallback><w:pict>${inner}</w:pict></mc:Fallback></mc:AlternateContent></w:r>`;
+  const note = '<w:r><w:rPr><w:vanish/></w:rPr><w:footnoteReference w:id="1"/></w:r>';
+  const made = await copied(word(rows + para(run("Fees") + note + box), { footnotes: { 1: "SECRET too" } }));
+  expect((await texts(made.file)).filter((t) => t.startsWith("|"))).toEqual(["| Boat |", "| Gig 4 |"]);
+  expect(partOf(made.file) + partOf(made.file, "/word/footnotes.xml")).not.toContain("SECRET");
+  expect(made.took.map((h) => (h.kind === "hidden" ? h.text : h.kind)).toSorted()).toEqual(["SECRET", "SECRET too"]);
+});

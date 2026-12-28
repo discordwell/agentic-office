@@ -72,7 +72,7 @@ function struck(s: ConstructState, w: W, rPr: string, text: string): string {
   return `${openRevision(w, "del", ids, ctx.stamp)}${run}${closeRevision(w, "del")}`;
 }
 
-export function placeholderGone(n: Named, props: ControlProps): XmlSplice[] {
+function placeholderGone(n: Named, props: ControlProps): XmlSplice[] {
   return props.showing < 0 ? [] : [{ ...elementRange(n.t, props.showing), text: "" }];
 }
 
@@ -116,7 +116,7 @@ export function fullDate(n: Named, props: ControlProps, full: string | null): Xm
 }
 
 /** The value a list last had chosen, where the control keeps it (w:lastValue): the one of the item now shown. */
-export function lastValue(n: Named, props: ControlProps, text: string): XmlSplice[] {
+function lastValue(n: Named, props: ControlProps, text: string): XmlSplice[] {
   const item = props.items.find((i) => i.display === text);
   const lists = props.pr < 0 ? [] : ["w:dropDownList", "w:comboBox"].map((x) => child(n, props.pr, x));
   const old = lists

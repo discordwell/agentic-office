@@ -30,7 +30,7 @@ export class MemoryDoor implements FileVersionDoor {
   readonly #versions: Version[];
 
   /** `name`: what the session calls the file, a name of its format. */
-  constructor({ id, open }: { readonly id: FileId; readonly open: OpenFile }, name: string) {
+  constructor({ id, open }: { readonly id: FileId; readonly open: Pick<OpenFile, "bytes" | "hash"> }, name: string) {
     this.#file = id;
     this.#name = name;
     this.#versions = [{ version: aoVersionOf(open.hash), bytes: open.bytes, hash: open.hash }];

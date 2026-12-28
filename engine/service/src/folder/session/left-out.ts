@@ -81,3 +81,12 @@ export const newNoteLines = (read: ReadDoc, rendered: FolderBase): AnchorId[] =>
   [...rendered.blocks].flatMap(([a, b]) =>
     b.at.file === NOTES_FILE && !read.doc.base.blocks.has(a) ? [a] : [],
   );
+
+/**
+ * The section breaks nobody wrote on, in a save with decisions: a break's line says how the section after it starts,
+ * which a decision of that section's page changes, or of another break after it.
+ */
+export const breaksBeside = (read: ReadDoc, receipts: AppliedDoc["receipts"]): readonly AnchorId[] =>
+  receipts.some((r) => r.asked.some((x) => x.kind === "review_revisions"))
+    ? [...read.untouched.blocks].filter((x) => read.doc.base.blocks.get(x)?.block.kind === "section_mark")
+    : [];

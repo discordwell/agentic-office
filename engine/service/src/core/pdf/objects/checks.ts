@@ -164,7 +164,7 @@ interface Pair {
   readonly form: FormOwn;
 }
 
-const isAnnot = (v: PdfValue): boolean => v.t === "dict" && keyOf(v, "Subtype") !== null && keyOf(v, "Rect") !== null;
+const isAnnot = (v: PdfValue): boolean => v.t === "dict" && keyOf(v, "Subtype") !== null && (keyOf(v, "Rect") !== null || nameOf(keyOf(v, "Subtype")) === "Popup");
 
 /** Why the object differs more than its family allows, or null. */
 function differs(
@@ -178,6 +178,8 @@ function differs(
   if (sameValue(before, after)) return null;
   // A mark that is changed as asked, or put back as another file has it, may have any key of it changed.
   if (why === "relay" && isAnnot(before) && isAnnot(after)) return null;
+  // One taken out is nothing, for whatever else of the file still names it.
+  if (why === "remove_note" && isAnnot(before) && after.t === "null") return null;
   if (before.t === "stream") return streamDiffers(p, ref, why, before, after);
   if (before.t === "dict" && after.t === "dict") {
     const extra = changedKeys(before.v, after.v).filter(

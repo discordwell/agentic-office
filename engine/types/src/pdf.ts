@@ -145,6 +145,8 @@ export type ListedPage =
 export interface BlankPage {
   readonly paper: HandoutPaper | null;
   readonly landscape: boolean | null;
+  /** Its width and height in points, in place of a paper. */
+  readonly size?: readonly [number, number];
 }
 /** A page a page list asks for: one there is, or a new blank one. */
 export type AskedPage = ListedPage | { readonly blank: BlankPage };

@@ -11,7 +11,7 @@ const bare = (text: string | null): string => (text ?? "").replace(/⟨[^⟩]*�
 const worded = (text: string | null): string => bare(text).replace(/^\s*(?:\[(?:[^\]\\]|\\.)*\] ?)?(?:#{1,9} |- )?/u, "").trim();
 
 /** What a move is written as: a decision, a comment and a page's setup beside it are changes of their own. */
-const WRITTEN: ReadonlySet<SaidChange["kind"]> = new Set(["added", "removed", "text", "format"]);
+const WRITTEN: ReadonlySet<SaidChange["kind"]> = new Set(["added", "removed", "text", "format", "moved"]);
 const numbers = (all: readonly (readonly number[])[]): number[] => [...new Set(all.flat())].sort((a, b) => a - b);
 
 export interface Moves {
@@ -32,10 +32,11 @@ export function movesTold(changes: readonly SaidChange[], m: Moves): SaidChange[
     for (const c of some) left.delete(c);
     return numbers(some.map((c) => c.revisions));
   };
-  const parts = (...kinds: readonly SaidChange["kind"][]): SaidChange[] => [...left].filter((c) => WRITTEN.has(c.kind) && kinds.includes(c.kind));
+  const parts = (...kinds: readonly SaidChange["kind"][]): SaidChange[] => [...left].filter((c) => c.comment === undefined && WRITTEN.has(c.kind) && kinds.includes(c.kind));
   const emptied = (c: SaidChange): boolean => c.kind === "removed" || (c.kind === "text" && worded(c.now) === "");
-  const passed: [Laid, number, Laid][] = [];
-  for (const [l, edit] of written.moved) {
+  const passed: [Laid, readonly number[], Laid][] = [];
+  for (const [l, edits] of written.moved) {
+    const [edit = 0] = edits;
     const now = nowOf.get(l);
     const blank = worded(l.text) === "";
     const come = now === undefined || worded(now.text) === "" ? cameAs(parts("added"), l, edit) : undefined;
@@ -44,7 +45,7 @@ export function movesTold(changes: readonly SaidChange[], m: Moves): SaidChange[
     if (now !== undefined && blank && come !== undefined && stood(m, l, now)) continue;
     if (come === undefined || head === undefined || (blank && now !== undefined)) {
       // Where it stands as it did, no save has moved it, and the call says that the edit changed nothing.
-      if (now !== undefined && (written.moved.size > 1 || !stood(m, l, now))) passed.push([l, edit, now]);
+      if (now !== undefined && (written.moved.size > 1 || !stood(m, l, now))) passed.push([l, edits, now]);
       continue;
     }
     const own = [l, ...before.lines.filter((x) => within(x, l))];
@@ -59,12 +60,12 @@ export function movesTold(changes: readonly SaidChange[], m: Moves): SaidChange[
         if (k === 0 || y === undefined || bare(x.text) === bare(y.text)) continue;
         told.push(reworded(x, y, came.find((c) => c.line === y.line)?.revisions ?? [], written));
       }
-    told.push(movedTo(l, head, after, edit, take([...came, ...gone])));
+    told.push(movedTo(l, head, after, edits, take([...came, ...gone])));
     // Its comments go with it, which is no change of theirs.
     for (const c of left) if (c.comment !== undefined && c.kind === "moved" && c.followed === true && c.line === head.line) left.delete(c);
   }
-  for (const [l, edit, now] of passed) {
-    const some: SaidChange[] = parts("text", "format").filter((c) => c.line === now.line);
+  for (const [l, edits, now] of passed) {
+    const some: SaidChange[] = parts("text", "format", "moved").filter((c) => c.line === now.line);
     for (const g of parts("removed", "text").filter(emptied)) {
       const old = before.lines.find((x) => x.line === g.oldLine);
       if (old === undefined || written.removed.has(old) || written.moved.has(old)) continue;
@@ -75,7 +76,7 @@ export function movesTold(changes: readonly SaidChange[], m: Moves): SaidChange[
       some.push(g, come);
       if (by !== undefined) told.push(reworded(old, there, numbers([g.revisions, come.revisions]), written));
     }
-    told.push(movedTo(l, now, after, edit, take(some)));
+    told.push(movedTo(l, now, after, edits, take(some)));
   }
   return inOrder([...left], withFollowed(told, [...left], m), after);
 }
@@ -122,12 +123,13 @@ function reworded(old: Laid, now: Laid, revisions: readonly number[], { named }:
   return { kind: "text", ...placed(now, old), was: old.text, now: now.text, revisions, ...(edit === undefined ? { followed: true as const } : { edit }) };
 }
 
-const movedTo = (l: Laid, now: Laid, after: Layout, edit: number, revisions: number[]): SaidChange => ({
+const movedTo = (l: Laid, now: Laid, after: Layout, edits: readonly number[], revisions: number[]): SaidChange => ({
   kind: "moved",
   ...placed(now, l),
   after: lineBefore(after, now),
   was: l.text,
   now: now.text,
   revisions,
-  edit,
+  edit: edits[0] ?? 0,
+  ...(edits.length < 2 ? {} : { edits: [...edits].sort((a, b) => a - b) }),
 });

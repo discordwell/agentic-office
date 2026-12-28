@@ -47,8 +47,8 @@ export function heldBreak(
 
 /** Whether a last new block leaves the break to a paragraph of its own: one that shows no words, or a break itself. */
 export const showsAlone = (
-  b: { readonly text: string; readonly section?: unknown } | undefined,
-): boolean => b === undefined || b.section !== undefined || b.text === "";
+  b: { readonly text: string; readonly section?: unknown; readonly alone?: true } | undefined,
+): boolean => b === undefined || b.section !== undefined || b.text === "" || b.alone === true;
 
 type Placed = Extract<Plan, { readonly k: "insert" | "table" | "tablemove" }>;
 const isPlaced = (p: Plan): p is Placed =>

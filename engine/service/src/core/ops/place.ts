@@ -21,8 +21,8 @@ export interface Place {
   readonly top?: StoryScope;
 }
 /** What an effect says of it (OpEffect.inserted). */
-export const placeSaid = ({ into, top }: Place): { readonly firstIn?: AnchorId; readonly topOf?: StoryScope } =>
-  into !== null ? { firstIn: into } : top === undefined ? {} : { topOf: top };
+export const placeSaid = ({ into, top }: Place): { readonly firstIn?: AnchorId; readonly story?: StoryScope } =>
+  into !== null ? { firstIn: into } : top === undefined ? {} : { story: top };
 
 /**
  * Where a new block placed before `t` goes: after the block before it in its container, first in its cell when it

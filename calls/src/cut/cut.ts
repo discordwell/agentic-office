@@ -1,7 +1,6 @@
 // cut: some lines of a Word file as a small one, whole, with where each of them stands in the long one.
-import { cutDocument, type CutPlace } from "@agentic-office/service/core";
+import { cutDocument } from "@agentic-office/service/core";
 import { openedFile } from "../file.ts";
-import type { Laid, Layout } from "../layout.ts";
 import { linesOf } from "../session.ts";
 import type { Cut, Note, Place, Refusal, Refused } from "../types.ts";
 
@@ -22,32 +21,18 @@ export async function cut(file: Uint8Array, lines: readonly string[]): Promise<C
   if (unknown.length > 0) return { ok: false, refused: unknown };
   const made = cutDocument(doc, lines.flatMap((name) => byName.get(name) ?? []));
   if (!made.ok) return refuse({ edit: null, code: "check_failed", said: `The lines do not make a file that opens: ${made.refusal.detail}. That is a fault of ao and not of the lines.` });
-  const { bytes, places, lists, notesApart } = made;
+  const { bytes, places, lists, sections, notesApart } = made;
   const notes: Note[] = notesApart ? [{ code: "note_numbers", line: null, said: "Notes stand between two that the cut has, so those after the first of them have other numbers in it." }] : [];
-  const starts = startsOf(layout);
   return {
     ok: true,
     format: "word",
     file: bytes,
-    places: { of: open.hash, blocks: places.flatMap((p) => placeOf(p, starts)), lists: lists.map((l) => ({ list: l.numId, of: l.from })) },
+    places: {
+      of: open.hash,
+      blocks: places.map(({ part, at, cutAt, count }): Place => ({ partName: part, at, cutAt, count })),
+      lists: lists.map((l) => ({ list: l.numId, of: l.from })),
+      sections,
+    },
     notes,
   };
-}
-
-/** The lines of each part by the number of their paragraph, the first of each. */
-function startsOf({ lines }: Layout): (partName: string, at: number, count: number) => Laid | undefined {
-  const by = new Map<string, Laid>();
-  for (const l of lines) if (!by.has(`${l.partName} ${l.at}`)) by.set(`${l.partName} ${l.at}`, l);
-  return (partName, at, count) => {
-    for (let k = at; k < at + Math.max(1, count); k++) {
-      const l = by.get(`${partName} ${k}`);
-      if (l !== undefined) return l;
-    }
-    return undefined;
-  };
-}
-
-function placeOf({ part, at, cutAt, count }: CutPlace, lineAt: ReturnType<typeof startsOf>): Place[] {
-  const line = lineAt(part, at, count);
-  return line === undefined ? [] : [{ line: line.line, partName: part, at, cutAt, count }];
 }

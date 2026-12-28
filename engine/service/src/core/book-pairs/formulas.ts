@@ -107,7 +107,7 @@ function ledTo(p: Prefix | null, host: SheetKey, names: SheetNames): { book: str
 }
 
 /** The lines `a` to `b` of the older sheet as an area is written, where they stand now: from the first that is left to the last. */
-function linesNow(map: AxisMap, a: number, b: number): readonly [number, number] | null {
+export function linesNow(map: AxisMap, a: number, b: number): readonly [number, number] | null {
   let [p, q] = [a, b];
   while (p <= q && map.place(p) === null) p++;
   while (q >= p && map.place(q) === null) q--;
@@ -115,19 +115,39 @@ function linesNow(map: AxisMap, a: number, b: number): readonly [number, number]
   return p > q || x === null || y === null ? null : [x, y];
 }
 
-/** How a reference to one line of a list that was sorted leads on: with the line, or to what stands in its place. */
-type Way = "cells" | "places";
+/**
+ * How a reference to one line of a list that was sorted leads on: with the line, or to what stands in its place. "ends": an
+ * area may have lost lines at one end and got some at the other, those that are gone or new there.
+ */
+type Way = "cells" | "places" | "ends";
 
 /** Whether an area's lines are those the older one read: one more or fewer at an end is a change of the area. */
 function sameLines(map: AxisMap, way: Way, max: number, a: readonly [Corner, Corner], b: readonly [Corner, Corner]): boolean {
   const [lo, hi] = [Math.min(a[0].n, a[1].n), Math.max(a[0].n, a[1].n)];
   const [x, y] = [Math.min(b[0].n, b[1].n), Math.max(b[0].n, b[1].n)];
   if (a[0].abs !== b[0].abs || a[1].abs !== b[1].abs) return false;
-  if (map.same) return lo === x && hi === y;
+  if (map.same && lo === x && hi === y) return true;
   if (lo === hi) return x === y && (way === "cells" ? map.to(lo) : map.place(lo)) === x;
   if (lo === 1 && hi === max) return x === 1 && y === max;
-  const is = linesNow(map, lo, hi);
-  return is !== null && is[0] === x && is[1] === y;
+  // One that was written on a blank line is new there too, and one that was emptied is gone.
+  const ways = (m: AxisMap, first: number, last: number) => [linesNow(m, first, last), linesNow(m, ...filledEnds(m, first, last))];
+  const is = ways(map, lo, hi);
+  if (way !== "ends") return is.some((w) => w !== null && w[0] === x && w[1] === y);
+  const was = ways(map.inverse(), x, y);
+  // The last line both have may be the same though the list lost some there and got others.
+  const meets = (end: 0 | 1, now: number, old: number): boolean =>
+    is.some((w) => w?.[end] === now) || was.some((w) => w?.[end] === old) || is.some((w) => w !== null && was.some((v) => v !== null && map.place(v[end]) === w[end]));
+  return meets(0, x, lo) && meets(1, y, hi);
+}
+
+/** The lines without those at the ends that hold something here and stand blank there. */
+function filledEnds(map: AxisMap, first: number, last: number): readonly [number, number] {
+  const other = map.inverse();
+  const isEmptied = (n: number): boolean => { const to = map.to(n); return to !== null && !map.isBlank(n) && other.isBlank(to); };
+  let [p, q] = [first, last];
+  while (p < q && isEmptied(p)) p++;
+  while (q > p && isEmptied(q)) q--;
+  return [p, q];
 }
 
 function sameTarget(map: SheetMap, way: Way, a: Target, b: Target): boolean {
@@ -188,7 +208,8 @@ export class FormulaReader {
   /** Of the formula `stored` on an older sheet and `now` on a newer one, wherever what it reads went. */
   sameness(stored: string, on: SheetKey, now: string, onNow: SheetKey): Sameness {
     const [there, back] = [this.#there.same(stored, on, now, onNow), this.#back.same(now, onNow, stored, on)];
-    return there && back ? "same" : back ? "longer" : there ? "shorter" : "other";
+    if (there || back) return there && back ? "same" : back ? "longer" : "shorter";
+    return this.#there.same(stored, on, now, onNow, ["ends"]) ? "longer" : "other";
   }
 }
 
@@ -201,12 +222,12 @@ class OneWay {
     this.#names = [namesOf(maps.old), namesOf(maps.now)];
   }
 
-  same(stored: string, on: SheetKey, now: string, onNow: SheetKey): boolean {
+  same(stored: string, on: SheetKey, now: string, onNow: SheetKey, ways: readonly Way[] = ["cells", "places"]): boolean {
     const [x, y] = [tokenizeFormula(stored), tokenizeFormula(now)];
     if (!x.ok || !y.ok) return plain(stored) === plain(now);
     const [a, b] = [atomsOf(x.tokens, on, this.#names[0]), atomsOf(y.tokens, onNow, this.#names[1])];
     if (a.length !== b.length) return false;
-    return (["cells", "places"] as const).some((way) => a.every((p, k) => this.#sameAtom(p, b[k], way)));
+    return ways.some((way) => a.every((p, k) => this.#sameAtom(p, b[k], way)));
   }
 
   #sameAtom(a: Atom, b: Atom | undefined, way: Way): boolean {

@@ -213,7 +213,8 @@ function runsWith(
  * paragraph's mark unmarked, with its own properties recorded (endProps), and the writer marks the old paragraph's
  * mark inserted instead: Word cannot reject an inserted mark that ends a cell or a story, so a new last paragraph is
  * written as the old one split. A paragraph's `copies` are fields its text names by their tokens
- * (ops/field-copy.ts). `moves`: the name of the move a paragraph is the new place of (moves.ts).
+ * (ops/field-copy.ts). `moves`: the name of the move a paragraph is the new place of (moves.ts). `markups`: a
+ * paragraph's runs, written already.
  */
 export function newParagraphs(
   n: Named,
@@ -226,6 +227,7 @@ export function newParagraphs(
   marked: readonly (NewRuns | undefined)[] = [],
   copies: readonly (ReadonlyMap<string, FieldCopy> | undefined)[] = [],
   moves: readonly (string | undefined)[] = [],
+  markups: readonly (string | undefined)[] = [],
 ): string {
   const w = wAt(n.t, at);
   return texts
@@ -247,12 +249,13 @@ export function newParagraphs(
       const plain = withFormat(w, props.run, {});
       const rPr = plain === "" ? "" : `<${w.el("rPr")}>${plain}</${w.el("rPr")}>`;
       const cleared = typeof like === "number" ? props.run.filter((x) => KEPT_OF_RUN.has(x.name)) : [];
-      const mine = marked[k] ?? [{ text, format: null }];
+      const markup = markups[k];
+      const mine = marked[k] ?? (markup === undefined ? [{ text, format: null }] : []);
       const changed = (words: string): string =>
         `${openRevision(w, tag, ids, stamp)}${words}${closeRevision(w, tag)}`;
       const own = typeof mine === "string";
       const moved =
-        own && typeof like === "number" ? ownRuns(n, like, changed, mine === "marked") : null;
+        own && typeof like === "number" ? withNewIds(ownRuns(n, like, changed, mine === "marked"), ids) : null;
       const runs = (own ? [] : mine).map((piece) => {
         const write = (props: string): string =>
           withCopies(
@@ -265,7 +268,7 @@ export function newParagraphs(
         const inner = withFormat(w, piece.format.clear === true ? cleared : props.under, piece.format);
         return write(inner === "" ? "" : `<${w.el("rPr")}>${inner}</${w.el("rPr")}>`);
       });
-      const run = text === "" ? "" : (moved ?? changed(runs.join("")));
+      const run = text === "" && markup === undefined ? "" : (moved ?? changed(markup ?? runs.join("")));
       const range = move === undefined ? 0 : ids.unrecorded();
       const edge = (e: "Start" | "End"): string =>
         move === undefined ? "" : moveRange(w, "To", e, range, move, stamp);
@@ -276,6 +279,10 @@ export function newParagraphs(
     })
     .join("");
 }
+
+/** Markup copied from the file, each drawing in it under an id of its own: the one it is copied from has its. */
+const withNewIds = (xml: string, ids: RevisionIds): string =>
+  xml.replace(/(<(?:[\w.-]+:)?docPr\b[^>]*?\sid=)(["'])[^"']*\2/gu, (_, open: string, q: string) => `${open}${q}${ids.unrecorded()}${q}`);
 
 /** True when paragraph p ends its container: no w:p follows it there. */
 export function endsContainer(n: Named, p: number): boolean {

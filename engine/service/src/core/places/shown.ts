@@ -52,7 +52,7 @@ function patternsOf(p: Place): Patterns {
 function plain(p: Place, v: string | number | { readonly date: string }, use: Usage): Shown | string {
   const { date, lid, number } = patternsOf(p);
   if (typeof v === "string") return { text: v, full: null };
-  if (typeof v === "number") return { text: number === null || number === "" ? plainNumber(v, use.lid) : pictured(v, number, use.lid), full: null };
+  if (typeof v === "number") return { text: number === null || number === "" ? plainNumber(v, use.lid) : pictured(v, number), full: null };
   // A day with its time shows it where the place's pattern leaves it to the language.
   const usual = v.date.includes("T") ? `${use.format} HH:mm` : use.format;
   const day = shownDate(v.date, date === null || date === "" ? usual : date, lid ?? use.lid);
@@ -74,15 +74,15 @@ export const isTick = (p: Place): boolean => (p.k === "control" && p.props.kind 
 
 export function shownIn(p: Place, v: PlaceValue, use: Usage): ValueRead {
   const name = p.names[0] ?? p.mark;
-  if (!isValue(v)) return no("wrong_kind", `"${name}" was given something that is no value: words, a number, true or false, null, or a day as { date: "2027-04-03" }.`);
-  if (isTick(p)) return typeof v === "boolean" ? as(v ? "1" : "0") : no("wrong_kind", `"${name}" is a box to tick: give true or false.`);
-  if (typeof v === "boolean") return no("wrong_kind", `"${name}" takes words, and true or false is for a box to tick: give the words it is to show.`);
-  if (p.k === "control" && p.section) return no("wrong_kind", `"${name}" is a section that repeats: give a list, an object for each of its items.`);
+  if (!isValue(v)) return no("value_unread", `"${name}" was given something that is no value: words, a number, true or false, null, or a day as { date: "2027-04-03" }.`);
+  if (isTick(p)) return typeof v === "boolean" ? as(v ? "1" : "0") : no("value_unread", `"${name}" is a box to tick: give true or false.`);
+  if (typeof v === "boolean") return no("value_unread", `"${name}" takes words, and true or false is for a box to tick: give the words it is to show.`);
+  if (p.k === "control" && p.section) return no("value_unread", `"${name}" is a section that repeats: give a list, an object for each of its items.`);
   if (v === null || v === "") return as("");
   const shown = plain(p, v, use);
-  if (typeof shown === "string") return no("not_a_date", `"${isDate(v) ? v.date : ""}" for "${name}" is no day: write it as { date: "2027-04-03" }.`);
+  if (typeof shown === "string") return no("date_unread", `"${isDate(v) ? v.date : ""}" for "${name}" is no day: write it as { date: "2027-04-03" }.`);
   const choice = chosen(p, shown.text);
-  if (choice === null) return no("not_a_choice", `"${shown.text}" is no choice of "${name}". It has: ${quoted(entriesOf(p))}.`);
+  if (choice === null) return no("choice_unknown", `"${shown.text}" is no choice of "${name}". It has: ${quoted(entriesOf(p))}.`);
   if (p.k === "older" && p.form?.k === "text" && p.form.max !== null && [...shown.text].length > p.form.max)
     return no("too_long", `"${name}" takes at most ${p.form.max} characters, and "${shown.text}" has ${[...shown.text].length}.`);
   if (p.k === "merge") return { ok: true, shown: merged(p.code, shown.text, typeof v === "number" ? v : null, use) };

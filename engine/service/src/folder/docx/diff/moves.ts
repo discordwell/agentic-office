@@ -6,7 +6,7 @@ import type { AnchorId } from "@agentic-office/types";
 import type { Anchored, BaseEntry, BaseView } from "./base.ts";
 import { FACTS } from "./block.ts";
 import { lineText } from "./line.ts";
-import { goesAsIs, stoodOn, underIt, wayThere } from "./moved-as-is.ts";
+import { asItStands, goesAsIs, stoodOn, underIt, wayThere } from "./moved-as-is.ts";
 import { goesWhole } from "./moved-line.ts";
 import { heldByPending, heldByReject, type Unmoved } from "./moved-pending.ts";
 import { problem } from "./problems.ts";
@@ -227,10 +227,14 @@ export function checkSpine(view: BaseView, seq: Seq, out: Sink): void {
     const e = seq.entries[k];
     return e?.base != null && e.line.kind === "block" && heldByPending(view, seq, e, e.base) !== null;
   };
-  // One that goes as it stands gives way to one that no save moves.
-  const kept = spineOf(pairs, fixed, held);
-  const on = new Set(kept.map(([, k]) => k));
-  const spine = new Set((pairs.some(([, k]) => stays(k) && !on.has(k)) ? spineOf(pairs, stays, held) : kept).map(([, k]) => k));
+  const by = (rule: (k: number) => boolean): Set<number> => new Set(spineOf(pairs, rule, held).map(([, k]) => k));
+  const parts = (on: ReadonlySet<number>, rule: (k: number) => boolean): boolean => pairs.some(([, k]) => rule(k) && !on.has(k));
+  // The lines known to have moved go, unless one of them cannot; and one that goes as it stands gives way to one that no
+  // save moves.
+  const { went } = view;
+  let spine = by((k) => stays(k) || went?.has(seq.entries[k]?.base?.anchor as AnchorId) !== true);
+  if (went === undefined || went.size === 0 || parts(spine, (k) => fixed(k) && asItStands(view, seq, k) === null)) spine = by(fixed);
+  if (parts(spine, stays)) spine = by(stays);
   const tables = movedTables(view, seq, spine);
   seq.entries.forEach((e, k) => {
     if (e.base === null || e.refused || spine.has(k) || e.relocated !== undefined) return;
@@ -255,6 +259,8 @@ export function checkSpine(view: BaseView, seq: Seq, out: Sink): void {
       e.rowTo = spot;
       return;
     }
+    // Direct, a paragraph with a picture goes there as it stands, not as a copy.
+    if (view.tracked !== true && holdsObject(e.line) && goesAsIs(view, seq, k)) return;
     const no = unmoved(view, seq, k, e, b);
     if (no === null) {
       goes(seq, e, b, out);

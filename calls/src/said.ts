@@ -5,9 +5,11 @@ import type { FolderProblem } from "@agentic-office/contracts/folder";
 import { reasonLines } from "@agentic-office/contracts/results";
 import { problemText } from "@agentic-office/service/ao";
 import type { Laid } from "./layout.ts";
+import { chartKeptSaid } from "./objects/chart-asked.ts";
 import type { Refusal } from "./types.ts";
 
 const IN_A_CALL: readonly (readonly [RegExp, string])[] = [
+  [/\bA picture is not text, and a save cannot add one\b/gu, "A new picture goes in with { after, picture }, and one of the file is moved by taking its line out and putting the same text in after another"],
   [/ To keep its point, add it again on kept words, or say it in your reply\.?/gu, ""],
   [/,? and say in your reply that ((?:they|it) (?:are|is)|their link is) (\w+(?: off)? in Word)/gu, "; $1 $2"],
   [/,? (?:and|or) (?:tell the user|name it in notDone|say (?:so )?in your reply)\b[^:;.]*/gu, ""],
@@ -84,6 +86,12 @@ function reasonSaid(r: RefusalReason, lines: readonly Laid[]): string | null {
       const what = r.construct.startsWith("control") ? "a content control round whole paragraphs" : r.construct.startsWith("drawing") ? "a picture or a drawing" : "an object";
       return `It would take ${what} along (${r.anchor}), which no call takes out: leave that part of the document, or take the object out in Word first.`;
     }
+    case "chart_not_editable":
+      return chartKeptSaid(r);
+    case "protected_part":
+      return r.part === "restricted_editing"
+        ? "The file restricts editing, and a call writes no header or footer in such a file: its body and its pages can be changed, and the headers and footers once the restriction is taken off in Word."
+        : null;
     case "revision_not_found":
       return "The file gives this tracked change no id of its own, so a call cannot decide it: accept or reject it in Word.";
     case "stale_target":
@@ -108,7 +116,7 @@ export const reasonOf = (r: RefusalReason, lines: readonly Laid[]): Pick<Refusal
 /** Why the save refused an edit. `named`: the lines of the file that the edit names, or that go with them; `lines`: all. */
 export function problemSaid(p: FolderProblem, named: readonly Laid[], lines: readonly Laid[]): string {
   const pending = named.flatMap((l) => l.pending.map((x) => x.id));
-  if (p.reason?.code !== "overlaps_foreign_revision" || pending.length === 0)
+  if ((p.reason?.code !== "overlaps_foreign_revision" && !/ write ↳ accept /u.test(p.said)) || pending.length === 0)
     return (p.reason === null ? null : reasonSaid(p.reason, lines)) ?? sentence(problemText(p) ?? p.said);
   const [change, it] = pending.length === 1 ? ["a tracked change", "it"] : ["tracked changes", "each of them"];
   return `The words hold ${change} that nobody has decided yet (${pending.join(", ")}): \`accept\` or \`reject\` ${it} in a call before this one, or leave the line as it is.`;

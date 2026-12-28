@@ -54,12 +54,12 @@ function overlapping(a: Stretch, b: Stretch): boolean {
   return a.from < b.to && b.from < a.to;
 }
 
-/** The blocks a construct writes in: its words' block, or each slot's. Entries and properties are in no block. */
+/** The blocks a construct writes in: its words' block, or each slot's. Entries, properties and styles are in no block. */
 function constructTouches(p: ConstructPlan): AnchorId[] {
   if (p.k === "wrap" || p.k === "note" || p.k === "bookmark") return [p.words.target.anchor];
   if (p.k === "fill") return p.items.map((i) => i.target.anchor);
   if (p.k === "field") return p.filled.flatMap((f) => f.items.map((i) => i.target.anchor));
-  return p.k === "entry" || p.k === "properties" ? [] : [p.target.anchor];
+  return p.k === "entry" || p.k === "properties" || p.k === "style" ? [] : [p.target.anchor];
 }
 
 /** Every construct plan's kind: one left out would be resolved, and written by nothing. */
@@ -72,6 +72,9 @@ const CONSTRUCTS: { readonly [K in ConstructPlan["k"]]: true } = {
   entry: true,
   check: true,
   alt: true,
+  picture: true,
+  style: true,
+  chart: true,
   equation: true,
   ref: true,
   box: true,
@@ -215,19 +218,22 @@ function formatOverlap(plans: readonly Plan[]): RefusalReason | null {
   return null;
 }
 
+/** Whether an operation writes a list of the headings or captions, new or brought up to date. */
+const lists = ({ op }: Numbered): boolean => op.op === "update_toc" || (op.op === "insert_blocks" && op.blocks.some((b) => b.contents !== undefined));
+
 /**
- * Comment writes go in a call of their own: they place markers in runs a text edit would rewrite. So does a table of
- * contents' update, which reads the headings as the batches before it left them.
+ * Comment writes go in a call of their own: they place markers in runs a text edit would rewrite. So does a list of
+ * contents, new or updated, which reads the headings as the batches before it left them.
  */
 function mixed(ops: readonly Numbered[]): RefusalReason | null {
-  if (ops.length > 1 && ops.some((n) => n.op.op === "update_toc"))
+  if (ops.length > 1 && ops.some(lists))
     return {
       code: "invalid_input",
       issues: [
         {
           path: "ops",
-          problem: "update_toc beside other operations",
-          expected: "update_toc alone in its batch",
+          problem: "a list of contents beside other operations",
+          expected: "update_toc, or an insert of a list, alone in its batch",
           didYouMean: null,
         },
       ],
@@ -299,6 +305,9 @@ function resolveWrite(
     case "set_custom_xml":
     case "set_check":
     case "set_alt":
+    case "set_picture":
+    case "make_style":
+    case "set_chart":
     case "set_equation":
     case "set_ref":
     case "set_box":

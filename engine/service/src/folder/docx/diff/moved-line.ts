@@ -1,7 +1,7 @@
 // A line moved with its anchor: its paragraph itself goes to the new place, each word in the run it was in
 // (NewBlock.moved), and what the agent changed in the line, its words, look, style and marker, is written on it there,
-// as the edits of a line that stayed. A line whose paragraph holds an object other than a field that goes with it is
-// written as a new line instead.
+// as the edits of a line that stayed. A line whose paragraph holds an object other than a picture or a field that goes
+// with it is written as a new line instead.
 import type { InlineToken } from "@agentic-office/contracts";
 import type { FolderNote, FolderProblem } from "@agentic-office/contracts/folder";
 import { atomText, refShown } from "@agentic-office/contracts/marks";
@@ -14,11 +14,11 @@ import { lookChange } from "./looks.ts";
 import { computes, newTokens } from "./new-text.ts";
 import type { Entry } from "./seq.ts";
 
-/** Fields a moved paragraph takes along (core/revisions/write/own-runs.ts), by the token the line shows. */
-const MOVING = /^⟦field (?:REF|PAGEREF|NOTEREF|DOCPROPERTY|MERGEFIELD|DATE|SEQ)\b/u;
+/** What a moved paragraph takes along (core/revisions/write/own-runs.ts), by the token the line shows: fields, pictures. */
+const MOVING = /^⟦(?:field (?:REF|PAGEREF|NOTEREF|DOCPROPERTY|MERGEFIELD|DATE|SEQ)|picture)\b/u;
 
 /**
- * Whether two texts hold the same objects in the same order, each a field that goes with its paragraph, but for the
+ * Whether two texts hold the same objects in the same order, each one that goes with its paragraph, but for the
  * references that the line adds (new-refs.ts).
  */
 function sameFields(was: readonly InlineToken[], now: readonly InlineToken[]): boolean {
@@ -35,7 +35,7 @@ function sameFields(was: readonly InlineToken[], now: readonly InlineToken[]): b
 }
 
 /**
- * Whether the paragraph of `was` itself goes where its line is moved to: its line holds no object but fields that go
+ * Whether the paragraph of `was` itself goes where its line is moved to: its line holds no object but those that go
  * with it, and is no item but where it was one, of the kind the line shows. A line made an item picks its list at its
  * new place, as a new line.
  */

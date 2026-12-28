@@ -216,3 +216,31 @@ export function contentsBehind(before: OpenDocument, now: OpenDocument): string[
   const was = listed(before);
   return [...listed(now)].flatMap(([why, entries]) => (was.get(why) === entries ? [] : [why]));
 }
+
+/** A list of contents or captions that the changes to a file left behind. */
+export interface ContentsMissed {
+  /** The paragraph it starts in, by its token in the changed file. */
+  readonly at: number;
+  /** The captions it lists, "figure"; null for a list of headings. */
+  readonly captions: string | null;
+  /** Why no save brings it up to date; null where one does. */
+  readonly left: string | null;
+}
+
+/** The lists of `before` whose headings or captions read otherwise in `now`, or stand otherwise, and that do not show it. */
+export function contentsMissed(before: OpenDocument, now: OpenDocument): ContentsMissed[] {
+  const held = contentsHeld(before);
+  if (held.length === 0) return [];
+  const read = (all: readonly { readonly level: number | null; readonly words: string }[]): string =>
+    JSON.stringify(all.map((e) => [e.level, words(e.words)]));
+  const was = Map.groupBy(contentsOf(before, held), (x) => x.f.instr);
+  const nth = new Map<string, number>();
+  return contentsOf(now, held).flatMap(({ f, held: own, entries }) => {
+    const k = nth.get(f.instr) ?? 0;
+    nth.set(f.instr, k + 1);
+    const old = was.get(f.instr)?.[k];
+    const wants = read(entries);
+    if (old === undefined || wants === read(old.entries) || wants === read(f.entries)) return [];
+    return [{ at: f.paras[0]?.at ?? 0, captions: f.switches.captions, left: f.unsupported ?? own.off }];
+  });
+}

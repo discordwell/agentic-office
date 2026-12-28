@@ -40,10 +40,16 @@ export interface PageSetup extends PageLayout {
    */
   readonly pageNumbersFrom?: number | null;
 }
-/** A header or footer a section is given new: which, and whether for its first page or for every page. */
+/** A header or footer a section is given new: which, and for which of its pages. */
 export interface NewStory {
   readonly which: "header" | "footer";
-  readonly pages: "every" | "first";
+  /** "even" turns on Word's Different Odd & Even Pages, which is the whole document's. */
+  readonly pages: "every" | "first" | "even";
+  /**
+   * It starts as a copy of what those pages show now, empty where they show nothing, so that they show it still
+   * whatever else the operation gives the section or the one before it.
+   */
+  readonly copy?: true;
 }
 /** The page setup of the section that holds `anchor`: its break's section mark, or any block of it. */
 export interface SetSection extends PageSetup {

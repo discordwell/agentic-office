@@ -230,8 +230,23 @@ function compositeFont(doc: ObjectDoc, name: string, entry: PdfValue, font: PdfV
   };
 }
 
+/** Each file's fonts by reference and name: the pages of a long file name the same few, and to read one is to unpack its program. */
+const read = new WeakMap<ObjectDoc, Map<string, DrawFont | null>>();
+
 /** A font dictionary, as stored under `name` in a resources dictionary. */
 export function fontFrom(doc: ObjectDoc, name: string, entry: PdfValue | null): DrawFont | null {
+  if (entry?.t !== "ref") return fontOf(doc, name, entry);
+  const own = read.get(doc) ?? new Map<string, DrawFont | null>();
+  read.set(doc, own);
+  const key = `${entry.v} ${name}`;
+  const had = own.get(key);
+  if (had !== undefined) return had;
+  const font = fontOf(doc, name, entry);
+  own.set(key, font);
+  return font;
+}
+
+function fontOf(doc: ObjectDoc, name: string, entry: PdfValue | null): DrawFont | null {
   const font = resolve(doc, entry);
   if (entry === null || dictOf(font) === null || font === null) return null;
   return nameOf(at(doc, font, "Subtype")) === "Type0"

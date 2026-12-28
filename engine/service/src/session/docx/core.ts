@@ -29,6 +29,7 @@ import { verifyEffect } from "../../core/guard/index.ts";
 import { showsMarks } from "../../core/marks/index.ts";
 import { openPackage, reopenPackage, savePackage } from "../../core/opc/index.ts";
 import { applyNumbered } from "../../core/ops/index.ts";
+import { uprightPicture } from "../../core/pictures/upright.ts";
 import { viewOf } from "../../core/projection/index.ts";
 import { rebase, targetsOf } from "../../core/rebase/index.ts";
 import { applyGroups, liveGroups } from "../../core/replay/index.ts";
@@ -159,6 +160,23 @@ function withOps(view: WordView, reason: RefusalReason): RefusalReason {
   return { ...reason, ops };
 }
 
+/** The files the operations name as pictures, a photo's pixels upright, as Word draws them as they lie. */
+async function imagesOf(
+  ops: readonly DocOp[],
+  attachments: DocSessionDeps["attachments"],
+): Promise<ReadonlyMap<FileId, Uint8Array>> {
+  const out = new Map<FileId, Uint8Array>();
+  for (const op of ops) {
+    const named =
+      op.op === "set_picture" ? [op] : op.op === "insert_blocks" ? op.blocks.flatMap((b) => b.picture ?? []) : [];
+    for (const file of named.flatMap((p) => [p.image, p.svg])) {
+      const read = file === undefined || out.has(file) ? null : await attachments.read(file);
+      if (file !== undefined && read !== null) out.set(file, uprightPicture(read.bytes));
+    }
+  }
+  return out;
+}
+
 /** A stored map that fits the document, with an anchor for each cell; else null, as of one another ao kept outside. */
 function fitting(doc: OpenDocument, map: AnchorMap | undefined): AnchorMap | null {
   if (map === undefined) return null;
@@ -219,7 +237,8 @@ export function wordCore(deps: DocSessionDeps): WordCore {
       const numbered = b.ops.map((op, k) => ({ op, id: (ctx.firstOp + k) as OpId }));
       // Its new ids are above the turn's base's, which a decision earlier in the turn may have taken out of the draft.
       const floor = idFloor(view.base.doc.doc, ctx.floor);
-      const r = applyNumbered(view.state.doc, numbered, { ...ctx, floor });
+      const images = await imagesOf(b.ops, deps.attachments);
+      const r = applyNumbered(view.state.doc, numbered, { ...ctx, floor, images });
       if (!r.outcome.ok) {
         const reason = withOps(view, r.outcome.reason);
         return { ok: false, reason: withLine(view, reason, marks(view)), index: r.outcome.index };
@@ -245,7 +264,8 @@ export function wordCore(deps: DocSessionDeps): WordCore {
       const entries: ProposalEntry[] = view.entries.map((e) =>
         reverting.includes(e.op) ? { ...e, state: "reverted", revisions: [] } : e,
       );
-      const r = applyGroups(view.base.doc, liveGroups(entries), ctx);
+      const images = await imagesOf(entries.map((e) => e.source), deps.attachments);
+      const r = applyGroups(view.base.doc, liveGroups(entries), { ...ctx, images });
       if (!r.ok) return { ok: false, failed: r.failed };
       const reopened = reopenPackage(r.state.doc, deps.limits);
       const after = reopened.ok ? { doc: reopened.doc, anchors: r.state.anchors } : null;
@@ -269,7 +289,8 @@ export function wordCore(deps: DocSessionDeps): WordCore {
     },
     reverted: landRevert,
     async rebase(view, theirs, by, ctx) {
-      const out = rebase(theirs.doc, view.base.doc, view.entries, by, ctx);
+      const images = await imagesOf(view.entries.map((e) => e.source), deps.attachments);
+      const out = rebase(theirs.doc, view.base.doc, view.entries, by, { ...ctx, images });
       const changed = differences(
         byAnchor(shownStories(view.base.doc) ?? []),
         byAnchor(shownStories(theirs.doc) ?? []),

@@ -67,10 +67,10 @@ export interface OpEffect {
     readonly text: string;
     readonly kind?: BlockKind;
     readonly firstIn?: AnchorId;
-    /** With afterAnchor null, it goes first in this header or footer, and with neither first in the body. */
-    readonly topOf?: StoryScope;
     /** A new note's block: with afterAnchor null, it goes last in this story. */
     readonly into?: "fn" | "en";
+    /** With afterAnchor null: the story it goes first in, where that is not the body. */
+    readonly story?: StoryScope;
     /** The block is the file's own, moved here with every block under it, each keeping its anchor. */
     readonly moved?: true;
   }[];

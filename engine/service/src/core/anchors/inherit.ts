@@ -236,8 +236,8 @@ function placeInserted(
     }
     const kind = ins.kind ?? "paragraph";
     const own = ins.moved === true ? takenOut(find, ins.anchor) : null;
-    if (own !== null) lastAt.delete(`after|${ins.anchor}|`);
-    const at = ins.firstIn === undefined ? `after|${ins.afterAnchor ?? ""}|${ins.topOf ?? ""}` : `in|${ins.firstIn}`;
+    if (own !== null) lastAt.delete(`after|${ins.anchor}`);
+    const at = ins.firstIn === undefined ? `after|${ins.afterAnchor ?? ins.story ?? ""}` : `in|${ins.firstIn}`;
     const prior = lastAt.get(at);
     const run =
       prior === undefined && ins.firstIn === undefined && ins.afterAnchor !== null
@@ -250,9 +250,8 @@ function placeInserted(
       ends.set(ins.anchor, place);
     }
     if (prior !== undefined) insertAfter(trees, find, prior, ins.anchor, kind, own);
-    else if (ins.topOf !== undefined) insertAfter(trees, find, null, ins.anchor, kind, own, ins.topOf);
     else if (ins.firstIn !== undefined) insertFirstIn(find, ins.firstIn, ins.anchor, kind, own);
-    else insertAfter(trees, find, ins.afterAnchor, ins.anchor, kind, own);
+    else insertAfter(trees, find, ins.afterAnchor, ins.anchor, kind, own, ins.story);
   }
 }
 
@@ -334,15 +333,15 @@ function insertAfter(
   anchor: AnchorId,
   kind: BlockKind,
   own: Node | null,
-  top: StoryScope = "body",
+  story: StoryScope = "body",
 ): void {
   const placed = (scope: StoryScope): AnchorEntry => ({ anchor, scope, path: [], kind });
   if (after === null) {
-    const story = trees.get(top);
-    if (story === undefined) return;
-    const fresh = own ?? freshNode(story, placed(top));
-    story.root.children.unshift(fresh);
-    story.parent.set(fresh, story.root);
+    const body = trees.get(story);
+    if (body === undefined) return;
+    const fresh = own ?? freshNode(body, placed(story));
+    body.root.children.unshift(fresh);
+    body.parent.set(fresh, body.root);
     return;
   }
   const hit = find(after);

@@ -30,7 +30,7 @@ export { holderOf } from "./held.ts";
 export { firstRead, isCopy } from "./known.ts";
 export { outermost } from "./objects.ts";
 export { linkCodes, linkCodeTarget, retargetedCode } from "./link-field.ts";
-export { attr, child, children, nameElements, otherForm, partsOf, placesAmong, placesOf, relTypeIs, wVal, type Named } from "./names.ts";
+export { attr, child, children, nameElements, otherForm, partsOf, placesAmong, placesOf, relTypeIs, toggleOn, wVal, type Named } from "./names.ts";
 export { tally } from "./tally.ts";
 export { namedPart, related } from "./stories.ts";
 export { hasFormFields, protectionOf, withProtection, type Protection } from "./protection.ts";
@@ -51,6 +51,7 @@ export {
   type Margins,
   type SectionSetup,
 } from "./page-setup.ts";
+export { chartIdOf, frameOf, imageIdOf, type Frame } from "./frames.ts";
 export { cellWidth, gridWidths, rowWidth, sideMargin, widthsAsked, type FixedWidth, type WidthUnit } from "./widths.ts";
 
 const read = new WeakMap<OpenDocument, WDoc>();

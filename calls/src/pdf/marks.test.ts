@@ -154,3 +154,106 @@ test("a place that is on no page, a colour that is none and a mark that is not t
   expect(await code({ line: "m99", words: "?" })).toBe("line_not_found");
   expect(await code({ page: 1, at: [70, 20], text: " " })).toBe("text_empty");
 });
+
+test("words with letters that no typeface at hand has are refused, and letters written in another way are drawn", async () => {
+  for (const edit of [{ page: 1, at: [100, 300], text: "Paid \u2605" }, { mark: "stamp", page: 1, at: [100, 300], words: "\u05e9\u05d5\u05dc\u05dd" }] as const)
+    expect((await refused(PAGE, [edit]))[0]).toMatchObject({ edit: 0, code: "letters_missing" });
+  const r = await changed(PAGE, [{ page: 1, at: [100, 300], text: "Cafe\u0301 \ufb01ne\u00a0day" }]);
+  expect(latin1(r.file)).toContain("(Caf\\351 fine day)");
+});
+
+test("words put with a width keep it when they are coloured or worded otherwise", async () => {
+  const put = await changed(PAGE, [{ page: 1, at: [100, 300], text: "The boat stays at the north berth until the end of May", width: 100 }]);
+  const [was] = await marks(put.file);
+  const line = was?.line ?? "";
+  const red = await changed(put.file, [{ line, colour: "#ff0000" }]);
+  expect(red.changes).toMatchObject([{ kind: "format", box: was?.box }]);
+  const now = (await marks((await changed(put.file, [{ line, words: "The boat stays at the south berth until the end of June" }])).file))[0];
+  expect(now?.box).toEqual(was?.box);
+});
+
+/** Marks of another program: a text box, centred, with a border, and a note with an answer to it. */
+const BOXED = pdf([
+  { text: [{ at: [72, 100], words: "The first berth is let." }], on: [
+    { box: [100, 200, 160, 50], keys: "/Subtype /FreeText /Contents (Until May) /DA (0 0 1 rg /Helv 12 Tf) /Q 1 /BS << /W 1 >> /NM (box) /F 4", look: "1 0 0 RG 1 w 0.5 0.5 159 49 re S BT 0 0 1 rg /F1 12 Tf 50 30 Td (Until May) Tj ET" },
+    { box: [72, 88, 60, 14], keys: "/Subtype /Highlight /QuadPoints [72 754 132 754 72 740 132 740] /C [0.6] /CA 0.3 /NM (grey) /F 4 /Popup {m2}", look: "0.6 g 0 0 60 14 re f" },
+    { box: [400, 88, 200, 100], keys: "/Subtype /Popup /Parent {m1}" },
+  ] },
+  { text: [{ at: [72, 100], words: "The second berth is free." }], keys: "/Rotate 90" },
+]);
+
+test("another program's mark that moves or changes its colour keeps the rest of its look", async () => {
+  const [box, grey] = await marks(BOXED);
+  const r = await changed(BOXED, [{ line: box?.line ?? "", colour: "#00ff00" }]);
+  expect(r.changes).toMatchObject([{ kind: "format", box: [100, 200, 160, 50] }]);
+  expect(latin1(r.file)).toMatch(/1 0 0 RG[^]*0 1 0 rg \/F1 12 Tf 50 30 Td/u);
+  const moved = await changed(BOXED, [{ line: grey?.line ?? "", box: [72, 300, 60, 14] }]);
+  expect(latin1(moved.file)).toContain("0.6 g 0 0 60 14 re f");
+  const worded = await changed(BOXED, [{ line: box?.line ?? "", words: "Until June" }]);
+  expect((await marks(worded.file))[0]?.box).toEqual([100, 200, 160, 50]);
+});
+
+test("a picture goes to a page that is turned otherwise, and one that takes no colour is refused alone", async () => {
+  const put = await changed(BOXED, [{ page: 1, at: [300, 300], picture: png(), width: 80 }]);
+  const picture = (await marks(put.file)).find((m) => m.kind === "picture");
+  const there = await changed(put.file, [{ line: picture?.line ?? "", page: 2 }]);
+  expect((await marks(there.file)).find((m) => m.kind === "picture")).toMatchObject({ page: 2, box: picture?.box });
+  const r = await changed(put.file, [{ line: picture?.line ?? "", colour: "#00ff00" }, { page: 1, at: [100, 600], text: "Paid" }], { allOrNothing: false });
+  expect([r.refused.map((x) => [x.edit, x.code]), r.changes.map((c) => c.edit)]).toEqual([[[0, "colour_fixed"]], [1]]);
+});
+
+test("a note and its answers are put back in one call or by the note alone, under what lay over them", async () => {
+  const first = await changed(PAGE, [{ mark: "note", page: 1, at: [300, 90], words: "Which berth?" }]);
+  const note = (await marks(first.file))[0]?.line ?? "";
+  const answered = await changed(first.file, [{ answer: note, words: "The north one." }]);
+  const over = await changed(answered.file, [{ page: 1, at: [300, 100], text: "Seen" }]);
+  const before = await marks(over.file);
+  const answer = before.find((m) => m.answers !== null)?.line ?? "";
+  const without = await changed(over.file, [{ remove: note }]);
+  for (const edits of [[{ back: note, from: over.file }], [{ back: answer, from: over.file }, { back: note, from: over.file }]]) {
+    const after = await marks((await changed(without.file, edits)).file);
+    expect(after.map((m) => [m.words, m.answers === null])).toEqual(before.map((m) => [m.words, m.answers === null]));
+  }
+});
+
+test("a mark put back is never taken for another one of its name", async () => {
+  const copies = pdf([1, 2].map((n) => ({ text: [{ at: [72, 100] as const, words: `Page ${n}` }], on: [{ box: [300, 90, 20, 20] as const, keys: `/Subtype /Text /Contents (On ${n}) /NM (same) /F 4` }] })));
+  const [first] = await marks(copies);
+  const without = await changed(copies, [{ remove: first?.line ?? "" }]);
+  const back = await changed(without.file, [{ back: first?.line ?? "", from: copies }]);
+  expect((await marks(back.file)).map((m) => [m.page, m.words])).toEqual([[1, "On 1"], [2, "On 2"]]);
+});
+
+test("nothing of a mark taken off stays in a file whose structure names it", async () => {
+  const tagged = pdf([{ text: [{ at: [72, 100], words: "The first berth is let." }], on: [{ box: [300, 90, 20, 20], keys: "/Subtype /Text /Contents (Until May) /StructParent 0 /F 4" }] }], {
+    catalog: "/MarkInfo << /Marked true >> /StructTreeRoot {o0}",
+    objects: ["<< /Type /StructTreeRoot /K {o1} >>", "<< /Type /StructElem /S /Annot /P {o0} /Pg {p0} /K << /Type /OBJR /Obj {m0} >> >>"],
+  });
+  const r = await changed(tagged, [{ remove: (await marks(tagged))[0]?.line ?? "" }]);
+  expect([r.written, latin1(r.file).includes("Until May")]).toEqual(["whole", false]);
+});
+
+test("places off the page, a repeat the page does not have and edits that contradict each other are refused", async () => {
+  const [box] = await marks(BOXED);
+  const line = box?.line ?? "";
+  const code = async (...edits: Parameters<typeof refused>[1]): Promise<string | undefined> => (await refused(BOXED, edits))[0]?.code;
+  expect(await code({ page: 0, at: [1, 1], text: "a" })).toBe("page_not_found");
+  expect(await code({ line, box: [-500, -500, 20, 20] })).toBe("place_outside");
+  expect(await code({ line, box: [1, 1, 0, 0] })).toBe("box_unread");
+  expect(await code({ mark: "highlight", page: 1, on: "first", nth: 9 })).toBe("words_not_found");
+  expect(await code({ remove: line }, { answer: line, words: "No" })).toBe("edits_overlap");
+  expect(await code({ remove: line }, { line, words: "No" })).toBe("edits_overlap");
+});
+
+test("words that go past the page's edge say so", async () => {
+  const r = await changed(PAGE, [{ page: 1, at: [100, 838], text: "Paid\nin full" }]);
+  expect(r.notes).toMatchObject([{ code: "past_edge", line: r.changes[0]?.line }]);
+});
+
+test("words are marked where they stand on a page that is read upside down or from its side", async () => {
+  const at = (m: string): Uint8Array => pdf([{ drawn: `BT /F1 11 Tf ${m} 300 400 Tm (Pay in two days or before) Tj ET` }]);
+  const placed = async (m: string): Promise<readonly number[]> => (await marks((await changed(at(m), [{ mark: "highlight", page: 1, on: "two days" }])).file))[0]?.box.map(Math.round) ?? [];
+  expect(await placed("-1 0 0 -1")).toEqual([223, 440, 43, 10]);
+  const [, top = 0, , high = 0] = await placed("0 1 -1 0");
+  expect([top > 355 && top < 372, high > 35 && high < 55]).toEqual([true, true]);
+});

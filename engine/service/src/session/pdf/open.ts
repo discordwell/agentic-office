@@ -2,11 +2,12 @@
 // own reading of each field. A version's anchors are kept in the sidecar beside it, never in the file: the first open
 // gives them by name, a later one binds the stored map, and a map that does not fit the version is dropped for anchors
 // by name, as a deck's is.
-import type {
-  DocSidecarStore,
-  PackageRefusal,
-  PdfEngine,
-  PdfOpenRefusal,
+import {
+  PDF_OPEN_LIMITS,
+  type DocSidecarStore,
+  type PackageRefusal,
+  type PdfEngine,
+  type PdfOpenRefusal,
 } from "@agentic-office/contracts";
 import type {
   AnchorMap,
@@ -22,8 +23,8 @@ import {
 } from "../../core/anchors/index.ts";
 import { AnchorMapMismatch } from "../../core/anchors/bind.ts";
 import { readForm } from "../../core/pdf/form/index.ts";
-import type { ObjectDoc, PdfOpened } from "../../core/pdf/objects/index.ts";
-import { openPdf, openPdfToRead, readPdf } from "../../core/pdf/read/index.ts";
+import { openObjects, type ObjectDoc, type PdfOpened } from "../../core/pdf/objects/index.ts";
+import { openPdf, plainable, readPdf, shownAgain } from "../../core/pdf/read/index.ts";
 import type { PdfDraft } from "./types.ts";
 
 export type DraftOpened =
@@ -87,14 +88,23 @@ const pdfMap = (map: AnchorMap<AnyAnchorEntry> | undefined): AnchorMap<PdfAnchor
     : undefined;
 
 /**
- * A file read by itself, its anchors given by name, as a session's first open of it reads it. `unlocked`: it is locked
- * with a cipher that is read and not written, and what is read is a plain copy of it (read/open.ts). `first` has the
- * file's objects before its pages are read, by which a caller may know which of them it needs.
+ * A file's objects, by which a caller may know which of its pages it needs. `unlocked`: it is locked with a cipher that
+ * is read and not written, and they are of a plain copy of it (read/open.ts).
  */
-export async function readOnce(bytes: Uint8Array, engine: PdfEngine, first: (doc: ObjectDoc) => void = () => undefined): Promise<DraftOpened & { readonly unlocked: boolean }> {
-  const { opened, unlocked } = await openPdfToRead(bytes, engine);
-  if (opened.ok) first(opened.doc);
-  return { ...(await draftOf(opened, namedPdfAnchors())), unlocked };
+export type ObjectsRead = { readonly ok: true; readonly doc: ObjectDoc; readonly unlocked: boolean } | { readonly ok: false; readonly refusal: PdfOpenRefusal };
+export async function readObjects(bytes: Uint8Array, engine: PdfEngine): Promise<ObjectsRead> {
+  const r = await openObjects(bytes);
+  if (r.ok) return { ok: true, doc: r.doc, unlocked: false };
+  const plain = plainable(r.refusal) ? ((await engine.unlocked?.(bytes, PDF_OPEN_LIMITS.openMs)) ?? null) : null;
+  const again = plain === null ? r : await openObjects(plain);
+  return again.ok ? { ok: true, doc: again.doc, unlocked: true } : { ok: false, refusal: again.refusal };
+}
+
+/** A file whose objects are read, read by itself with its anchors given by name, as a session's first open of it reads it. */
+export async function readOnce(doc: ObjectDoc, engine: PdfEngine): Promise<DraftOpened> {
+  const shown = await shownAgain(doc, engine);
+  if (shown === null) return { ok: false, refusal: { reason: "malformed", detail: "PDFium could not load the file" } };
+  return draftOf({ ok: true, doc, engine: shown }, namedPdfAnchors());
 }
 
 /** A version the door holds, with the anchors the sidecar keeps for it, given by name and stored at its first open. */

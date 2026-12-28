@@ -104,7 +104,7 @@ function pdfDoors(
     },
     trial: (tool, input, call) => k.trialWrite(tool, input, call),
     apply: (doc, batch, call) =>
-      k.apply(doc, { tool: "pdf.fill", batch, revert: null, input: {} }, call),
+      k.apply(doc, { tool: batch.ops[0]?.op === "pages" ? "pdf.pages" : "pdf.fill", batch, revert: null, input: {} }, call),
     check: (input, call) => k.serial((s) => pdfCheckOf(s, input, call, checkDeps)),
     async finish(input, call) {
       const result = await k.finish(input, call);
