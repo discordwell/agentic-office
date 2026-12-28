@@ -196,6 +196,14 @@ export class ListCounter {
     this.sheet = sheet;
   }
 
+  /** Another that goes on from where this one is. */
+  copy(): ListCounter {
+    const c = new ListCounter(this.numbering, this.sheet);
+    for (const [key, numbers] of this.counters) c.counters.set(key, [...numbers]);
+    for (const id of this.started) c.started.add(id);
+    return c;
+  }
+
   private abstractOf(num: NumDef): string {
     return levelsOf(this.numbering, this.sheet, num.abstract);
   }

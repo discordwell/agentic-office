@@ -225,7 +225,8 @@ for (const c of done.changes) console.log(c.kind, c.now, c.followed ? "(follows)
 
 `read` gives the file's lines and what is known of it: whether it tracks changes, how it is locked, whether it is signed,
 its language and its sections. A line has a name for `change`, Word's own paragraph id where the file has one, its text
-as `ao open` writes it, and the changes pending in it. `partName` and `at` say where it stands in the file's XML: `at` is
+as `ao open` writes it, and the changes pending in it. While a clause is struck and nobody has accepted that, Word still
+counts it: `numberNow` is then the number Word shows before a line, and its text has the one it will have. `partName` and `at` say where it stands in the file's XML: `at` is
 the number of its paragraph among all `w:p` elements of that part, from 0. A change has them too, and `oldAt`, its place
 in the file given. The names hold for the bytes read: after a change, read the new file.
 
