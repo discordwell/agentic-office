@@ -201,4 +201,11 @@ describe("compare of two workbooks", () => {
     const area = async (a: Uint8Array, b: Uint8Array): Promise<unknown[]> => (await compared(a, b)).changes.filter((c) => c.kind === "moved").map((c) => [c.oldCells, c.cells]);
     expect([await area(long, short), await area(short, long)]).toEqual([[["D4:E5", "D3:E4"]], [["D3:E4", "D4:E5"]]]);
   });
+
+  it("tells a heading row that is gone as gone, though the row over it was typed over", async () => {
+    const of = (hasHead: boolean, first: string | number): Uint8Array =>
+      book({ Tests: [["All tests"], [], [first, { f: hasHead ? "COUNTA(C6:C8)" : "COUNTA(C5:C7)", v: 3 }], [], ...(hasHead ? [["Sheet", "Result", "What it tries"]] : []), [1, { f: "Rates!B1", v: 1 }, "Tries a rate"], [null, { f: "Rates!B2", v: 2 }, "Tries a day"], [null, { f: "Rates!B3", v: 3 }, "Tries a sum"]], Rates: [["a", 1], ["b", 2], ["c", 3]] });
+    const r = await compared(of(true, "Result"), of(false, 711));
+    expect(r.changes.map((c) => [c.kind, c.oldCells])).toEqual([["text", "A3"], ["removed", "5:5"]]);
+  });
 });

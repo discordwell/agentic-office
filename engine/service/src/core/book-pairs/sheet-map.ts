@@ -55,8 +55,12 @@ export const UNMOVED_SHEET: SheetMap = { rows: UNMOVED, cols: UNMOVED };
 /** A sheet's filled lines, by number, along one axis. */
 type Filled = ReadonlyMap<number, Line>;
 
-/** Pairs the blank lines between known ones too, and lines that were written over where they stand. */
-function filledIn(pairs: Map<number, number>, old: Filled, now: Filled, max: number): AxisMap {
+/**
+ * Pairs the blank lines between known ones too, and lines that were written over where they stand. Where there are more of
+ * them in one of the two sheets, `by` says from which end they are taken to stand where they stood; left out, only blank
+ * ones are.
+ */
+function filledIn(pairs: Map<number, number>, old: Filled, now: Filled, max: number, by?: "top" | "bottom"): AxisMap {
   const byOld = [...pairs].sort((a, b) => a[0] - b[0]);
   const keep = rising(byOld.map(([, to]) => to));
   const kept = byOld.filter((_, k) => keep.has(k));
@@ -84,6 +88,12 @@ function filledIn(pairs: Map<number, number>, old: Filled, now: Filled, max: num
     [x, y] = [i + 1, j + 1];
     if (a.length === b.length) {
       for (const [k, n] of a.entries()) pair(n, b[k]);
+      continue;
+    }
+    if (by !== undefined) {
+      const less = Math.min(a.length, b.length);
+      const [i, j] = by === "top" ? [0, 0] : [a.length - less, b.length - less];
+      for (let k = 0; k < less; k++) pair(a[i + k], b[j + k]);
       continue;
     }
     const [p, q] = [(n: number | undefined) => n !== undefined && !old.has(n), (n: number | undefined) => n !== undefined && !now.has(n)];
@@ -686,6 +696,8 @@ function mapOneWay(old: readonly Line[], now: readonly Line[]): SheetMap {
     const pairs = pairLines(through(old, cols), ofOld(now, cols));
     const rows = filledIn(new Map(pairs), had, has, MAX_ROWS);
     offer({ rows, cols });
+    const isUneven = [...had.keys()].some((n) => rows.to(n) === null) && [...has.keys()].some((n) => rows.from(n) === null);
+    if (isUneven) for (const by of ["top", "bottom"] as const) offer({ rows: filledIn(new Map(pairs), had, has, MAX_ROWS, by), cols });
     if (rows.reordered.length > 0) {
       const all = [...pairs].sort((a, b) => a[0] - b[0]);
       const keep = rising(all.map(([, to]) => to));
