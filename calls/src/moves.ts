@@ -60,6 +60,8 @@ export function movesTold(changes: readonly SaidChange[], m: Moves): SaidChange[
         told.push(reworded(x, y, came.find((c) => c.line === y.line)?.revisions ?? [], written));
       }
     told.push(movedTo(l, head, after, edit, take([...came, ...gone])));
+    // Its comments go with it, which is no change of theirs.
+    for (const c of left) if (c.comment !== undefined && c.kind === "moved" && c.followed === true && c.line === head.line) left.delete(c);
   }
   for (const [l, edit, now] of passed) {
     const some: SaidChange[] = parts("text", "format").filter((c) => c.line === now.line);
