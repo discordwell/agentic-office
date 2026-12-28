@@ -500,6 +500,55 @@ texts of all three. Tracked changes in `theirs` come over under their own
 authors. What it did directly is tracked where `now` tracks changes, or as `tracked` says. `differs` says what a program
 that shows `theirs` has to change to show the file given back.
 
+#### New files, and what a file still holds
+
+The types of `make` and `check` are there to write against; the two calls come next, one kind after the other.
+
+`make` gives a new file out of what others hold. `as` says what is made. A template and values give a filled Word file:
+
+```js
+import { check, make } from "agentic-office/calls";
+
+const made = await make({
+  as: "word",
+  fill: await readFile("hire.docx"),
+  values: {
+    Client: "Ann Teal",
+    Day: { date: "2027-04-03" },
+    Boats: [{ Boat: "Heron", Fee: 40 }, { Boat: "Gig 4", Fee: 27.5 }],
+  },
+});
+if (!made.ok) throw new Error(made.refused[0].said);
+
+made.filled; // [{ name: "Client", place: "typed", mark: "[Client]", count: 3, shows: "Ann Teal" }, …]
+made.open; // [{ name: "Berth", place: "merge", mark: "«Berth»", count: 1 }]
+```
+
+A place is a content control or an older form field, by its title or tag, a merge field, or a mark typed as words:
+`[Client]`, `«Client»`, `<<Client>>`, `{{Client}}`, `{Client}`. Every place of a name gets the value in its own look. A
+list repeats the table row or the item that holds the names of its rows.
+
+| Asked | Given |
+| ----- | ----- |
+| `{ as: "word", parts: [{ file, name }, …], like }` | Word files one after the other, each as it looks or all in the look of `like` |
+| `{ as: "word", like, text }` | A new Word file in the look of another, with none of its words |
+| `{ as: "copy", of, changes: "accept" }` | A copy to send: no tracked changes, comments, hidden words, names of authors or earlier paths |
+| `{ as: "pdf", papers: [{ file, name, pages }, …], contents: { title }, numbers: { first: "1" } }` | One PDF of others' pages, with a linked list in front and page numbers |
+| `{ as: "workbook", sheets: [{ name, columns, rows }] }` | A workbook of rows with values of their kinds |
+| `{ as: "deck", like, text }` | A new deck in the look of another |
+| `{ as: "word", from, convert }` | A file of today's kind from a `.doc`, `.odt`, `.xls` and so on, by a program of yours, with what differs |
+
+`check` says what a file holds beside what its reader sees, as data and without advice:
+
+```js
+const seen = await check(made.file);
+for (const h of seen.holds) console.log(h.kind, h.said);
+// open_place "Berth", a merge field, is not filled in.
+// name The file names Karl Wren as its author.
+```
+
+With `against`, the file as it was, `found` also says what a change since lost or broke, as `ao check` does.
+
 ### What else it uses
 
 `ao look`, and the drawing of a deck's changed slides, need LibreOffice for Word files, workbooks and decks. Set
