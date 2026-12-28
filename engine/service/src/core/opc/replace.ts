@@ -26,8 +26,8 @@ import { decodePart, readPart, type LazyRead, type LazyXml } from "./xml-part.ts
 interface Edited {
   readonly slots: Slot[];
   readonly index: Map<string, number>;
-  /** The slots whose bytes the edits replaced or added. */
-  readonly edited: ReadonlySet<number>;
+  /** The slots whose bytes the edits replaced or added, each with its text where that was given. */
+  readonly edited: ReadonlyMap<number, string | null>;
 }
 type Refused = { readonly ok: false; readonly refusal: PackageRefusal };
 
@@ -35,12 +35,13 @@ type Refused = { readonly ok: false; readonly refusal: PackageRefusal };
 function withEdits(m: PackageModel, edits: readonly PartEdit[]): Edited | Refused {
   const slots = [...m.slots];
   const index = new Map(m.index);
-  const edited = new Set<number>();
+  const edited = new Map<number, string | null>();
   for (const edit of edits) {
     const key = partKey(edit.part);
     const at = index.get(key);
     const old = at === undefined ? undefined : slots[at];
-    if ("text" in edit && old?.part.xml?.text === edit.text && old.data === null) continue;
+    const text = "text" in edit ? edit.text : null;
+    if (text !== null && old?.part.xml?.text === text && old.data === null) continue;
     const data =
       "text" in edit
         ? encodeXmlText(edit.text, old?.part.xml?.encoding ?? UTF8)
@@ -54,11 +55,11 @@ function withEdits(m: PackageModel, edits: readonly PartEdit[]): Edited | Refuse
       const problem = itemNameProblem(itemNameOf(edit.part));
       if (problem !== null) return { ok: false, refusal: problem };
       index.set(key, slots.length);
-      edited.add(slots.length);
+      edited.set(slots.length, null);
       slots.push({ part: { name: edit.part, contentType: null, xml: null }, entry: null, data });
     } else {
       slots[at] = { ...old, data };
-      edited.add(at);
+      edited.set(at, text);
     }
   }
   return { slots, index, edited };
@@ -79,16 +80,22 @@ function typesAfter(
   return { types: parsed.types, at };
 }
 
-/** A slot's XML as its new content type reads it. An edited XML part is tokenized again, so it must be well formed. */
+/**
+ * A slot's XML as its new content type reads it. An edited XML part is tokenized again, so it must be well formed.
+ * `text`: that of a part edited by its text.
+ */
 function xmlOf(
   s: Slot,
   edited: boolean,
+  text: string | null,
   contentType: string | null,
   m: PackageModel,
   meter: WorkMeter,
 ): { readonly ok: true; readonly xml: LazyXml | null } | Refused {
   if (!isXmlPart(s.part.name, contentType)) return { ok: true, xml: null };
   if (!edited && s.part.xml !== null) return { ok: true, xml: s.part.xml };
+  const again = text === null ? null : (s.part.xml?.withText(text, meter) ?? null);
+  if (again !== null) return { ok: true, xml: again };
   const r: LazyRead =
     s.data !== null
       ? readPart(s.part.name, s.data, meter)
@@ -125,7 +132,7 @@ export function replaceParts(
     if ((!edited && t.types === m.types) || isFolder(s)) continue;
     const contentType = k === t.at ? null : contentTypeOf(t.types, s.part.name);
     if (!edited && contentType === s.part.contentType) continue;
-    const r = xmlOf(s, edited, contentType, m, meter);
+    const r = xmlOf(s, edited, e.edited.get(k) ?? null, contentType, m, meter);
     if (!r.ok) return r;
     slots[k] = { ...s, part: { name: s.part.name, contentType, xml: r.xml } };
   }

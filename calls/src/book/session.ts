@@ -1,7 +1,6 @@
 // A workbook's save in memory: each of its turns opens the workbook session over the bytes as the last one left them,
 // on a door and a side store that end with the call. The engine that works formulas out is one for the process, kept
 // warm between calls: it holds nothing of a file, and lets the process end.
-import { randomBytes } from "node:crypto";
 import {
   CONTROL_DECK_ARM,
   CONTROL_DECK_VIEW,
@@ -20,7 +19,7 @@ import {
   withClosing,
   type DocPolicy,
 } from "@agentic-office/contracts";
-import { newId, type Clock, type Entropy, type ToolActor } from "@agentic-office/ids";
+import { newId, type Clock, type ToolActor } from "@agentic-office/ids";
 import { SideStore } from "@agentic-office/runtime/ao";
 import { ironCalc, type IronCalc } from "@agentic-office/runtime/calc";
 import { DEFAULT_LIMITS } from "@agentic-office/service/core";
@@ -29,11 +28,13 @@ import { layoutOf, type OpenTurn, type WorkbookLayout } from "@agentic-office/se
 import { callRenderer } from "@agentic-office/tools";
 import { regexRunner } from "@agentic-office/tools/regex";
 import type { CallId, TurnId } from "@agentic-office/types";
+import { ENTROPY } from "../file.ts";
+import type { OpenFile } from "../open.ts";
 import { MemoryDoor } from "../session.ts";
-import { openedBook, type Book } from "./open.ts";
+import { linesIn, type Laid } from "./lines.ts";
+import { bookIn, type Book } from "./open.ts";
 
 const NAME = "file.xlsx";
-const ENTROPY: Entropy = { bytes: (n) => new Uint8Array(randomBytes(n)) };
 const RENDER = callRenderer("mcp", withClosing([...WORKBOOK_TABLE, docRender], "built"));
 
 let engine: IronCalc | null = null;
@@ -41,14 +42,15 @@ const calculator = (): IronCalc => (engine ??= ironCalc());
 
 /** The file as a turn leaves it. */
 export interface InMemory {
-  readonly bytes: Uint8Array;
+  readonly file: OpenFile;
   readonly book: Book;
   readonly layout: WorkbookLayout;
+  readonly lines: readonly Laid[];
 }
 
-export function inMemory(bytes: Uint8Array, book: Book): InMemory {
-  return { bytes, book, layout: layoutOf(NAME, book) };
-}
+/** A file's workbook laid out, once for as long as the file is held. */
+export const inMemory = (file: OpenFile, book: Book): InMemory =>
+  file.held("workbook layout", () => ({ file, book, layout: layoutOf(NAME, book), lines: linesIn(file, book).lines }));
 
 /** A save whose file would not pass ao's own check of it: nothing is given back. */
 export class CheckFailed extends Error {}
@@ -64,8 +66,8 @@ export interface Writing {
 
 export async function openTurn({ author, now, onlyAsked, left }: Writing, from: InMemory): Promise<OpenTurn<InMemory>> {
   const clock: Clock = { now: () => now };
-  const file = newId<"file">(clock, ENTROPY);
-  const door = new MemoryDoor(file, from.bytes, NAME);
+  const id = newId<"file">(clock, ENTROPY);
+  const door = new MemoryDoor({ id, open: from.file }, NAME);
   const policy: DocPolicy = {
     modeOf: () => "direct",
     protectedParts: () => [],
@@ -108,17 +110,17 @@ export async function openTurn({ author, now, onlyAsked, left }: Writing, from: 
   let calls = 0;
   return {
     s,
-    file,
+    file: id,
     render: RENDER,
     call: () => `change-${++calls}` as CallId,
     async close() {
       const { documents } = await s.closeTurn("end_of_turn");
       if (documents.some((d) => d.applied === "failed_checks")) throw new CheckFailed();
       const { bytes } = door.now();
-      if (bytes === from.bytes) return from;
-      const opened = openedBook(bytes);
+      if (bytes === from.file.bytes) return from;
+      const opened = bookIn(bytes);
       if (!opened.ok) throw new CheckFailed(opened.refused.said);
-      return inMemory(bytes, opened.book);
+      return inMemory(opened.file, opened.book);
     },
     end: () => Promise.resolve(),
   };

@@ -1,6 +1,5 @@
 // What a program gets of a Word file it has as bytes: its lines, each with its names and its pending changes, and its
 // facts.
-import { xlsxStarter } from "@agentic-office/service/core";
 import { expect, test } from "vitest";
 import { read, type Line } from "./index.ts";
 import { reading } from "./testing/calls.ts";
@@ -119,7 +118,12 @@ test("what is no Word file is refused with a code, and nothing is read", async (
     const r = await read(bytes);
     return r.ok ? undefined : r.refused[0]?.code;
   };
-  expect(await code(xlsxStarter())).toBe("format_not_served");
+  expect(await code(new TextEncoder().encode("The beam."))).toBe("format_not_served");
   expect(await code(new TextEncoder().encode("%PDF-1.7\n"))).toBe("format_not_served");
   expect(await code(word(para(run("The beam."))).slice(0, 900))).toBe("file_unreadable");
+});
+
+test("words that begin with a dash are shown with no backslash where nothing could take the dash for an item", async () => {
+  const file = word(table([["Berth", "Dues"], ["-", "-5"]]) + para(run("-5 °C is no frost.")) + para(run("- 4"), { props: ITEM }));
+  expect(texts((await reading(file)).lines).slice(1)).toEqual(["| Berth | Dues |", "| - | -5 |", "-5 °C is no frost.", "- ⟨1.⟩ - 4"]);
 });

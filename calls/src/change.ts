@@ -6,11 +6,11 @@ import { callUnread } from "./asked.ts";
 import { changesOf } from "./changes.ts";
 import { contentsBrought } from "./contents.ts";
 import { written, type Written } from "./edits.ts";
-import { isSigned, openedFile } from "./file.ts";
-import { layoutOf, type Laid, type Layout } from "./layout.ts";
+import { isSigned, openedFile, type WordFile } from "./file.ts";
+import type { Laid, Layout } from "./layout.ts";
 import { notesOf, type Told } from "./notes.ts";
 import { faultSaid, problemSaid } from "./said.ts";
-import { openSession, PartNotRead, READING, type Session, type Writing } from "./session.ts";
+import { linesOf, openSession, PartNotRead, type Session, type Writing } from "./session.ts";
 import type { ChangeOptions, Edit, Note, Refusal, Refused, WordChange, WordChanged } from "./types.ts";
 import { untrackedNotes } from "./untracked.ts";
 
@@ -38,13 +38,13 @@ export async function changeWord(file: Uint8Array, edits: readonly Edit[], optio
   const { author, allOrNothing = true, onlyAsked = true, now = new Date() } = options;
   const given = openedFile(file);
   if (!given.ok) return { ok: false, refused: [given.refused] };
-  const writing: Writing = { author, tracked: options.tracked ?? tracksChanges(given.doc), now, onlyAsked };
+  const { doc } = given.file;
+  const writing: Writing = { author, tracked: options.tracked ?? tracksChanges(doc), now, onlyAsked };
   // A session a save was tried in is not used again: a refused save may have written a part of its lines.
   let at: Opened | null = null;
   const tried = async (some: Numbered): Promise<Outcome> => {
     if (at === null) {
-      const s = await openSession(file, writing);
-      at = { s, before: layoutOf(s, given.doc, await s.anchors()) };
+      at = { s: await openSession(given.file, writing), before: await linesOf(given.file, author) };
     }
     const { s, before }: Opened = at;
     const asked = written(s.store.files(), before, some);
@@ -61,7 +61,7 @@ export async function changeWord(file: Uint8Array, edits: readonly Edit[], optio
     const outcome = await tried(left);
     if (outcome.ok) {
       const { file: bytes, changes, notes } = outcome.made;
-      const broken = isSigned(given.doc) && bytes !== file ? [SIGNATURE_BROKEN] : [];
+      const broken = isSigned(doc) && bytes !== file ? [SIGNATURE_BROKEN] : [];
       return { ok: true, format: "word", file: bytes, changes, notes: [...noted(left, changes, notes), ...broken], refused: told() };
     }
     refused.push(...(await blamed(outcome, left, tried)));
@@ -141,12 +141,13 @@ async function saved(file: Uint8Array, { s, before }: Opened, asked: Written, wr
   const wrote = s.store.over;
   if (report.changes === 0) return { ok: true, made: { file, changes: [], notes: notesOf({ report, base, wrote, before, written: asked, lineNow: before.lineOf }) } };
   const map = await s.anchors();
-  const contents = writing.onlyAsked ? null : await contentsBrought(file, bytes, map, writing);
+  const now = openedFile(bytes);
+  if (!now.ok) return { ok: false, refused: [now.refused] };
+  const contents = writing.onlyAsked ? null : await contentsBrought(file, now.file, map, writing);
   const last = contents?.bytes ?? bytes;
-  const again = openedFile(last);
+  const again = contents === null ? now : openedFile(last);
   if (!again.ok) return { ok: false, refused: [again.refused] };
-  const fresh = await openSession(last, READING);
-  const after = layoutOf(fresh, again.doc, await fresh.anchors());
+  const after = await linesOf(again.file, writing.author);
   const entries = new Map((contents?.map ?? map).entries.map((e) => [e.anchor, e] as const));
   const lineNow = (a: AnchorId): Laid | undefined => {
     const e = entries.get(a);

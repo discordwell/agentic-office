@@ -100,11 +100,11 @@ class Plan {
   readonly beside: SheetEdit[] = [];
   #edit = 0;
 
-  constructor(now: InMemory, lines: readonly Laid[], edits: Numbered) {
+  constructor(now: InMemory, edits: Numbered) {
     this.#now = now;
     this.#model = now.book.model;
-    this.#laid = lines;
-    this.#lines = new Map(lines.map((l) => [l.line, l]));
+    this.#laid = now.lines;
+    this.#lines = new Map(now.lines.map((l) => [l.line, l]));
     for (const [, e] of edits) {
       const { renameSheet, to, addSheet } = e as Loose;
       if (isText(renameSheet) && isText(to)) this.#names.set(to.toLowerCase(), renameSheet);
@@ -454,8 +454,8 @@ function formulaGiven(text: string): string {
 }
 
 /** The edits as a save reads them. One that cannot be read is refused, and the others are planned without it. */
-export function planned(now: InMemory, lines: readonly Laid[], edits: Numbered): Planned {
-  const plan = new Plan(now, lines, edits);
+export function planned(now: InMemory, edits: Numbered): Planned {
+  const plan = new Plan(now, edits);
   const refused: Refusal[] = [];
   for (const [k, e] of edits)
     try {

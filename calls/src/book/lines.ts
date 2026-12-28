@@ -4,6 +4,7 @@ import { chartsLayout, drawingsOf, looksLayout, namesText, sheetLayout, sheetLin
 import type { SheetModel, WorkbookModel } from "@agentic-office/service/core/sml";
 import { parseA1, type Area } from "@agentic-office/types";
 import { addressOf, cellSaid, cellsSaid } from "./address.ts";
+import type { OpenFile } from "../open.ts";
 import type { Book } from "./open.ts";
 import { sentence } from "./said.ts";
 import type { BookLine, BookPart } from "./types.ts";
@@ -121,6 +122,9 @@ function nameLines(model: WorkbookModel): Laid[] {
       return [{ line: `names:${on === undefined ? name : addressOf(on, name)}`, part: "names" as const, text, sheet: null, cells: null, file: "names.md" as const, at, key: "", areas: [] }];
     });
 }
+
+/** A held workbook's lines, made once for as long as it is held. */
+export const linesIn = (file: OpenFile, book: Book): Lines => file.held("workbook lines", () => linesOf(book));
 
 export interface Lines {
   readonly lines: readonly Laid[];

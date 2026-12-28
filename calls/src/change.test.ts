@@ -1,6 +1,5 @@
 // Edits a program makes in a Word file it has as bytes: what each changes in the file given back, what follows from
 // it, and what is refused with nothing written.
-import { xlsxStarter } from "@agentic-office/service/core";
 import { expect, test } from "vitest";
 import { change, read, type Edit } from "./index.ts";
 import { BY, changed, linesOf, named, NOW, refused, said, texts } from "./testing/calls.ts";
@@ -308,5 +307,5 @@ test("calls run at once in one process, each on its own file and under its own n
 });
 
 test("another format is refused, and no edit is looked at", async () => {
-  expect(await change(xlsxStarter(), [{ remove: "a1b2c3" }], BY)).toMatchObject({ ok: false, refused: [{ edit: null, code: "format_not_served" }] });
+  expect(await change(new TextEncoder().encode("The beam."), [{ remove: "a1b2c3" }], BY)).toMatchObject({ ok: false, refused: [{ edit: null, code: "format_not_served" }] });
 });

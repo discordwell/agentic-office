@@ -9,12 +9,11 @@ import { isSigned } from "../file.ts";
 import { faultSaid } from "../said.ts";
 import { addressOf } from "./address.ts";
 import { changesOf } from "./changes.ts";
-import { linesOf, type Laid } from "./lines.ts";
-import { openedBook } from "./open.ts";
+import { bookIn } from "./open.ts";
 import { planned, type Numbered, type Planned } from "./plan.ts";
 import { refusalSaid, sentence } from "./said.ts";
 import { CheckFailed, inMemory, openTurn, type InMemory, type Writing } from "./session.ts";
-import type { BookChange, BookChanged, BookEdit } from "./types.ts";
+import type { BookChange, BookChanged, BookEdit, BookMove } from "./types.ts";
 
 /** The formulas' time where the caller sets none. */
 const LIMIT_MS = 20_000;
@@ -22,8 +21,10 @@ const LIMIT_MS = 20_000;
 const NO_LIMIT = { seconds: Number.POSITIVE_INFINITY, left: () => Number.POSITIVE_INFINITY };
 
 interface Made {
-  readonly file: Uint8Array;
+  /** Null: the file is as it was given. */
+  readonly file: Uint8Array | null;
   readonly changes: readonly BookChange[];
+  readonly moved: readonly BookMove[];
   readonly notes: readonly Note[];
 }
 type Outcome = { readonly ok: true; readonly made: Made } | { readonly ok: false; readonly refused: readonly Refusal[] };
@@ -32,20 +33,20 @@ export async function changeBook(file: Uint8Array, edits: readonly Edit[], optio
   const unread = callUnread(edits, options);
   if (unread !== null) return { ok: false, refused: [unread] };
   const { author, allOrNothing = true, onlyAsked = true, now = new Date(), tracked, limitMs = LIMIT_MS } = options;
-  const opened = openedBook(file);
+  const opened = bookIn(file);
   if (!opened.ok) return { ok: false, refused: [opened.refused] };
   const end = performance.now() + limitMs;
   const writing: Writing = { author, now, onlyAsked, left: () => Math.max(0, Math.floor(end - performance.now())) };
-  const given: Given = { at: inMemory(file, opened.book), lines: linesOf(opened.book).lines, writing };
+  const given: Given = { at: inMemory(opened.file, opened.book), writing };
   const refused: Refusal[] = [];
   // The edits that can be made are made without the others, from the file as it was given: no edit is half done.
   let left: Numbered = [...(edits as readonly BookEdit[]).entries()];
   while (left.length > 0) {
     const outcome = await tried(given, left);
     if (outcome.ok) {
-      const { file: bytes, changes, notes } = outcome.made;
-      const more = [...(tracked === true ? [NOT_TRACKED] : []), ...(bytes !== file && isSigned(opened.book.doc) ? [SIGNATURE_BROKEN] : [])];
-      return { ok: true, format: "workbook", file: bytes, changes, notes: [...notes, ...more], refused: inOrder(refused) };
+      const { file: bytes, changes, moved, notes } = outcome.made;
+      const more = [...(tracked === true ? [NOT_TRACKED] : []), ...(bytes !== null && isSigned(opened.book.doc) ? [SIGNATURE_BROKEN] : [])];
+      return { ok: true, format: "workbook", file: bytes ?? file, changes, moved, notes: [...notes, ...more], refused: inOrder(refused) };
     }
     const why = outcome.refused.length > 0 ? outcome.refused : [await failing(given, left)];
     refused.push(...why);
@@ -53,7 +54,7 @@ export async function changeBook(file: Uint8Array, edits: readonly Edit[], optio
     const not = new Set(refused.map((r) => r.edit));
     left = left.filter(([k]) => !not.has(k));
   }
-  return { ok: true, format: "workbook", file, changes: [], notes: [], refused: inOrder(refused) };
+  return { ok: true, format: "workbook", file, changes: [], moved: [], notes: [], refused: inOrder(refused) };
 }
 
 const inOrder = (refused: readonly Refusal[]): Refusal[] => [...refused].sort((a, b) => (a.edit ?? -1) - (b.edit ?? -1));
@@ -67,14 +68,13 @@ const SIGNATURE_BROKEN: Note = {
 
 interface Given {
   readonly at: InMemory;
-  readonly lines: readonly Laid[];
   readonly writing: Writing;
 }
 
 /** The edits written in a save of their own; or why nothing of them stands, with none named where a check of the file failed. */
 async function tried(given: Given, edits: Numbered): Promise<Outcome> {
   const { at: now, writing } = given;
-  const plan = planned(now, given.lines, edits);
+  const plan = planned(now, edits);
   if (plan.refused.length > 0) return { ok: false, refused: plan.refused };
   const files = (at: InMemory, changed: ReadonlyMap<string, string>): Files => ({
     changed: [...changed].flatMap(([path, text]) => (at.layout.files.get(path)?.text === text ? [] : [path])),
@@ -98,11 +98,11 @@ async function tried(given: Given, edits: Numbered): Promise<Outcome> {
   }
   const refused = refusedBy(saved, plan);
   if (refused.length > 0) return { ok: false, refused };
-  if (saved.end.bytes === now.bytes) return { ok: true, made: { file: now.bytes, changes: [], notes: idle(edits, new Set()) } };
+  if (saved.end.file === now.file) return { ok: true, made: { file: null, changes: [], moved: [], notes: idle(edits, new Set()) } };
   const written = saved.sent.applied.flatMap((a) => a.edits);
-  const changes = changesOf({
-    before: { at: now, lines: given.lines },
-    after: { at: saved.end, lines: linesOf(saved.end.book).lines },
+  const { changes, moved } = changesOf({
+    before: now,
+    after: saved.end,
     written,
     editOf: (e) => plan.editOf(e.from),
     empty: emptyIn(saved),
@@ -111,7 +111,7 @@ async function tried(given: Given, edits: Numbered): Promise<Outcome> {
   // What was written on a sheet the call adds is told with the sheet.
   const fresh = new Set(changes.flatMap((c) => (c.part === "sheets" && c.kind === "added" ? [c.sheet] : [])));
   const told = [...changes.map((c) => c.edit), ...written.flatMap((e) => (e.kind !== "tab" && fresh.has(e.sheet) ? [plan.editOf(e.from)] : []))];
-  return { ok: true, made: { file: saved.end.bytes, changes, notes: [...notes, ...idle(edits, new Set(told))] } };
+  return { ok: true, made: { file: new Uint8Array(saved.end.file.bytes), changes, moved, notes: [...notes, ...idle(edits, new Set(told))] } };
 }
 
 /** The cells whose words had several looks and have one now. */

@@ -12,17 +12,13 @@ import type { Reason } from "../types.ts";
 import { addressOf, cellSaid, cellsSaid, meets } from "./address.ts";
 import { cellOf, commentsOn } from "./cells.ts";
 import type { Laid } from "./lines.ts";
-import { carried, movesOf, shifted, type Moves } from "./moves.ts";
+import { carried, movedIn, movesOf, shifted, type Moves } from "./moves.ts";
 import type { InMemory } from "./session.ts";
-import type { BookCell, BookChange, BookPart } from "./types.ts";
+import type { BookCell, BookChange, BookMove, BookPart } from "./types.ts";
 
-export interface Side {
-  readonly at: InMemory;
-  readonly lines: readonly Laid[];
-}
 export interface Compared {
-  readonly before: Side;
-  readonly after: Side;
+  readonly before: InMemory;
+  readonly after: InMemory;
   /** The edits the save wrote. */
   readonly written: readonly SheetEdit[];
   readonly editOf: (e: SheetEdit) => number | undefined;
@@ -55,12 +51,12 @@ function lineShowing(layout: SheetLayout | undefined, row: number, col: number):
 /** A side's cells as data and as words. */
 class Cells {
   readonly #model: WorkbookModel;
-  readonly #side: Side;
+  readonly #side: InMemory;
   readonly #comments = new Map<SheetKey, ReturnType<typeof commentsOn>>();
 
-  constructor(side: Side) {
+  constructor(side: InMemory) {
     this.#side = side;
-    this.#model = side.at.book.model;
+    this.#model = side.book.model;
   }
 
   data(s: SheetModel, row: number, col: number): BookCell {
@@ -71,7 +67,7 @@ class Cells {
 
   filled = (s: SheetModel, row: number): readonly CellModel[] => s.cells.row(row).filter((c) => isFilled(c));
 
-  layout = (s: SheetModel): SheetLayout | undefined => [...this.#side.at.layout.sheets.values()].find((l) => l.name === s.name);
+  layout = (s: SheetModel): SheetLayout | undefined => [...this.#side.layout.sheets.values()].find((l) => l.name === s.name);
 
   /** A row's own line and its cells; null where the row has no line of its own. */
   rowLine(s: SheetModel, row: number): Laid | null {
@@ -90,8 +86,8 @@ class Cells {
   };
 }
 
-export function changesOf(x: Compared): BookChange[] {
-  const [before, after] = [x.before.at.book.model, x.after.at.book.model];
+export function changesOf(x: Compared): { readonly changes: BookChange[]; readonly moved: BookMove[] } {
+  const [before, after] = [x.before.book.model, x.after.book.model];
   const [was, now] = [new Cells(x.before), new Cells(x.after)];
   const lines = x.written.filter((e) => e.kind === "insert" || e.kind === "delete");
   const pairs = after.sheets.flatMap((s): Pair[] => {
@@ -105,29 +101,30 @@ export function changesOf(x: Compared): BookChange[] {
     ...linesChanged(x, pairs),
   ];
   const asked = askedIn(x, pairs);
-  return made.map((c): BookChange => {
+  const changes = made.map((c): BookChange => {
     const edit = asked(c);
     const id = `${c.kind}:${c.part === "cells" && c.cells !== null ? addressOf(c.sheet ?? "", c.cells) : c.line}`;
     return { id, ...c, ...(edit === undefined ? { followed: true as const } : { edit }) };
   });
+  return { changes, moved: pairs.flatMap((p) => movedIn(p.was, p.moves)) };
 }
 
 const none = { held: [], holds: [] } as const;
 
 /** Sheets put in, taken out, moved, renamed, hidden or set to print another way. */
 function sheetsChanged({ before, after }: Compared, pairs: readonly Pair[], was: Cells, now: Cells): Made[] {
-  const line = (side: Side, name: string): Laid | undefined => side.lines.find((l) => l.part === "sheets" && l.line === name);
+  const line = (side: InMemory, name: string): Laid | undefined => side.lines.find((l) => l.part === "sheets" && l.line === name);
   const words = (l: Laid | undefined): string => (l?.text ?? "").replace(/^\d+\. /u, "");
   const all = (s: SheetModel, of: Cells): BookCell[] => s.cells.rowNumbers().flatMap((row) => of.filled(s, row).map((c) => of.data(s, row, c.at.col)));
   const paired = new Set(pairs.map((p) => p.now.key));
-  const order = after.at.book.model.sheets.filter((s) => paired.has(s.key)).map((s) => s.key);
-  const had = before.at.book.model.sheets.filter((s) => paired.has(s.key)).map((s) => s.key);
-  const moved = movedIn(had, order);
+  const order = after.book.model.sheets.filter((s) => paired.has(s.key)).map((s) => s.key);
+  const had = before.book.model.sheets.filter((s) => paired.has(s.key)).map((s) => s.key);
+  const moved = outOfOrder(had, order);
   return [
-    ...before.at.book.model.sheets.flatMap((s): Made[] =>
+    ...before.book.model.sheets.flatMap((s): Made[] =>
       paired.has(s.key) ? [] : [{ kind: "removed", part: "sheets", line: s.name, was: words(line(before, s.name)), now: null, sheet: s.name, cells: null, held: all(s, was), holds: [] }],
     ),
-    ...after.at.book.model.sheets.flatMap((s): Made[] => {
+    ...after.book.model.sheets.flatMap((s): Made[] => {
       const [text, pair] = [words(line(after, s.name)), pairs.find((p) => p.now.key === s.key)];
       if (pair === undefined) return [{ kind: "added", part: "sheets", line: s.name, was: null, now: text, sheet: s.name, cells: null, held: [], holds: all(s, now) }];
       const old = words(line(before, pair.was.name));
@@ -138,7 +135,7 @@ function sheetsChanged({ before, after }: Compared, pairs: readonly Pair[], was:
 }
 
 /** The fewest of `now` that moved to come from the order `was`. */
-function movedIn<T>(was: readonly T[], now: readonly T[]): ReadonlySet<T> {
+function outOfOrder<T>(was: readonly T[], now: readonly T[]): ReadonlySet<T> {
   const place = new Map(was.map((k, n) => [k, n]));
   // The longest run of them still in order, of one that ends at each.
   const best: { readonly keys: readonly T[]; readonly last: number }[] = [];
@@ -163,7 +160,7 @@ function valueKey(c: CellModel | undefined): string | null {
 }
 
 function cellsChanged(x: Compared, { was: s, now: t, moves }: Pair, pairs: readonly Pair[], was: Cells, now: Cells): Made[] {
-  const [before, after] = [x.before.at.book.model, x.after.at.book.model];
+  const [before, after] = [x.before.book.model, x.after.book.model];
   const [gone, layout] = [was.layout(s), now.layout(t)];
   const order = orderOf(before);
   const changes = pairs.flatMap((p) => p.moves.changes);
@@ -279,7 +276,7 @@ function inRows<C extends Made & { readonly row: number; readonly col: number }>
 
 /** Cells that look another way, in rectangles that changed alike, and the sizes of rows and columns. */
 function looksChanged({ before, after }: Compared, { was: s, now: t, moves }: Pair): Made[] {
-  const [a, b] = [before.at.book.model.styles, after.at.book.model.styles];
+  const [a, b] = [before.book.model.styles, after.book.model.styles];
   const base = { kind: "format" as const, part: "looks" as const, sheet: t.name, ...none };
   const open: { area: { top: number; bottom: number; left: number; right: number }; was: string; now: string }[] = [];
   const plain = lookOf(a, 0 as never);

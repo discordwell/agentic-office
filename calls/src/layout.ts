@@ -4,7 +4,8 @@
 import type { OpenDocument, PendingChange } from "@agentic-office/contracts";
 import { attr, revisionsIn, viewOf, type DocView, type Named, type ViewBlock } from "@agentic-office/service/core";
 import type { AnchorId, AnchorMap, BlockKind, BlockPath, StoryScope } from "@agentic-office/types";
-import type { Session } from "./session.ts";
+import type { FolderBase, FolderFile } from "@agentic-office/contracts/folder";
+import { listedUnder } from "@agentic-office/service/folder";
 import type { Part, Pending, WordLine } from "./types.ts";
 
 type RevisionsIn = ReturnType<typeof revisionsIn>;
@@ -107,8 +108,13 @@ function parasOf(view: DocView, lines: readonly Omit<Laid, "para">[]): Map<Ancho
   return out;
 }
 
-/** The lines of `s`'s file as it stands, which `doc` is, its blocks named as `map` names them. */
-export function layoutOf(s: Session, doc: OpenDocument, map: AnchorMap): Layout {
+/** The lines of `doc` as its folder has them, its blocks named as `map` names them. */
+export function layoutOf(files: readonly FolderFile[], base: FolderBase, doc: OpenDocument, map: AnchorMap): Layout {
+  const under = listedUnder(base);
+  const pendingUnder = (line: AnchorId): readonly PendingChange[] => {
+    const block = base.blocks.get(line)?.block;
+    return block === undefined ? [] : under(block);
+  };
   const view = viewOf(doc);
   const revisions = revisionsIn(view.wdoc);
   const elements = new Map(
@@ -116,7 +122,7 @@ export function layoutOf(s: Session, doc: OpenDocument, map: AnchorMap): Layout 
   );
   const entries = new Map(map.entries.map((e) => [e.anchor, e] as const));
   const lines: Omit<Laid, "para">[] = [];
-  for (const f of s.store.files()) {
+  for (const f of files) {
     if (!f.editable) continue;
     const texts = f.text.split("\n");
     texts.forEach((text, at) => {
@@ -135,7 +141,7 @@ export function layoutOf(s: Session, doc: OpenDocument, map: AnchorMap): Layout 
         line,
         part: partOf(scope),
         text: [words, ...more].join(" "),
-        pending: s.folder.pendingUnder(line).map((p) => pendingOf(p, revisions)),
+        pending: pendingUnder(line).map((p) => pendingOf(p, revisions)),
         scope,
         path,
         kind,

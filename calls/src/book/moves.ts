@@ -3,6 +3,7 @@ import { mapped, type SheetEdit } from "@agentic-office/service/ao/xlsx";
 import { shiftFormula, type LineChange, type SheetOrder } from "@agentic-office/service/core/formula";
 import type { SheetModel } from "@agentic-office/service/core/sml";
 import { columnLetters, formatA1, parseA1, type Area } from "@agentic-office/types";
+import type { BookMove } from "./types.ts";
 
 type Line = Extract<SheetEdit, { kind: "insert" | "delete" }>;
 
@@ -72,6 +73,25 @@ export function movesOf(sheet: SheetModel, lines: readonly Line[]): Moves {
     },
     changes,
   };
+}
+
+/** The runs of a sheet's rows and columns that stand elsewhere, or are gone. */
+export function movedIn(sheet: SheetModel, moves: Moves): BookMove[] {
+  if (!moves.any || sheet.used === null) return [];
+  const out: BookMove[] = [];
+  for (const [axis, last, to] of [["rows", sheet.used.bottom, moves.row], ["columns", sheet.used.right, moves.col]] as const) {
+    let run: { from: number; count: number; to: number | null } | null = null;
+    for (let n = 1; n <= last; n++) {
+      const now = to(n);
+      if (run !== null && (now === null ? run.to === null : run.to !== null && now - run.to === n - run.from)) run.count++;
+      else {
+        if (run !== null) out.push({ sheet: sheet.name, axis, ...run });
+        run = now === n ? null : { from: n, count: 1, to: now };
+      }
+    }
+    if (run !== null) out.push({ sheet: sheet.name, axis, ...run });
+  }
+  return out;
 }
 
 /** A formula as the file stores it, through the moves of every sheet. */

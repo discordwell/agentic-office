@@ -77,6 +77,7 @@ test("rows go into a list by its headings, above its total, which counts them", 
     "Dues!B3": 90,
   });
   expect(r.changes.filter((c) => c.edit === 0).map((c) => c.cells)).toEqual(["5:5", "6:6"]);
+  expect(r.moved).toEqual([{ sheet: "Hires", axis: "rows", from: 5, count: 1, to: 7 }]);
 });
 
 test("rows put under a table of two rows are rows of it, and what counts its column counts them", async () => {
@@ -113,6 +114,10 @@ test("rows, columns and cells go, and sheets are renamed, added and copied, with
     ["removed", "Hires!3:3", "3 | Gig 4 | 2027-04-04 | 30.00 | → 60", null, 0],
     ["text", "Hires!C4", "C5: =SUM(C2:C4) → 69.00", "C4: =SUM(C2:C3) → 39.00", true],
     ["text", "Night dues!B1", "B1: =Hires!C5 → 69", "B1: =Hires!C4 → 39", true],
+  ]);
+  expect(r.moved).toEqual([
+    { sheet: "Hires", axis: "rows", from: 3, count: 1, to: null },
+    { sheet: "Hires", axis: "rows", from: 4, count: 2, to: 3 },
   ]);
   expect(await valuesOf(r.file)).toMatchObject({ "Night dues!B3": 39, "May!C2": 1, "May!C5": 43, "Hires!C4": 39 });
   expect(r.notes).toEqual([]);

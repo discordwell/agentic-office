@@ -2,12 +2,15 @@
 import type { OpenDocument, PackageRefusal } from "@agentic-office/contracts";
 import { DEFAULT_LIMITS, openPackage } from "@agentic-office/service/core";
 import { readWorkbook, type WorkbookModel } from "@agentic-office/service/core/sml";
+import { openFile, type OpenFile } from "../open.ts";
 import type { Refusal } from "../types.ts";
 
 export interface Book {
   readonly doc: OpenDocument;
   readonly model: WorkbookModel;
 }
+/** What a cell of a workbook takes in memory, about, once it is read. */
+const CELL_BYTES = 500;
 export type Opened =
   | { readonly ok: true; readonly book: Book }
   | { readonly ok: false; readonly refused: Refusal };
@@ -20,7 +23,18 @@ const WHY: Partial<Record<PackageRefusal["reason"], readonly [code: string, said
   ],
 };
 
-export function openedBook(bytes: Uint8Array): Opened {
+/** A file's workbook, read once for as long as the file is held. */
+export function bookIn(bytes: Uint8Array): Opened & { readonly file: OpenFile } {
+  const file = openFile(bytes);
+  const opened = file.held("workbook", () => {
+    const read = openedNow(file.bytes);
+    if (read.ok) file.weight += read.book.model.sheets.reduce((n, s) => n + s.cells.count, 0) * CELL_BYTES;
+    return read;
+  });
+  return { ...opened, file };
+}
+
+function openedNow(bytes: Uint8Array): Opened {
   const refused = (code: string, said: string): Opened => ({ ok: false, refused: { edit: null, code, said } });
   const opened = openPackage(bytes, DEFAULT_LIMITS, ["spreadsheet"]);
   const read = opened.ok ? readWorkbook(opened.doc) : opened;
