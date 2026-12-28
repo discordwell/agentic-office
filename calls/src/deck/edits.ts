@@ -219,6 +219,8 @@ export function written(base: DeckBase, { lines, masters }: Pick<LaidDeck, "line
     put(`{${l.line}} ${typed}`);
   };
 
+  /** The edit that took out the last slide there was. */
+  let wentLast: number | null = null;
   /** The files of new and moved slides, named so that they sort after the slide they go after. */
   let made = 0;
   const nameAfter = (sheet: Sheet | null, isCopy = false): string => {
@@ -292,7 +294,10 @@ export function written(base: DeckBase, { lines, masters }: Pick<LaidDeck, "line
       const heads = texts.flatMap((t, k) => (SLIDE.test(t) ? [k] : []));
       heads.forEach((k, i) => {
         const own = texts.slice(k, heads[i + 1]).filter((t) => t.trim() !== "");
-        sheets.push({ file: nameAfter(sheet), slide: null, entries: own.map((text) => ({ text: unnamed(text), by: [step] })), edit });
+        const made: Sheet = { file: nameAfter(sheet), slide: null, entries: own.map((text) => ({ text: unnamed(text), by: [step] })), edit };
+        // Before the first slide there is none whose section it would go on with.
+        if (sheet === null && made.entries[0] !== undefined && !SECTION.test(made.entries[0].text)) intoSection(made.entries[0], null);
+        sheets.push(made);
       });
     };
     /** `texts` after line `l`: slides, boxes, rows or paragraphs, as what they begin with says. */
@@ -442,7 +447,12 @@ export function written(base: DeckBase, { lines, masters }: Pick<LaidDeck, "line
       if (entry !== undefined) wrote(entry, entry.text.replace(PLACE, () => placeLine(box)), step);
       return;
     }
-    if ("after" in given && "text" in given) return after(lineOf(given.after), linesIn(given.text));
+    if ("after" in given && "text" in given) {
+      if (given.after !== null) return after(lineOf(given.after), linesIn(given.text));
+      const news = linesIn(given.text).filter((t) => t.trim() !== "");
+      if (!SLIDE.test(news[0] ?? "")) throw new Unmade("place_unfit", "First of all goes a new slide, `# slide · layout \"…\"` with its lines under it: anything else goes after a line of the file.");
+      return slidesAfter(null, news);
+    }
     if ("remove" in given) {
       const l = lineOf(given.remove);
       const { sheet, k } = find(l);
@@ -454,6 +464,7 @@ export function written(base: DeckBase, { lines, masters }: Pick<LaidDeck, "line
       if (l.kind === "slide") {
         drop(sheet.entries, 0, sheet.entries.length, step);
         sheets = sheets.filter((s) => s !== sheet);
+        if (sheets.length === 0) wentLast = edit;
         return;
       }
       const from = l.kind === "notes" ? k + 1 : k;
@@ -684,6 +695,7 @@ export function written(base: DeckBase, { lines, masters }: Pick<LaidDeck, "line
     const to = all.findIndex((e, k) => k > from && indentOf(e.text) <= indentOf(all[from]?.text ?? ""));
     for (const e of from < 0 ? [] : all.slice(from + 1, to < 0 ? undefined : to)) if (e.laid === undefined && isRow(e.text) && beside?.laid !== undefined) fitRow(e, beside, beside.laid);
   }
+  if (sheets.length === 0 && wentLast !== null) refused.push({ edit: wentLast, code: "last_slide", said: "The deck would have no slide left: put another one in with the same call, or change this one." });
   // A table without a row is none.
   const emptied = Map.groupBy([...gone].filter(([r]) => r.kind === "row"), ([r]) => r.under);
   for (const [name, rows] of emptied) {

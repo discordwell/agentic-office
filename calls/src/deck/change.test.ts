@@ -310,3 +310,17 @@ test("a slide that goes elsewhere stays itself where one like it is put before i
   expect([ids[0], ids[2], ids[3]]).toEqual([was[1], was[2], was[0]]);
   expect(was).not.toContain(ids[1]);
 });
+
+test("a new slide goes first of all, also in a deck that has none, and the last slide goes only where another comes", async () => {
+  const text = '# slide · layout "Title and Content"\ntitle: Opening\ncontent:\n  • Berths\n  • Fees';
+  const titles = async (file: Uint8Array): Promise<string[]> => (await reading(file)).facts.slides.map((s) => `${s.title}: ${s.section}`);
+  const first = await changed(harbour(), [{ after: null, text }]);
+  expect(await titles(first.file)).toEqual(["Opening: Plan", "What changes: Plan", "Fees by boat: Plan", "Visitors: Counts"]);
+  const begun = await changed(deckOf([]), [{ after: null, text }]);
+  expect((await reading(begun.file)).lines.flatMap((l) => (l.kind === "paragraph" ? [l.text] : []))).toEqual(["• Berths", "• Fees"]);
+  const one = deckOf([{ layout: "Title Only", pieces: [title("Alone")] }]);
+  const line = (await reading(one)).facts.slides[0]?.line ?? "";
+  expect(await refusal(one, [{ remove: line }])).toMatchObject([{ edit: 0, code: "last_slide" }]);
+  expect(await titles((await changed(one, [{ remove: line }, { after: null, text }])).file)).toEqual(["Opening: null"]);
+  expect(await refusal(one, [{ after: null, text: "• Fees" }])).toMatchObject([{ edit: 0, code: "place_unfit" }]);
+});
