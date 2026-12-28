@@ -3,6 +3,7 @@
 // not named from its style: whether Word leaves it at a page's foot depends on where the page ends.
 import type { AnchorId } from "@agentic-office/types";
 import type { BoundDoc } from "../anchors/bind.ts";
+import { keptByRun } from "../kept.ts";
 import type { ViewBlock } from "../projection/model.ts";
 import { mergePara, styleParaProps, type StyleSheet } from "../styles/index.ts";
 import type { Drawn } from "./room.ts";
@@ -33,13 +34,17 @@ export function strandedHeadings(bound: BoundDoc): Drawn[] {
   const sheet = bound.view.wdoc.sheet;
   const body = bound.stories.find((s) => s.story.scope === "body");
   if (body === undefined) return [];
-  const blocks = body.story.blocks;
-  return blocks.flatMap((b, i): Drawn[] => {
-    const next = blocks[i + 1];
-    const anchor = body.anchors[i];
+  const { story: { blocks }, anchors } = body;
+  return [...strandedBy(blocks, [anchors, blocks.slice(1)], [sheet], (from, to) => strandedFrom(sheet, blocks, anchors, from, to))].flat();
+}
+const strandedBy = keptByRun<readonly Drawn[]>();
+
+const strandedFrom = (sheet: StyleSheet, blocks: readonly ViewBlock[], anchors: readonly AnchorId[], from: number, to: number): Drawn[] =>
+  blocks.slice(from, to).flatMap((b, i): Drawn[] => {
+    const next = blocks[from + i + 1];
+    const anchor = anchors[from + i];
     if (b.kind !== "heading" || b.body.k !== "text" || b.body.cell !== null) return [];
     if (b.body.text === "" || next === undefined || anchor === undefined) return [];
     const text = breakAfter(sheet, b, next);
-    return text === null ? [] : [{ anchor: anchor as AnchorId, place: "heading", text }];
+    return text === null ? [] : [{ anchor, place: "heading", text }];
   });
-}

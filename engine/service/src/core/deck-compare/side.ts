@@ -3,7 +3,7 @@
 import type { OpenDocument, OpenLimits, PackageRefusal } from "@agentic-office/contracts";
 import type { PartName } from "@agentic-office/types";
 import { digest } from "@agentic-office/crypto/keyless";
-import { openPackage, openPackageLike, packagePart, partBytes, partStamp, partXml, relationshipsOf, transitionalType } from "../opc/index.ts";
+import { openPackage, packagePart, partBytes, partStamp, partsLike, partXml, relationshipsOf, transitionalType } from "../opc/index.ts";
 import { readDeck, withBuiltInStyles, type DeckModel } from "../pml/index.ts";
 import type { XmlTokens } from "../xml/tokenize.ts";
 
@@ -19,7 +19,7 @@ export type SideRead = { readonly ok: true; readonly side: DeckSide } | { readon
 
 /** `like`: a deck that is open, of which this may be another version. */
 export function sideOf(bytes: Uint8Array, limits: OpenLimits, like?: OpenDocument): SideRead {
-  const opened = like === undefined ? openPackage(bytes, limits, ["presentation"]) : openPackageLike(bytes, limits, like);
+  const opened = like === undefined ? openPackage(bytes, limits, ["presentation"]) : openPackage(bytes, limits, ["presentation"], undefined, partsLike(like, limits));
   if (!opened.ok) return opened;
   const read = readDeck(opened.doc);
   return read.ok ? { ok: true, side: { doc: opened.doc, deck: withBuiltInStyles(read.model), asRead: read.model } } : read;

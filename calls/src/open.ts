@@ -1,6 +1,7 @@
 // The files opened last, held by the hash of their bytes. A caller reads a file, changes it, reads what it got and changes
 // that: each of these begins with what the one before made of the same bytes. What is held of a file depends on its bytes
 // alone, so no answer depends on whether it is held.
+import { emptyMemories } from "@agentic-office/contracts/marks";
 import { whenStopped } from "@agentic-office/contracts/turns";
 import { digest } from "@agentic-office/crypto/keyless";
 import type { ContentHash } from "@agentic-office/files";
@@ -94,7 +95,8 @@ function shut(): void {
   }
 }
 
-/** Lets go of every file that is held open. A call after it answers the same, and takes the time of a first one. */
+/** Lets go of every file that is held open, and of what was kept of their texts. A call after it answers the same, and takes the time of a first one. */
 export function forget(): void {
   open.clear();
+  emptyMemories();
 }

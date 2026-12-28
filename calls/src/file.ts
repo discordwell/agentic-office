@@ -10,7 +10,6 @@ import {
   documentLanguages,
   evenAndOddPages,
   firstPageSections,
-  likeSteps,
   mainDocumentPart,
   namedPart,
   openSteps,
@@ -52,10 +51,9 @@ export type Opened =
   | { readonly ok: true; readonly file: WordFile }
   | { readonly ok: false; readonly refused: Refusal };
 
-/** `like`: another version of the file that is open, from which it takes what both hold; what it gives is the same. */
-export async function openedFile(bytes: Uint8Array, like?: OpenDocument): Promise<Opened> {
+export async function openedFile(bytes: Uint8Array): Promise<Opened> {
   const open = openFile(bytes);
-  return open.held("word file", () => openedAnew(open, like));
+  return open.held("word file", () => openedAnew(open));
 }
 
 const wordFile = (open: OpenFile, doc: OpenDocument): WordFile => {
@@ -70,9 +68,9 @@ export function holdFile(bytes: Uint8Array, doc: OpenDocument): OpenFile {
   return open;
 }
 
-async function openedAnew(open: OpenFile, like?: OpenDocument): Promise<Opened> {
+async function openedAnew(open: OpenFile): Promise<Opened> {
   const { bytes } = open;
-  const read = await inTurns(like === undefined ? openSteps(bytes, DEFAULT_LIMITS) : likeSteps(bytes, DEFAULT_LIMITS, like));
+  const read = await inTurns(openSteps(bytes, DEFAULT_LIMITS));
   if (read.ok) {
     await inTurns(viewSteps(read.doc));
     return { ok: true, file: wordFile(open, read.doc) };
@@ -93,12 +91,13 @@ const points = (twips: number): number => twips / 20;
 function headsOf({ doc, lines }: Layout): Map<number, Head[]> {
   const out = new Map<number, Head[]>();
   const { stories } = viewOf(doc);
+  const byScope = Map.groupBy(lines, (l) => l.scope);
   for (const s of stories)
     for (const { section, pages, linked } of s.shows ?? []) {
       const head: Head = {
         head: s.scope.startsWith("hdr") ? "header" : "footer",
         pages: pages === "first" || pages === "even" ? pages : "all",
-        lines: lines.flatMap((l) => (l.scope === s.scope ? [l.line] : [])),
+        lines: (byScope.get(s.scope) ?? []).map((l) => l.line),
         own: !linked,
       };
       out.set(section, [...(out.get(section) ?? []), head]);
@@ -117,8 +116,15 @@ function headsOf({ doc, lines }: Layout): Map<number, Head[]> {
   return out;
 }
 
+const SECTIONS = new WeakMap<Layout, readonly Section[]>();
 /** Each section's pages. The line that ends one shows the break its paragraph holds. */
-export function sectionsOf(layout: Layout): Section[] {
+export function sectionsOf(layout: Layout): readonly Section[] {
+  const sections = SECTIONS.get(layout) ?? sectionsIn(layout);
+  SECTIONS.set(layout, sections);
+  return sections;
+}
+
+function sectionsIn(layout: Layout): Section[] {
   const { doc, lines } = layout;
   const n = namedPart(doc, mainDocumentPart(doc));
   if (n === null) return [];
@@ -150,7 +156,7 @@ export function factsOf(layout: Layout): WordFacts {
     signed: isSigned(doc),
     macros: holdsMacros(doc),
     language: documentLanguages(doc)?.val || null,
-    sections: sectionsOf(layout),
+    sections: structuredClone(sectionsOf(layout)) as Section[],
     styles: stylesOf(layout),
   };
 }

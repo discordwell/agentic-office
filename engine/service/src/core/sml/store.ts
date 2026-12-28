@@ -3,6 +3,7 @@
 // master or anchor and the other cells of its ref members; a data table's ref and a pivot table's location make
 // data-table and pivot cells. Members hold results, not input.
 import { ERROR_VALUES } from "@agentic-office/contracts";
+import { emptiedToo } from "@agentic-office/contracts/marks";
 import type { Area, RangeAt, SheetKey, XfIndex } from "@agentic-office/types";
 import type { Forms, FormulaForm, SheetNames } from "../formula/index.ts";
 import { later } from "../later.ts";
@@ -44,6 +45,10 @@ const KEPT_CELLS = 300_000;
 const kept = new Set<PieceCells>();
 let keptCells = 0;
 let newest: PieceCells | null = null;
+emptiedToo(() => {
+  kept.clear();
+  [keptCells, newest] = [0, null];
+});
 
 function keep(piece: PieceCells): void {
   if (newest === piece) return;

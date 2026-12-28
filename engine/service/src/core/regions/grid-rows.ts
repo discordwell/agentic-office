@@ -1,6 +1,7 @@
 // A sheet's filled cells by row, as detection scans them, with the kind each cell has for typing a column.
 // Statistical tables mark a suppressed or missing value with a symbol, and often store numbers as text, so for
 // typing a mark counts as no value and a number's text as a number (inferred from published government tables).
+import { remembering } from "@agentic-office/contracts/marks";
 import type { CellModel, SheetModel, StyleTable } from "../sml/model.ts";
 import { isFilled, isHeading, kindOf, numericText, textOf, type CellKind } from "./grid.ts";
 
@@ -11,16 +12,10 @@ const MISSING = /^(?:x|X|–|—|-|\.\.|\.\.\.|…|n\/a|N\/A|n\.a\.|NA|na|NIL|ni
 export function typingKind(c: CellModel, styles: StyleTable): TypingKind {
   const text = textOf(c);
   if (text === null) return kindOf(c, styles);
-  const had = OF_TEXTS.get(text);
-  if (had !== undefined) return had;
-  const kind = MISSING.test(text) ? "missing" : numericText(text) ? "number" : "text";
-  if (OF_TEXTS.size >= MOST_TEXTS) OF_TEXTS.clear();
-  OF_TEXTS.set(text, kind);
-  return kind;
+  return textKind(text);
 }
-/** The kinds of the texts asked for last: a column says a few over and over, and is asked for them several times. */
-const OF_TEXTS = new Map<string, TypingKind>();
-const MOST_TEXTS = 10_000;
+/** A column says a few texts over and over, and is asked for them several times. */
+const textKind = remembering((text): TypingKind => (MISSING.test(text) ? "missing" : numericText(text) ? "number" : "text"), 1 << 18);
 
 export interface Grid {
   readonly sheet: SheetModel;

@@ -5,6 +5,7 @@ import type { OpenDocument } from "@agentic-office/contracts";
 import type { StoryScope } from "@agentic-office/types";
 import { dateOf } from "../constructs/date.ts";
 import { isHintStyle } from "../constructs/write-fill.ts";
+import { placesByRun } from "../kept.ts";
 import { boxBlocks } from "../projection/box-words.ts";
 import type { ViewBlock } from "../projection/model.ts";
 import { present } from "../projection/present.ts";
@@ -344,6 +345,13 @@ function fieldsOn(doc: OpenDocument, story: number, block: number, b: ViewBlock)
   return all.found;
 }
 
+const pieceMay = (p: Piece): boolean =>
+  p.k === "control" || (p.k === "link" ? p.children.some(pieceMay) : p.k === "field" && (OLDER.has(fieldName(p.instr)) || p.box !== undefined || p.result.some(pieceMay)));
+/** Whether a block may show a field, by what it holds alone. */
+const blockMay = ({ source: s }: ViewBlock): boolean =>
+  s.k === "p" ? s.para.pieces.some(pieceMay) : s.k === "object" ? s.piece.inner.length > 0 : s.k === "row" ? s.cell?.control !== undefined : s.k === "sdt";
+const mayHold = placesByRun(blockMay);
+
 /** One field that runs on over blocks is the first one's. */
 function once(all: readonly Found[]): Found[] {
   const seen = new Set<string>();
@@ -361,7 +369,7 @@ const known = new WeakMap<OpenDocument, readonly FormField[]>();
 export function formFields(doc: OpenDocument): readonly FormField[] {
   const had = known.get(doc);
   if (had !== undefined) return had;
-  const all = once(viewOf(doc).stories.flatMap((s, story) => (s.scope === "cmt" ? [] : s.blocks.flatMap((b, k) => fieldsOn(doc, story, k, b)))));
+  const all = once(viewOf(doc).stories.flatMap((s, story) => (s.scope === "cmt" ? [] : mayHold(s.blocks).flatMap((k) => fieldsOn(doc, story, k, s.blocks[k] as ViewBlock)))));
   const seen = new Map<string, number>();
   const out = all.map((f): FormField => {
     const nth = (seen.get(f.raw) ?? 0) + 1;

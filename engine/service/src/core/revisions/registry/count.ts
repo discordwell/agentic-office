@@ -2,7 +2,8 @@
 // a save's receipt and ao look, so that a reply can quote any of them.
 import type { OpenDocument, RevisionEntry } from "@agentic-office/contracts";
 import { packageParts } from "../../opc/index.ts";
-import { attr, child, children, nameElements, otherForm, readDocument, type Named } from "../../wml/index.ts";
+import { attr, child, children, nameElements, otherForm, placesAmong, readDocument, type Named } from "../../wml/index.ts";
+import { TOKEN } from "../../xml/index.ts";
 import { formatChanges, showsWords } from "./formats.ts";
 import { revisionsIn } from "./registry.ts";
 
@@ -50,7 +51,27 @@ function around(n: Named, el: number): { readonly revs: readonly number[]; reado
  */
 function wordsIn(n: Named, t: Tally): void {
   const last = new Map<number, ReadonlySet<string>>();
-  for (let el = 0; el < n.t.count; el++) {
+  for (const [from, to] of changedParas(n)) wordsFrom(n, from, to, last, t);
+}
+
+/** The outermost paragraphs that hold an insertion or a deletion of what is in them, first and last token; all, where one stands in none. */
+function changedParas(n: Named): readonly (readonly [number, number])[] {
+  const out: (readonly [number, number])[] = [];
+  for (const rev of placesAmong(n, Object.keys(REVISIONS))) {
+    if (n.t.kind[rev] !== TOKEN.start || rev < (out.at(-1)?.[1] ?? 0)) continue;
+    let [para, passed] = [-1, false];
+    for (let at = n.t.parent[rev] ?? -1; at >= 0; at = n.t.parent[at] ?? -1) {
+      if (n.name[at] === "w:p") para = at;
+      passed ||= otherForm(n, at);
+    }
+    if (para < 0) return [[0, n.t.count]];
+    if (!passed) out.push([para, n.t.pair[para] ?? para]);
+  }
+  return out;
+}
+
+function wordsFrom(n: Named, from: number, to: number, last: Map<number, ReadonlySet<string>>, t: Tally): void {
+  for (let el = from; el < to; el++) {
     const name = n.name[el] ?? "";
     if (name === "") continue;
     if (otherForm(n, el)) {
