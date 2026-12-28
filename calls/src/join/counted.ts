@@ -55,6 +55,9 @@ function remarksOn(layout: Layout, lines: ReadonlySet<Laid>): string[] {
   return layout.lines.flatMap((l) => l.comments.flatMap((c) => ([c, ...c.answers].some((x) => ids.has(x.id)) ? [c, ...c.answers].map((x) => x.text) : [])));
 }
 
+/** The same with what stands in controls, which one of the files can have round words that the others have without. */
+const readInside = (words: string): string[] => readIn(words.replace(/⟦control "([^⟦⟧]*)"⟧/gu, " $1 "));
+
 /**
  * What the lines of one of the places in a file read, each as often as it does. A table's own line reads as its rows
  * do, a text box comes whole or not at all, and a table of contents is built anew.
@@ -103,7 +106,7 @@ export const lostWords = (joined: Joined): string[] =>
   PLACES.flatMap((place) => {
     const words = unaccounted(joined, place, readIn);
     // Two words between which a control or a picture went read as one: then every letter is there all the same.
-    return words.length === 0 || unaccounted(joined, place, (line) => readIn(line).flatMap((w) => [...w])).length === 0 ? [] : words;
+    return words.length === 0 || unaccounted(joined, place, (line) => readIn(line).flatMap((w) => [...w])).length === 0 || unaccounted(joined, place, readInside).length === 0 ? [] : words;
   });
 function unaccounted({ base, theirs, now, file, told, tracked, whole, met, talked }: Joined, place: readonly Part[], readIn: (words: string) => string[]): string[] {
   const add = (to: Count, some: readonly Read[], by: 1 | -1): void => {
@@ -153,7 +156,11 @@ function unaccounted({ base, theirs, now, file, told, tracked, whole, met, talke
  * they went into another line, which the count does not see. Nothing here knows which line is which, so it cannot be
  * wrong together with that.
  */
-export function strayWords({ base, theirs, now, file, told, whole, met }: Joined): string[] {
+export function strayWords(joined: Joined): string[] {
+  const words = strayed(joined, readIn);
+  return words.length === 0 || strayed(joined, readInside).length === 0 ? [] : words;
+}
+function strayed({ base, theirs, now, file, told, whole, met }: Joined, readIn: (words: string) => string[]): string[] {
   if (!whole) return [];
   const [B, T, N, F] = [base, theirs, now, file].map((l) => linesIn(l, ["body"])) as [Map<string, Read[]>, Map<string, Read[]>, Map<string, Read[]>, Map<string, Read[]>];
   const [gone, came] = [beyond(B, T).filter((u) => told(u.line)), beyond(T, B).filter((u) => told(u.line))];
