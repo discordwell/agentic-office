@@ -239,11 +239,7 @@ export interface DeckChange extends ChangeBase {
   readonly oldShape: number | null;
   /** Of an added or a moved line: the line of the newer file that it stands after; null for the first. */
   readonly after?: string | null;
-  /**
-   * What changed where the two texts do not show it, as "text 18 pt → 24 pt", "hidden", "slide 9 → slide 6", or of a
-   * comment "settled", "opened again" or "on the slide now". "column 2": the change is of that column of a table, on the
-   * table's own line, `was` or `now` its cells from the top.
-   */
+  /** What changed where the two texts do not show it, as "18 pt → 24 pt", "hidden" or `on the layout "Title Slide"`. */
   readonly what?: string;
 }
 

@@ -37,7 +37,7 @@ test("the first comments of a deck go on a slide and a box, by the author given,
   const file = harbour();
   const [slide, box] = [(await reading(file)).lines[0]?.line ?? "", (await lineWith(file, "Counted at the gate")).line];
   const put = await told(file, [{ comment: slide, text: "Too long?" }, { comment: box, text: "By whom?\nAsk <the crew> & co." }]);
-  expect(put.said).toEqual([["comment", null, "Too long?", undefined, 0], ["comment", null, "By whom?\nAsk <the crew> & co.", undefined, 1]]);
+  expect(put.said).toEqual([["comment", null, "Bo Reed: Too long?", undefined, 0], ["comment", null, "Bo Reed: By whom?↵Ask <the crew> & co.", undefined, 1]]);
   const all = await commentsIn(put.file);
   expect(all.map(({ on, author, date, text }) => ({ on, author, date, text }))).toEqual([
     { on: slide, author: "Bo Reed", date: "2027-05-05T10:00:00.000", text: "Too long?" },
@@ -54,13 +54,13 @@ test("a comment is answered and settled in one call, opened again, and goes with
   const file = commented();
   const [{ id = "" } = {}] = await commentsIn(file);
   const done = await told(file, [{ answer: id, text: "Since May" }, { settle: id }]);
-  expect(done.said).toEqual([["comment", "Is this agreed?", "Is this agreed?", "settled", 1], ["comment", null, "Since May", undefined, 0]]);
+  expect(done.said).toEqual([["comment", "Ann Teal: Is this agreed?", "Ann Teal: Is this agreed? (settled)", undefined, 1], ["comment", null, "Bo Reed: Since May", undefined, 0]]);
   expect(differing(file, done.file)).toEqual(["/ppt/authors.xml", "/ppt/comments/modernComment_100_0.xml"]);
   const [now] = await commentsIn(done.file);
   expect([now?.settled, now?.answers.map((a) => `${a.author}: ${a.text}`)]).toEqual([true, ["Ann Teal: It is agreed", "Bo Reed: Since May"]]);
-  expect((await told(done.file, [{ reopen: id }])).said).toEqual([["comment", "Is this agreed?", "Is this agreed?", "opened again", 0]]);
-  expect((await told(done.file, [{ uncomment: now?.answers[1]?.id ?? "" }])).said).toEqual([["comment", "Since May", null, undefined, 0]]);
-  expect((await told(file, [{ uncomment: id }])).said).toEqual([["comment", "Is this agreed?", null, undefined, 0], ["comment", "It is agreed", null, undefined, 0]]);
+  expect((await told(done.file, [{ reopen: id }])).said).toEqual([["comment", "Ann Teal: Is this agreed? (settled)", "Ann Teal: Is this agreed?", undefined, 0]]);
+  expect((await told(done.file, [{ uncomment: now?.answers[1]?.id ?? "" }])).said).toEqual([["comment", "Bo Reed: Since May", null, undefined, 0]]);
+  expect((await told(file, [{ uncomment: id }])).said).toEqual([["comment", "Ann Teal: Is this agreed?", null, undefined, 0], ["comment", "Ann Teal: It is agreed", null, undefined, 0]]);
 });
 
 test("a deck with older comments gets older ones, which are answered and not settled", async () => {
@@ -76,9 +76,10 @@ test("comments beside other edits: words change under them, a box that goes leav
   const [{ id = "", on = "" } = {}] = await commentsIn(file);
   const slide = (await reading(file)).lines[0]?.line ?? "";
   const words = await told(file, [{ line: on, words: "What stays" }, { settle: id }]);
-  expect(words.said).toEqual([["text", expect.any(String), expect.stringContaining("What stays"), undefined, 0], ["comment", "Is this agreed?", "Is this agreed?", "settled", 1]]);
+  expect(words.said).toEqual([["comment", "Ann Teal: Is this agreed?", "Ann Teal: Is this agreed? (settled)", undefined, 1], ["text", expect.any(String), expect.stringContaining("What stays"), undefined, 0]]);
   const gone = await told(file, [{ remove: on }]);
-  expect(gone.said).toEqual([["comment", "Is this agreed?", "Is this agreed?", "on the slide now", 0], ["removed", expect.any(String), null, undefined, 0]]);
+  expect(gone.said).toEqual([["removed", expect.any(String), null, undefined, 0]]);
+  expect((await commentsIn(gone.file)).map((c) => [c.on, c.text, c.answers.length])).toEqual([[slide, "Is this agreed?", 1]]);
   const codes = async (edits: readonly DeckEdit[]): Promise<unknown> => ((await refusal(file, edits)) as { code: string }[]).map((r) => r.code);
   expect(await codes([{ comment: on, text: "So?" }, { remove: on }])).toEqual(["line_removed"]);
   expect(await codes([{ remove: slide }, { answer: id, text: "So?" }])).toEqual(["line_removed"]);

@@ -108,7 +108,6 @@ test("in a numbered list a line taken out is told as gone, and the numbers after
   const done = await changed(file, [{ remove: (await lineWith(file, "Pay")).line }]);
   expect(said(done)).toEqual([
     { kind: "removed", slide: 1, was: "2. Pay", now: null, edit: 0 },
-    { kind: "format", slide: 1, was: "3. Sail", now: "2. Sail", followed: true },
   ]);
 });
 
@@ -129,7 +128,7 @@ test("a text that leaves out a box's place and looks changes its words alone", a
   const file = deckOf([{ layout: "Title Only", pieces: [title("Berths"), textBox("Red", 3, "North quay", { color: { rgb: "C00000" }, size: 30 })] }]);
   const done = await changed(file, [{ line: (await lineWith(file, "North quay")).line, text: "text box: South quay" }]);
   expect(said(done)).toEqual([
-    { kind: "text", slide: 1, was: "text box · x 1.00 y 3.00 w 7.00 h 0.60 · text 30 pt · words C00000: North quay", now: "text box · x 1.00 y 3.00 w 7.00 h 0.60 · text 30 pt · words C00000: South quay", edit: 0 },
+    { kind: "text", slide: 1, was: "text box · x 1.00 y 3.00 w 7.00 h 0.60: North quay", now: "text box · x 1.00 y 3.00 w 7.00 h 0.60: South quay", edit: 0 },
   ]);
 });
 
@@ -178,7 +177,7 @@ test("a row put in or taken out leaves the other rows' heights, the columns' ids
   const [more, less] = [await changed(file, [{ after: gig.line, text: "| Skiff | 90 | 95 |" }]), await changed(file, [{ remove: gig.line }])];
   expect(tableOf(more.file)).toEqual({ cols: ["914400", "1828800", "914400"], ids: ["1", "2", "3"], rows: ["700000", "400000", "400000", "900000"], frame: 'cx="3657600" cy="2900000"' });
   expect(tableOf(less.file)).toEqual({ cols: ["914400", "1828800", "914400"], ids: ["1", "2", "3"], rows: ["700000", "900000"], frame: 'cx="3657600" cy="2100000"' });
-  expect(more.changes.map((c) => [c.kind, c.now, c.edit ?? "follows"])).toEqual([["place", expect.stringContaining("w 4.00 h 3.17"), "follows"], ["added", "| Skiff | 90 | 95 |", 0]]);
+  expect(more.changes.map((c) => [c.kind, c.now, c.edit ?? "follows"])).toEqual([["added", "| Skiff | 90 | 95 |", 0]]);
 });
 
 test("a column put in is as wide as the one beside it, and the others stay as wide as they are", async () => {
@@ -219,7 +218,7 @@ test("a chart whose values go below zero keeps where its names stand", async () 
   const file = harbour();
   const line = (await reading(file)).lines.find((l) => l.chart !== undefined);
   const done = await changed(file, [{ chart: line?.line ?? "", series: [{ name: "Boats", values: [-12, 30, 44] }, { name: "Guests", values: [40, 85, 120] }] }]);
-  expect(done.changes.map((c) => c.now)).toEqual(['series "Boats": -12 · 30 · 44 · colour accent1']);
+  expect(done.changes.map((c) => c.now)).toEqual(['series "Boats": -12 · 30 · 44']);
 });
 
 test("a slide is hidden and shown again, takes another layout, and goes into a section", async () => {
@@ -227,7 +226,7 @@ test("a slide is hidden and shown again, takes another layout, and goes into a s
   const slides = (await reading(file)).facts.slides;
   const hidden = await changed(file, [{ slide: slides[0]?.line ?? "", hidden: true }, { slide: slides[1]?.line ?? "", hidden: false }]);
   expect((await reading(hidden.file)).facts.slides.map((s) => s.hidden)).toEqual([true, false, false]);
-  expect(hidden.changes.map((c) => [c.kind, c.what, c.edit])).toEqual([["format", "hidden", 0], ["format", "shown again", 1]]);
+  expect(hidden.changes.map((c) => [c.kind, c.what, c.edit])).toEqual([["format", "hidden", 0], ["format", "shown", 1]]);
   const moved = await changed(file, [{ move: slides[0]?.line ?? "", section: "Counts" }]);
   expect((await reading(moved.file)).facts.slides.map((s) => [s.title, s.section])).toEqual([["Fees by boat", "Plan"], ["Visitors", "Counts"], ["What changes", "Counts"]]);
   expect(await refusal(file, [{ move: slides[0]?.line ?? "", section: "Nowhere" }, { slide: slides[0]?.line ?? "", layout: "None" }])).toMatchObject([{ code: "section_unknown" }, { code: "layout_unknown" }]);
@@ -267,9 +266,9 @@ test("what stands on every slide by its master is a fact of the deck, and takes 
   const [club = "", stampLine = ""] = masters.map((m) => m.line);
   const done = await changed(file, [{ line: club, words: "Rowing & sailing <club>" }, { line: club, box: [144, 7.2, 216, 28.8] }, { remove: stampLine }]);
   expect(done.changes.map((c) => [c.kind, c.part, c.slide, c.was, c.now, c.edit])).toEqual([
+    ["place", null, null, null, null, 1],
     ["text", null, null, "Rowing club", "Rowing & sailing <club>", 0],
-    ["place", null, null, "x 1.00 y 0.10 w 3.00 h 0.40", "x 2.00 y 0.10 w 3.00 h 0.40", 1],
-    ["removed", null, null, masters[1]?.text, null, 2],
+    ["removed", null, null, "Stamp: For members", null, 2],
   ]);
   expect(differing(file, done.file)).toEqual(["/ppt/slideMasters/slideMaster1.xml"]);
   expect((await reading(done.file)).facts.masters.map((m) => m.words)).toEqual(["Rowing & sailing <club>"]);

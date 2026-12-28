@@ -1,9 +1,8 @@
 // What the masters and layouts draw on many slides: the lines of the folder's master.md, and edits of them.
 import { MASTER_MD } from "@agentic-office/deck/master-text";
 import type { FiledLayout } from "@agentic-office/deck/laid-out";
-import { oneLine } from "@agentic-office/service/ao/deck";
+import { oneLine, wordsAt } from "@agentic-office/service/ao/deck";
 import type { Box } from "../types.ts";
-import { aspectsOf } from "./aspects.ts";
 import type { DeckMasterLine } from "./types.ts";
 
 export { MASTER_MD };
@@ -27,7 +26,7 @@ export function masterLines({ masters, files }: FiledLayout): DeckMasterLine[] {
 }
 
 /** The words behind a line's `: `; null for a line that has none. */
-const wordsIn = (text: string): string | null => (/^words on /u.test(text) ? (/^words on (?:[^":]|"[^"]*")*: ?(.*)$/u.exec(text)?.[1] ?? "") : aspectsOf({ kind: "box", mark: "" }, text).words);
+const wordsIn = (text: string): string | null => (/^words on /u.test(text) ? (/^words on (?:[^":]|"[^"]*")*: ?(.*)$/u.exec(text)?.[1] ?? "") : wordsAt(text) < 0 ? null : text.slice(wordsAt(text) + 2));
 
 /** A line of master.md with other words, a line break in them a sign. */
 export function withMasterWords(line: string, words: string): string {

@@ -53,8 +53,8 @@ export interface Written {
   readonly named: ReadonlyMap<number, Laid>;
   /** The edits that put a line elsewhere. */
   readonly moves: ReadonlySet<number>;
-  /** The edits that take out what stands on many slides, by its line. */
-  readonly offMasters: ReadonlyMap<string, number>;
+  /** What is asked of what stands on many slides, with what a change of it says that it was. */
+  readonly onMasters: readonly { readonly edit: number; readonly kind: "text" | "place" | "removed"; readonly said: string }[];
   /** The edit that has each part of the file that one asks for: "e47mb8:words", "e47mb8:place", "ktsb0p:cell". */
   readonly claims: ReadonlyMap<string, number>;
   /** The columns that edits put in, by the texts of their cells. */
@@ -178,7 +178,7 @@ export function written(base: DeckBase, { lines, masters }: Pick<LaidDeck, "line
 
   /** What stands on many slides, on lines of a file of its own; a line that goes is null. */
   const onMasters = (base.files[MASTER_MD] ?? "").split("\n").map((text): { text: string | null; by?: number } => ({ text }));
-  const offMasters = new Map<string, number>();
+  const asksOfMasters: { readonly edit: number; readonly kind: "text" | "place" | "removed"; readonly said: string }[] = [];
   const inMaster = (l: DeckMasterLine, given: DeckEdit, step: Step, claim: Claim): void => {
     if (step.of !== undefined) throw new Unmade("place_unfit", "What stands on many slides is no part of a slide like another one: change it by an edit of its own.");
     const k = onMasters.findIndex((x) => x.text?.startsWith(`{${l.line}} `) === true);
@@ -191,7 +191,7 @@ export function written(base: DeckBase, { lines, masters }: Pick<LaidDeck, "line
       let end = k + 1;
       while (/^ +\S/u.test(onMasters[end]?.text ?? "")) end++;
       for (const x of onMasters.slice(k, end)) Object.assign(x, { text: null, by: step.edit });
-      offMasters.set(l.line, step.edit);
+      asksOfMasters.push({ edit: step.edit, kind: "removed", said: l.words ?? "" });
       return;
     }
     const isOnLayout = /^(?:picture|group) "(?:[^"\\]|\\.)*" on the /u.test(l.text);
@@ -199,6 +199,7 @@ export function written(base: DeckBase, { lines, masters }: Pick<LaidDeck, "line
     if ("line" in given && "box" in given) {
       if (l.box === null) throw new Unmade("no_box", `The line ${l.line} has no place of its own.`);
       claim(`${l.line}:place`, `the place of ${l.line}`);
+      asksOfMasters.push({ edit: step.edit, kind: "place", said: "" });
       return put(at.text.replace(PLACE, () => placeLine(boxIn(given.box))));
     }
     if (!("line" in given)) throw new Unmade("place_unfit", `The line ${l.line} stands on many slides, by their master or layout: its words and its place change, and it goes, with \`{ line, words }\`, \`{ line, box }\` and \`{ remove }\`.`);
@@ -206,6 +207,7 @@ export function written(base: DeckBase, { lines, masters }: Pick<LaidDeck, "line
     if (typeof said !== "string") throw new Unmade("edit_unread", "`words` is a string.");
     if (l.words === null) throw new Unmade("no_words", `The line ${l.line} has no words of its own to change.`);
     claim(`${l.line}:words`, `the words of ${l.line}`);
+    asksOfMasters.push({ edit: step.edit, kind: "text", said: l.words });
     if ("words" in given) {
       if (said.trim() === "") throw new Unmade("words_empty", `No words would be left on ${l.line}: \`remove\` takes it out.`);
       return put(withMasterWords(at.text, said));
@@ -685,9 +687,9 @@ export function written(base: DeckBase, { lines, masters }: Pick<LaidDeck, "line
     files.set(MASTER_MD, left.map((x) => x.text).join("\n"));
     from.set(MASTER_MD, left.map((x) => (x.by === undefined ? [] : [x.by])));
   }
-  for (const [l, k] of [...gone, ...[...named].map(([k, l]) => [l, k] as const)]) touched(l, [k]);
+  for (const [l, k] of [...gone, ...[...named].map(([k, l]) => [l, k] as const)]) if (!comments.some((c) => c.edit === k)) touched(l, [k]);
   const claims = new Map([...taken].flatMap(([what, by]) => (by.of === undefined ? [[what, by.edit] as const] : [])));
-  return { files, from, on, within, refused, comments, diagrams, workbooks, offMasters, claims, columns: added, pictures, gone, named, moves: new Set([...moves.keys()].map((by) => by.edit)), sheetEdit: (file) => sheets.find((s) => s.file === file)?.edit };
+  return { files, from, on, within, refused, comments, diagrams, workbooks, onMasters: asksOfMasters, claims, columns: added, pictures, gone, named, moves: new Set([...moves.keys()].map((by) => by.edit)), sheetEdit: (file) => sheets.find((s) => s.file === file)?.edit };
 }
 
 /** A chart's line with how its series is drawn, `· colour accent1`, where the line typed in its place leaves that out. */
