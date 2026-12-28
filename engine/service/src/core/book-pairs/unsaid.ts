@@ -4,7 +4,7 @@ import type { OpenDocument } from "@agentic-office/contracts";
 import type { PartName } from "@agentic-office/types";
 import { partBytes, relationshipsOf } from "../opc/index.ts";
 import { descendantsNamed } from "../refs/parts/xml.ts";
-import { attrAt, childNamed, childrenNamed, tokensOf } from "../refs/sheet-xml.ts";
+import { attrAt, childNamed, childrenNamed, roundTokens, tokensOf } from "../refs/sheet-xml.ts";
 import { elementAlone, rowsNotIn, type CellModel, type SheetModel, type WorkbookModel } from "../sml/index.ts";
 import { relOfType } from "../sml/book-parts.ts";
 import { attributesOf, childElements, decodeAttribute, localName, tagName, textContent, type XmlTokens } from "../xml/index.ts";
@@ -143,7 +143,7 @@ export function unsaidIn(old: File, now: File, d: BookDiff): Unsaid[] {
   const things = thingsOf(d);
   for (const s of d.sheetsKept) {
     if (s.old.part === null || s.now.part === null) continue;
-    const [a, b] = [tokensOf(old.doc, s.old.part), tokensOf(now.doc, s.now.part)];
+    const [a, b] = [roundTokens(old.doc, s.old.part), roundTokens(now.doc, s.now.part)];
     const tell = (kind: UnsaidKind, was: unknown, is: unknown): void => { if (!isSame(was, is)) out.push({ kind, sheet: s.now.name }); };
     // Where lines moved, a picture went with them as the program that moved them has it.
     const isStill = s.map.rows.same && s.map.cols.same;
