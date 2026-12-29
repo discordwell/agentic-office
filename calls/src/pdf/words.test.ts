@@ -1,6 +1,6 @@
 // Printed words of a PDF worded otherwise, taken out and put in, in the look of the page and with nothing else moved.
 import { expect, test } from "vitest";
-import { changed, latin1, lineOf, part, reading, refused, said } from "./testing/calls.ts";
+import { changed, everything, latin1, lineOf, part, reading, refused, said } from "./testing/calls.ts";
 import { pdf, textField } from "./testing/pdf.ts";
 
 const FILE = pdf([
@@ -20,6 +20,10 @@ test("a printed line is worded otherwise in its place, and the old words are now
   const r = await changed(FILE, [{ line: await lineOf(FILE, "north"), text: "The boat is moored at the south berth." }]);
   expect(said(r.changes)).toEqual([{ kind: "text", was: "The boat is moored at the north berth.", now: "The boat is moored at the south berth.", edit: 0 }]);
   expect([r.written, latin1(r.file).includes("north")]).toEqual(["whole", false]);
+  // Nor in the text that a mark round them has for who copies or listens, written there or in a list of the page's.
+  const marked = pdf([{ drawn: `/Span << /MCID 0 /ActualText (at the north berth) >> BDC BT /F1 11 Tf 72 742 Td (at the north berth) Tj ET EMC /Span /P0 BDC BT /F1 11 Tf 72 702 Td (Fee at noon) Tj ET EMC`, keys: "/Resources << /Font << /F1 3 0 R >> /Properties << /P0 << /MCID 1 /ActualText (Fee at noon) >> >> >>" }]);
+  const both = await changed(marked, [{ line: await lineOf(marked, "north"), text: "at the south berth" }, { line: await lineOf(marked, "noon"), text: "Fee at nine" }]);
+  expect([await texts(both.file), /north|noon/u.test(everything(both.file))]).toEqual([["at the south berth", "Fee at nine"], false]);
 });
 
 test("a printed line goes, and new ones come under another in the order of the edits, in the page's look", async () => {

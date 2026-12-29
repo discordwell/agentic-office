@@ -2,6 +2,8 @@
 import { createHash } from "node:crypto";
 import { inflateSync } from "node:zlib";
 import { expect, test } from "vitest";
+import { pdfiumEngine, pdfiumHere } from "@agentic-office/runtime/pdf";
+import { decodePng } from "@agentic-office/service/core/pdf/projection";
 import type { PdfEdit } from "../index.ts";
 import { allSaid, changed, everything, latin1, noted, part, reading, refused, said, texts, values } from "./testing/calls.ts";
 import { BOX_LOOKS, eastAsian, inScript, lettered, pdf, stream, textField } from "./testing/pdf.ts";
@@ -57,6 +59,48 @@ test("the part of a picture under a box is painted over in the picture itself", 
   for (let y = 0; y < 8; y++) rows.push(Array.from({ length: 8 }, (_, x) => ((data[y * 9 + 1 + x] ?? 0) + (rows[y - 1]?.[x] ?? 0)) & 0xff));
   expect(rows.map((row) => row.slice(0, 4)).slice(0, 4).flat()).toEqual(Array(16).fill(0));
   expect(rows[7]?.[7]).toBe(163);
+});
+
+/** A photograph of 24 by 16 pixels, a red, a blue and a yellow third beside each other. */
+const PHOTO = "/9j/4AAQSkZJRgABAQAAAAAAAAD/2wBDAAoHBwgHBgoICAgLCgoLDhgQDg0NDh0VFhEYIx8lJCIfIiEmKzcvJik0KSEiMEExNDk7Pj4+JS5ESUM8SDc9Pjv/2wBDAQoLCw4NDhwQEBw7KCIoOzs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozv/wAARCAAQABgDAREAAhEBAxEB/8QAFgABAQEAAAAAAAAAAAAAAAAABwQF/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/EABYBAQEBAAAAAAAAAAAAAAAAAAcGBf/EABQRAQAAAAAAAAAAAAAAAAAAAAD/2gAMAwEAAhEDEQA/AMliLpQQxOQg2sxqoVKoIYnIQbWb/9k=";
+
+test("a photograph stays one, black under the box and in its other colours beside it, and what let it show through goes there too", async () => {
+  const photo = Buffer.from(PHOTO, "base64").toString("latin1");
+  const file = pdf([{ drawn: `q 240 0 0 160 100 ${842 - 360} cm /Im0 Do Q`, keys: "/Resources << /XObject << /Im0 {o0} >> /Font << /F1 3 0 R >> >>" }], {
+    objects: [
+      stream("/Type /XObject /Subtype /Image /Width 24 /Height 16 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /SMask {o1}", photo),
+      stream("/Type /XObject /Subtype /Image /Width 24 /Height 16 /ColorSpace /DeviceGray /BitsPerComponent 8", "\xff".repeat(100) + "\0".repeat(4) + "\xff".repeat(280)),
+    ],
+  });
+  const r = await changed(file, [{ blackOut: [[100, 200, 80, 160]], page: 1 }]);
+  expect([latin1(r.file).includes("/DCTDecode"), latin1(r.file).includes(photo)]).toEqual([true, false]);
+  // How much each pixel shows, in rows with what each differs in from the one over it: all of every one.
+  expect(everything(r.file)).toContain(`\x02${"\xff".repeat(24)}${`\x02${"\0".repeat(24)}`.repeat(15)}`);
+  const doc = await pdfiumEngine(pdfiumHere()).open(r.file, 10_000);
+  if ("refused" in doc) throw new Error(doc.refused);
+  const drawn = decodePng(await doc.render(0, { longSidePx: 842, clip: null, withForms: false }));
+  doc.close();
+  const colour = (x: number, y: number): number[] => [...drawn.rgb.subarray(3 * (y * drawn.width + x), 3 * (y * drawn.width + x) + 3)].map((v) => 50 * Math.round(v / 50));
+  expect([colour(145, 245), colour(140, 340), colour(220, 280), colour(300, 280)]).toEqual([[0, 0, 0], [0, 0, 0], [50, 100, 200], [250, 200, 50]]);
+});
+
+test("a name goes from all that says it beside the pages: what is read aloud, a field's hint, a layer, an article, the pages' numbers, and what stood under a box is described no more", async () => {
+  const file = pdf([{ drawn: `/P << /MCID 0 >> BDC BT /F1 11 Tf 72 ${842 - 100} Td (The boat of Karl Wren) Tj ET EMC /P << /MCID 1 >> BDC BT /F1 11 Tf 72 ${842 - 130} Td (Berth nine) Tj ET EMC`, on: [{ box: [300, 300, 90, 14], keys: textField("payer", "", "/TU (What Karl Wren pays)") }] }], {
+    catalog: "/StructTreeRoot {o0} /OCProperties << /OCGs [{o3}] /D << /Order [{o3}] >> >> /Threads [{o4}] /PageLabels << /Nums [0 << /P (Karl Wren ) /S /D >>] >>",
+    objects: [
+      "<< /Type /StructTreeRoot /K [{o1} {o2}] >>",
+      "<< /Type /StructElem /S /P /P {o0} /Pg {p0} /K 0 /T (Of Karl Wren) /Alt (Whose boat it is) >>",
+      "<< /Type /StructElem /S /Figure /P {o0} /Pg {p0} /K 1 /Alt (Drawn by Karl Wren) >>",
+      "<< /Type /OCG /Name (Boats of Karl Wren) >>",
+      "<< /Type /Thread /I << /Title (About Karl Wren) /Author (Ann Teal) >> /F {o5} >>",
+      "<< /Type /Bead /T {o4} /P {p0} /R [0 0 100 100] /N {o5} /V {o5} >>",
+    ],
+  });
+  const named = await changed(file, [{ blackOut: "Karl Wren" }]);
+  expect(everything(named.file)).not.toMatch(/Karl|Whose boat/u);
+  expect(named.notes.map((n) => n.code).sort()).toEqual(["layers_out", "page_labels_out", "properties_out", "read_aloud_out"]);
+  const boxed = await changed(file, [{ blackOut: [[60, 120, 200, 14]], page: 1 }]);
+  expect([/Berth nine|Drawn by/u.test(everything(boxed.file)), everything(boxed.file).includes("Whose boat it is")]).toEqual([false, true]);
 });
 
 test("a drawing under a box goes, one that reaches past it is refused with a box that takes it, and rules of a table stay", async () => {
