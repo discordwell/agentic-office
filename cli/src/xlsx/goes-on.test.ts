@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import { afterEach, expect, test } from "vitest";
 import { modelOf } from "@agentic-office/service/folder/xlsx";
 import { made, rows } from "../../../calls/src/testing/sheets.ts";
-import { ENDS_S, runningServer, shell, stopServers } from "../testing/book-save.ts";
+import { ENDS_S, server, shell, stopServers } from "../testing/book-save.ts";
 import { SAVE_MS } from "../testing/command.ts";
 import { removeCopies, written } from "../testing/files.ts";
 
@@ -24,7 +24,7 @@ test("a save left going is waited for by the next, which gives its receipt once,
   await shell(["open", path], env);
   const type = (...lines: string[]): void => appendFileSync(join(`${path}.ao`, "sheets/Cores.md"), `${lines.join("\n")}\n`);
   type("D1: Middle", `D2:D${LAST}: =AVERAGEIFS(C$2:C$${LAST},B$2:B$${LAST},"<="&B2)`);
-  const left = await (await runningServer({ ...env, AO_LIMIT_S: "1" })).call("save", { path });
+  const left = await (await server({ ...env, AO_LIMIT_S: "1" }))("save", { path });
   expect(left).toMatch(/^Still saving: .* goes on in process \d+;/u);
   const next = await shell(["save", path], env);
   expect([next.exit, next.text.split(WENT_ON).length, held(LAST, 4)]).toEqual([0, 2, "formula"]);
