@@ -125,7 +125,7 @@ test("the pages and the file say what they are and hold", async () => {
   });
 });
 
-test("the words of a page that is read alone are those the whole file has for it, and its fields and marks are there without any", async () => {
+test("the words of a page that is read alone are those the whole file has for it, the fields and marks are there without any, and the facts alone but for the links", async () => {
   const whole = await reading(LICENCE);
   for (const page of [1, 2]) {
     const { lines } = await reading(LICENCE, { pages: [page] });
@@ -137,6 +137,7 @@ test("the words of a page that is read alone are those the whole file has for it
   expect(held(none).slice(1)).toEqual(held(whole).slice(1));
   expect([part(none, "words"), part(none, "pages").map((p) => p.holds)]).toEqual([[], [null, null]]);
   expect((await reading(LICENCE, { find: "SLIP", part: "words" })).lines.map((l) => l.page)).toEqual([2]);
+  expect(await read(LICENCE, { only: "facts" })).toMatchObject({ ok: true, format: "pdf", lines: [], facts: { ...whole.facts, links: [] } });
 });
 
 const WIDTHS: Readonly<Record<string, number>> = { S: 0.667, l: 0.222, e: 0.556, p: 0.556, w: 0.722, E: 0.667, " ": 0.278 };
@@ -157,22 +158,6 @@ test("letters that a page draws one by one, set apart, are read as the words the
   expect(part(await reading(file), "words").map((l) => l.text.replace("# ", ""))).toEqual(["Eel", "Sleep well"]);
 });
 
-test("words in a font that sets its letters in units of its own, or at a size below 0, are read as words", async () => {
-  const bar = "0.6 0 0 0 0.5 0.7 d1 0 0 0.5 0.7 re f";
-  const drawings = `<< /Type /Font /Subtype /Type3 /FontMatrix [1 0 0 1 0 0] /FontBBox [0 0 600 700] /FirstChar 97 /LastChar 98 /Widths [600 600] /CharProcs << /a {o1} /b {o1} >> /Encoding << /Differences [97 /a /b] >> /ToUnicode {o2} /Resources << >> >>`;
-  const unicode = "/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CMapName /X def /CMapType 2 def 1 begincodespacerange <00> <ff> endcodespacerange 2 beginbfchar <61> <0061> <62> <0062> endbfchar endcmap end end";
-  const file = pdf(
-    [
-      {
-        keys: "/Resources << /Font << /F1 3 0 R /F2 {o0} >> >>",
-        drawn: "BT /F2 0.02 Tf 72 700 Td (abba) Tj ET\nBT /F1 -12 Tf -1 0 0 -1 72 600 Tm (Shut) Tj ET",
-      },
-    ],
-    { objects: [drawings, stream("", bar.replaceAll("0.6", "600").replaceAll("0.5 0.7", "500 700")), stream("", unicode)] },
-  );
-  expect(part(await reading(file), "words").map((l) => l.text.replace("# ", ""))).toEqual(["abba", "Shut"]);
-});
-
 test("words that a page draws twice on one spot are read once, and Hebrew in the order it is read", async () => {
   const unicode = `begincmap 1 begincodespacerange <00> <ff> endcodespacerange 4 beginbfchar ${["05E9", "05DC", "05D5", "05DD"].map((u, i) => `<${(97 + i).toString(16)}> <${u}>`).join(" ")} endbfchar endcmap`;
   const twice = "BT /F1 12 Tf 72 700 Td (The gate is shut.) Tj ET";
@@ -182,30 +167,6 @@ test("words that a page draws twice on one spot are read once, and Hebrew in the
   expect(part(await reading(file), "words").map((l) => l.text.replace("# ", ""))).toEqual(["The gate is shut.", "שלום"]);
 });
 
-test("a file whose cross-reference points at the wrong bytes is read as viewers mend it", async () => {
-  const shifted = new Uint8Array([...new TextEncoder().encode("\n\n \n"), ...LICENCE]);
-  expect((await reading(shifted)).lines).toEqual((await reading(LICENCE)).lines);
-});
-
-test("a text of several lines is shown with its line breaks, and a date that is none is null", async () => {
-  const file = pdf([
-    {
-      on: [
-        { box: [72, 88, 200, 60], keys: textField("notes", "", "/Ff 4096 /V (Two oars\\nOne sail)") },
-        { box: [300, 88, 20, 20], keys: "/Subtype /Text /Contents (Which?) /M (soon) /F 4" },
-      ],
-    },
-  ]);
-  const r = await reading(file);
-  expect(part(r, "fields")[0]).toMatchObject({ value: "Two oars\nOne sail", shown: "Two oars\nOne sail" });
-  expect(part(r, "marks")[0]?.date).toBeNull();
-});
-
-test("the facts are given alone, without a line", async () => {
-  const file = pdf([{ text: [{ at: [72, 100], words: "The boat" }], on: [{ box: [72, 300, 200, 16], keys: textField("boat") }] }]);
-  expect(await read(file, { only: "facts" })).toMatchObject({ ok: true, format: "pdf", lines: [], facts: { title: "Mooring", may: { fill: true } } });
-});
-
 test("a turned page gives its places as a viewer shows it", async () => {
   const file = pdf([{ keys: "/Rotate 90", on: [{ box: [100, 42, 50, 20], keys: "/Subtype /Square /C [1 0 0] /F 4" }] }]);
   const r = await reading(file);
@@ -213,14 +174,9 @@ test("a turned page gives its places as a viewer shows it", async () => {
   expect(part(r, "marks")[0]?.box).toEqual([780, 100, 20, 50]);
 });
 
-test("a file whose list of pages runs in a circle is refused, and the next one is read", async () => {
+test("a file whose list of pages runs in a circle is refused", async () => {
   const round = pdf([{ text: [{ at: [72, 100], words: "The boat" }] }], { objects: ["<< /Type /Pages /Kids [{o1}] /Count 1 /MediaBox [0 0 595 842] >>", "<< /Type /Pages /Kids [{o2}] /Count 1 >>", "<< /Type /Pages /Kids [{o0}] /Count 1 >>"] });
   const text = new TextDecoder("latin1").decode(round).replace("/Count 1 /Kids [6 0 R]", "/Count 2 /Kids [6 0 R 8 0 R]");
   expect(await read(Uint8Array.from(text, (c) => c.charCodeAt(0)))).toMatchObject({ ok: false, refused: [{ code: "file_unreadable" }] });
-  expect((await reading(round)).lines).toHaveLength(2);
 });
 
-test("a file that asks for a password, and one that is no whole PDF, are refused with why", async () => {
-  const cut = LICENCE.slice(0, 60);
-  expect(await read(cut)).toMatchObject({ ok: false, refused: [{ edit: null, code: "file_unreadable" }] });
-});

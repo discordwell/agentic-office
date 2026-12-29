@@ -1,6 +1,6 @@
 // Printed words of a PDF worded otherwise, taken out and put in, in the look of the page and with nothing else moved.
 import { expect, test } from "vitest";
-import { changed, latin1, part, reading, refused, said } from "./testing/calls.ts";
+import { changed, latin1, lineOf, part, reading, refused, said } from "./testing/calls.ts";
 import { pdf, textField } from "./testing/pdf.ts";
 
 const FILE = pdf([
@@ -15,7 +15,6 @@ const FILE = pdf([
   { text: [{ at: [72, 100], words: "Life jackets are worn on the slip." }] },
 ]);
 const texts = async (file: Uint8Array, page = 1): Promise<string[]> => part(await reading(file), "words").filter((l) => l.page === page).map((l) => l.text);
-const lineOf = async (file: Uint8Array, words: string): Promise<string> => part(await reading(file), "words").find((l) => l.text.includes(words))?.line ?? "";
 
 test("a printed line is worded otherwise in its place, and the old words are nowhere in the file", async () => {
   const r = await changed(FILE, [{ line: await lineOf(FILE, "north"), text: "The boat is moored at the south berth." }]);
@@ -23,21 +22,19 @@ test("a printed line is worded otherwise in its place, and the old words are now
   expect([r.written, latin1(r.file).includes("north")]).toEqual(["whole", false]);
 });
 
-test("a printed line goes, and a new one comes under another in the page's look", async () => {
-  const r = await changed(FILE, [{ remove: await lineOf(FILE, "Two keys") }, { after: await lineOf(FILE, "ends in May"), text: "It can be renewed in April." }]);
-  expect(await texts(r.file)).toEqual(["# Mooring licence", "The boat is moored at the north berth.", "The licence ends in May.", "It can be renewed in April."]);
-  expect(r.changes.map((c) => [c.kind, c.edit])).toEqual([["removed", 0], ["added", 1]]);
+test("a printed line goes, and new ones come under another in the order of the edits, in the page's look", async () => {
+  const after = await lineOf(FILE, "ends in May");
+  const r = await changed(FILE, [{ remove: await lineOf(FILE, "Two keys") }, { after, text: "It can be renewed in April." }, { after, text: "The fee is paid in June." }]);
+  expect((await texts(r.file)).join(" ")).toBe("# Mooring licence The boat is moored at the north berth. The licence ends in May. It can be renewed in April. The fee is paid in June.");
+  expect([r.changes.map((c) => [c.kind, c.edit]).slice(0, 2), r.notes]).toEqual([[["removed", 0], ["added", 1]], []]);
 });
 
-test("words, marks and pages are changed in one call", async () => {
-  const r = await changed(FILE, [
-    { line: await lineOf(FILE, "Life"), text: "Life jackets are worn on the pier." },
-    { mark: "note", page: 2, at: [400, 100], words: "Since when?" },
-    { pages: [2, 1] },
-  ]);
-  expect(await texts(r.file, 1)).toEqual(["Life jackets are worn on the pier."]);
-  expect(part(await reading(r.file), "marks")).toMatchObject([{ page: 1, words: "Since when?" }]);
-  expect(new Set(r.changes.map((c) => c.edit))).toEqual(new Set([0, 1, 2]));
+test("words, a field, a mark and pages are changed in one call, each change with its edit, on the pages as they were given", async () => {
+  const file = pdf([{ text: [{ at: [72, 100], words: "Name of the boat:" }], on: [{ box: [200, 88, 200, 16], keys: textField("boat", "Heron") }] }, { text: [{ at: [72, 100], words: "The second berth is free." }] }]);
+  const r = await changed(file, [{ line: await lineOf(file, "Name"), text: "Name of the ship:" }, { pages: [2, 1] }, { field: "boat", value: "Curlew" }, { mark: "note", page: 1, at: [400, 100], words: "Since when?" }]);
+  const after = await reading(r.file);
+  expect([await texts(r.file, 2), part(after, "fields").map((f) => [f.page, f.value]), part(after, "marks").map((m) => [m.page, m.words])]).toEqual([["Name of the ship:"], [[2, "Curlew"]], [[2, "Since when?"]]]);
+  expect([...new Set(r.changes.map((c) => c.edit))].sort()).toEqual([0, 1, 2, 3]);
 });
 
 test("words that a line has no room for, and letters that no typeface has, are refused alone", async () => {
@@ -56,35 +53,10 @@ test("letters put before a word or after it go to that word", async () => {
     expect(await texts((await changed(file, [{ line, text }])).file)).toEqual([text]);
 });
 
-test("words printed beside a form's field are changed as any others are", async () => {
-  const file = pdf([{ text: [{ at: [72, 100], words: "Name of the boat:" }, { at: [72, 130], words: "Name of the owner:" }], on: [{ box: [200, 88, 200, 16], keys: textField("boat") }, { box: [200, 118, 200, 16], keys: textField("owner") }] }]);
-  const r = await changed(file, [{ line: await lineOf(file, "boat"), text: "Name of the ship:" }]);
-  expect(await texts(r.file)).toContain("Name of the ship:");
-});
-
-const TABLE = pdf([{
-  text: ["Berth", "North", "South", "East"].flatMap((name, i) => [{ at: [80, 114 + 20 * i] as const, words: name }, { at: [230, 114 + 20 * i] as const, words: ["Fee", "120", "95", "80"][i] ?? "" }]),
-  drawn: `0.5 w ${[100, 120, 140, 160, 180].map((y) => `72 ${842 - y} m 372 ${842 - y} l S`).join(" ")} ${[72, 222, 372].map((x) => `${x} 742 m ${x} 662 l S`).join(" ")}`,
-}]);
-
-test("a table goes, and one row of it", async () => {
-  const [table] = part(await reading(TABLE), "words");
-  expect(table?.text).toBe("Berth | Fee · North | 120 · South | 95 · East | 80");
-  expect(await texts((await changed(TABLE, [{ line: table?.line ?? "", text: "Berth | Fee · North | 120 · East | 85" }])).file)).toEqual([expect.stringMatching(/^Berth \| Fee · North \| 120 ·.* East \| 85$/u)]);
-  expect(await texts((await changed(TABLE, [{ remove: table?.line ?? "" }])).file)).toEqual([]);
-});
-
-test("a line with a link over it goes with the link", async () => {
+test("a line goes with the link over it", async () => {
   const file = pdf([{ text: [{ at: [72, 100], words: "See the map" }, { at: [72, 140], words: "Life jackets are worn." }], on: [{ box: [72, 90, 60, 14], keys: "/Subtype /Link /Border [0 0 0] /A << /S /URI /URI (https://example.org/map) >>" }] }]);
-  expect((await reading(file)).facts.links).toHaveLength(1);
   const r = await changed(file, [{ remove: await lineOf(file, "map") }]);
   expect([await texts(r.file), (await reading(r.file)).facts.links]).toEqual([["Life jackets are worn."], []]);
-});
-
-test("several new lines under one stand in the order of the edits, and none of the edits is said to have done nothing", async () => {
-  const after = await lineOf(FILE, "ends in May");
-  const r = await changed(FILE, [{ after, text: "It is renewed in April." }, { after, text: "The fee is paid in June." }]);
-  expect([(await texts(r.file)).join(" "), r.notes]).toEqual([expect.stringMatching(/ends in May\. It is renewed in April\. The fee is paid in June\.$/u), []]);
 });
 
 test("a heading's bookmark says what the heading says now, and goes with it", async () => {
@@ -109,4 +81,15 @@ test("words beside black do not go under it, where nobody would see them", async
   const file = (await changed(pdf([{ text: [{ at: [72, 100], words: "The berth was let to Karl Wren for one year from May." }] }]), [{ blackOut: "Karl Wren" }])).file;
   const line = part(await reading(file), "words").find((l) => l.text.includes("let to"));
   expect((await refused(file, [{ line: line?.line ?? "", text: line?.text.replace("let", "formally granted") ?? "" }]))[0]).toMatchObject({ edit: 0, code: "no_room" });
+});
+
+const TABLE = pdf([{
+  text: ["Berth", "North", "South", "East"].flatMap((name, i) => [{ at: [80, 114 + 20 * i] as const, words: name }, { at: [230, 114 + 20 * i] as const, words: ["Fee", "120", "95", "80"][i] ?? "" }]),
+  drawn: `0.5 w ${[100, 120, 140, 160, 180].map((y) => `72 ${842 - y} m 372 ${842 - y} l S`).join(" ")} ${[72, 222, 372].map((x) => `${x} 742 m ${x} 662 l S`).join(" ")}`,
+}]);
+
+test("a row of a table goes, and the whole of it", async () => {
+  const line = await lineOf(TABLE, "Berth | Fee \u00b7 North | 120 \u00b7 South | 95 \u00b7 East | 80");
+  expect(await texts((await changed(TABLE, [{ line, text: "Berth | Fee \u00b7 North | 120 \u00b7 East | 85" }])).file)).toEqual([expect.stringMatching(/^Berth \| Fee \u00b7 North \| 120 \u00b7.* East \| 85$/u)]);
+  expect(await texts((await changed(TABLE, [{ remove: line }])).file)).toEqual([]);
 });

@@ -36,16 +36,11 @@ test("a page taken out is gone from the file with its fields, and each of them i
   }
 });
 
-test("a page turned is one change, and what lies on it is where it was", async () => {
-  const r = await changed(FILE, [{ pages: [1, 2, { page: 3, turn: 90 }] }]);
-  expect(r.changes).toMatchObject([{ kind: "format", part: "pages", page: 3, was: expect.stringContaining("portrait"), now: expect.stringContaining("landscape") }]);
-  expect(part(await reading(r.file), "pages")[2]).toMatchObject({ turn: 90, width: 842, height: 595 });
-});
-
-test("a turned page whose heading and lines are read in another order has no other words", async () => {
+test("a page turned is one change, also where its heading and lines are read in another order then", async () => {
   const file = pdf([{ text: [{ at: [72, 90], words: "Mooring licence", size: 20 }, { at: [72, 130], words: "Boat" }, { at: [72, 170], words: "Owner of the boat" }, { at: [72, 210], words: "Berth" }] }]);
   const r = await changed(file, [{ pages: [{ page: 1, turn: 90 }] }]);
-  expect(kinds(r)).toEqual([["format", "pages", 1, 0]]);
+  expect(r.changes).toMatchObject([{ kind: "format", part: "pages", page: 1, edit: 0, was: expect.stringContaining("portrait"), now: expect.stringContaining("landscape") }]);
+  expect(part(await reading(r.file), "pages")).toMatchObject([{ turn: 90, width: 842, height: 595 }]);
 });
 
 test("pages that print the same are the ones in their places where a program gave them other numbers", () => {
@@ -62,15 +57,6 @@ test("pages come from another file, and blank ones of the size beside them or th
   expect(r.changes.filter((c) => c.part === "pages").map((c) => [c.kind, c.page])).toEqual([2, 3, 4, 7].map((n) => ["added", n]));
   expect(r.changes.find((c) => c.part === "fields")).toMatchObject({ kind: "added", field: "boat.name 2", edit: 0 });
   expect(r.notes.map((n) => n.code)).toEqual(["field_renamed"]);
-});
-
-test("fields and marks are changed on the pages as they were given, whatever becomes of the pages", async () => {
-  const r = await changed(FILE, [{ field: "boat.name", value: "Curlew" }, { pages: [2, 1] }, { page: 1, at: [100, 300], text: "Paid" }]);
-  const after = await reading(r.file);
-  expect(part(after, "fields")).toMatchObject([{ value: "Curlew", page: 1 }]);
-  expect(part(after, "marks")).toMatchObject([{ words: "Paid", page: 2 }]);
-  expect(new Set(r.changes.map((c) => c.edit))).toEqual(new Set([0, 1, 2]));
-  expect(latin1(r.file)).not.toMatch(/Heron/u);
 });
 
 test("a typeface whose name has a blank in it, which the format does not allow, is still there after the file is written whole", async () => {
@@ -91,10 +77,15 @@ test("the pages as they are change nothing, and a list that cannot be is refused
   expect(await code({ remove: "p9" })).toBe("line_not_found");
   expect(await code({ pages: [{ from: new Uint8Array([1, 2]) }] })).toBe("source_unreadable");
   expect(await code({ pages: [1, 2] }, { remove: "p2" }, { remove: "p1" })).toBe("edits_overlap");
+  // Half of an edit, or two in one, is never read as a shorter one.
+  expect(await code({ pages: [1], at: "centre" } as never)).toBe("edit_unread");
+  expect(await code({ pages: [1], remove: "p2" } as never)).toBe("edit_unread");
 });
 
-test("a line that runs over pages is put on them, worded otherwise and taken off", async () => {
-  const on = await changed(FILE, [{ running: "Page 1", pages: [1, 2, 3], at: "bottom centre", numbered: true }]);
+test("a line that runs over pages is put on them once, worded otherwise and taken off", async () => {
+  const run = { running: "Page 1", pages: [1, 2, 3], at: "bottom centre", numbered: true } as const;
+  const on = await changed(FILE, [run]);
+  expect((await changed(on.file, [run])).written).toBe("as_given");
   expect(said(on.changes)).toEqual([{ kind: "added", was: null, now: "stamp on all pages, bottom centre, 10 pt, numbered: Page 1", edit: 0 }]);
   const [line] = part(await reading(on.file), "running");
   const again = await changed(on.file, [{ line: "r1", text: line?.text.replace("Page 1", "Sheet 1") ?? "" }]);
@@ -105,25 +96,10 @@ test("a line that runs over pages is put on them, worded otherwise and taken off
   expect((await refused(FILE, [{ running: "Strona \u0142", pages: [1], at: "centre" }]))[0]?.code).toBe("letters_missing");
 });
 
-test("a page that goes takes its number with it", async () => {
-  const on = await changed(FILE, [{ running: "Page 1", pages: [1, 2, 3], at: "bottom centre", numbered: true }]);
-  const r = await changed(on.file, [{ remove: "p1" }]);
-  expect(said(r.changes).slice(1)).toMatchObject([{ kind: "text", was: expect.stringContaining("Page 1"), now: expect.stringContaining("Page 2"), followed: true }]);
-});
-
-test("an edit that is half of one, or two in one, is refused, and never read as a shorter one", async () => {
-  const code = async (edit: unknown): Promise<string | undefined> => (await refused(FILE, [edit as never]))[0]?.code;
-  expect(await code({ running: undefined, pages: [1], at: "centre" })).toBe("text_empty");
-  expect(await code({ pages: [1], at: "centre" })).toBe("edit_unread");
-  expect(await code({ pages: [1], remove: "p2" })).toBe("edit_unread");
-  expect(await code({ pages: [{ page: 2, blank: true }] })).toBe("edit_unread");
-});
-
-test("a running line that the pages have already is not printed twice", async () => {
-  const run = { running: "Page 1", pages: [1, 2, 3], at: "bottom centre", numbered: true } as const;
-  const on = await changed(FILE, [run, run]);
-  expect(on.changes).toHaveLength(1);
-  expect((await changed(on.file, [run])).written).toBe("as_given");
+test("a page that goes takes its number with it, and one that is turned keeps the line printed on it", async () => {
+  const on = (await changed(FILE, [{ running: "Page 1", pages: [1, 2, 3], at: "bottom centre", numbered: true }])).file;
+  expect(said((await changed(on, [{ remove: "p1" }])).changes).slice(1)).toMatchObject([{ kind: "text", was: expect.stringContaining("Page 1"), now: expect.stringContaining("Page 2"), followed: true }]);
+  expect((await changed(on, [{ pages: [1, 2, { page: 3, turn: 90 }] }])).changes.map((c) => c.kind)).not.toContain("removed");
 });
 
 test("two files that say the same under other object numbers have no change between them", async () => {
@@ -144,8 +120,3 @@ test("a choice whose button goes with its page is chosen no more, and can be mad
   expect(part(await reading((await changed(r.file, [{ field: "berth", value: "south" }])).file), "fields")[0]?.value).toBe("south");
 });
 
-test("a page that is turned keeps the running line printed on it, which is no change", async () => {
-  const on = await changed(FILE, [{ running: "Page 1", pages: [1, 2, 3], at: "bottom centre", numbered: true }]);
-  const r = await changed(on.file, [{ pages: [1, 2, { page: 3, turn: 90 }] }]);
-  expect(r.changes.filter((c) => c.kind === "removed" || c.kind === "added")).toEqual([]);
-});

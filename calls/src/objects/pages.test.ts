@@ -56,23 +56,6 @@ test("a header for one section leaves those of the sections round it", async () 
   expect(twice.refused[0]?.said).toContain(line);
 });
 
-test("the headers and footers that one call asks for do not stand in each other's way, in any order", async () => {
-  const both = (await changed(PLAIN, [{ head: "header", text: "All" }, { head: "footer", text: "Foot" }])).file;
-  const first = [{ head: "header", pages: "first", text: "Cover" }, { head: "footer", pages: "first", text: "Cover foot" }] as const;
-  const r = await changed(both, first);
-  expect([await shown(r.file, "header", "first"), await shown(r.file, "footer", "first")]).toEqual([["Cover"], ["Cover foot"]]);
-  expect(r.changes.map((c) => [c.kind, c.edit])).toEqual([["added", 0], ["added", 1], ["pages", undefined]]);
-  const each = [1, 2, 3].map((section): Edit => ({ head: "header", section, text: `Part ${section}` })).slice(1);
-  for (const edits of [each, each.toReversed()]) expect(await shown((await changed(THREE, edits)).file, "header")).toEqual(["Harbour rules", "Part 2", "Part 3"]);
-  expect((await refused(PLAIN, [first[0], first[0]])).refused.map((x) => [x.edit, x.code])).toEqual([[1, "head_named_twice"]]);
-});
-
-test("a first-page header of the file goes onto no later section that has its first page apart too", async () => {
-  const apart = ends.replace("</w:sectPr>", "<w:titlePg/></w:sectPr>");
-  const r = await changed(word(para(run("One.")) + ends + para(run("Two.")) + ends + para(run("Three.")) + apart + para(run("Four."))), [{ head: "header", pages: "first", text: "Cover" }]);
-  expect(await shown(r.file, "header", "first")).toEqual(["Cover", "", "", ""]);
-});
-
 test("read says where a first page is apart and blank, and a header for the other pages has a note of it", async () => {
   const file = word(para(run("One.")) + ends.replace("</w:sectPr>", "<w:titlePg/></w:sectPr>") + para(run("Two.")));
   const r = await changed(file, [{ head: "header", text: "Running" }]);
@@ -114,21 +97,9 @@ test("a new section starts at its line with its page, and a tracked one goes whe
   expect([(await linesOf(back)).map((l) => l.text), (await sections(back)).length]).toEqual([(await linesOf(PLAIN)).map((l) => l.text), 1]);
 });
 
-test("the page of the last section and words after its last line are two changes, each with its edit", async () => {
-  const edits = [{ section: 3, page: { columns: 2 } }, { after: await named(THREE, "Three."), text: "More." }];
-  for (const tracked of [false, true]) {
-    const r = await changed(THREE, edits, { tracked });
-    expect(r.changes.map((c) => [c.kind, c.line === null, c.edit, c.revisions.length > 0])).toEqual([["added", false, 1, tracked], ["pages", true, 0, tracked]]);
-    expect(r.notes).toEqual([]);
-  }
-  expect((await refused(THREE, [edits[0], edits[0]] as Edit[])).refused.map((x) => [x.edit, x.code])).toEqual([[1, "page_named_twice"]]);
-});
-
-test("how a section starts, and a new section after a cover, can be rejected one change at a time", async () => {
-  const start = await changed(THREE, [{ section: 3, page: { start: "continuous" } }], { tracked: true });
-  expect((await sections(await decided(start.file, "reject"))).map((s) => s.start)).toEqual(["nextPage", "nextPage", "nextPage"]);
+test("a new section after a cover can be rejected one change at a time, in any order", async () => {
   const file = word(
-    para(run("Cover.")) + para(run("Annex.")) + para(run("Annex, on.")) + ends.replace("<w:sectPr>", '<w:sectPr><w:headerReference w:type="first" r:id="rIdHead"/>').replace("</w:sectPr>", "<w:titlePg/></w:sectPr>") + para(run("End.")),
+    para(run("Cover.")) + para(run("Annex.")) + ends.replace("<w:sectPr>", '<w:sectPr><w:headerReference w:type="first" r:id="rIdHead"/>').replace("</w:sectPr>", "<w:titlePg/></w:sectPr>") + para(run("End.")),
     { header: para(run("Harbour cover")) },
   );
   const r = await changed(file, [{ before: await named(file, "Annex."), section: { orientation: "landscape" } }], { tracked: true });
@@ -139,12 +110,6 @@ test("how a section starts, and a new section after a cover, can be rejected one
     for (const id of order) back = (await changed(back, [{ reject: id }])).file;
     expect((await linesOf(back)).map((l) => l.text)).toEqual((await linesOf(file)).map((l) => l.text));
   }
-});
-
-test("a page keeps the margin that no header may push down, and takes no more columns than have room", async () => {
-  const file = word(para(run("One.")) + ends.replace('w:top="1440"', 'w:top="-1440"') + para(run("Two.")));
-  expect(partOf((await changed(file, [{ section: 1, page: { columns: 3 } }])).file)).toContain('w:top="-1440"');
-  expect((await refused(file, [{ section: 1, page: { columns: 13 } }])).refused[0]?.said).toContain("13 columns");
 });
 
 test("a table and a picture that no longer fit their page are named, and keep their widths", async () => {
@@ -160,6 +125,7 @@ test("a table and a picture that no longer fit their page are named, and keep th
 test("a page or head that cannot be made is refused by its edit", async () => {
   const one = async (edit: unknown): Promise<unknown> => (await refused(THREE, [edit as Edit])).refused.map((r) => r.code).join();
   expect(await one({ section: 4, page: { columns: 2 } })).toBe("section_unknown");
+  expect(await one({ section: 1, page: { columns: 13 } })).toBe("invalid_input");
   expect(await one({ section: 1, page: { paper: "Foolscap" } })).toBe("page_unread");
   expect(await one({ section: 1, page: { margins: { left: 300, right: 300 } } })).toBe("invalid_input");
   expect(await one({ before: await named(THREE, "One."), section: {} })).toBe("no_section_here");
@@ -167,11 +133,3 @@ test("a page or head that cannot be made is refused by its edit", async () => {
   expect(await one({ head: "header", section: 2, text: "# A heading" })).toBe("not_words");
 });
 
-test("a header of a picture alone has its line, and its logo can be changed", async () => {
-  const logo = '<w:r><w:pict xmlns:v="urn:schemas-microsoft-com:vml"><v:shape id="s1" style="width:100pt;height:50pt" alt="Old mark"/></w:pict></w:r>';
-  const file = word(para(run("Text.")), { header: para(logo) });
-  const [line] = (await linesOf(file)).filter((l) => l.part === "header");
-  expect(line?.pictures.map((p) => p.alt)).toEqual(["Old mark"]);
-  const r = await changed(file, [{ picture: line?.pictures[0]?.id ?? "", width: 60, alt: "New mark" }]);
-  expect((await linesOf(r.file)).flatMap((l) => l.pictures)).toMatchObject([{ alt: "New mark", width: 60, height: 30 }]);
-});

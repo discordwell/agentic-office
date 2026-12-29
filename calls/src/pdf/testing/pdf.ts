@@ -87,3 +87,26 @@ export const checkbox = (name: string, on = false): string =>
 export const BOX_LOOKS: readonly string[] = ["q BT /ZaDb 9 Tf 1 2 Td (4) Tj ET Q", ""].map((d) =>
   stream("/Type /XObject /Subtype /Form /BBox [0 0 12 12] /Resources << /Font << /ZaDb 4 0 R >> >>", d),
 );
+
+/** A page whose lines are in any script, in a typeface that numbers its letters as the lines first use them. */
+export function inScript(lines: readonly string[]): Uint8Array {
+  const letters = [...new Set(lines.flatMap((l) => [...l]))];
+  const hex = (n: number, digits: number): string => n.toString(16).padStart(digits, "0");
+  const code = (ch: string): string => hex(33 + letters.indexOf(ch), 2);
+  const drawn = lines.map((l, k) => `BT /F9 11 Tf 72 ${HEIGHT - 100 - 40 * k} Td <${[...l].map(code).join("")}> Tj ET`).join("\n");
+  return pdf([{ drawn, keys: "/Resources << /Font << /F9 {o1} >> >>" }], { objects: lettered(letters.map((ch) => [code(ch), hex(ch.charCodeAt(0), 4)])) });
+}
+/** A typeface as the second of two objects, each letter `600` wide or as `widths` says from the code 33 on, and the first, the table that says what its codes mean. */
+export const lettered = (codes: readonly (readonly [code: string, unicode: string])[], widths: readonly number[] = Array(223).fill(600)): [string, string] => [
+  stream("", `begincmap 1 begincodespacerange <00> <ff> endcodespacerange\n${codes.length} beginbfchar\n${codes.map(([code, unicode]) => `<${code}> <${unicode}>`).join("\n")}\nendbfchar endcmap`),
+  `<< /Type /Font /Subtype /Type1 /BaseFont /Courier /FirstChar 33 /LastChar ${32 + widths.length} /Widths [${widths.join(" ")}] /ToUnicode {o0} >>`,
+];
+/** A page with a line in a typeface that viewers have themselves, whose letters are numbered as an encoding by name has it. */
+export const eastAsian = (encoding: string, codes: string): Uint8Array =>
+  pdf([{ drawn: `BT /F9 14 Tf 72 742 Td <${codes}> Tj ET`, keys: "/Resources << /Font << /F9 {o0} >> >>" }], {
+    objects: [
+      `<< /Type /Font /Subtype /Type0 /BaseFont /HeiseiMin-W3 /Encoding /${encoding} /DescendantFonts [{o1}] >>`,
+      "<< /Type /Font /Subtype /CIDFontType0 /BaseFont /HeiseiMin-W3 /CIDSystemInfo << /Registry (Adobe) /Ordering (Japan1) /Supplement 2 >> /DW 1000 /W [1 16 300 17 26 500 27 95 900 231 632 500] /FontDescriptor {o2} >>",
+      "<< /Type /FontDescriptor /FontName /HeiseiMin-W3 /Flags 6 /FontBBox [-123 -257 1001 910] /ItalicAngle 0 /Ascent 709 /Descent -241 /CapHeight 709 /StemV 69 >>",
+    ],
+  });

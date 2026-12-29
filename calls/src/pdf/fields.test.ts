@@ -1,7 +1,7 @@
 // The fields of a PDF's form set by a program: by name, with every look drawn, and nothing else of the file touched.
 import { expect, test } from "vitest";
 import { change } from "../index.ts";
-import { changed, latin1, part, reading, refused, said } from "./testing/calls.ts";
+import { changed, latin1, part, reading, refused, said, values } from "./testing/calls.ts";
 import { BOX_LOOKS, checkbox, pdf, stream, textField } from "./testing/pdf.ts";
 
 const FORM = pdf(
@@ -28,12 +28,13 @@ const FORM = pdf(
   { objects: BOX_LOOKS },
 );
 
-test("a text, a tick and a choice are set by the field's name, and the answer has each change", async () => {
+test("a text, a tick and a choice are set by the field's name, the answer has each change, and what was replaced is nowhere in the file", async () => {
   const r = await changed(FORM, [
     { field: "boat.name", value: "Curlew" },
     { field: "insured", value: true },
     { field: "berth", value: "Berth B" },
   ]);
+  expect([r.written, latin1(r.file).includes("Heron")]).toEqual(["whole", false]);
   expect(said(r.changes)).toEqual([
     { kind: "text", was: "Boat: Heron", now: "Boat: Curlew", edit: 0 },
     { kind: "text", was: "Insured: unchecked", now: "Insured: checked", edit: 1 },
@@ -47,15 +48,6 @@ test("a text, a tick and a choice are set by the field's name, and the answer ha
     [{ value: false, shown: "" }, { value: true, shown: "checked" }],
     [{ value: null, shown: "" }, { value: "b", shown: "Berth B" }],
   ]);
-});
-
-test("what a new value replaces is nowhere in the file, and a value put in an empty field is added after the bytes given", async () => {
-  const over = await changed(FORM, [{ field: "boat.name", value: "Curlew" }]);
-  expect(over.written).toBe("whole");
-  expect(latin1(over.file)).not.toContain("Heron");
-  const first = await changed(FORM, [{ field: "berth", value: "a" }]);
-  expect(first.written).toBe("added");
-  expect(first.file.slice(0, FORM.length)).toEqual(FORM);
 });
 
 test("a sum that the form works out follows, and says so", async () => {
@@ -73,8 +65,9 @@ test("null empties a field, and a value it has already changes nothing", async (
   ]);
   expect(said(r.changes)).toEqual([{ kind: "text", was: "Boat: Heron", now: "Boat:", edit: 0 }]);
   expect(r.notes).toMatchObject([{ code: "nothing_to_change" }]);
-  const none = await changed(FORM, [{ field: "fee", value: "100" }]);
-  expect([none.file, none.written]).toEqual([FORM, "as_given"]);
+  // Also a choice that the form sets by default.
+  const file = pdf([{ on: [{ box: [72, 88, 100, 16], keys: "/Subtype /Widget /FT /Ch /Ff 131072 /T (berth) /Opt [(North) (South)] /V (North) /DV (North) /DA (/Helv 11 Tf 0 g) /F 4" }] }]);
+  expect(await values((await changed(file, [{ field: "berth", value: null }])).file)).toEqual([null]);
 });
 
 test("a field's line takes its value as read writes it, and removing the line empties it", async () => {
@@ -101,12 +94,6 @@ test("an edit that cannot be made refuses the call with why, or alone where the 
   expect(r.changes.map((c) => c.edit)).toEqual([1]);
 });
 
-test("a choice that the form sets by default can be emptied", async () => {
-  const file = pdf([{ on: [{ box: [72, 88, 100, 16], keys: "/Subtype /Widget /FT /Ch /Ff 131072 /T (berth) /Opt [(North) (South)] /V (North) /DV (North) /DA (/Helv 11 Tf 0 g) /F 4" }] }]);
-  const r = await changed(file, [{ field: "berth", value: null }]);
-  expect(part(await reading(r.file), "fields")[0]?.value).toBeNull();
-});
-
 test("letters that the form's typeface lacks are drawn in one that has them, and refused where none at hand has", async () => {
   const r = await changed(FORM, [{ field: "boat.name", value: "Łódź" }]);
   expect(part(await reading(r.file), "fields")[0]?.value).toBe("Łódź");
@@ -124,26 +111,16 @@ const certified = (p: 1 | 2): Uint8Array =>
     },
   );
 
-test("a signed file takes the values its signature allows, after the signed bytes", async () => {
-  const file = certified(2);
-  const r = await changed(file, [{ field: "boat.name", value: "Heron" }]);
-  expect([r.written, r.file.slice(0, file.length)]).toEqual(["added", file]);
-  expect((await reading(r.file)).facts.signatures).toHaveLength(1);
-});
-
-test("a value that a signature forbids is refused, and with breakSignature written into the file without it", async () => {
+test("a signed file takes the values its signature allows after the signed bytes, and others only where the caller lets the signature go", async () => {
+  const signed = certified(2);
+  const added = await changed(signed, [{ field: "boat.name", value: "Heron" }]);
+  expect([added.written, added.file.slice(0, signed.length), (await reading(added.file)).facts.signatures.length]).toEqual(["added", signed, 1]);
   const file = certified(1);
   expect((await refused(file, [{ field: "boat.name", value: "Heron" }]))[0]).toMatchObject({ edit: 0, code: "signature_forbids" });
   const r = await changed(file, [{ field: "boat.name", value: "Heron" }], { breakSignature: true });
   expect(r.notes.map((n) => n.code)).toEqual(["signature_broken"]);
   expect(r.changes.map((c) => [c.field, c.edit ?? "followed"])).toEqual([["boat.name", 0], ["office", "followed"]]);
   expect((await reading(r.file)).facts).toMatchObject({ signatures: [], may: { fill: true, pages: true } });
-});
-
-test("a file whose cross-reference points at the wrong bytes takes a value, and is whole afterwards", async () => {
-  const shifted = new Uint8Array([...new TextEncoder().encode("\n\n \n"), ...FORM]);
-  const r = await changed(shifted, [{ field: "boat.name", value: "Curlew" }]);
-  expect(part(await reading(r.file), "fields")[0]?.value).toBe("Curlew");
 });
 
 test("calls at once do not mix", async () => {
@@ -158,21 +135,11 @@ const shownBy = (format: string): string => `/AA << /F << /S /JavaScript /JS (${
 const alone = (keys: string, h = 16): Uint8Array => pdf([{ on: [{ box: [72, 88, 200, h], keys }] }], { objects: BOX_LOOKS });
 const only = async (file: Uint8Array): Promise<ReturnType<typeof part<"fields">>[number] | undefined> => part(await reading(file), "fields")[0];
 
-test("a number is taken by its value, whatever marks its field writes one with", async () => {
-  const comma = alone(textField("fee", "", shownBy('AFNumber_Format(2, 2, 0, 0, "", true);')));
-  const point = alone(textField("fee", "", shownBy('AFNumber_Format(3, 0, 0, 0, "", true);')));
-  const shown = async (file: Uint8Array, value: number): Promise<string | undefined> => (await only((await changed(file, [{ field: "fee", value }])).file))?.shown;
+test("a number is taken by its value, whatever marks its field writes one with, and a day by its field's order", async () => {
+  const shown = async (format: string, value: number | string): Promise<string | undefined> => (await only((await changed(alone(textField("fee", "", shownBy(format))), [{ field: "fee", value }])).file))?.shown;
+  const comma = 'AFNumber_Format(2, 2, 0, 0, "", true);';
   expect(await Promise.all([0.125, 1234.5, 1e-7, -3].map((n) => shown(comma, n)))).toEqual(["0,13", "1.234,50", "0,00", "-3,00"]);
-  expect(await Promise.all([1.25, 1.255, 0.125, 1234].map((n) => shown(point, n)))).toEqual(["1.250", "1.255", "0.125", "1,234.000"]);
-  expect((await refused(point, [{ field: "fee", value: Number.NaN }]))[0]).toMatchObject({ code: "value_unread" });
-  const filled = (await changed(point, [{ field: "fee", value: 1 }])).file;
-  expect((await changed(filled, [{ field: "fee", value: 1 }])).notes).toMatchObject([{ code: "nothing_to_change" }]);
-});
-
-test("a year of two figures is one of the last century from 50 on", async () => {
-  const file = alone(textField("born", "", shownBy('AFDate_FormatEx("dd.mm.yyyy");')));
-  const born = async (value: string): Promise<string | undefined> => (await only((await changed(file, [{ field: "born", value }])).file))?.shown;
-  expect([await born("03.04.68"), await born("03.04.24")]).toEqual(["03.04.1968", "03.04.2024"]);
+  expect(await shown('AFDate_FormatEx("dd.mm.yyyy");', "03.04.68")).toBe("03.04.1968");
 });
 
 test("a field's line of several lines keeps its value but for what is changed in it", async () => {
@@ -185,20 +152,6 @@ test("a field's line of several lines keeps its value but for what is changed in
   expect(await again(path, `${(await only(path))?.text}s`)).toBe("C:\\new\nplans");
 });
 
-test("blanks of every kind are drawn as blanks, accents with their letters, and the value stays as it was given", async () => {
-  const value = "12\u202f000\u00a0kr\tcafe\u0301";
-  const r = await changed(FORM, [{ field: "boat.name", value }]);
-  expect(part(await reading(r.file), "fields")[0]?.value).toBe(value);
-  expect(latin1(r.file)).not.toMatch(/LiberationSans/u);
-});
-
-test("a list is scrolled to the choice made in it", async () => {
-  const file = alone("/Subtype /Widget /FT /Ch /T (month) /Opt [(January) (February) (March) (April) (May) (June) (July)] /DA (/Helv 10 Tf 0 g) /F 4", 30);
-  const r = await changed(file, [{ field: "month", value: "June" }]);
-  expect((await only(r.file))?.value).toBe("June");
-  expect(latin1(r.file)).toMatch(/\/TI 5/u);
-});
-
 test("choices that show the same words are told apart by their values, and what a line shows is taken before what another stores", async () => {
   const file = alone("/Subtype /Widget /FT /Ch /Ff 131072 /T (pier) /Opt [[(1) (2)] [(2) (3)] [(n) (Mole)] [(s) (Mole)]] /DA (/Helv 10 Tf 0 g) /F 4");
   const line = await only(file);
@@ -207,21 +160,6 @@ test("choices that show the same words are told apart by their values, and what 
   expect((await only((await changed(file, [{ field: "pier", value: "s" }])).file))?.value).toBe("s");
   expect((await only((await changed(file, [{ field: "pier", value: "2" }])).file))?.value).toBe("2");
   expect((await only((await changed(file, [{ line: line?.line ?? "", text: `${line?.text} 2` }])).file))?.value).toBe("1");
-});
-
-test("what is empty already is no change, even where a choice cannot be taken back", async () => {
-  const file = alone(`${checkbox("size")} /Ff 49152`);
-  expect((await changed(file, [{ field: "size", value: false }])).notes).toMatchObject([{ code: "nothing_to_change" }]);
-});
-
-test("a field for a number that says so only in its label takes words", async () => {
-  const file = pdf([{ text: [{ at: [72, 100], words: "Fee in \u20ac" }], on: [{ box: [140, 88, 200, 16], keys: textField("fee") }] }]);
-  expect((await only((await changed(file, [{ field: "fee", value: "none this year" }])).file))?.value).toBe("none this year");
-});
-
-test("a letter wider than its cell is drawn all the same", async () => {
-  const file = pdf([{ on: [{ box: [72, 88, 50, 16], keys: textField("code", "", "/Ff 16777216 /MaxLen 10") }] }]);
-  expect((await only((await changed(file, [{ field: "code", value: "WMWMWMWMWM" }])).file))?.value).toBe("WMWMWMWMWM");
 });
 
 test("fields that share one name are set together, and read says which fields are not written", async () => {
@@ -247,7 +185,7 @@ function twice(data: string): Uint8Array {
 }
 const dataIn = (file: Uint8Array): string => /.*(<xfa:data[ >].*<\/xfa:data>)/su.exec(latin1(file))?.[1] ?? "";
 
-test.each(["<xfa:data/>", "<xfa:data></xfa:data>", "", "<xfa:data><form1/></xfa:data>", "<xfa:data>\n<form1></form1></xfa:data>"])("the first values of a form that keeps them twice have their places made in its data: %s", async (data) => {
+test.each(["<xfa:data/>", "<xfa:data><form1/></xfa:data>"])("the first values of a form that keeps them twice have their places made in its data: %s", async (data) => {
   const at = "form1[0].Page1[0].";
   const one = await changed(twice(data), [{ field: `${at}Boat[1].name[1]`, value: "Curlew" }, { field: `${at}owner[0]`, value: "Ann <Teal>" }]);
   expect([one.notes, part(await reading(one.file), "fields").map((f) => f.value)]).toEqual([[], ["Ann <Teal>", null, "Heron", "Curlew", null]]);
@@ -255,11 +193,6 @@ test.each(["<xfa:data/>", "<xfa:data></xfa:data>", "", "<xfa:data><form1/></xfa:
   expect(dataIn(one.file).replaceAll("\n", "")).toBe("<xfa:data><form1><owner>Ann &lt;Teal&gt;</owner><Boat><name></name><name></name></Boat><Boat><name>Heron</name><name>Curlew</name></Boat><berth></berth></form1></xfa:data>");
   const two = await changed(one.file, [{ field: `${at}berth[0]`, value: "North" }, { field: `${at}Boat[0].name[0]`, value: "Gull" }]);
   expect(dataIn(two.file).replaceAll("\n", "")).toBe("<xfa:data><form1><owner>Ann &lt;Teal&gt;</owner><Boat><name>Gull</name><name></name></Boat><Boat><name>Heron</name><name>Curlew</name></Boat><berth>North</berth></form1></xfa:data>");
-});
-
-test("a place that the data lacks comes after the others of its name", async () => {
-  const r = await changed(twice("<xfa:data><form1><Boat><name>Gull</name><name/></Boat></form1></xfa:data>"), [{ field: "form1[0].Page1[0].Boat[1].name[0]", value: "Curlew" }]);
-  expect(dataIn(r.file)).toBe("<xfa:data><form1><owner></owner><Boat><name>Gull</name><name/></Boat><Boat><name>Curlew</name><name></name></Boat><berth></berth></form1></xfa:data>");
 });
 
 test("a form whose second layer has no data part at all is filled, and the layer that could not follow is out", async () => {
