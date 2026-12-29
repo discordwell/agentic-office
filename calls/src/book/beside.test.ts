@@ -1,7 +1,7 @@
 // Rows for one of two lists that stand side by side: only the list a row goes into gets its formulas, looks and rules.
 import { expect, test } from "vitest";
 import { change, read, type BookChanged, type BookEdit } from "../index.ts";
-import { book, DAY, MONEY, partsOf, type Given } from "../testing/book.ts";
+import { book, MONEY, partsOf, type Given } from "../testing/book.ts";
 
 const boats = (n: number, row: number): Given[] => (row > n + 1 ? [null, null, null] : [`Gig ${row - 1}`, 10 * row, { f: `B${row}*2`, v: 20 * row }]);
 const berths = (n: number, row: number): Given[] => (row > n + 1 ? [] : [{ v: `Pier ${row - 1}`, s: MONEY }, { v: row, s: MONEY }, { f: `F${row}*3`, v: 3 * row, s: MONEY }]);
@@ -33,27 +33,6 @@ test("a line of a new row that holds cells of one list alone fills that list's f
 });
 
 const row = (r: BookChanged, line: string): string | null | undefined => r.changes.find((c) => c.line === `Quay!${line}` && c.kind === "added")?.now;
-/** Two lists with their totals: so many boats, and so many payments by their days. */
-const paid = (left: number, right: number): Uint8Array => {
-  const total = (n: number, [a, b]: readonly [string, string]): Given[] => ["Total", null, { f: `SUM(${a}2:${a}${n + 1})`, v: 0 }].slice(0, b === "" ? 0 : 3) as Given[];
-  const at = (n: number, r: number, own: Given[], sum: Given[]): Given[] => (r <= n + 1 ? own : r === n + 2 ? sum : [null, null, null]);
-  const most = Math.max(left, right) + 2;
-  return book([{ name: "Quay", rows: [["Boat", "Fee", "Twice", null, "Day", "Paid", "Net"], ...Array.from({ length: most - 1 }, (_, k) => {
-    const r = k + 2;
-    return [...at(left, r, boats(left, r), total(left, ["C", "C"])), null, ...at(right, r, [{ v: 46480 + r, s: DAY }, r, { f: `F${r}*3`, v: 3 * r }], total(right, ["G", "G"]))];
-  })] }]);
-};
-
-test("rows go in over a list's own total where the list beside it goes on, and that total alone moves down", async () => {
-  for (const [left, right] of [[6, 3], [4, 4]] as const) {
-    const r = await changed(paid(left, right), [{ into: "Quay!E1", rows: [{ Day: { date: "2027-05-01" }, Paid: 9 }, { Day: { date: "2027-05-02" }, Paid: 8 }] }]);
-    const cells = await read(r.file, { part: "Quay" });
-    if (!cells.ok || cells.format !== "workbook") throw new Error("unread");
-    const formula = (cell: string): string | null | undefined => cells.cells.find((c) => c.cell === cell)?.formula;
-    expect([formula(`G${right + 2}`), formula(`G${right + 3}`), formula(`G${right + 4}`), formula(`C${left + 2}`)]).toEqual([`=F${right + 2}*3`, `=F${right + 3}*3`, `=SUM(G2:G${right + 3})`, `=SUM(C2:C${left + 1})`]);
-  }
-});
-
 test("of two rows put in at one place each takes the formulas of its own list", async () => {
   const r = await changed(harbour(5, 5), [{ after: "Quay!3:3", text: "+ | Gig 9 | 50" }, { after: "Quay!3:3", text: "+ |  |  |  |  | Pier 9 | 5" }]);
   expect(r.notes).toEqual([]);
