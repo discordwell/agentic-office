@@ -6,12 +6,10 @@
 // where some of a piece's words stand on a card and some do not, or run over its edge. Where a piece's face is not at
 // hand, that has to hold in the fewest lines its own face may set it in too.
 import type { Box } from "@agentic-office/types";
-import { boundsIn, filledOf, holdsLine, intersect, type Drawn } from "@agentic-office/service/core/fit";
-import { coverOf, type PieceModel } from "@agentic-office/service/core/pml";
+import { boundsIn, holdsLine, intersect } from "@agentic-office/service/core/fit";
 import type { DrawnDeck } from "../drawn.ts";
 import { inkOf, wordsIn } from "../onto-nothing.ts";
-import { drawingsBehind, inkWhere, type Behind } from "../over.ts";
-import { fadesOut } from "./deck-faded.ts";
+import { inkWhere } from "../over.ts";
 import { leaves, type Piece, type Slide } from "./drawn-slide.ts";
 import { inOwnFace } from "./own-face.ts";
 
@@ -110,24 +108,6 @@ function inRow(front: Piece, back: Piece, all: readonly Piece[]): boolean {
   return over(front).some((is, edge) => is && row.filter((p) => over(p)[edge]).length >= ALIKE);
 }
 
-/** Whether a box ran past no edge of a panel in the slide as it was, both with an edge that a viewer sees, and does now. */
-function slid(front: string, back: string, was: Slide | null, now: Slide): boolean {
-  const boxes = [was, now].map((s) => [front, back].map((a) => {
-    const [own, ...more] = s?.at.has(a) === true ? leaves(s.fit, s.at.get(a) ?? []) : [];
-    return own === undefined || more.length > 0 ? null : edgeOf(own);
-  }));
-  const [stood, stands] = boxes.map(([a, b]) => (a == null || b == null ? null : inside(a, b)));
-  return stood === true && stands === false;
-}
-
-const FRONT = /^(?:⚑ )?in front of .*?\{([a-z0-9]+)\}/u;
-const UNDER = /^(?:⚑ )?words under \{([a-z0-9]+)\}/u;
-const BAND = /past the foot of the band they are drawn on, \{([a-z0-9]+)\}/u;
-const OVER = /^(?:⚑ )?words over (the (?:layout|master)'s \w+)/u;
-
-/** A fault of one piece with another. */
-const MEETS = /^(?:⚑ )?(?:in front of|words under|words over) |past the foot of the band/u;
-
 /** Whether a filled piece drawn between the two hides all of the place where they meet, as the disc under a number does the line behind it. */
 function hiddenBetween(front: Piece, back: Piece, all: readonly Piece[]): boolean {
   const [from, to] = [all.findIndex((p) => p.model === back.model), all.findIndex((p) => p.model === front.model)];
@@ -155,10 +135,6 @@ export function pairMeant(d: DrawnDeck, s: Slide, front: string, back: string): 
   return leaves(s.fit, f).every((x) => leaves(s.fit, b).every((y) => clear(x, y) || isMark(x, y) || hiddenBetween(x, y, all) || onPanels(x, y, all) || isPattern(x, y, all) || inRow(x, y, all)));
 }
 
-/** What a layout's shape fills of its box, as a wedge does in a corner; null where that is all of it, or not known. */
-const wedgeOf = (p: PieceModel): Drawn | null =>
-  filledOf(p, { x: 0, y: 0, w: p.box.w, h: p.box.h }, { a: 1, b: 0, c: 0, d: 1, e: p.box.x, f: p.box.y });
-
 /** Whether a filled piece of the slide's own covers the place, which nothing of the layout then shows through. */
 const covered = (place: Box, pieces: readonly Piece[]): boolean =>
   pieces.some(({ extent }) => {
@@ -166,47 +142,3 @@ const covered = (place: Box, pieces: readonly Piece[]): boolean =>
     const drawn = extent.drawn();
     return drawn === null ? inside(place, extent.box) : holdsLine(drawn, place);
   });
-
-/** Whether a drawing has no edge that words could run over: it fades out, or what is behind it shows through. */
-const isSheer = ({ fill }: PieceModel): boolean => fill === "gradient" || (typeof fill === "object" && coverOf(fill) < 1);
-
-/** Whether some of the lines reach onto what the layout's or the master's drawing shows there, and not all stand on it. */
-function crossesDrawing(lines: readonly Box[], { box, piece }: Behind, own: readonly Piece[]): boolean {
-  if (isSheer(piece)) return false;
-  if (piece.kind === "picture" || piece.rotation !== 0 || piece.flipH || piece.flipV) return crosses(lines, box);
-  const wedge = wedgeOf(piece);
-  const shown = lines.map((l) => (wedge === null ? intersect(l, box) : boundsIn(wedge, l)));
-  const meets = shown.some((i) => i !== null && i.w > TOUCH && i.h > TOUCH && !covered(i, own));
-  return meets && !lines.every((l) => (wedge === null ? inside(l, box) : holdsLine(wedge, l)));
-}
-
-/** Whether a piece's words stand clear of each such drawing of the layout or the master, or whole on it. */
-function panelMeant(d: DrawnDeck, s: Slide, own: string, what: string): boolean {
-  const path = s.at.get(own);
-  if (path === undefined) return false;
-  const lines = leaves(s.fit, path).flatMap(letters);
-  const pieces = leaves(s.fit, []);
-  return lines.length > 0 && drawingsBehind(d.deck, s.fit.slide, d.ink).every((x) => x.what !== what || !crossesDrawing(lines, x, pieces));
-}
-
-/** A fault as a slide's file in the folder shows it: the slide's anchor, its key, `own>other` for two pieces, and its words. */
-interface Shown {
-  readonly anchor: string;
-  readonly key: string;
-  readonly text: string;
-}
-
-/** Whether a fault of the laid-out deck is one that its slide was meant to show. `wasAt`: a slide of the deck as it was. */
-export function meantIn(d: DrawnDeck, slideAt: (anchor: string) => Slide | null, wasAt: (anchor: string) => Slide | null): (f: Shown) => boolean {
-  return (f) => {
-    const s = slideAt(f.anchor);
-    if (s?.clicks === true && MEETS.test(f.text)) return true;
-    const own = f.key.split(">")[0] ?? "";
-    if (s === null) return false;
-    const [on, by, band, what] = [FRONT, UNDER, BAND, OVER].map((r) => r.exec(f.text)?.[1]);
-    if (on !== undefined) return pairMeant(d, s, own, on) && !slid(own, on, wasAt(f.anchor), s);
-    if (by !== undefined) return pairMeant(d, s, by, own);
-    if (band !== undefined) return fadesOut(d, s, band) || pairMeant(d, s, own, band);
-    return what !== undefined && panelMeant(d, s, own, what);
-  };
-}

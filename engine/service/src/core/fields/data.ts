@@ -161,4 +161,3 @@ export function bindingOf(doc: OpenDocument, n: Named, pr: number): Binding {
   }
   return UNBOUND;
 }
-export const tieOf = (doc: OpenDocument, n: Named, pr: number): Tie | null => bindingOf(doc, n, pr).tie;

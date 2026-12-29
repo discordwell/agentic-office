@@ -8,30 +8,12 @@ export { bookText, nameLine, namesText, tableLine, repeatWords, sheetLinesOf, us
 export { addressesOf, CELLS, chunks, item, readsSheet, saysMore, withMore, type Call, type Item } from "./calls.ts";
 export { anchored, mapped, origin, placed, valuesChanged } from "./changed.ts";
 export { cameOut } from "./came-out.ts";
-export { chartTextsAt, chartTextsNew, chartTextsSaid, readsUnvalued, type ChartTexts } from "./chart-texts.ts";
+export { chartTextsAt, chartTextsNew, chartTextsSaid, type ChartTexts } from "./chart-texts.ts";
 export { chartEntries } from "./chart-lines.ts";
 export { chartsLayout, type ChartsLayout } from "./charts.ts";
 export { errorsNow } from "./errors-now.ts";
-export { figureIn, type Figure } from "./figure-in.ts";
 export { faintAmong, faintLine, faintLines, faintStyled } from "./contrast.ts";
-export {
-  cutAmong,
-  cutLine,
-  cutSaid,
-  cutWritten,
-  hashFresh,
-  hashLine,
-  hashRows,
-  hashSaid,
-  IN_FOLDER,
-  ONE_LINE,
-  orWrapped,
-  standInSaid,
-  type CutColumn,
-  type NotWhole,
-  type ColumnRun,
-  type Ways,
-} from "./cut.ts";
+export { cutAmong, cutLine, cutSaid, cutWritten, hashFresh, hashLine, hashRows, hashSaid, IN_FOLDER, standInSaid, type NotWhole, type Ways } from "./cut.ts";
 export { bookCopied, copiesAsked, copyCall, isCopy, type CopyEdit } from "./copy-lines.ts";
 export { linesOf, withBookWords, type Held } from "./book-lines.ts";
 export { setUpPut } from "./set-up-lines.ts";
@@ -66,10 +48,7 @@ export { otherHeading } from "./other-heading.ts";
 export { newLineFormula, type NewCell, type Place } from "./new-formula.ts";
 export { nothingRead } from "./nothing-read.ts";
 export { editsBySheet, nowNamed } from "./now-named.ts";
-export { areasOf } from "./areas.ts";
-export { atWidths } from "./at-widths.ts";
 export { asDigit } from "./width-cost.ts";
-export { columnsCapped } from "./small-print.ts";
 export { writtenCells } from "./written-cells.ts";
 export { plusFormulas, runCell, runOf } from "./plus-formulas.ts";
 export { countLooks } from "./count-looks.ts";
@@ -129,7 +108,6 @@ export { cellText, formulaPart, isoOf, roundedOf, typedPlain, unescaped } from "
 export { typedSaid } from "./typed-said.ts";
 export { unfilledLines } from "./unfilled.ts";
 export { leftOutLine, rowsLeftOut } from "./left-out.ts";
-export { leavesFigures, shortTotals } from "./part-totals.ts";
 export { lostRow, type LostRow } from "./lost-rows.ts";
 export { newTableTotals, tableTotals, totalLine, type TableTotal } from "./table-totals.ts";
 export { unnamedColumns, unnamedLine, unnamedSaid } from "./unnamed-columns.ts";

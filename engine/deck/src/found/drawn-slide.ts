@@ -30,13 +30,3 @@ export function slideOf(d: Pick<DrawnDeck, "doc" | "anchorOf">, fit: SlideFit): 
   const at = new Map(fit.all.flatMap(([p, path]) => (d.anchorOf(p) === null ? [] : [[d.anchorOf(p) ?? "", path] as const])));
   return { fit, at, clicks: comeByClicks(d.doc, fit.slide) };
 }
-
-/** The slides by their anchors, `order` naming each in the deck's order; each read once. */
-export function slidesOf(d: DrawnDeck, order: readonly string[]): (anchor: string) => Slide | null {
-  const read = new Map<string, Slide>();
-  return (anchor) => {
-    const fit = d.fits[order.indexOf(anchor)] ?? null;
-    if (fit !== null && !read.has(anchor)) read.set(anchor, slideOf(d, fit));
-    return read.get(anchor) ?? null;
-  };
-}

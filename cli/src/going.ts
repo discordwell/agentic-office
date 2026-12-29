@@ -11,9 +11,7 @@ import { spawn } from "node:child_process";
 import { closeSync, existsSync } from "node:fs";
 import { doing, progress } from "@agentic-office/service/ao";
 import { self } from "./ahead.ts";
-import { checkApart } from "./check/apart.ts";
-import { CHECK_VAR } from "./check/parts.ts";
-import { checkIn, namedBy, opensIn, runAo } from "./cli.ts";
+import { namedBy, opensIn, runAo } from "./cli.ts";
 import { endedMark } from "./ended.ts";
 import { versionAt } from "@agentic-office/host/door";
 import { LIMIT_VAR, limitOf, type Limit } from "./limit.ts";
@@ -285,11 +283,6 @@ export async function aoCommand(
   env: NodeJS.ProcessEnv,
   limit: Limit,
 ): Promise<Said> {
-  const check = checkIn(args);
-  if (check !== null) {
-    if (env[CHECK_VAR] === undefined) return checkApart(args, check, env, limit, self());
-    watchdog(limit.seconds + GRACE_S);
-  }
   const opens = opensIn(args);
   if (opens !== null) {
     const each: Said[] = [];

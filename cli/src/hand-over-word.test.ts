@@ -1,7 +1,7 @@
 // What ao pending hands over of a Word file at the end of the work: a table the saves left with columns off the page,
 // and a field they left pointing at nothing, each with its line and what to write, also when a later save touched
 // neither. One the file came with, one put right since and a table that only stands out a little are not named.
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
@@ -72,33 +72,6 @@ describe("a table with columns off the page", () => {
     await ao("open", came);
     await saved(came, later);
     expect((await pending()).exit).toBe(0);
-  });
-});
-
-describe("a total that a save left untrue", () => {
-  const SUMS = [["Shelf", "Crates"], ["Low", "12"], ["High", "7"], ["In all", "19"]];
-  const sums = `<w:tbl><w:tblPr><w:tblW w:w="4000" w:type="dxa"/></w:tblPr><w:tblGrid><w:gridCol w:w="2000"/><w:gridCol w:w="2000"/></w:tblGrid>${SUMS.map((r) => `<w:tr>${r.map((c) => `<w:tc><w:tcPr><w:tcW w:w="2000" w:type="dxa"/></w:tcPr>${para(c)}</w:tc>`).join("")}</w:tr>`).join("")}</w:tbl>`;
-  /** The lines handed over once the high shelf has 9 crates, and the first table's columns are this wide. */
-  async function left(points: number, session = "crate"): Promise<string[]> {
-    const file = wordFile("Crates.docx", table(150) + END + sums + para("Counted in June."));
-    const own = (...args: string[]) => runAo(args, { PATH: "", CLAUDE_CODE_SESSION_ID: session, AO_DATA: join(dir, "data") });
-    await own("open", file);
-    editBody(file, (ls) => ls.map((l) => l.replace("widths 150 pt, 150 pt, 150 pt", `widths ${points} pt, ${points} pt, ${points} pt`).replace("| High | 7 |", "| High | 9 |")));
-    expect((await own("save", file)).exit).toBe(0);
-    return faults((await own("pending", "--session", session)).text);
-  }
-
-  it("is handed over beside a table that the same save left off the page", async () => {
-    expect(await left(260)).toEqual([expect.stringMatching(/^- body\.md line 10 \("In all \| 19"\): "19" was the sum of .* and no longer is: they add up to 21\./u), expect.stringContaining("runs off the page")]);
-  });
-
-  it("is not where a file that was there with the request gives its figures so", async () => {
-    const [copies, given] = [join(dir, "data", "copies", "crate-9"), join(dir, "given")];
-    for (const d of [copies, given]) mkdirSync(d, { recursive: true });
-    writeFileSync(join(given, "counts.csv"), "Shelf,Crates\nLow,12\nHigh,9\nIn all,19\n");
-    writeFileSync(join(copies, "in"), `${given}\n`);
-    writeFileSync(join(copies, "at"), "");
-    expect(await left(150, "crate-9")).toEqual([]);
   });
 });
 

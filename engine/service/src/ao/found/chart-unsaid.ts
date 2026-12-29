@@ -10,15 +10,13 @@ import type { PartName } from "@agentic-office/types";
 import type { ChartFault } from "./chart-faults.ts";
 
 /** A fact of the program that wrote the file, as docProps/app.xml states it; "" where it does not. */
-export function stated(doc: OpenDocument, name: "Application" | "AppVersion"): string {
+function stated(doc: OpenDocument, name: "Application" | "AppVersion"): string {
   const app = partXml(doc, "/docProps/app.xml" as PartName);
   return app?.ok === true ? (new RegExp(`<(?:\\w+:)?${name}>([^<]*)<`, "u").exec(app.xml.text)?.[1] ?? "") : "";
 }
 
 /** Whether it is a file whose unsaid settings Excel takes as on. */
 export const takenAsOn = (doc: OpenDocument): boolean => /compatible \/ openpyxl/iu.test(stated(doc, "Application"));
-
-export const ofLibreOffice = (doc: OpenDocument): boolean => stated(doc, "Application").startsWith("LibreOffice");
 
 /** Whether it is a file of Office 2007, which left out what was off. */
 const of2007 = (doc: OpenDocument): boolean => /^Microsoft/iu.test(stated(doc, "Application")) && stated(doc, "AppVersion").startsWith("12.");

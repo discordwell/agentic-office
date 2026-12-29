@@ -1,15 +1,10 @@
 // What is said once of a file before its work is called done, before a turn ends (ao pending, which the plugin's Stop
-// hook asks) and before ao close closes: the faults a session's saves left in it, what ao check finds in what
-// they made of it (check/due.ts), and the pages of a file it made that nobody looked at (unseen.ts).
-// A receipt names a fault in the middle of a long answer two saves ago; here it stands alone, with its place, what a
-// person sees and what to write.
+// hook asks) and before ao close closes: the faults a session's saves left in it, and the pages of a file it made that
+// nobody looked at (unseen.ts). A receipt names a fault in the middle of a long answer two saves ago; here it stands
+// alone, with its place, what a person sees and what to write.
 import { plural } from "@agentic-office/contracts/view";
 import type { Paths } from "@agentic-office/host/state";
-import { isTold } from "@agentic-office/service/ao/check";
-import { checkDue, noteChecked, NOTHING, type Due } from "./check/due.ts";
-import { lessGiven } from "./check/given.ts";
-import { findingLines, LATER, type StillFault } from "@agentic-office/service/ao/found";
-import type { TurnEnd } from "./check/turn-end.ts";
+import type { StillFault } from "@agentic-office/service/ao/found";
 import { sessionId } from "./sessions.ts";
 import { faultsDue } from "./still-faults.ts";
 import type { Limit } from "./limit.ts";
@@ -58,10 +53,6 @@ interface Say {
   readonly receipt?: string;
   /** Whether the folder holds edits no save took: the pages are then not the file's last, and wait. */
   readonly edited?: boolean;
-  /** The reply the turn would end on: what it tells the person already is not said. */
-  readonly reply?: string;
-  /** The turn that would end: what does not hold it is not said here. */
-  readonly turn?: TurnEnd;
 }
 
 /** The faults due of one file, as lines; none where none is. */
@@ -77,29 +68,14 @@ function faultsText(name: string, due: readonly StillFault[], receipt: string): 
   ];
 }
 
-/** What a check finds in one file, as lines; none where it finds nothing. `also`: faults stand above. */
-function foundText(name: string, { found, old, later }: Due, also: boolean): string[] {
-  if (found.length === 0) return [];
-  return [
-    `${also ? "And" : name} against ${later ? LATER : "the file as this work first opened it"}:`,
-    ...findingLines(found, SHOWN),
-    ...(old === null ? [] : [`The file as it was is ${old} until ao closes it.`]),
-  ];
-}
-
-/** What is due of one file but its pages, as lines, and how the work goes on; none where nothing is. */
-async function dueText(p: Paths, name: string, session: string | null, { first, end, receipt = "", edited = false, reply = "", turn }: Say, at: At): Promise<string[]> {
-  const faults = await lessGiven(faultsDue(p, session).filter((f) => !isTold(f, reply)), [], at.env, at.limit);
-  // Edits no save took make another file of it, which its save's hand-over looks at. A check that fails says nothing.
-  const check = edited ? NOTHING : await checkDue(p, session, at.env, at.limit).catch(() => NOTHING);
-  const known = new Set(faults.map((f) => f.key));
-  const due = { ...check, found: check.found.filter((f) => !known.has(f.key) && !isTold(f, reply)) };
-  const all = faults.length + due.found.length;
-  if (all === 0 || turn?.isHeldFor(p.file, [...faults, ...due.found]) === false) return [];
+/** The faults due of one file, as lines, and how the work goes on; none where none is. */
+function dueText(p: Paths, name: string, session: string | null, { first, end, receipt = "" }: Say): string[] {
+  const faults = faultsDue(p, session);
+  if (faults.length === 0) return [];
   const above = faults.some((f) => headingIn(receipt, f) !== null);
-  const [start = "", ...rest] = [...faultsText(name, faults, receipt), ...foundText(name, due, faults.length > 0)];
-  const last = `Mend ${all === 1 ? "it" : "them"} and save, or ${end(all === 1)}.`;
-  return [`${first}${start}`, ...rest, [...(above ? [] : namedText(faults, all)), last].join(" ")];
+  const [start = "", ...rest] = faultsText(name, faults, receipt);
+  const last = `Mend ${faults.length === 1 ? "it" : "them"} and save, or ${end(faults.length === 1)}.`;
+  return [`${first}${start}`, ...rest, [...(above ? [] : namedText(faults, faults.length)), last].join(" ")];
 }
 
 /** What the work of a hand-over runs by. `limit`: the drawings'. */
@@ -122,11 +98,9 @@ export async function handedOver(
   say: Say,
   at: At,
 ): Promise<Handed> {
+  const faults = dueText(p, name, session, say);
   // A look that fails says nothing of the work: it goes on as where nothing can draw.
-  const [faults, pages] = await Promise.all([
-    dueText(p, name, session, say, at),
-    say.edited === true || say.turn?.forAll === false ? null : unseenPages(p, session, at.env, at.limit).catch(() => null),
-  ]);
+  const pages = say.edited === true ? null : await unseenPages(p, session, at.env, at.limit).catch(() => null);
   if (pages === null) return { lines: faults, drawn: null };
   const { unit, text, drawn } = pages;
   const [first, goesOn] = faults.length === 0 ? [say.first, say.shown] : ["", " too."];
@@ -144,7 +118,6 @@ export async function handedOver(
 /** Counts what is due of a file as said, where its turn is let go. */
 export function letGo(p: Paths, session: string | null): void {
   faultsDue(p, session);
-  noteChecked(p);
   seen(p);
 }
 

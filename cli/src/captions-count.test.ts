@@ -31,7 +31,6 @@ const listOf = (of: readonly string[]): string =>
 /** Captions in text boxes, as Word sets one under a picture that text runs round: each stands in the file a second time, for older programs. */
 const boxed = (shown: readonly number[]): string =>
   shown.map((n, k) => `<w:p>${twoFormBoxRun(caption(n, BOATS[k] ?? ""), caption(n, BOATS[k] ?? ""), 60 + k)}</w:p>`).join("");
-const checked = async (...args: string[]): Promise<string[]> => (await runAo(["check", ...args], { PATH: "" })).text.split("\n").filter((l) => l.startsWith("- "));
 
 /** The lines of the folder's body, each as the page has it. */
 const lines = (file: string): string[] =>
@@ -80,24 +79,21 @@ describe("a save that changes the captions", () => {
     expect(struck).toEqual(["2", "Figure 2", "3", "Figure 3"]);
   });
 
-  it("counts the number of a simple field on, which ao check then reads as it shows", async () => {
+  it("counts the number of a simple field on", async () => {
     const simple = (k: number, words: string): string =>
       `<w:p><w:pPr><w:pStyle w:val="Caption"/></w:pPr>${run("Figure ")}<w:fldSimple w:instr=" SEQ Figure \\* ARABIC ">${run(`${k}`)}</w:fldSimple>${run(`: ${words}`)}</w:p>`;
     const file = wordFile("Boats.docx", BOATS.map((words, k) => simple(k + 1, words)).join(""));
     await saved(file, under("The quay"), "--track");
     expect(numbered(file)).toEqual(["Figure 1: The quay", "Figure 2: The ferry at low water", "Figure 3: The slip", "Figure 4: The boat house"]);
-    expect((await runAo(["check", file], { PATH: "" })).text).toContain("nothing to mend found");
   });
 
-  it("counts back after one taken out, and ao check misses no number", async () => {
+  it("counts back after one taken out", async () => {
     const file = wordFile("Boats.docx", figures([...BOATS, "The bell"]));
-    const before = wordFile("Boats before.docx", figures([...BOATS, "The bell"]));
     await saved(file, (body) => without(": The slip")(without("Figure 2\"⟧.")(body)));
     expect(numbered(file)).toEqual([
       "Figure 1: The quay", "It is the one in Figure 1.", "Figure 2: The boat house", "It is the one in Figure 2.",
       "Figure 3: The bell", "It is the one in Figure 3.",
     ]);
-    expect((await runAo(["check", file, "--against", before], { PATH: "" })).text).toContain("nothing to mend found");
   });
 
   it("counts in roman numbers and anew under each heading where the field asks for it", async () => {
@@ -231,31 +227,5 @@ describe("the list of figures", () => {
     expect([...list.matchAll(/<w:delText[^>]*>([^<]*)</gu)].map((m) => m[1])).toEqual(["2", "3"]);
   });
 
-  it("is named by ao check where it was left behind its captions", async () => {
-    const before = wordFile("Boats.docx", listOf(BOATS) + figures());
-    const now = wordFile("Boats.docx", listOf(BOATS) + figures(["The quay", "The bell", "The slip", "The boat house"]));
-    const { text } = await runAo(["check", now, "--against", before], { PATH: "" });
-    expect(text.split("\n").filter((l) => l.startsWith("- "))).toEqual([
-      '- the list of each figure: it lacks "The bell" and numbers "The slip" 2, not 3, "The boat house" 3, not 4. Write its entries again from the captions, each with its page.',
-    ]);
-  });
 });
 
-describe("ao check on captions that stand in text boxes", () => {
-  it("counts each once, though the file holds its box twice", async () => {
-    expect(await checked(wordFile("Boats.docx", boxed([1, 2, 3])))).toEqual([]);
-    const wrong = wordFile("Boats.docx", boxed([1, 3, 2]));
-    const line = "- the captions of each Figure: they count 1, 3, 2, not 1, 2, 3 on. Write each caption's number in its place's order, and those the text refers to with them.";
-    expect(await checked(wrong)).toEqual([line]);
-    expect(await checked(wrong, "--against", wordFile("Boats.docx", boxed([1, 2, 3])))).toEqual([line]);
-  });
-});
-
-describe("ao check on captions whose numbers start anew", () => {
-  it("says nothing where a caption of the series starts them, as an annex's first does", async () => {
-    const [first, on] = [" SEQ Figure \\* ARABIC \\r 1 ", " SEQ Figure \\* ARABIC "];
-    const annex = (code: string): string => figures(["The quay", "The slip"]) + para("Annex", "Heading1") + caption(4, "The bell", code, "1") + caption(5, "The tide board", on, "2");
-    expect(await checked(wordFile("Boats.docx", annex(first)))).toEqual([]);
-    expect(await checked(wordFile("Boats.docx", annex(on)))).toEqual([expect.stringContaining("the captions of each Figure: they count 1, 2, 1, 2, not 1, 2, 3 on")]);
-  });
-});

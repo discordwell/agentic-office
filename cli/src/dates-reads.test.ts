@@ -8,7 +8,7 @@ import type * as Package from "../../engine/service/src/core/opc/package.ts";
 import { runAo } from "./cli.ts";
 import { unsourcedDates } from "./dates-said.ts";
 import { editBody, removeCopies } from "./testing/files.ts";
-import { para } from "./testing/untrue.ts";
+import { para } from "./testing/paragraphs.ts";
 import { wordFile } from "./testing/word.ts";
 
 const files = { read: 0 };

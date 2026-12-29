@@ -2,7 +2,7 @@
 // legend Excel draws otherwise than meant; one drawn over filled cells, a text that runs on, a note or another chart. Of a
 // file as it was, only what the change brought (chart-faults.ts).
 import type { OpenDocument } from "@agentic-office/contracts";
-import { cut, listed, type BookRead, type Finding } from "../check/index.ts";
+import { cut, listed, type BookRead } from "../check/index.ts";
 import { leavesHidden, readChart, unsaidIn, type ChartRead } from "../../core/charts/index.ts";
 import { partXml } from "../../core/opc/index.ts";
 import { columnPoints, printEstimate } from "../../core/printing/index.ts";
@@ -13,7 +13,7 @@ import { formatA1, parseA1, type Area } from "@agentic-office/types";
 import { modelOf } from "../../folder/xlsx/index.ts";
 import { namesUnderBars } from "./chart-axis-names.ts";
 import { cutOff } from "./chart-ends.ts";
-import { brought, type ChartFault } from "./chart-faults.ts";
+import { type ChartFault } from "./chart-faults.ts";
 import { labelsOver } from "./chart-labels.ts";
 import { unlikeCells } from "./chart-stored.ts";
 import { labelsUnsaid, legendOver, takenAsOn, unsaidSaid } from "./chart-unsaid.ts";
@@ -21,7 +21,6 @@ import { DRAWS_NOTHING, drawsNothing, SERIES_NOTHING } from "./chart-cells.ts";
 import { asCells } from "./chart-as-cells.ts";
 import { readsHeading } from "./chart-heading.ts";
 import { textsUnder } from "./chart-over-text.ts";
-import type { BookLook } from "./look.ts";
 
 type Said = Pick<ChartFault, "what" | "seen" | "fix" | "rank"> & { readonly reach?: number };
 
@@ -92,7 +91,7 @@ function storedOld(t: XmlTokens, read: ChartRead, model: WorkbookModel): Said | 
 }
 
 /** A chart's part as it is stored, `read`, and as Excel draws it from its cells, `drawn`. */
-export function partOf(doc: OpenDocument, model: WorkbookModel, c: ChartModel): { readonly t: XmlTokens; readonly read: ChartRead; readonly drawn: ChartRead } | null {
+function partOf(doc: OpenDocument, model: WorkbookModel, c: ChartModel): { readonly t: XmlTokens; readonly read: ChartRead; readonly drawn: ChartRead } | null {
   const part = partXml(doc, c.part);
   if (part?.ok !== true) return null;
   const t = part.xml.tokens;
@@ -101,7 +100,7 @@ export function partOf(doc: OpenDocument, model: WorkbookModel, c: ChartModel): 
 }
 
 /** Which chart of the workbook a line speaks of: its number and its title, or where it stands. */
-export const chartAt = (sheet: SheetModel, c: ChartModel, over: Area | undefined): string =>
+const chartAt = (sheet: SheetModel, c: ChartModel, over: Area | undefined): string =>
   `sheet "${sheet.name}", chart ${c.n}${c.title !== null && c.title !== "" ? ` "${cut(c.title)}"` : over === undefined ? "" : ` at ${cellOf(over)}`}`;
 
 function faultsOn(doc: OpenDocument, model: WorkbookModel, sheet: SheetModel): ChartFault[] {
@@ -140,6 +139,3 @@ export function emptyCharts(bytes: Uint8Array): string[] {
   const all = typeof now === "string" ? [] : faultsIn(now);
   return all.filter((f) => f.what === DRAWS_NOTHING || f.what === SERIES_NOTHING).map((f) => `${f.at}: ${f.seen}. ${f.fix}.`);
 }
-
-/** What is wrong with the charts of a workbook, less what stood in it as it was; `was`: null where that is not known. */
-export const bookCharts = ({ was, now }: Pick<BookLook, "was" | "now">): Finding[] => brought(was === null ? [] : faultsIn(was), faultsIn(now));

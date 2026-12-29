@@ -95,30 +95,4 @@ describe("a file that somebody else saved without a part of it while the work we
     expect((await ao("close", file)).exit).toBe(0);
   });
 
-  it("is held for what the work lost of it, against the file as they left it", async () => {
-    const [ao, file] = [inSession(), fees(true)];
-    await worked(ao, file, fees(false), () => typed(file, /^D2: =B2\*C2.*$/mu, "D2: 100"));
-    const held = await ao("close", file);
-    expect(held.exit).toBe(1);
-    expect(held.text.split("\n").slice(0, 2)).toEqual([
-      "Not closed yet: Fees.xlsx against the file as somebody else last saved it:",
-      expect.stringMatching(/^- sheet "Slips", D2: a typed number stands where the formula `=B2\*C2` was/u),
-    ]);
-    expect(held.text).not.toContain("Rates");
-    expect((await ao("check", file)).text).toMatch(/^Fees\.xlsx against the file as somebody else last saved it, the worst first:\n- sheet "Slips", D2: [^\n]*$/u);
-  });
-
-  it("is another session's too, whose ao saved it: each is held for what its own saves did", async () => {
-    const [mine, theirs, file] = [inSession("mine"), inSession("theirs"), fees(false)];
-    await mine("open", file);
-    typed(file, /^D2: =B2\*C2.*$/mu, "D2: 100");
-    await theirs("save", file);
-    const held = await theirs("pending", "--session", "theirs");
-    expect(held.text).toContain("a typed number stands where the formula");
-    expect(held.text).not.toContain("somebody else");
-    typed(file, /\bEast\b/u, "West");
-    expect((await mine("save", file)).exit).toBe(0);
-    expect((await mine("check", file)).text).toBe("Fees.xlsx against the file as somebody else last saved it: nothing to mend found in what changed; older faults are not named.");
-    expect((await mine("close", file)).exit).toBe(0);
-  });
 });

@@ -54,15 +54,12 @@ const BaseSchema = z.strictObject({
   files: z.record(z.string(), z.string()),
 });
 
-/** A base kept as text, as it was. */
-export const baseFrom = (text: string): DeckBase => BaseSchema.parse(JSON.parse(text));
-
 const basePath = (p: Paths): string => join(p.state, "deck-base.json");
 
 export const readBase = (p: Paths): DeckBase | null => readJson(basePath(p), BaseSchema);
 
 /** The file laid out as it is on disk now, in a turn of its own. */
-export function laidOut(
+function laidOut(
   p: Paths,
   host: HostRecord,
   ports: Ports,

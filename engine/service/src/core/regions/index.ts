@@ -17,18 +17,15 @@ export { shownText } from "./shown.ts";
 export { listsIn, narrowed, sideLists, sumsUp, tablesIn, type SideList } from "./side-lists.ts";
 export { tiesSaid } from "./tied.ts";
 export { edgeOf, touchingColumns } from "./touching.ts";
-export { listCells, listRange, ruleText, takes, validationAt } from "./validations.ts";
+export { takes, validationAt } from "./validations.ts";
 export { WINDOW_ROWS } from "./views.ts";
 export { CELL_CAP } from "./window.ts";
 export {
   cellNeed,
   columnWidth,
   cutOf,
-  cutOff,
   runsLeft,
   INDENT_STEP,
-  leastLines,
-  lineHeight,
   narrowColumns,
   PADDING,
   showsHashes,

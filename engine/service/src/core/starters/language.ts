@@ -17,8 +17,6 @@ const SMALL: Readonly<Record<string, string>> = {
 };
 /** The languages a text's words are told by, as tags with no region. */
 export const LANGUAGES: readonly string[] = Object.keys(SMALL);
-/** Every language's small words, lower case: words that say nothing of what a text is about. */
-export const SMALL_WORDS: ReadonlySet<string> = new Set(Object.values(SMALL).flatMap((w) => w.split(" ")));
 const SETS = Object.entries(SMALL).map(([tag, words]) => [tag, new Set(words.split(" "))] as const);
 
 /** Every language with how many of its small words are among `words`, the most first. */
@@ -27,9 +25,6 @@ const hitsIn = (words: readonly string[]): (readonly [string, number])[] =>
     (a, b) => b[1] - a[1],
   );
 const wordsOf = (text: string): readonly string[] => text.toLowerCase().match(/\p{L}+/gu) ?? [];
-
-/** How many small words of each language here a text holds, the most first. */
-export const smallWordHits = (text: string): readonly (readonly [string, number])[] => hitsIn(wordsOf(text));
 
 /**
  * The language a text's words are plainly of, as a tag with no region; null where they are few, or as near to

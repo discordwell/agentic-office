@@ -26,41 +26,7 @@ export { handHeadings } from "./hand-heading.ts";
 export { marksIn, signsRead, signsSaid, type SignForm, type SignRead } from "./html-signs.ts";
 export { headerLinesPlaced } from "./header-lines.ts";
 export { staleEquations } from "./stale-equations.ts";
-export {
-  bookPlaces,
-  deckPlaces,
-  decimalsOf,
-  figuresIn,
-  worthOf,
-  isCleanCopy,
-  shareAWord,
-  telling,
-  leftIn,
-  toFillIn,
-  MOST_LEFT,
-  movedPlaces,
-  pairedPlaces,
-  pagePlaces,
-  pdfPlaces,
-  printedPlaces,
-  type FileNames,
-  type NewName,
-  soughtUntrue,
-  strayLine,
-  unseenPlaces,
-  untrueIn,
-  untrueLines,
-  wordPlaces,
-  wrongSumsLine,
-  wrongInNew,
-  wrongWritten,
-  type Book,
-  type PdfWords,
-  type Place,
-  type SlideFile,
-  type Untrue,
-} from "./stale/index.ts";
-export { DAY_NAMES } from "./stale/dates.ts";
+export { type NewName } from "./stale/index.ts";
 export { staleBoxes } from "./stale-boxes.ts";
 export { staleHeaders } from "./stale-headers.ts";
 export { staleProperties } from "./stale-properties.ts";

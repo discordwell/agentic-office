@@ -26,13 +26,9 @@ import { pdfNew } from "./pdf/new.ts";
 import { pdfUndo } from "./pdf/undo.ts";
 import { pdfClose, pdfOpen, pdfSave } from "./pdf/verbs.ts";
 import { aoBring } from "./bring.ts";
-import { partTold } from "./check/apart.ts";
-import { aoCheck } from "./check/check.ts";
-import { besideNoted } from "./check/copy-of.ts";
-import { watched } from "./check/typed-in-look.ts";
 import { aoNew } from "./new.ts";
 import { withAccess } from "./no-access.ts";
-import { aoPending, type Asked as Due } from "./pending.ts";
+import { aoPending } from "./pending.ts";
 import { savedWhole } from "./save-whole.ts";
 import { noteSession, sessionId } from "./sessions.ts";
 import { documentOf, pathsOf, StateDamaged } from "@agentic-office/host/state";
@@ -74,9 +70,8 @@ export const USAGE: string = [
   "       ao look <file> --in office                          draw it in the program a person here opens it in, with that look's other switches: Word, Excel, PowerPoint, or for a PDF the engine of Apple's Preview, on a Mac that has it; tracked changes, comments, page breaks and form fields as they show there; slower",
   "       ao look <file.pptx> --near <0.5> [--pages <3-5>]     list every piece whose ink lies within that many inches of a slide's edge, drawing nothing",
   "       ao find <file.docx|file.pptx> <words>               every place a Word file or a deck holds the words: the folder's lines, then what no line shows, as alt text, a chart's data, properties and other parts",
-  "       ao check <file> [--against <old file>] [--values]   name what a person would mind in the file as it is now against the file as it was, or without --against as ao open found it while its folder is there, whatever changed it, a script too: what is gone, what reads or shows something else than it should; exit 1 when something is named; --values first works out a workbook's formulas and stores what they come to, where a script left none",
   "       ao close <file> [--discard] [--original <name>]     remove the folder; refused while it holds edits no save took; --original leaves the file as the first ao open found it beside it under that name, never over a file that stands",
-  "       ao pending [--session <id>] [--saving | --check | --again | --rest | --changed]    name each document the Claude Code session (CLAUDE_CODE_SESSION_ID unless --session names one) opened, saved or undid that an ao command saves now, and, but with --saving, each whose folder holds edits no save took and, once, the faults the session's saves left in it and the pages of one it made that nobody looked at; with --check, as the check-first plugin's Stop hook asks, also what ao check finds in the documents the request changed without ao; with --again, as that hook asks where the turn went on after that, a save that runs and what is new in what it wrote since; with --rest, as that hook asks once a turn is over, it names nothing and leaves what ao check finds in the documents the turn's end did not wait for to stand beside the next request; with --changed, as its hook asks at each request, only what changed in the session's documents after its last turn; exit 1 when one is named",
+  "       ao pending [--session <id>] [--saving]              name each document the Claude Code session (CLAUDE_CODE_SESSION_ID unless --session names one) opened, saved or undid that an ao command saves now, and, but with --saving, each whose folder holds edits no save took and, once, the faults the session's saves left in it and the pages of one it made that nobody looked at; exit 1 when one is named",
   "       ao --version, ao version                            print ao's version",
   "       ao --help, ao help                                  print this",
   "       ao mcp    serve these over MCP on standard input and output",
@@ -106,12 +101,8 @@ const TAKES: Readonly<Record<string, readonly string[]>> = {
   look: ["out", "sheet", "range", "pages", "zoom", "clean", "near", "in"],
   close: ["discard", "original"],
   find: [],
-  pending: ["saving", "check", "session"],
-  check: ["against", "values"],
+  pending: ["saving", "session"],
 };
-
-/** What ao pending is asked for, by its switches. */
-const ASKED = ["saving", "check", "again", "rest", "changed"] as const satisfies readonly Due[];
 
 /** The command line's words and switches; null where they do not parse. */
 function parsedOf(args: readonly string[]) {
@@ -140,16 +131,10 @@ function parsedOf(args: readonly string[]) {
         near: { type: "string" },
         in: { type: "string" },
         saving: { type: "boolean" },
-        check: { type: "boolean" },
-        again: { type: "boolean" },
-        rest: { type: "boolean" },
-        changed: { type: "boolean" },
         session: { type: "string" },
         version: { type: "boolean" },
         help: { type: "boolean" },
         only: { type: "string", multiple: true },
-        against: { type: "string" },
-        values: { type: "boolean" },
       },
     });
   } catch {
@@ -163,7 +148,7 @@ export function pathsIn(args: readonly string[]): PathAt[] {
   const named = tokens.flatMap((t) => (t.kind === "positional" ? [t] : []));
   const files = named[0]?.value === "find" ? named.slice(1, 2) : named.slice(1);
   const given = tokens.flatMap((t) =>
-    t.kind === "option" && ["out", "like", "from", "against"].includes(t.name) && t.value !== undefined
+    t.kind === "option" && ["out", "like", "from"].includes(t.name) && t.value !== undefined
       ? [{ at: t.inlineValue ? t.index : t.index + 1, path: t.value }]
       : [],
   );
@@ -185,14 +170,6 @@ export function opensIn(args: readonly string[]): string[][] | null {
   return first.map((own) =>
     args.filter((_, k) => k === own.index || !files.some((t) => t.index === k)),
   );
-}
-
-/** The file ao check looks at and the file it was; null for any other command. */
-export function checkIn(args: readonly string[]): { readonly file: string; readonly against: string | null } | null {
-  const parsed = parsedOf(args);
-  const [verb, named] = parsed?.positionals ?? [];
-  if (parsed === null || verb !== "check" || named === undefined || parsed.values.help === true) return null;
-  return { file: documentOf(named), against: parsed.values.against ?? null };
 }
 
 /**
@@ -240,10 +217,10 @@ export async function runAo(
       : usage;
   }
   if (verb === "pending")
-    return file === undefined && given.every((f) => [...ASKED, "session"].includes(f)) && given.filter((f) => f !== "session").length <= 1
+    return file === undefined && given.every((f) => f === "saving" || f === "session")
       ? aoPending(
           sessionId(parsed.values.session ?? env["CLAUDE_CODE_SESSION_ID"]),
-          ASKED.find((a) => parsed.values[a] === true) ?? "due",
+          parsed.values.saving === true ? "saving" : "due",
           env,
         )
       : usage;
@@ -267,8 +244,6 @@ export async function runAo(
   if (name === "" || original === "") return usage;
   const form = verb === "open" || verb === "new" ? guideAsked(env, parsed.values.guide) : {};
   if ("refused" in form) return { exit: 2, text: form.refused };
-  if (verb === "check")
-    return withStore(verb, file, () => aoCheck(file, { against: parsed.values.against ?? null, values: parsed.values.values === true }, env, limit, partTold(env)), env);
   const asked = { track, author: name ?? null, ...form };
   if (verb === "new") return newIn(file, like ?? null, asked, env, from);
   const call = { verb, file, out, fresh, discard, close, asked };
@@ -286,7 +261,7 @@ export async function runAo(
       : null;
   const run = (): Promise<Said> => byFormat(call, parsed.values, env, limit);
   if (twin !== null) return twin;
-  const ran = await withStore(verb, file, verb === "look" ? () => watched(file, env, () => besideNoted(file, env, run)) : run, env, { anew: verb === "open" && fresh, original });
+  const ran = await withStore(verb, file, run, env, { anew: verb === "open" && fresh, original });
   return withDrawnOut(file, verb === "look" ? out : null, ran);
 }
 

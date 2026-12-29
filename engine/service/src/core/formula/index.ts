@@ -18,7 +18,7 @@ export {
 export { FormAbove, Forms, formKey, movesTo, type FormulaForm } from "./forms.ts";
 export { givesCount } from "./counting.ts";
 export { misplaced } from "./grammar.ts";
-export { functionName, shownFormula, storedFormula, unprefixedIn } from "./prefixes.ts";
+export { functionName, shownFormula, storedFormula } from "./prefixes.ts";
 export { printTokens, printWith, refText, targetText, type RefToken } from "./print.ts";
 export { readFormula, readTokens, UNPARSED, refOf } from "./read.ts";
 export { relativeForm, relativeTokens } from "./relative.ts";
@@ -42,7 +42,6 @@ export type {
   Tokenized,
   Tokens,
 } from "./syntax.ts";
-export { escapedName } from "./structured.ts";
 export { tokenizeFormula } from "./tokens.ts";
 export { translateFormula, translateTokens, type CellPos, type Translated } from "./translate.ts";
 export { expressionOf, tooDeep, type FormulaNode } from "./tree.ts";

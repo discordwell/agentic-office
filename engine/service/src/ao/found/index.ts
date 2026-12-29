@@ -1,30 +1,10 @@
-// @agentic-office/service/ao/found: the rules of ao check that need nothing but the two files, and what else of the
-// command reads of theirs.
-export { bookBetween, deckBetween, type FoundAmong, type Pair, pdfBetween, wordBetween } from "./between.ts";
+// @agentic-office/service/ao/found: the faults of a workbook, a deck or a Word file that a save's receipt, ao look
+// and ao close name.
 export { emptyCharts } from "./book-charts.ts";
-export { circlesRun } from "./book-circles.ts";
-export { bookOf, bookParts, workedOut } from "./book-parts.ts";
-export { listed } from "./book-places.ts";
-export { ofLibreOffice, stated } from "./chart-unsaid.ts";
 export { chartsOver, chartTextsLine, savedNumber } from "./charts-over.ts";
-export { findingCode } from "./codes.ts";
-export { chartAlts } from "./deck-chart-alts.ts";
-export { chartTold } from "./deck-chart-told.ts";
-export { chapterOf, dividersOf, ownSection, SECTIONS, sectionsOf } from "./deck-sections.ts";
 export { bookLeft, madeBy, stateSaid } from "./left-faults.ts";
-export { type Beside, type BookLook, type DeckLook, type FileKind, type Finder, foundBy, fresh, type Look, once, type PdfLook, type WordLook } from "./look.ts";
-export { markIn } from "./marking.ts";
 export { brokenLeft, lookBroken, savedBroken } from "./narrow-columns.ts";
-export { notSummed, offTotalsInDeck, offTotalsInWord } from "./off-totals.ts";
-export { innerStreams } from "./pdf-inner-streams.ts";
-export { pdfUntrue } from "./pdf-untrue.ts";
-export { numberedAs, readBook } from "./read-book.ts";
-export { readDeckOf } from "./read-deck.ts";
-export { BOOK_RULES, DECK_RULES, PDF_RULES, WORD_RULES } from "./rules.ts";
-export { quoted, saidOnce, slidesOf, type Spot } from "./said-once.ts";
-export { byExcel, findingLines, findingOf, LATER, LINES, MAYBE_OTHERS, some, unopened, unopenedWord, unread, upper } from "./say.ts";
 export { isClosing, namesSigning } from "./signing-words.ts";
 export type { StillFault } from "./still-fault.ts";
-export { type BodyTables, lookWide, savedWide, wideIn, wideLeft } from "./wide-tables.ts";
-export { calledClean } from "./word-called-clean.ts";
+export { lookWide, savedWide, wideIn, wideLeft } from "./wide-tables.ts";
 export { wrongDayLine, wrongDays } from "./wrong-weekday.ts";

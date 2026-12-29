@@ -4,7 +4,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
 import { bodyLines, editBody, removeCopies } from "./testing/files.ts";
-import { begin, fld, para, run } from "./testing/toc.ts";
+import { begin, fld, run } from "./testing/toc.ts";
 import { mainXml } from "./testing/word.ts";
 import { wordMadeFile } from "./testing/word-notes.ts";
 
@@ -70,11 +70,6 @@ describe("captions numbered by chapter", () => {
     expect(mainXml(file)).toMatch(/The cradle is in <\/w:t><\/w:r>(?:(?!<\/w:p>).)* REF _Ref\d+ \\h (?:(?!<\/w:p>).)*>Figure 2-1</su);
     const name = /The cradle is in (?:(?!<\/w:p>).)* REF (_Ref\d+) /su.exec(mainXml(file))?.[1] ?? "";
     expect(new RegExp(`w:name="${name}"/>(?:(?!</w:p>).)*: The cradle<`, "su").test(mainXml(file))).toBe(true);
-  });
-
-  it("are named where the text still gives the old number of one as words", async () => {
-    const text = await saved(river("2", para("The rope in Figure 2-2 is new.")), over(": The rails", "[Caption] Figure 2-1: The cradle"));
-    expect(text).toContain('"Figure 2-2" names "The winch", which has another number now. Write "Figure 2-3" there.');
   });
 
   it("follow their chapter's number where a chapter comes before it or goes", async () => {

@@ -20,7 +20,7 @@ export * from "./checks/index.ts";
 export * from "./card/index.ts";
 export { keptBy, keptByRun, keptWith, placesByRun, sameAsBefore } from "./kept.ts";
 export { struckRanges, underComments } from "./comments/index.ts";
-export { titleOfSlide, titleText } from "./deck-refs/app-props.ts";
+export { titleOfSlide } from "./deck-refs/app-props.ts";
 export {
   contentsBehind,
   contentsMissed,
@@ -41,9 +41,8 @@ export { provenNumbers } from "./contents/pages.ts";
 export { typedBeside } from "./ops/caption-typed.ts";
 export { docxStarter } from "./starters/docx.ts";
 export { dateNames, dateOf, type DateNames } from "./constructs/date.ts";
-export { tieOf } from "./fields/data.ts";
 export { fieldsOf, formFields, formSections, heldFor, nthOf, numberOf, numberShown, type FieldKind, type FormField, type FormSection, type SectionItem, type SectionShut, type Shut } from "./fields/index.ts";
-export { LANGUAGES, languageOfProse, languageOfWords, leansTo, SMALL_WORDS, smallWordHits } from "./starters/language.ts";
+export { LANGUAGES, languageOfProse, languageOfWords, leansTo } from "./starters/language.ts";
 export { otherScript, paperOfLanguage } from "./starters/paper.ts";
 export { pptxStarter } from "./starters/pptx.ts";
 export { deckInLanguage, inOwnLanguage, tellsLanguage, type SpokenDeck } from "./deck-ops/look/in-language.ts";

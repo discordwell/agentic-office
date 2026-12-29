@@ -44,7 +44,7 @@ const SPILLED = /^\s*_xlfn\.ANCHORARRAY\(/iu;
  * The one range a list's formula reads, through a name when it names one. Null where a function works it out:
  * "INDIRECT(B2)" reads the list that B2 names, and not B2.
  */
-export function listRange(model: WorkbookModel, host: SheetModel, formula: string): Range | null {
+function listRange(model: WorkbookModel, host: SheetModel, formula: string): Range | null {
   const names = sheetNames(model);
   const sole = (f: string): FormulaRef | null => {
     const { refs, functions } = readFormula(f, names);
@@ -92,10 +92,6 @@ function cellsRead(model: WorkbookModel, host: SheetModel, v: Validation): CellM
     }
   return out;
 }
-
-/** The cells a list reads its choices from; none for one whose choices are typed or do not read. */
-export const listCells = (model: WorkbookModel, host: SheetModel, v: Validation): CellModel[] =>
-  v.listValues === null ? (cellsRead(model, host, v) ?? []) : [];
 
 /** A bound as a person reads it: a date's serial as its date, a time's fraction as its time, else as written. */
 function boundText(model: WorkbookModel, type: Validation["type"], f: string): string {

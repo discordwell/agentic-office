@@ -49,7 +49,6 @@ test.each([
   ["read", { pages: 3 }, "pages_unread", ""],
   ["cut", { styles: "some" }, "styles_unread", ""],
   ["cut", { beside: "yes" }, "options_unread", "`beside` is true or false."],
-  ["check", { against: "old" }, "file_unread", "`against` is the bytes of a file, a Uint8Array."],
 ])("%s refuses %j as %s", async (name, options, code, said) => {
   const [r] = why(await CALLS[name]?.(options));
   expect(r?.code).toBe(code);

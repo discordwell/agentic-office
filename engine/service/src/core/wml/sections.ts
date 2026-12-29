@@ -35,10 +35,6 @@ export const firstPageSections = (n: Named): number[] =>
     return title >= 0 && toggleOn(n, title) ? [k + 1] : [];
   });
 
-/** w:trackRevisions: Word records each edit to the document as a tracked change. */
-export const tracksRevisions = (settings: Named | null): boolean =>
-  settingOn(settings, "w:trackRevisions");
-
 const PROTECTED = ["readOnly", "comments", "forms", "trackedChanges"] as const;
 /** What Word's Restrict Editing leaves a person: nothing, comments, form fields, or edits that are all tracked. */
 export type ProtectionKind = (typeof PROTECTED)[number];

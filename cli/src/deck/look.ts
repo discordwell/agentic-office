@@ -9,8 +9,6 @@ import { RENDER_IMAGES } from "@agentic-office/contracts";
 import type { LayoutNote, RenderOutput } from "@agentic-office/contracts/render";
 import { doing } from "@agentic-office/service/ao";
 import { beforeLimit, LATE, limitOf, noneDrawn, spans, undrawn, type Limit } from "../limit.ts";
-import { copyBytes } from "../check/copy-of.ts";
-import { shownWrong } from "../check/deck-shown.ts";
 import { DiskVersionDoor } from "@agentic-office/host/door";
 import { aoHost } from "@agentic-office/host/host";
 import { drawerOf, type Drawer } from "../drawer.ts";
@@ -325,7 +323,7 @@ async function everySlide(
     const hidden = hiddenSlides(p.file);
     // Where no folder was open, the turn's own record holds the deck as it is now, not as it was.
     const host = opened === null ? null : readHost(p);
-    const seed = (host === null ? null : new DiskVersionDoor(p, host.file, null).seed()?.bytes) ?? copyBytes(p, env);
+    const seed = (host === null ? null : new DiskVersionDoor(p, host.file, null).seed()?.bytes) ?? null;
     const bytes = new Uint8Array(readFileSync(p.file));
     const emptied = seed === null ? [] : emptiedSlides(seed, bytes);
     const deckNow = deckOf(bytes);
@@ -344,7 +342,6 @@ async function everySlide(
     d.notes.push(...emptied.map((e) => `- ${emptiedNote(e, e.index + 1)}`));
     d.notes.push(...crowded.flatMap((c) => (same.has(c.index) ? [] : [`- ${crowdedNote(c)}`])));
     d.notes.push(...[...guessedSaid(p, bytes, env, numbers), ...boxedSaid(bytes, env, numbers)].map((l) => `- ${l}`));
-    d.notes.push(...(await shownWrong(seed, bytes, env, limit)));
     if (d.paths.length + before.length === 0 && late.length === 0) {
       const why = count === 0 ? "the deck could not be read" : (failed[0] ?? "no image");
       return { exit: 2, text: `ao look: no slide of ${p.name} could be drawn: ${why}` };

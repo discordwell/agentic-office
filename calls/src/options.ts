@@ -80,7 +80,7 @@ const TAKES: { readonly [Call in CallName]: KindsOf<Options[Call]> } = {
     ...EVERY,
   },
   make: EVERY,
-  check: { against: { ...file, code: "file_unread" }, limitMs, ...EVERY },
+  check: EVERY,
 };
 
 const KNOWN: ReadonlySet<string> = new Set(Object.values(TAKES).flatMap((kinds) => Object.keys(kinds)));

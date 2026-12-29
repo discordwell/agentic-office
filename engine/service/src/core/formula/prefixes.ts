@@ -36,7 +36,6 @@ function walkOf(tokens: Tokens): Walk {
 
 const raw = (w: Walk, t: Token): string => w.tokens.text.slice(t.start, t.end);
 
-
 type NameToken = Extract<Token, { kind: "ref" }> & {
   readonly target: Extract<Target, { kind: "name" }>;
 };
@@ -152,12 +151,4 @@ export function storedFormula(shown: string): string {
   if (!t.ok) return shown;
   const w = walkOf(t.tokens);
   return storedRange(w, parameters(w), 0, t.tokens.list.length);
-}
-
-/** The functions a stored formula calls by the name a person types where the file holds them under a prefix, which Excel does not know then. */
-export function unprefixedIn(stored: string): string[] {
-  const t = tokenizeFormula(stored);
-  if (!t.ok) return [];
-  const names = t.tokens.list.flatMap((x) => (x.kind === "func" && !PREFIX.test(x.name) ? [functionName(x.name)] : []));
-  return [...new Set(names)].filter((n) => (FUNCTION_CATALOG.functions.get(n)?.prefix ?? null) !== null);
 }

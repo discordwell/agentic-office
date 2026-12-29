@@ -97,15 +97,6 @@ const shownCharts = (model: WorkbookModel): { readonly sheet: SheetModel; readon
   model.sheets.flatMap((sheet) => (sheet.state === "visible" ? sheet.charts.map((chart) => ({ sheet, chart })) : []));
 const allIn = (model: WorkbookModel, valueOf: ValueOf): ChartTexts[] => shownCharts(model).flatMap(({ sheet, chart }) => textsIn(model, sheet, chart, valueOf));
 
-/** Whether a chart that words would harm reads a formula whose value the file does not hold. */
-export const readsUnvalued = (model: WorkbookModel): boolean =>
-  shownCharts(model).some(({ chart }) =>
-    chart.series.some((s, i) => {
-      const read = [...(drawnAs(chart, i) === null ? [] : [s.values]), ...(chart.kind === "scatter" ? [s.categories] : [])];
-      return read.some((ref) => cellsBy(model, ref)?.cells.some((c) => c.formula !== null && c.cached === null) === true);
-    }),
-  );
-
 /** Whether a chart of the old workbook is this one: by its title, or by the cells it draws. */
 const sameChart = (a: ChartModel, b: ChartModel): boolean =>
   (a.title !== null && a.title === b.title) || a.series.map((s) => s.values).join() === b.series.map((s) => s.values).join();

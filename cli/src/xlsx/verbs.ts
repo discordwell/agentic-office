@@ -61,7 +61,6 @@ import {
 import { folderLines } from "./folder-lines.ts";
 import { keptLines } from "./kept.ts";
 import { bookLeft, madeBy, stateSaid } from "@agentic-office/service/ao/found";
-import { bookUntrue } from "./left-untrue.ts";
 import type { Folders } from "./lines-now.ts";
 import { bookOpened } from "./lines.ts";
 import { goneSheets } from "./gone.ts";
@@ -242,7 +241,6 @@ function answered(s: Saving, r: Saved<After>): Said {
   const named = nowNamed(now.model, after.model);
   const problems = [...r.problems, ...cutLines(cut, folders, named)];
   const states = statesStanding(end.model, r.states);
-  const untrue = bookUntrue(p, now, base.version, end, s.env);
   const receipt = xlsxReceipt({
     name: p.name,
     problems,
@@ -267,16 +265,15 @@ function answered(s: Saving, r: Saved<After>): Said {
     after: after.model,
     beside: (found) => notBeside(found, p.file, s.env),
     folders,
-    names: untrue?.names ?? [],
     began: () => bookBegan(p),
   });
   const stood = faultsIn(p);
   const made = madeBy(sent, now.model, end.model);
   const faults = bookLeft({ before: now.model, after: end.model, made, states }, stood);
-  keepFaults(p, [...faults, ...(untrue?.faults ?? stood.filter((f) => f.watch === undefined))], s.env);
+  keepFaults(p, faults, s.env);
   const all = sent.refused.length + problems.length === 0;
   const folder = folderLines(s.first, end, { kept, wrote: s.seen, problems, lost }, moved);
-  return said(all ? 0 : 1, saidWithSigns(receipt, p.name), ...(untrue?.lines ?? []), ...folder);
+  return said(all ? 0 : 1, saidWithSigns(receipt, p.name), ...folder);
 }
 
 export async function xlsxClose(

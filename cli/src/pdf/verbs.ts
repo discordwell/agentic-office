@@ -53,7 +53,6 @@ import {
   type PdfBase,
 } from "./folder.ts";
 import { pdfLeft } from "./left-faults.ts";
-import { pdfUntrue } from "./left-untrue.ts";
 import { carriedOver, drawnLines, keptLines, pdfOpened } from "./lines.ts";
 import { drawPages } from "./look.ts";
 import { pagesThereLines } from "../picture-shows.ts";
@@ -318,10 +317,9 @@ async function saved(
     // and notes before it.
     const dates = notBeside(unsourcedDates(wroteAt(facts), Object.values(base.files)), p.file, env);
     writeLayout(p, layout, kept.texts);
-    const untrue = pdfUntrue(p, base, layout.base, env);
     const stood = faultsIn(p);
     const unshown = unshownLeft(worded?.shown ?? null, stood, pagesOut !== null);
-    if (untrue !== null) keepFaults(p, [...untrue.faults, ...pdfLeft(facts, stood), ...unshown], env);
+    if (base.version !== layout.base.version) keepFaults(p, [...pdfLeft(facts, stood), ...unshown], env);
     const refused = fills.refused.length + notes.refused.length + stamps.refused.length;
     const pageWrong = (order?.problems.length ?? 0) + (paged?.sent.refused == null ? 0 : 1);
     const all = refused + told.length + pageWrong === 0 && worded?.all !== false;
@@ -334,7 +332,6 @@ async function saved(
       ...((asks + problems.length === 0 && (worded !== null || pageLines.length > 0)) || receipt.text === "" ? [] : [receipt.text]),
       ...unsourcedSection(dates),
       ...wrongDayLine(wroteAt(facts), Object.values(base.files)),
-      ...(untrue?.lines ?? []),
       ...drawn.filter((l) => !wordLines.includes(l)),
       ...keptSaid([...kept.texts.keys()]),
       ...(receipt.left.length === 0 ? [] : ["", ...receipt.left]),

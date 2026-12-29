@@ -8,10 +8,8 @@ import { XSheet } from "@agentic-office/bench/generator/xlsx";
 import { runAo } from "./cli.ts";
 import { bookFile } from "./testing/books.ts";
 import { edit } from "./testing/deck-folder.ts";
-import { editBody, removeCopies, written } from "./testing/files.ts";
+import { removeCopies, written } from "./testing/files.ts";
 import { boxOf, smallDeck, titleOf } from "./testing/small-deck.ts";
-import { para, put } from "./testing/untrue.ts";
-import { wordFile } from "./testing/word.ts";
 
 afterEach(removeCopies);
 
@@ -69,17 +67,4 @@ describe("a save with --close that leaves faults", () => {
     ]);
   });
 
-  it("points to a Word file's, whose lines stand under no heading", async () => {
-    const texts = ["Samples close on 14 May 2032.", "The yard takes no sample after 14 May 2032.", "Bring gloves."];
-    const file = wordFile("Peat survey.docx", texts.map(para).join(""), para("Peat survey, until 14 May 2032"));
-    await ao("open", file);
-    editBody(file, put("14 May 2032", "28 May 2032"));
-    const { receipt, end } = await closing(file);
-    expect(receipt).toContain("still stands in header-footer.md");
-    expect(end).toEqual([
-      "Not closed yet: Peat survey.docx still has 1 fault that saves of this work left in it:",
-      '- above: header-footer.md line 1 ("Peat survey, until 14 May 2032")',
-      'Mend it and save, or run ao close "Peat survey.docx" again, which closes it as it is, and say in your reply why it stays.',
-    ]);
-  });
 });

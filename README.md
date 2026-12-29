@@ -1,9 +1,7 @@
 # agentic-office
 
 `ao` works beside an AI agent on Word files, workbooks, decks and PDFs. The agent writes them any way it likes.
-`ao look` shows it a file as its reader sees it, and `ao check` names what a change lost or broke: a table that is
-gone, words cut off, a total that no longer adds up. With the Claude Code plugin the check runs by itself, once, before
-a turn ends that changed a document.
+`ao look` shows it a file as its reader sees it.
 
 For many exact edits, tracked changes, forms and joining files, `ao open` lays a file out as a folder of plain text
 files beside it. The agent edits those files with its own file tools. `ao save` writes the edits into the file, keeps
@@ -53,10 +51,9 @@ cannot be written whole; any other save adds one revision.
 | `ao look <file> [--out <dir>] [--pages <3-5>]`      | Draws pages as PNG files: a PDF always, the other formats where LibreOffice is installed. `--zoom 2` draws them 2,000 pixels on the long side, not 1,000, and `--clean` leaves off the anchors drawn over a PDF's fields. |
 | `ao look <file> --in office`                        | Draws them in the program a person on this Mac opens the file in: Word, Excel, PowerPoint, or Preview's engine for a PDF. |
 | `ao find <file> <words>`                            | Names every place a Word file or a deck holds the words, its other parts and properties too.                |
-| `ao check <file> [--against <old>]`                 | Names what a person would mind in the file as it is now against the file as it was, whatever program changed it: what is gone, no longer fits, is cut off or shows wrong. The file as it was is the one named, else as `ao open` found it. `--values` first stores what a workbook's formulas come to. It reads files with macros, templates and slide shows too (`.docm`, `.xltx`, `.ppsx`). |
 | `ao close <file> [--discard] [--original <name>]`   | Removes the folder. It refuses while the folder holds edits that no save took, and once while the file still has faults that the session's own saves left in it, which it names. For `ao undo`, ao keeps the file as it was before each of its last saves for a day, beside its executable. `--original` leaves the file as it was given beside the new one, under that name. |
 | `ao pending [--session <id>] [--saving]`            | Names each document the session worked on that `ao` saves now, or whose folder holds unsaved edits, and, once, the faults its saves left in a file. |
-| `ao mcp`                                            | Serves `open`, `new`, `save`, `undo`, `bring`, `look`, `find`, `check` and `close` as MCP tools on stdin and stdout. |
+| `ao mcp`                                            | Serves `open`, `new`, `save`, `undo`, `bring`, `look`, `find` and `close` as MCP tools on stdin and stdout. |
 
 `ao` with no arguments prints every option.
 
@@ -86,26 +83,11 @@ claude plugin marketplace add discordwell/agentic-office
 claude plugin install office@agentic-office
 ```
 
-The plugin brings a skill of 60 words, `ao` on the Bash tool's PATH, and hooks. They run the check once before a turn
-ends that changed a document, tell Claude at a request what you changed since its last turn or while that was at work,
-and name what its work then took out of that. A turn goes on for a sure fault: a file its program does not open, an
-error where a value belongs, a number its own rows no longer make, a day that is not its date's, a change of yours taken
-out, or a PDF or a second file made in the turn that lacks what its document says by then. What else the check finds
-stands beside your next request, or the one after where the look takes longer than that waits, and so do words of yours
-that the work put in other ones and figures it set to a third one, as you may have asked for that. It is looked for once
-the turn is over, so you do not wait for it, by a process that ends with the session at the latest. A small model's turn
-waits for all of it, and goes on for that too, but not for words put in other ones, and once more for what is new in
-what it then wrote. For all this the hooks copy documents at each request, at each turn's end and where one changed
-around a command into `ao`'s own folder on your machine, readable by you alone: those in the folder Claude works in or
-named by path in your request, and new ones that Claude put elsewhere and names in its reply, at most 100 a time (named,
-changed by the last turn or written last), 10 over 5 MB, none over 50 MB. Once a session ended, its copies stay until
-three days after its last turn, for the last ten sessions. Older ones, and those of a turn broken off, go at the latest
-when another session gets a request or ends. `AO_COPIES=no` makes none. The pages `ao look` drew beside a document that
-is not open go as the turn ends, unless Claude's reply names them. A turn also does not end while an `ao` save runs on a
-document the session opened, saved or undid, nor, once, while such a document's folder holds edits no save took.
+The plugin brings a skill of 60 words, `ao` on the Bash tool's PATH, and a hook. A turn does not end while an `ao` save
+runs on a document the session opened, saved or undid, nor, once, while such a document's folder holds edits no save
+took. The hook downloads nothing: where `ao` is not there yet, the turn ends.
 
-The hooks download nothing: where `ao` is not there yet, Claude is asked to run `ao check`, and that command fetches
-it. The first time it runs, the plugin's launcher (`plugin/skills/office/scripts/ao`) downloads the executable for the
+The first time it runs, the plugin's launcher (`plugin/skills/office/scripts/ao`) downloads the executable for the
 machine from this repository's release of the plugin's version, about 50 MB, and unpacks it with `gzip`. It checks the
 executable's SHA-256 against the table that the plugin itself carries (`plugin/skills/office/scripts/release.txt`),
 never against one it downloads, and runs nothing whose SHA-256 differs. It keeps the executable in the plugin's data
@@ -165,8 +147,7 @@ $gz.CopyTo($out); $out.Close(); $gz.Close()
 
 Install the executable as `ao` on the PATH, as above. Then take `plugin/skills/office/` from a clone of this
 repository (`git clone https://github.com/discordwell/agentic-office.git`) and copy it into the project's
-`.agents/skills/office/`. Codex finds the skill there. The hooks are Claude Code's, so there the check does not run by
-itself: ask for it in the project's `AGENTS.md`, as in "Run `ao check` on each document you changed before you finish."
+`.agents/skills/office/`. Codex finds the skill there. The hook is Claude Code's.
 
 ### As a library
 
@@ -451,7 +432,7 @@ alternative text still are in a note, `words_left`.
 The workbook behind a chart, which "Edit Data" opens, can be a whole one that somebody pasted the chart from. A cell in it
 that says only a name which went out of the chart gets the new one too, on every sheet, unless it heads a table or a formula
 has the name in it, as figures would change. Where the name stands still, a note, `in_chart_book`, has the `words` and the
-`cells`, and `check` finds it with `against`. `{ chart: chart.id, trim: true }`, alone or with the fields above, takes out all
+`cells`. `{ chart: chart.id, trim: true }`, alone or with the fields above, takes out all
 that the chart is not drawn from: other sheets, cells, names, comments, properties and links; what went is in the note
 `chart_trimmed`. All of this holds for the charts of a deck as well. `readOnly` says why a chart takes no other figures,
 as a waterfall.
@@ -634,7 +615,7 @@ for (const c of done.changes) console.log(c.kind, `${c.was} ⇒ ${c.now}`, c.fol
 | `{ rows, into }`, `{ rows, after }` | New rows by the list's headings, or in the order of its columns, at the end of a list or under one row. Formula columns fill themselves, and totals, tables and names take the rows in. Of two lists side by side only the one the row goes into gives it formulas, looks and rules, and the change says which: `list: "Hires!A1:E9"`; under a row of both, `after` takes the one that has a column for each value. |
 | `{ rows, into, once }`, `{ removeDoubles, by }` | Only rows the list does not have yet, told apart by the headings in `once`; or doubles taken out. A note says where the other one stands and what only the one left out held. |
 | `{ sort, by }`, `{ filter, off }`, `{ choices, of }`, `{ table, over }` | A list in another order, its filter buttons, the words that may be typed into cells, a table made or sized. |
-| `{ takes, of }` | What else may be typed into cells: `{ takes: { whole: { from: 1, to: 9 } }, of: "Hires!C2:C40" }`, and so `number`, `date` (`"2027-01-01"`), `time` (`"08:30"`) and `length` of a text, with both bounds or one, or `{ formula: "=COUNTIF(B:B,B2)=1" }`. A bound may be a cell, `"=$F$1"`. It takes the words that `read` has for a rule as well, `"a whole number between 1 and 9"`; `null` takes the rule off. `hint` and `error`, here and with `choices`, are what Excel says beside the cell, and stay where they are left out. What stands in the cells stays: `check` with `against` names those that a new rule does not take. |
+| `{ takes, of }` | What else may be typed into cells: `{ takes: { whole: { from: 1, to: 9 } }, of: "Hires!C2:C40" }`, and so `number`, `date` (`"2027-01-01"`), `time` (`"08:30"`) and `length` of a text, with both bounds or one, or `{ formula: "=COUNTIF(B:B,B2)=1" }`. A bound may be a cell, `"=$F$1"`. It takes the words that `read` has for a rule as well, `"a whole number between 1 and 9"`; `null` takes the rule off. `hint` and `error`, here and with `choices`, are what Excel says beside the cell, and stay where they are left out. What stands in the cells stays. |
 | `{ copy, to }`, `{ move, to }` | Cells with their looks. Formulas are copied by their distance. Cells that move are cut as in Excel: formulas, names, rules and charts that read them read them where they go, and on their own sheet comments, links, rules, joined cells and a whole table go along. |
 | `{ width, of }`, `{ height, of }`, `{ hide }`, `{ show }`, `{ freeze }` | Whole rows, columns and sheets, and the panes that stay in view. |
 | `{ name, refers }` | A name for cells or a formula: `{ name: "Rate", refers: "=0.19" }`, `{ name: "Fees", refers: "Hires!D2:D40" }`. Its cells are fixed ones, with or without `$`; `null` takes a name out that nothing reads. |
@@ -771,7 +752,7 @@ lines.find((l) => l.fits).fits;
 
 The `notes` of `change` and `join` tell what is new of it by that call, as `words_over`, `box_covers` and `off_slide`, each
 with its line and its slide: of what was so before nothing is said, in a join of what either side had. `check` finds all of
-it, and with `against` what is new since. What is meant is not told: a caption on a picture, words on a card, a badge on
+it. What is meant is not told: a caption on a picture, words on a card, a badge on
 its edge, a shape without words that runs off the slide; nor are words that run past a box nobody sees onto empty slide.
 Where the file names a face whose widths ao does not know, only words that run over in any face are told, with "about".
 Upright words and what a master draws are not measured. `read` measures the slides for it, which is why it is asked for.
@@ -1317,18 +1298,8 @@ What shows only when somebody points at something, clicks it or has it read out 
 under the mouse, the title beside an alternative text, the alternative text of a table in a Word file and of a box in a
 workbook, what a cell asks for. `read` has the same as `hints` of the line it is on.
 
-It reads Word files, workbooks, decks and PDFs. With `against`, the file as it was, `found` says also what a change since
-then lost, broke or left as it was, the worst first, by the rules of `ao check` that need nothing but the two files: no
-page is drawn, so what only shows on one, as a heading alone at the end of a page, is for `ao check` itself. Of a deck
-`found` says also how the boxes do not fit on their slides, and that without `against` too.
-
-```js
-const { found } = await check(now, { against: before });
-found[0]; // { code: "untrue_sum", line: "Fees!B9", said: "Fees!B9 (…): \"67\" was the sum of the rows … and no longer is …" }
-```
-
-`code` tells one kind of finding from another, and `line` is the one it stands on, or null for the whole file. What was not
-looked at, as formulas that took longer than `limitMs`, is in `notes`.
+It reads Word files, workbooks, decks and PDFs. Of a deck `found` says also how its boxes do not fit on their slides, each
+with a `code` and the `line` it is about.
 
 ### What else it uses
 

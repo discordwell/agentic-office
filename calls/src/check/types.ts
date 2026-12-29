@@ -1,5 +1,5 @@
 // What a program gets of `check`: what a file still holds that a person would want to know before it leaves the house, as
-// data and without advice, and, held against the file as it was, what a change lost or broke.
+// data and without advice.
 import type { CallOptions, Format, Hint, Note, Reason } from "../types.ts";
 
 interface HeldBase {
@@ -73,28 +73,19 @@ export type HeldKind = Held["kind"];
 /** What a place to fill in is: a content control or older form field, a merge field, or a mark typed as words. */
 export type PlaceKind = "field" | "merge" | "typed";
 
-/** What a rule of ao finds in a file held against the file as it was, or in a deck also by itself: how its boxes stand. */
+/** What is wrong with how a box of a deck stands on its slide. */
 export interface Found extends Reason {
-  /** The line it is about, as `read` names it, or in a workbook the first of its cells; null for the whole file, or where it is of no one line. */
+  /** The line it is about, as `read` names it; null where it is of no one line. */
   readonly line: string | null;
 }
 
-export interface CheckOptions extends CallOptions {
-  /** The file as it was. With it `found` says what was lost, broken or left behind since. */
-  readonly against?: Uint8Array;
-  /** How long the formulas of a workbook may take to be worked out with `against`: 20 s where it is left out. */
-  readonly limitMs?: number;
-}
+export type CheckOptions = CallOptions;
 
 export interface Checked {
   readonly ok: true;
   readonly format: Format;
   readonly holds: readonly Held[];
-  /**
-   * With `against`, what a change since then lost, broke or left behind, the worst first. Of a deck last, and without
-   * `against` alone, what is wrong with how its boxes stand on the slides: "words_over", "box_covers", "off_slide". Of any
-   * other file empty where no `against` was given.
-   */
+  /** Of a deck, what is wrong with how its boxes stand on the slides: "words_over", "box_covers", "off_slide". Of any other file empty. */
   readonly found: readonly Found[];
   /** What was not looked at, and why: nothing is passed over in silence. */
   readonly notes: readonly Note[];

@@ -46,14 +46,3 @@ export async function openPdf(
 
 /** Whether a file refused so may open as the plain copy that PDFium makes of it. */
 export const plainable = (r: PdfOpenRefusal): boolean => r.reason === "encrypted" && (r.case === "rc4" || r.case === "revision");
-
-/**
- * A PDF opened to be read and not written: one locked against changes that asks nobody for a password opens too where its
- * cipher is one the core does not read (RC4, AES-256), as the plain copy PDFium makes of it. `unlocked` says so: its
- * bytes are not the file's, so no signature is held to them.
- */
-export async function openPdfToRead(bytes: Uint8Array, engine: PdfEngine): Promise<{ readonly opened: PdfOpened; readonly unlocked: boolean }> {
-  const opened = await openPdf(bytes, engine);
-  const plain = !opened.ok && plainable(opened.refusal) ? ((await engine.unlocked?.(bytes, PDF_OPEN_LIMITS.openMs)) ?? null) : null;
-  return plain === null ? { opened, unlocked: false } : { opened: await openPdf(plain, engine), unlocked: true };
-}

@@ -1,4 +1,4 @@
-// A fault as the checks of a save give it, which `ao check` says as a finding of its own.
+// A fault as the checks of a save give it.
 /** Where a later save's checks look whether a fault it did not touch still stands, in a format whose checks see a save's own cells alone. */
 export interface Watch {
   readonly kind: string;
@@ -25,7 +25,7 @@ export interface StillFault {
   /** Its line in the receipt of the save that found it. */
   readonly line?: string | undefined;
   readonly watch?: Watch | undefined;
-  /** Of a total that does not work out, as of a finding of ao check: its figures, and what it says beside what its rows come to. */
+  /** Of a total that does not work out: its figures, and what it says beside what its rows come to. */
   readonly figures?: readonly string[] | undefined;
   readonly apart?: readonly [says: string, comes: string] | undefined;
 }

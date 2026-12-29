@@ -27,7 +27,7 @@ export type {
 export { allPieces, noteKeyed } from "./notes.ts";
 export { ASIDE_NS, asidesWithout, wordsDigest } from "./comments.ts";
 export { blockReader, collect, readBlocks } from "./blocks.ts";
-export { fieldName, FieldReader, unendedFields } from "./fields.ts";
+export { fieldName, FieldReader } from "./fields.ts";
 export type { FormField } from "./form-field.ts";
 export { holderOf } from "./held.ts";
 export { firstRead, isCopy, isMoved } from "./known.ts";
@@ -37,13 +37,7 @@ export { attr, child, children, countBelow, namedSteps, nameElements, otherForm,
 export { factsBetween, tally, type Facts } from "./tally.ts";
 export { namedPart, related } from "./stories.ts";
 export { hasFormFields, protectionOf, withProtection, type Protection } from "./protection.ts";
-export {
-  evenAndOddPages,
-  firstPageSections,
-  followingReferences,
-  partsAt,
-  tracksRevisions,
-} from "./sections.ts";
+export { evenAndOddPages, firstPageSections, followingReferences, partsAt } from "./sections.ts";
 export {
   referencesOf,
   isPaper,
@@ -86,7 +80,7 @@ export function* documentSteps(doc: OpenDocument): Steps<WDoc> {
   read.set(doc, model);
   return model;
 }
-export { controlProps, type ControlKind, type ControlProps, type DateControl } from "./controls.ts";
+export { controlProps, type ControlProps, type DateControl } from "./controls.ts";
 export {
   CUSTOM_XML_PROPS_REL,
   CUSTOM_XML_PROPS_TYPE,

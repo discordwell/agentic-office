@@ -51,7 +51,6 @@ import { deckOpened } from "./lines.ts";
 import { keepOpened, oversAtOpen, ownAtOpen, standingIn } from "./faults.ts";
 import { faultLines, namedLast, stillOpen } from "./last-lines.ts";
 import { deckLeft } from "./left-faults.ts";
-import { deckUntrue, lastLines } from "./left-untrue.ts";
 import { workLeft } from "./work.ts";
 import { keptAnew } from "./opened-again.ts";
 import { lostIn } from "./lost.ts";
@@ -184,11 +183,9 @@ export async function deckSave(
   }
   // The faults come last, after the drawings, from the file as the last pass left it.
   const work = last.left === null ? null : workLeft(p, env);
-  const now = last.left === null ? null : readBase(p);
-  const untrue = was === null || now === null ? null : deckUntrue(p, was, now, env, work?.over ?? false);
-  if (last.left !== null) keepFaults(p, [...last.left, ...(work?.faults ?? []), ...(untrue?.faults ?? [])], env);
+  if (last.left !== null) keepFaults(p, [...last.left, ...(work?.faults ?? [])], env);
   const stays = close ? [] : beside(p);
-  const whole = { ...s, text: [s.text, ...stays, ...(work?.lines ?? []), ...lastLines(last.open, untrue)].join("\n") };
+  const whole = { ...s, text: [s.text, ...stays, ...(work?.lines ?? []), ...last.open].join("\n") };
   const known = (path: string): boolean => was === null || isEditable(path) || path in was.files;
   const ended = withScratchNote(file, withStrays(file, whole, known, goes));
   return close ? closedAfter(file, ended, env) : ended;

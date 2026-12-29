@@ -65,13 +65,6 @@ describe("a range whose headings are not all texts, made a table", () => {
     expect(r.text).toContain("Catch!A1:C4 is now the table Hauls; its headings are its columns' names as text now: B1, C1 (was =B1+1)");
   });
 
-  it("names a formula that looks for the number the heading was", async () => {
-    const file = catches(["Skiff", 2025]);
-    const r = await tabled(file, { E1: "=MATCH(2025,A1:C1,0)" });
-    expect(r.text).toContain('Catch!B1 ("2025"): it heads a column of a table and so is text, and Catch!E1 looks for the number, so it finds nothing');
-    expect(r.text).toContain("Look for the text in the formula, the word in quotes");
-  });
-
   it("has a year typed in the same save as text", async () => {
     const file = catches(["Skiff", "Creels", "Kilos"]);
     const r = await tabled(file, { B1: "2025", C1: "2026-03-01" });

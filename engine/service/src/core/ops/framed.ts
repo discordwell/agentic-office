@@ -16,11 +16,6 @@ const wordsOf = (n: Named, el: number): string =>
     .map((x) => `${x.name}=${x.raw}`)
     .sort()
     .join(" ");
-/** Paragraph `p`'s frame as words that those of one block share, "" for none. */
-export function frameWords(n: Named, p: number): string {
-  const el = frameOf(n, p);
-  return el < 0 ? "" : wordsOf(n, el);
-}
 
 /**
  * The w:framePr a new paragraph next to paragraph `p` takes, as markup: that of the paragraphs it goes between where

@@ -146,7 +146,7 @@ export interface Turn {
   stamp(): Promise<TurnStamp>;
   /**
    * Closes the turn, and keeps of the versions only the one the next turn goes on from, the file's, the grounds a look
-   * and a check hold it against, ao undo's, and `also`.
+   * holds it against, ao undo's, and `also`.
    */
   close(also?: readonly VersionId[]): Promise<TurnStatement>;
 }
@@ -249,7 +249,7 @@ export async function openTurn(
   const close = async (also: readonly VersionId[] = []): Promise<TurnStatement> => {
     const statement = await doc.closeTurn("end_of_turn");
     const carried = (await sidecar.carried(host.session, host.file))?.version;
-    // The grounds stay for ao look, which counts the seed's pages beside the file's, and ao check; each save's versions for ao undo.
+    // The grounds stay for ao look, which counts the seed's pages beside the file's; each save's versions for ao undo.
     const keep = new Set([
       door.onDisk().version,
       ...(carried === undefined ? [] : [carried]),

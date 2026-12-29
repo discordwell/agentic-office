@@ -5,7 +5,7 @@
 // or that part a line above them: 25 by post and 15 by phone, of the 40 that answered. Nor is one whose closing line
 // takes it and a line above its rows apart: what was in hand, less what was paid out; nor one that takes what two lines
 // above its rows differ by, or come to multiplied, as hours and their rate do: those are how its rows were worked out.
-import { isFilled, regionsOf, valueOf } from "../../core/regions/index.ts";
+import { isFilled, valueOf } from "../../core/regions/index.ts";
 import type { SheetModel, WorkbookModel } from "../../core/sml/index.ts";
 import { parseA1, type Area } from "@agentic-office/types";
 
@@ -104,7 +104,7 @@ function ownPart(s: SheetModel, total: number, takes: Area, rows: Area): boolean
 }
 
 /** Whether a row the total leaves out holds a figure for it, or a formula whose value is not known: a word there, as in a heading, is nothing to add. */
-export function leavesFigures(s: SheetModel, takes: Area, rows: Pick<Area, "top" | "bottom">): boolean {
+function leavesFigures(s: SheetModel, takes: Area, rows: Pick<Area, "top" | "bottom">): boolean {
   for (let row = rows.top; row <= rows.bottom; row++) {
     if (row >= takes.top && row <= takes.bottom) continue;
     for (let col = takes.left; col <= takes.right; col++) {
@@ -118,32 +118,6 @@ export function leavesFigures(s: SheetModel, takes: Area, rows: Pick<Area, "top"
 /** Whether a total of part of the rows above it is right as it stands. */
 const rightSo = (s: SheetModel, total: number, takes: Area, rows: Area): boolean =>
   !leavesFigures(s, takes, rows) || ownRows(s, takes, rows) || ownPart(s, total, takes, rows);
-
-/** A row of totals that take `takes` and leave out others of `rows`, the rows above it, each in its own column. */
-interface ShortTotals {
-  readonly sheet: SheetModel;
-  readonly row: number;
-  readonly cols: readonly number[];
-  readonly takes: Area;
-  readonly rows: Area;
-}
-
-/** The totals of a workbook that leave out rows above them, a row of totals once, as its first total takes them. */
-export function shortTotals(model: WorkbookModel): ShortTotals[] {
-  const all = model.sheets.flatMap((sheet) =>
-    regionsOf(sheet, model).flatMap((r) =>
-      r.columns.flatMap((p) =>
-        p.departures.flatMap((d) => (d.kind === "total_partial" ? [{ sheet, row: d.at.row, col: d.at.col, takes: d.covers, rows: d.dataRows }] : [])),
-      ),
-    ),
-  );
-  const same = Map.groupBy(all, (t) => [String(t.sheet.key), t.row, t.takes.top, t.takes.bottom, t.rows.top, t.rows.bottom].join("|"));
-  return [...same.values()].flatMap((of) => {
-    const [first] = of;
-    if (first === undefined || of.some((t) => rightSo(t.sheet, t.row, t.takes, t.rows))) return [];
-    return [{ sheet: first.sheet, row: first.row, cols: of.map((t) => t.col), takes: first.takes, rows: first.rows }];
-  });
-}
 
 interface Totals {
   readonly first: string;

@@ -122,15 +122,12 @@ clean.ok; // true
 ## check: before a file leaves the house
 
 What the file still holds and its reader may not see at once: changes nobody has decided, comments, hidden rows, places
-that are not filled in, names. With the file as it was, also what was lost or left untrue on the way, as a sum that no
-longer adds up.
+that are not filled in, names.
 
 ```js
 const { holds } = await check(done.file);
 holds[0].kind; // "tracked"
 holds[0].said; // "6 tracked changes by Ann Teal are not decided."
-const { found: wrong } = await check(done.file, { against: rules });
-wrong; // []
 ```
 
 ## origin: which version a file was made from

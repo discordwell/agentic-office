@@ -76,7 +76,7 @@ describe("the plugin's Stop hook", () => {
     expect({ ...stop(p.hook, false), args: readFileSync(p.args, "utf8").trim() }).toEqual({
       exit: 2,
       err: "ao is saving Plan.pptx in process 7: wait for it",
-      args: "pending --session s --check",
+      args: "pending --session s",
     });
   });
 

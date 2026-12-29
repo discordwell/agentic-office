@@ -78,7 +78,6 @@ describe("a file of the host's store that ao has not opened yet", () => {
 
   it.each([
     ["the copy whose changes are brought in", (file: string, copy: string) => ["bring", file, copy], /slip back\.docx changed "The slip is shut until May\."/u],
-    ["the file as it was before", (file: string, copy: string) => ["check", file, "--against", copy], /^slip\.docx against slip back\.docx: /u],
     ["the file searched", (_: string, copy: string) => ["find", copy, "June"], /The slip is shut until June\./u],
   ])("is %s", async (_, line, said) => {
     const file = word("slip.docx", "The slip is shut until May.");

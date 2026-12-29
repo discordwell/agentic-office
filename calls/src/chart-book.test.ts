@@ -42,8 +42,6 @@ test("a cell that says only the name that is out of the chart gets the new one, 
   const done = await changed(file, [await lowe(file)]);
   expect(await cellsIn(done.file)).toEqual({ "Sheet1!B1": "Fees", "Sheet1!A2": "Lowe", "Sheet1!B2": 3, "Sheet1!A3": "Per", "Sheet1!B3": 4, "Sheet1!A5": "Lowe", "Sheet1!B5": "Weston asked for more", "All!A1": "Who", "All!B1": "Since", "All!A2": "Lowe", "All!B2": 2019, "All!A3": "Per", "All!B3": 2020, "All!A4": "Weston Boats", "All!B4": 2021 });
   expect(done.notes).toMatchObject([{ code: "in_chart_book", line: await chartOf(done.file), words: ["Weston"], cells: [{ sheet: "Sheet1", cells: ["B5"] }, { sheet: "All", cells: ["A4"] }] }]);
-  const since = await check(done.file, { against: file });
-  expect(since.ok && since.found.map((f) => [f.code, f.said.includes("All!A4")])).toEqual([["left_behind_chart_words", true]]);
 });
 
 test("a name that a formula has in quotes or that heads a table stays, and one that is looked for by its cell changes wherever it stands", async () => {

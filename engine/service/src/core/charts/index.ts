@@ -36,7 +36,6 @@ export { dressed, endsSplices, gridlinesOf, type DressIn } from "./dress.ts";
 export { EMU_PT, labelRoom, labelsFitted, type Frame, type LabelRoom } from "./label-room.ts";
 export { labelsCross, type Crossing } from "./labels-cross.ts";
 export { heldBy, leavesHidden, type HeldBy } from "./held-by.ts";
-export { isTyped, pointLooks } from "./point-looks.ts";
 export { pointText } from "./point-text.ts";
 export { allStay, pointsByX, standsFor, type PointsFrom } from "./points.ts";
 export { pastEnds, type PastEnd } from "./past-ends.ts";
@@ -79,7 +78,6 @@ export { categoryAxis, tickLabelsAt, tickLabelSplice } from "./tick-labels.ts";
 export { hourAxisSplices } from "./time-axis.ts";
 export { groundSplices, valueLabelSplices } from "./value-labels.ts";
 export { groundFill, groundTexts, inInk, inked, oneInk, type GroundText } from "./text-ink.ts";
-export { unsizedTitles } from "./unsized-titles.ts";
 export { chartTextSizes, sizeSet, textSplices, type ChartTextSize } from "./text-sizes.ts";
 export { titleWords } from "./title-words.ts";
 export {

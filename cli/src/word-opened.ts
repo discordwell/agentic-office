@@ -6,7 +6,6 @@ import { join } from "node:path";
 import type { Paths } from "@agentic-office/host/state";
 import { bodyUnder } from "@agentic-office/host/store";
 import { textsNow } from "./layout.ts";
-import { wordSums } from "./left-untrue.ts";
 import { numbered, openedSaid, readOn, size, within, type Shown } from "./open-print.ts";
 import { marksSaid } from "./page-marks.ts";
 import type { Said } from "./verbs.ts";
@@ -76,5 +75,5 @@ export const wordOpened = (p: Paths, ...first: readonly string[]): Said =>
     working: workingLine(p),
     guide: readFileSync(join(p.folder, "README.md"), "utf8").trimEnd(),
     text: (room) => shownIn(p, room),
-    last: wordSums(textsNow(p)),
+    last: [],
   });

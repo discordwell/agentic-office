@@ -1,6 +1,5 @@
 // A chart whose series reads words among its figures, a logger's "ERR" or a formula's empty text. Excel draws each as 0,
-// so its line falls to the floor of the chart. The save that draws such a chart says so, and ao check of the file does,
-// with a column that Excel draws right.
+// so its line falls to the floor of the chart. The save that draws such a chart says so, with a column that Excel draws right.
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -8,7 +7,7 @@ import { XSheet, type XCell } from "@agentic-office/bench/generator/xlsx";
 import { DEFAULT_LIMITS, openPackage, partXml } from "@agentic-office/service/core";
 import { runAo } from "./cli.ts";
 import { bookFile } from "./testing/books.ts";
-import { copied, removeCopies } from "./testing/files.ts";
+import { removeCopies } from "./testing/files.ts";
 
 afterEach(removeCopies);
 
@@ -35,9 +34,6 @@ async function drawn(file: string, chart: string): Promise<string> {
   return text;
 }
 const zeros = (text: string): string[] => text.split("\n").filter((l) => /as 0|a 0 for|at 1, 2, 3/u.test(l) && l.includes("chart 1"));
-async function checked(now: string, ...old: string[]): Promise<string[]> {
-  return zeros((await runAo(["check", now, ...old.flatMap((o) => ["--against", o])], NO_RENDERER)).text);
-}
 
 const ERR: XCell = { v: "ERR" };
 const LINE = 'line "Level by hour"';
@@ -45,12 +41,9 @@ const SEEN = "its line falls to 0 at Log!B5 and B7, which hold words (\"ERR\" an
 const HELPER = "a helper column, `=IF(ISNUMBER(B5),B5,NA())` and so on down, as Excel draws no point for #N/A";
 
 describe("a chart that reads words among its figures", () => {
-  it("is named by the save that draws it and by a check of the file, with the cells and a column to read instead", async () => {
+  it("is named by the save that draws it, with the cells and a column to read instead", async () => {
     const file = log(words([3, ERR], [5, { v: "n/a" }]));
     expect(zeros(await drawn(file, LINE))).toEqual([`- ⚑ Log chart 1 "Level by hour": ${SEEN}: let it read ${HELPER}, or empty those cells if their words say nothing`]);
-    const line = `- sheet "Log", chart 1 "Level by hour": ${SEEN}. Let it read ${HELPER}, or empty those cells if their words say nothing. For #N/A join its empty cells by a line too (openpyxl: display_blanks = "span"), or LibreOffice draws it as 0.`;
-    expect(await checked(file)).toEqual([line]);
-    expect(await checked(file, copied(file, "Log as it was.xlsx"))).toEqual([]);
   });
 
   it("is named for the empty text of formulas, and by what draws each: an area, the values written on columns", async () => {
@@ -61,17 +54,6 @@ describe("a chart that reads words among its figures", () => {
     expect(zeros(await drawn(log(words([3, ERR])), 'area "Level by hour"'))[0]).toContain("draw it as a line that is not stacked, from a helper column");
     expect(zeros(await drawn(log(words([3, ERR])), 'column "Level by hour" · data labels'))[0]).toContain("it writes a 0 for Log!B5, which holds a word (\"ERR\")");
     expect(zeros(await drawn(log(words([3, ERR])), 'column "Level by hour"'))).toEqual([]);
-  });
-
-  it("is named where a script wrote the formulas and the file holds none of their values, and not of a file that read the same", async () => {
-    const unvalued = words([6, { f: 'IF(A8>11,"",34)' }], [7, { f: 'IF(A9>11,"",38)' }]);
-    const drew = log(unvalued);
-    await drawn(drew, LINE);
-    const file = copied(drew, "Log now.xlsx");
-    const SAID = "its line falls to 0 at Log!B8:B9, which hold an empty text";
-    expect((await checked(file))[0]).toContain(SAID);
-    expect((await checked(file, log(unvalued)))[0]).toContain(SAID);
-    expect(await checked(file, copied(drew, "Log as it was.xlsx"))).toEqual([]);
   });
 
   it("is named where one word among the X values of a scatter puts every point at 1, 2, 3", async () => {
@@ -92,7 +74,6 @@ describe("a chart that reads words among its figures", () => {
     expect(exit, text).toBe(0);
     expect(readFileSync(charts, "utf8")).toContain("series Log!C2:C9 named Log!C1");
     expect(text.split("\n").filter((l) => l.includes("⚑"))).toEqual([]);
-    expect((await runAo(["check", file], NO_RENDERER)).text).not.toMatch(/as 0|#N\/A/u);
   });
 
   it("has a chart that ao writes over #N/A join its empty cells, so that its line falls to 0 in LibreOffice neither", async () => {
@@ -112,14 +93,12 @@ describe("a chart that reads words among its figures", () => {
   it("is named where a change put words in the cells of a chart that stood, and not for cells left empty", async () => {
     const file = log(LEVELS);
     expect(zeros(await drawn(file, LINE))).toEqual([]);
-    const old = copied(file, "Log as it was.xlsx");
     await runAo(["open", file], NO_RENDERER);
     const sheet = join(`${file}.ao`, "sheets/Log.md");
     writeFileSync(sheet, readFileSync(sheet, "utf8").replace("| 36", "| '36 cm"));
     const { text } = await runAo(["save", file], NO_RENDERER);
     expect(zeros(text), text).toHaveLength(1);
     expect(zeros(text)[0]).toContain("store it as a number, the unit in the heading or the number format");
-    expect(await checked(file, old)).toHaveLength(1);
     expect(zeros(await drawn(log(LEVELS.map((c, k) => (k === 3 ? {} : c))), LINE))).toEqual([]);
   });
 });

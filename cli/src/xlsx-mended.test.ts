@@ -4,7 +4,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { XSheet } from "@agentic-office/bench/generator/xlsx";
-import { repairedLists, replaceParts, savePackage } from "@agentic-office/service/core";
+import { replaceParts, savePackage } from "@agentic-office/service/core";
 import type { PartName } from "@agentic-office/types";
 import { afterEach, describe, expect, it } from "vitest";
 import { runAo } from "./cli.ts";
@@ -69,11 +69,10 @@ const listsOf = (file: string): string[] => textOf(packageOf(file), SHEET).match
 describe("a sheet with two lists of its tables", () => {
   it("has one with both after the next save, which says so once", async () => {
     const file = await twoLists();
-    expect(repairedLists(packageOf(file))).toEqual([{ name: SHEET.slice(1), detail: "it holds <tableParts> twice" }]);
+    expect(listsOf(file)).toHaveLength(2);
     const receipt = await saved(file, "sheets/Store.md", (text) => text.replace("Oats", "Barley"));
     expect(putRight(receipt)).toEqual([expect.stringContaining('"Store" held two lists of its tables')]);
     expect(listsOf(file)).toEqual([expect.stringMatching(/^<tableParts count="2">(?:<tablePart [^>]*r:id="rId\d+"\/>){2}<\/tableParts>$/u)]);
-    expect(repairedLists(packageOf(file))).toEqual([]);
     expect(putRight(await saved(file, "sheets/Store.md", (text) => text.replace("Barley", "Oats")))).toEqual([]);
   });
 

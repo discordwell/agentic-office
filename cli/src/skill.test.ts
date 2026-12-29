@@ -1,5 +1,5 @@
 // The plugin: one, as the marketplace lists it, with one skill of at most 60 words that leaves the writing to the model
-// and names ao look, ao check and ao open. Its hooks run scripts it holds, and an installed copy of its folder runs the
+// and names ao look and ao open. Its hook runs a script it holds, and an installed copy of its folder runs the
 // program its own table names.
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -27,7 +27,7 @@ describe("the plugin", () => {
     const description = /description: "(.*)"/u.exec(head)?.[1] ?? "";
     const words = `${description} ${body}`.split(/\s+/u).filter((w) => w !== "");
     expect(words.length, words.join(" ")).toBeLessThanOrEqual(60);
-    for (const named of ["Word", "Excel", "PowerPoint", "PDF", "ao look <file>", "ao check <file> --against", "ao open <file>"])
+    for (const named of ["Word", "Excel", "PowerPoint", "PDF", "ao look <file>", "ao open <file>"])
       expect(description).toContain(named);
     const said = (text: string): number => text.match(/track|redline/giu)?.length ?? 0;
     expect({ description: said(description), body: said(body), mcp: said(AO_INSTRUCTIONS) }).toEqual({ description: 1, body: 0, mcp: 0 });
@@ -54,11 +54,9 @@ describe("the plugin", () => {
     expect({ exit: ran.status, out: ran.stdout, err: ran.stderr }).toEqual({ exit: 0, out: "heron look Reeds.docx\n", err: "" });
   });
 
-  it("has hooks that run scripts it holds", () => {
+  it("has a hook that runs a script it holds", () => {
     const { hooks } = JSON.parse(read("plugin/hooks/hooks.json")) as Hooks;
-    expect(Object.keys(hooks)).toEqual(["UserPromptSubmit", "PreToolUse", "PostToolUse", "PostToolUseFailure", "SessionEnd", "Stop"]);
-    // A command that ends in an error, as one that ao check ends with something to mend, has written documents too.
-    expect(hooks["PostToolUseFailure"]).toEqual(hooks["PostToolUse"]);
+    expect(Object.keys(hooks)).toEqual(["Stop"]);
     for (const { command } of Object.values(hooks).flat().flatMap((h) => h.hooks)) {
       const script = /^sh "\$\{CLAUDE_PLUGIN_ROOT\}\/(hooks\/[a-z-]+\.sh)"/u.exec(command)?.[1] ?? "";
       expect(script, command).not.toBe("");

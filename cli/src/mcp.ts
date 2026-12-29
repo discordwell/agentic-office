@@ -10,8 +10,6 @@ import type { McpAnswer, McpService } from "@agentic-office/tools/mcp";
 import { aoBring } from "./bring.ts";
 import { answerOf } from "./carried.ts";
 import { findWords } from "./find.ts";
-import { checkApart } from "./check/apart.ts";
-import { aoCheck } from "./check/check.ts";
 import { deckLook } from "./deck/look.ts";
 import { deckLookAt } from "./deck/look-at.ts";
 import { deckNear } from "./deck/near.ts";
@@ -25,7 +23,6 @@ import { limitOf, settled, type Limit } from "./limit.ts";
 import { isFileVerb, taken, withPath, type FileVerb } from "./mcp-args.ts";
 import {
   BringInput,
-  CheckInput,
   CloseInput,
   FindInput,
   LookInput,
@@ -57,7 +54,7 @@ const isDeck = (path: string): boolean => /\.pptx$/iu.test(path);
 const isBook = (path: string): boolean => /\.xls[xm]$/iu.test(path);
 
 /** The verbs that work on a file through its folder. */
-type StoredVerb = Exclude<FileVerb, "find" | "new" | "check">;
+type StoredVerb = Exclude<FileVerb, "find" | "new">;
 
 const answer = (text: string): McpAnswer => ({ text, isError: true });
 
@@ -145,7 +142,6 @@ export function aoServer(
   ): Promise<McpAnswer> => {
     if (name === "find") return findIn(args);
     if (name === "new") return newFile(args, env);
-    if (name === "check") return checkFile(args, env, command);
     const given = typeof args["path"] === "string" ? args["path"] : null;
     if (given === null || given === "") return verbCall(name, args);
     // A document's folder, `<file>.ao`, given as the path stands for its document.
@@ -295,14 +291,4 @@ async function findIn(args: Readonly<Record<string, unknown>>): Promise<McpAnswe
   const find = taken("find", FindInput, args);
   if ("refused" in find) return answer(find.refused);
   return said(await findWords(find.data.path, find.data.words));
-}
-
-async function checkFile(args: Readonly<Record<string, unknown>>, env: NodeJS.ProcessEnv, command: readonly string[] | null): Promise<McpAnswer> {
-  const check = taken("check", CheckInput, args);
-  if ("refused" in check) return answer(check.refused);
-  const { against = null, values = false } = check.data;
-  const [file, limit] = [documentOf(check.data.path), limitOf(env)];
-  if (command === null) return said(await aoCheck(file, { against, values }, env, limit));
-  const given = [...(against === null ? [] : ["--against", against]), ...(values ? ["--values"] : [])];
-  return said(await checkApart(["check", file, ...given], { file, against }, env, limit, command));
 }

@@ -260,15 +260,3 @@ export function readCharts(doc: OpenDocument, sheetPart: PartName, themed: boole
   }
   return out;
 }
-
-/** The cells each picture of the sheet part's drawing starts and ends in, with its size where one corner holds it. */
-export function pictureFrames(doc: OpenDocument, sheetPart: PartName): Pick<ChartModel, "at" | "size">[] {
-  const drawing = relOfType(relationshipsOf(doc, sheetPart), "drawing")?.part;
-  const t = drawing == null ? null : tokens(doc, drawing);
-  if (t === null) return [];
-  return childElements(t, t.root).flatMap((i) => {
-    if (!ANCHORS.includes(localName(tagName(t, i))) || kid(t, i, "pic", XDR) === undefined) return [];
-    const size = sizeOf(t, i);
-    return [{ at: areaOf(t, i), ...(size === undefined ? {} : { size }) }];
-  });
-}

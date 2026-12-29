@@ -2,12 +2,10 @@
 // or a name used for two things, an attribute that names no relationship, a relationship whose part is not there, a part
 // of no type. Asked of the parts a save wrote (written-parts.ts), and of a sheet's rows and cells nothing, which the
 // draft's own check reads (checks/sheet-package.ts), so that a large book costs little.
-import type { OpenDocument } from "@agentic-office/contracts";
 import { attribute, attributesOf, childElements, isElement, localName, namespaceOf, prefixOf, resolvePrefix, tagName, tokenAt } from "../xml/access.ts";
 import type { XmlTokens } from "../xml/tokenize.ts";
 import { contentTypeOf, parseContentTypes, type ContentTypes } from "./content-types.ts";
-import { packageParts, partXml } from "./package.ts";
-import { itemNameOf, partKey, partNameOf, relationshipsPartOf, relationshipsSource } from "./part-name.ts";
+import { partKey, partNameOf, relationshipsPartOf, relationshipsSource } from "./part-name.ts";
 import { parseRelationships } from "./relationships.ts";
 
 /** An archive's parts by entry name, "xl/workbook.xml". */
@@ -191,18 +189,4 @@ export function* tablesAlike(held: HeldParts): Generator<Stop> {
     names.add(called);
     ids.add(id);
   }
-}
-
-/** What Excel repairs in the workbook as it stands: lists twice or out of place, ids and names used for two things. */
-export function repairedLists(doc: OpenDocument): Stop[] {
-  const tokens = (name: string): XmlTokens | null => {
-    const read = partXml(doc, `/${name}`);
-    return read?.ok === true ? read.xml.tokens : null;
-  };
-  const held: HeldParts = { names: packageParts(doc).map((p) => itemNameOf(p.name)), tokens };
-  const inside = held.names.flatMap((name) => {
-    const t = tokens(name);
-    return t === null ? [] : [...listStops(t)].map((detail) => ({ name, detail }));
-  });
-  return [...inside, ...tablesAlike(held)];
 }

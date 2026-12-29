@@ -111,13 +111,3 @@ describe("the figures a save moved without writing them", () => {
   });
 });
 
-it("a figure of a table by month beside a list is called by its month, and not by the words of the list's row", async () => {
-  const s = new XSheet("Loads");
-  const [day, month] = [{ numFmt: "d mmm yyyy" }, { numFmt: "mmm yyyy" }] as const;
-  s.line(1, 1, ["Day", "Boat", "Tons"].map((v) => ({ v })));
-  s.line(1, 5, [{ v: "Month" }, { v: "Tons" }]);
-  ["Skiff", "Barge", "Punt", "Gig", "Canoe"].forEach((v, k) => s.line(k + 2, 1, [{ v: 47860 + k * 25, s: day }, { v }, { v: 12 + k }]));
-  [47849, 47880].forEach((v, k) => s.line(k + 2, 5, [{ v, s: month }, { f: `SUMIFS($C:$C,$A:$A,">="&E${k + 2},$A:$A,"<"&EDATE(E${k + 2},1))` }]));
-  const { text } = await runAo(["check", bookFile("Loads.xlsx", [s]), "--values"], { PATH: "" });
-  expect(text.split("\n")[0]).toBe('Stored the values of 2 formulas: 2 had none: Loads!F2 "" → 12 ("Jan 2031"), Loads!F3 "" → 13 ("Feb 2031").');
-});

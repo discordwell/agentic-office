@@ -2,7 +2,6 @@
 // facts, and the number-format renderer.
 export type * from "./model.ts";
 export type * from "./chart-model.ts";
-export { pictureFrames } from "./charts.ts";
 export { AMERICAN_HABITS, namesIn, type Habits } from "./habits.ts";
 export { formatCode } from "./numfmt-builtin.ts";
 export { formatKind, generalText, renderNumber, showsHours, type Rendered } from "./numfmt.ts";

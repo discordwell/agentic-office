@@ -15,7 +15,6 @@ export {
   type PartText,
   type Registry as PartRegistry,
 } from "./edits.ts";
-export { repairedLists } from "./excel-stops.ts";
 export type { EntryBytes } from "./inflate.ts";
 export { DEFAULT_LIMITS } from "./limits.ts";
 export { Unopened } from "./unopened.ts";
@@ -70,10 +69,9 @@ export { withoutLostLinks } from "./link-rels.ts";
 export type { Relationship } from "./relationships.ts";
 export { readOnce } from "./read-once.ts";
 export { ownSteps, reopenPackage, reopenSteps } from "./reopen.ts";
-export { sameFile, samePart } from "./same-part.ts";
+export { samePart } from "./same-part.ts";
 export { replaceParts, withoutParts } from "./replace.ts";
 export { unreadPart, type UnreadPart } from "./written-parts.ts";
 export { textSteps, type Texts } from "./texts.ts";
 export { usedParts } from "./used-parts.ts";
 export { LazyXml, type XmlRead } from "./xml-part.ts";
-export { xmlSize } from "./xml-size.ts";

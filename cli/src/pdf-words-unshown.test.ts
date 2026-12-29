@@ -1,6 +1,6 @@
 // Words a script put on a PDF's page with a cut down font whose own list numbers its letters otherwise than the page
 // does: the page's drawing shows them, and readers that go by the list leave them blank or draw other letters. ao look
-// and ao check name them with the way that puts them right, which ends with a page every reader draws alike.
+// names them with the way that puts them right, which ends with a page every reader draws alike.
 import { writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -31,21 +31,11 @@ describe("words in a font whose list numbers its letters otherwise than the page
   it("are no matter where the list and the page say one number", async () => {
     const file = written("Tandem yard.pdf", ALIKE);
     expect((await runAo(["look", file], {})).text).not.toMatch(/some readers|every reader/u);
-    expect((await runAo(["check", file], {})).exit).toBe(0);
   });
 
   it("are no matter where each letter's program is one call of the subroutine that draws it", async () => {
     const file = written("Tandem yard.pdf", cutFontPdf(WORDS, 1, true));
     expect((await runAo(["look", file], {})).text).not.toMatch(/some readers|every reader/u);
-    expect((await runAo(["check", file], {})).text).toContain("nothing to mend found");
-  });
-
-  it("are named by a check of the file against the file as it was, and not where they stood there", async () => {
-    const [now, was] = [written("Tandem yard.pdf", APART), written("Tandem yard before.pdf", cutFontPdf([], 1))];
-    const said = await runAo(["check", now, "--against", was], {});
-    expect(said.exit).toBe(1);
-    expect(said.text).toMatch(/- page 1: "目录" and "第一章" are drawn here, but are blank/u);
-    expect((await runAo(["check", now, "--against", written("Tandem yard then.pdf", APART)], {})).exit).toBe(0);
   });
 
   it("are drawn by every reader once taken out and written again, in no font of that kind", async () => {

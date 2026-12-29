@@ -1,13 +1,1 @@
-export { bookPlaces, type Book } from "./book-places.ts";
-export { deckPlaces, type SlideFile } from "./deck-places.ts";
-export { decimalsOf, figuresIn, telling, worthOf } from "./figures.ts";
-export { shareAWord } from "./leads-still.ts";
-export { soughtUntrue, strayLine } from "./looked-up.ts";
-export type { FileNames } from "./named.ts";
 export type { NewName } from "./rules.ts";
-export { movedPlaces, pairedPlaces } from "./paired.ts";
-export { pagePlaces, pdfPlaces, printedPlaces, type PdfWords } from "./pdf-places.ts";
-export type { Place, PlaceKind } from "./places.ts";
-export { MOST_LEFT, isCleanCopy, isGuidance, leavesDraft, leftIn, promptsIn, toFillIn } from "./stand-ins.ts";
-export { untrueIn, untrueLines, wrongInNew, wrongSumsLine, wrongWritten, type Untrue } from "./say.ts";
-export { unseenPlaces, wordPlaces } from "./word-places.ts";

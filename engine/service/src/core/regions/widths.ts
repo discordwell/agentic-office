@@ -202,9 +202,6 @@ export function cutOf(model: WorkbookModel, sheet: SheetModel, c: CellModel, mor
   return { need: isOwn ? n.need : n.need - side.width, next: side.next };
 }
 
-export const cutOff = (model: WorkbookModel, sheet: SheetModel, c: CellModel): boolean =>
-  cutOf(model, sheet, c) !== null;
-
 export interface NarrowColumn {
   readonly col: number;
   /** Cells that show "###". */
@@ -347,15 +344,6 @@ export function mostLines(model: WorkbookModel, xf: XfIndex, text: string, width
   const counted = wrappedLines(text, width, fontScale(model, xf));
   const own = (s: string): number => (textNeed(model, xf, s).need - PADDING) * LOOSE;
   return Math.max(counted, brokenLines(text, width, own));
-}
-
-/** Room a line that all but fits is given, so that a text counted at the fewest lines is one no program breaks into fewer. */
-const TIGHT = 1.06;
-
-/** The fewest lines a program that draws the cell's text wrapped in `width` may show it in. */
-export function leastLines(model: WorkbookModel, xf: XfIndex, text: string, width: number): number {
-  const counted = wrappedLines(text, width * TIGHT, fontScale(model, xf));
-  return Math.min(counted, brokenLines(text, width * TIGHT, (s) => textNeed(model, xf, s).need - PADDING));
 }
 
 /** A cell's font against the sheet's default font, bold counted as wider. */

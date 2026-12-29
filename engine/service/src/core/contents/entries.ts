@@ -173,37 +173,6 @@ export const contentsRebuilt = (doc: OpenDocument): Set<number> =>
     ),
   );
 
-/** An entry as it shows, or as its heading would have it show: its level, null where its style tells none. */
-export interface ListedEntry {
-  readonly level: number | null;
-  readonly words: string;
-  /** Its page number, "" for none. */
-  readonly page: string;
-}
-
-/** What a table of contents a save keeps shows beside what its headings would have it show. */
-export interface ContentsListed {
-  readonly shows: readonly ListedEntry[];
-  readonly wants: readonly ListedEntry[];
-  /** The captions it lists, "figure", in place of headings; null for a list of headings. */
-  readonly captions: string | null;
-}
-/** `before`: what the tables held in the file as it was, which a table of that file's still goes by. */
-export function contentsListed(doc: OpenDocument, before: readonly ContentsHeld[]): ContentsListed[] {
-  const held = [...before, ...contentsHeld(doc).filter((h) => before.every((b) => b.instr !== h.instr))];
-  const listed = (e: ListedEntry): ListedEntry => ({ level: e.level, words: words(e.words), page: e.page });
-  const { stories, wdoc: { sheet } } = viewOf(doc);
-  const blocks = stories.find((s) => s.scope === "body")?.blocks ?? [];
-  return contentsOf(doc, held).flatMap(({ f, entries }) => {
-    if (f.unsupported !== null) return [];
-    const shows = f.entries.map(listed);
-    // The heading the table stands under is its title, which it does not list unless it did.
-    const title = candidates(f, sheet, blocks).all.findLast((c) => c.para.at < (f.paras[0]?.at ?? 0))?.para.at;
-    const wants = entries.filter((e) => e.heading !== title || shows.some((x) => x.words === words(e.words))).map(listed);
-    return [{ shows, wants, captions: f.switches.captions }];
-  });
-}
-
 /** What the tables of contents a save keeps collect: headings, captions, or each in a table of its own. */
 export function contentsCollect(doc: OpenDocument): ("headings" | "captions")[] {
   const kept = contentsNow(doc).filter(({ f }) => f.unsupported === null);

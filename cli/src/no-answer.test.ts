@@ -87,16 +87,12 @@ describe("a LibreOffice that does nothing", () => {
     expect(readFileSync(slidePath(file, 3), "utf8")).toContain("(revised)");
   }, 120_000);
 
-  it("ends a look and a check within seconds, each with the reason", async () => {
+  it("ends a look within seconds, with the reason", async () => {
     const file = garden();
     const look = await ao(NEVER, "look", file);
     expect({ exit: look.exit, soon: look.seconds < SOON }, look.text).toEqual({ exit: 1, soon: true });
     await noneLeft();
     expect(look.text).toMatch(new RegExp(`^ao look: Garden\\.docx was not drawn: ${WHY.source}\\.$`, "mu"));
-    const check = await ao(NEVER, "check", file);
-    expect({ exit: check.exit, soon: check.seconds < SOON }, check.text).toEqual({ exit: 1, soon: true });
-    await noneLeft();
-    expect(check.text).toMatch(new RegExp(`^Not checked, as ${WHY.source}: .*\\. Look at that yourself\\.$`, "mu"));
     const slides = await ao(NEVER, "look", written("Deck.pptx", generatedDeck("briefing.6")), "--pages", "2");
     expect({ exit: slides.exit, soon: slides.seconds < SOON }, slides.text).toEqual({ exit: 1, soon: true });
     expect(slides.text).toMatch(WHY);

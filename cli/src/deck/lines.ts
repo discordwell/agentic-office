@@ -8,7 +8,6 @@ import type { Said } from "../verbs.ts";
 import { workingLine } from "../working.ts";
 import type { Layout } from "@agentic-office/deck/folder";
 import { mastersNamed } from "./master-named.ts";
-import { deckSums } from "./left-untrue.ts";
 
 /** The title a slide file's deck.md line gives it. */
 function titled(deck: string, path: string): string {
@@ -66,5 +65,5 @@ export const deckOpened = (p: Paths, layout: Layout, ...first: readonly string[]
     working: workingLine(p),
     guide: readFileSync(join(p.folder, "README.md"), "utf8").trimEnd(),
     text: (room) => shownIn(p, layout, room),
-    last: deckSums(layout.base),
+    last: [],
   });

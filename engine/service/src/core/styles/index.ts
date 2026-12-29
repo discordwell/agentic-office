@@ -1,5 +1,5 @@
 export { COMPUTED_FORMATS, formatNumber, isEnglish, WORD_FORMATS } from "./formats.ts";
-export { documentLanguages, LANGUAGE_SLOTS, languageSlot, SLOT_TEXT, slotsOf } from "./language.ts";
+export { documentLanguages, LANGUAGE_SLOTS, languageSlot, slotsOf } from "./language.ts";
 export { latinCopies, textSlot, type LanguageSlot } from "./slots.ts";
 export {
   NO_LATENT,
@@ -47,7 +47,6 @@ export {
   readRunProps,
   statesLook,
   TOGGLE_KEYS,
-  type FontRef,
   type FontSlot,
   type RunProps,
   type RunPropsRead,

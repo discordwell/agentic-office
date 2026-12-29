@@ -114,7 +114,6 @@ test("a slide made like one that had something wrong tells only what is worse on
   const [first, point] = [await lineOf(file, "# slide"), await lineOf(file, "The loft")];
   const copy = await changed(file, [{ like: first, after: first }]);
   expect(copy.notes).toEqual([]);
-  expect(await check(copy.file, { against: file })).toMatchObject({ found: [] });
   expect((await changed(file, [{ like: first, after: first, edits: [{ after: point, text: LONG }] }])).notes).toMatchObject([{ code: "words_over", slide: 2 }]);
 });
 
@@ -153,15 +152,12 @@ test("a join tells what came of both sides together, and not what one of them ha
   expect([await joined(long.file, fees.file), await joined(fees.file, long.file)]).toEqual([[], []]);
 });
 
-test("check finds all of it in a deck, and against the deck as it was what is new", async () => {
+test("check finds all of it in a deck", async () => {
   const was = club();
   const over = await changed(was, [{ after: await lineOf(was, "The loft"), text: LONG }]);
   const both = await changed(over.file, [{ after: await lineOf(over.file, "# slide"), text: "text box · x 14.00 y 5.50 w 3.00 h 0.50: Monday" }]);
-  const found = async (against?: Uint8Array): Promise<string[]> => {
-    const r = await check(both.file, against === undefined ? {} : { against });
-    if (!r.ok) throw new Error(r.refused[0]?.said);
-    return codes(r.found).filter((c) => FITS.has(c));
-  };
-  expect([await found(), await found(over.file), await found(was)]).toEqual([["words_over", "off_slide"], ["off_slide"], ["words_over", "off_slide"]]);
+  const r = await check(both.file);
+  if (!r.ok) throw new Error(r.refused[0]?.said);
+  expect(codes(r.found).filter((c) => FITS.has(c))).toEqual(["words_over", "off_slide"]);
   expect(await check(was)).toMatchObject({ found: [] });
 });
