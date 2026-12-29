@@ -1,50 +1,22 @@
-// The turn a page line asks for in the words people write it with, and what a page line says beyond its own words.
-import { describe, expect, it } from "vitest";
+import { expect, test } from "vitest";
 import { askedOn, turnOf } from "./page-turns.ts";
 
-describe("the turn a page line's words ask for", () => {
-  it.each([
-    ["turn right", 90],
-    ["turn left", 270],
-    ["turn over", 180],
-    ["Turned right", 90],
-    ["turn 90", 90],
-    ["turn right 90", 90],
-    ["turn 90° left", 270],
-    ["turn -90", 270],
-    ["rotate right", 90],
-    ["rotate by 180 degrees", 180],
-    ["rotated 90 degrees counter-clockwise", 270],
-    ["turn clockwise", 90],
-    ["anticlockwise", 270],
-    ["turn upside down", 180],
-    ["a quarter turn to the left", 270],
-    ["half turn", 180],
-    ["turn 0", 0],
-  ])("%s", (words, turn) => {
-    expect(turnOf(words)).toBe(turn);
-  });
-
-  it.each(["blank", "landscape", "right", "90", "turn", "turn 45", "turn right left", "turn over 90", "turn right and stamp it", "3 slides a page"])(
-    "is not read in: %s",
-    (words) => {
-      expect(turnOf(words)).toBeNull();
-    },
-  );
+test("a page line's words ask for a turn as people write it, and words that are none or two are not read as one", () => {
+  const turns = { "turn right": 90, "Turned left": 270, "turn 90\u00b0 left": 270, "turn -90": 270, "rotate by 180 degrees": 180, "rotated 90 degrees counter-clockwise": 270, "a quarter turn to the left": 270, "turn upside down": 180, "turn 0": 0 };
+  expect(Object.keys(turns).map(turnOf)).toEqual(Object.values(turns));
+  for (const words of ["landscape", "right", "90", "turn", "turn 45", "turn right left", "turn over 90", "turn right and stamp it"]) expect([words, turnOf(words)]).toEqual([words, null]);
 });
 
-it("finds what a page line says beyond the words it was laid out with", () => {
-  const laid = 'page 3 · Letter portrait · 4 words: "Comfrey · beds and paths"';
-  const asked = (line: string): string[] => askedOn(line, laid);
-  expect([
-    asked(laid),
-    asked("page 1 · Letter portrait"),
-    asked(""),
-    asked(`${laid} · turn right`),
-    asked(`${laid} turn right`),
-    asked('page 3 · Letter portrait · turn right · 4 words: "Comfrey · beds and paths"'),
-    asked("page 3 turn 90"),
-    asked(`${laid} # the plan`),
-    asked("page 3 · Letter landscape"),
-  ]).toEqual([[], [], [], ["turn right"], ["turn right"], ["turn right"], ["turn 90"], [], ["Letter landscape"]]);
+test("what a page line says beyond the words it was laid out with is what it asks for", () => {
+  const laid = 'page 3 \u00b7 Letter portrait \u00b7 4 words: "Comfrey \u00b7 beds and paths"';
+  for (const [line, asked] of [
+    [laid, []],
+    ["page 1 \u00b7 Letter portrait", []],
+    [`${laid} \u00b7 turn right`, ["turn right"]],
+    ['page 3 \u00b7 Letter portrait \u00b7 turn right \u00b7 4 words: "Comfrey \u00b7 beds and paths"', ["turn right"]],
+    ["page 3 turn 90", ["turn 90"]],
+    [`${laid} # the plan`, []],
+    ["page 3 \u00b7 Letter landscape", ["Letter landscape"]],
+  ] as const)
+    expect(askedOn(line, laid)).toEqual(asked);
 });

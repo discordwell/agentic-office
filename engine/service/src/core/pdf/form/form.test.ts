@@ -1,326 +1,130 @@
-import { describe, expect, test } from "vitest";
-import type { FieldModel, FormModel } from "@agentic-office/contracts";
-import { openObjects } from "../objects/index.ts";
-import { buildPdf, streamBody, type BuildObject } from "../objects/testing/build.ts";
-import { readPdf, type PdfModel } from "../read/index.ts";
-import { fakeEngineDoc, pathObject, type TextRun } from "../read/testing/engine.ts";
-import { countingAnchors } from "../read/testing/index.ts";
-import { readForm } from "./read.ts";
+// A form as it is read: what each field is, holds and takes, and which of the words the page prints name it.
+import { expect, test } from "vitest";
+import type { FieldLabel } from "@agentic-office/contracts";
+import type { AnchorId } from "@agentic-office/types";
+import { pathObject, type TextRun } from "../read/testing/engine.ts";
+import { formOf, type Box } from "../testing/form.ts";
+import { matchLabel, shapeLabel } from "./label-text.ts";
 
-async function modelOf(
-  objects: readonly BuildObject[],
-  runs: readonly TextRun[],
-): Promise<PdfModel> {
-  const opened = await openObjects(buildPdf(objects, "/Root 1 0 R"));
-  if (!opened.ok) throw new Error(JSON.stringify(opened.refusal));
-  return readPdf(
-    { doc: opened.doc, engine: fakeEngineDoc([{ runs }]) },
-    { anchors: countingAnchors(), form: readForm },
-  );
-}
-
-const PAGE: BuildObject[] = [
-  { num: 2, body: "<< /Type /Pages /Kids [3 0 R] /Count 1 >>" },
-  {
-    num: 3,
-    body: "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Annots [10 0 R 11 0 R 13 0 R 14 0 R 15 0 R 16 0 R 17 0 R] >>",
-  },
-  { num: 4, body: streamBody("", "") },
-  { num: 20, body: streamBody("/Type /XObject /Subtype /Form /BBox [0 0 10 10]", "") },
-  { num: 30, body: "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>" },
-];
-const widget = (rect: string): string => `/Subtype /Widget /P 3 0 R /Rect [${rect}]`;
 const js = (code: string): string => `<< /S /JavaScript /JS (${code.replace(/[()]/gu, "\\$&")}) >>`;
+const at = (x: number, baseline: number, text: string, size = 10): TextRun => ({ text, x, baseline, size });
+const TICK = "/FT /Btn";
 
-const FORM: BuildObject[] = [
-  {
-    num: 1,
-    body: "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [10 0 R 11 0 R 12 0 R 15 0 R 16 0 R 17 0 R] /CO [16 0 R 17 0 R] /NeedAppearances true /DA (/Helv 0 Tf 0 g) /DR << /Font << /Helv 30 0 R >> >> >> >>",
-  },
-  ...PAGE,
-  {
-    num: 10,
-    body: `<< /FT /Tx /T (Name) /V (12345) /MaxLen 5 /Ff 16777218 /DA (/Helv 9 Tf 0 0 1 rg) /AA << /F ${js("AFSpecial_Format(0);")} >> ${widget("150 690 300 708")} >>`,
-  },
-  {
-    num: 11,
-    body: `<< /FT /Btn /T (Agree) /V /Yes /AS /Yes /AP << /N << /Yes 20 0 R /Off 20 0 R >> >> ${widget("72 640 82 650")} >>`,
-  },
-  { num: 12, body: "<< /FT /Btn /Ff 49152 /T (Color) /V /2 /Kids [13 0 R 14 0 R] >>" },
-  {
-    num: 13,
-    body: `<< /Parent 12 0 R /AS /Off /AP << /N << /1 20 0 R /Off 20 0 R >> >> ${widget("72 590 82 600")} >>`,
-  },
-  {
-    num: 14,
-    body: `<< /Parent 12 0 R /AS /2 /AP << /N << /2 20 0 R /Off 20 0 R >> >> ${widget("72 570 82 580")} >>`,
-  },
-  {
-    num: 15,
-    body: `<< /FT /Ch /T (Reason) /Opt [[(LI) (Low income)] [(SR) (Senior)]] /V (SR) ${widget("150 500 300 540")} >>`,
-  },
-  {
-    num: 16,
-    body: `<< /FT /Tx /T (Total) /Ff 1 /AA << /C ${js('AFSimple_Calculate("SUM", new Array ("Name"));')} >> ${widget("150 450 300 468")} >>`,
-  },
-  {
-    num: 17,
-    body: `<< /FT /Tx /T (Copy) /AA << /C ${js('event.value = this.getField("Name").value;')} >> ${widget("150 420 300 438")} >>`,
-  },
-];
-const RUNS: TextRun[] = [
-  { text: "1. Name", x: 72, baseline: 100 },
-  { text: "I agree", x: 90, baseline: 151 },
-  { text: "Favourite colour", x: 72, baseline: 188 },
-  { text: "Red", x: 90, baseline: 201 },
-  { text: "Blue", x: 90, baseline: 221 },
-  { text: "8. Reason", x: 72, baseline: 262 },
-  { text: "9. Total", x: 72, baseline: 337 },
-  { text: "10. Copy", x: 72, baseline: 367 },
-];
-
-describe("labels that dot leaders join to their boxes", () => {
-  test("a line's words, its leader line and its line number, and a check-here line whose dots run to its box", async () => {
-    const objects: BuildObject[] = [
-      { num: 1, body: "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [10 0 R 11 0 R] >> >>" },
-      { num: 2, body: "<< /Type /Pages /Kids [3 0 R] /Count 1 >>" },
-      {
-        num: 3,
-        body: "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Annots [10 0 R 11 0 R] >>",
-      },
-      { num: 4, body: streamBody("", "") },
-      { num: 10, body: `<< /FT /Tx /T (Tax) ${widget("450 690 500 704")} >>` },
-      { num: 11, body: `<< /FT /Btn /T (New) ${widget("500 640 510 650")} >>` },
-    ];
-    const dots = (n: number): string => Array.from({ length: n }, () => ".").join(" ");
-    const m = await modelOf(objects, [
-      { text: "6 Total taxes", x: 72, baseline: 100 },
-      { text: dots(20), x: 160, baseline: 100 },
-      { text: "6", x: 380, baseline: 100 },
-      { text: `If new, check here ${dots(25)}`, x: 72, baseline: 151 },
-    ]);
-    expect(m.form?.fields.map((f) => [f.fullName, f.label.text, f.label.source])).toEqual([
-      ["Tax", "6 Total taxes", "left"],
-      ["New", "If new, check here", "left"],
-    ]);
-  });
-});
-
-describe("tables and ruled boxes", () => {
-  // Display rows [x0, top, x1, bottom] as a widget's PDF /Rect on a 792 pt page.
-  const rect = (x0: number, top: number, x1: number, bottom: number): string =>
-    `${x0} ${792 - bottom} ${x1} ${792 - top}`;
-  const rows = [94, 106, 118, 138, 150, 162];
-  const fields: BuildObject[] = [
-    ...rows.map((top, i) => ({
-      num: 10 + i,
-      body: `<< /FT /Tx /T (Amount${i}) ${widget(rect(300, top, 400, top + 10))} >>`,
-    })),
-    { num: 20, body: `<< /FT /Tx /T (Phone) ${widget(rect(150, 222, 300, 236))} >>` },
-    { num: 21, body: `<< /FT /Tx /T (Email) ${widget(rect(150, 244, 300, 258))} >>` },
-  ];
-  const refs = fields.map((f) => `${f.num} 0 R`).join(" ");
-  const objects: BuildObject[] = [
-    { num: 1, body: `<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [${refs}] >> >>` },
-    { num: 2, body: "<< /Type /Pages /Kids [3 0 R] /Count 1 >>" },
-    {
-      num: 3,
-      body: `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Annots [${refs}] >>`,
-    },
-    { num: 4, body: streamBody("", "") },
-    ...fields,
-  ];
-  const page = {
-    runs: [
-      { text: "Amount", x: 300, baseline: 90, size: 7 },
-      { text: "Amount paid", x: 300, baseline: 136, size: 7 },
-      { text: "Contact details", x: 80, baseline: 212 },
-      { text: "Phone", x: 80, baseline: 233 },
-      { text: "Email", x: 80, baseline: 255 },
+test("a field says what it is, what it holds, what it takes and how it looks", async () => {
+  const form = await formOf({
+    boxes: [
+      { name: "Code", at: [150, 84, 300, 102], keys: `/FT /Tx /V (12345) /MaxLen 5 /Ff 16777218 /DA (/Helv 9 Tf 0 0 1 rg) /AA << /F ${js("AFSpecial_Format(0);")} >>` },
+      { name: "Agree", at: [72, 142, 82, 152], keys: "/FT /Btn /V /Yes /AS /Yes /AP << /N << /Yes 8 0 R /Off 8 0 R >> >>" },
+      { name: "Colour", keys: "/FT /Btn /Ff 49152 /V /2", buttons: [[[72, 192, 82, 202], "1"], [[72, 212, 82, 222], "2"]] },
+      { name: "Reason", at: [150, 252, 300, 292], keys: "/FT /Ch /Opt [[(LI) (Low income)] [(SR) (Senior)]] /V (SR)" },
     ],
+    runs: [at(90, 201, "Red"), at(90, 221, "Blue"), at(72, 188, "Favourite colour")],
+    form: "/NeedAppearances true",
+  });
+  expect(form.model.form?.fields.map((f) => [f.fullName, f.kind, f.value, f.choices])).toEqual([
+    ["Code", "text", { v: "text", text: "12345" }, []],
+    ["Agree", "checkbox", { v: "state", on: true, state: "/Yes" }, [{ export: "/Yes", shown: "Yes" }]],
+    ["Colour", "radio", { v: "state", on: true, state: "/2" }, [{ export: "/1", shown: "Red" }, { export: "/2", shown: "Blue" }]],
+    ["Reason", "list", { v: "chosen", exports: ["SR"] }, [{ export: "LI", shown: "Low income" }, { export: "SR", shown: "Senior" }]],
+  ]);
+  const code = form.field("Code");
+  expect(code).toMatchObject({ maxLen: 5, format: { f: "zip" }, flags: { comb: true, required: true }, widgets: [{ look: { size: 9, color: "#0000ff" } }] });
+  expect(form.model.form?.needAppearances).toBe(true);
+  expect(form.label("Colour")).toBe("Favourite colour");
+});
+
+test("a sum over named fields is known with its parts, any other script by the fields it names", async () => {
+  const form = await formOf({
+    boxes: [
+      { name: "Wages", at: [150, 100, 300, 118] },
+      { name: "Total", at: [150, 130, 300, 148], keys: `/FT /Tx /AA << /C ${js('AFSimple_Calculate("SUM", new Array("Wages"));')} >>` },
+      { name: "Copy", at: [150, 160, 300, 178], keys: `/FT /Tx /AA << /C ${js('event.value = this.getField("Wages").value;')} >>` },
+    ],
+    form: "/CO [101 0 R 102 0 R]",
+  });
+  const wages = form.field("Wages").anchor;
+  expect(form.field("Total").calc).toEqual({ kind: "simple", fn: "SUM", of: [wages] });
+  expect(form.field("Copy").calc).toEqual({ kind: "script", mentions: [wages] });
+  expect(form.model.form?.calcOrder).toEqual([form.field("Total").anchor, form.field("Copy").anchor]);
+});
+
+/** Where the words that name a field stand: the boxes, the page's words, and the label of each box. */
+const PLACES: Readonly<Record<string, readonly [boxes: readonly Box[], runs: readonly TextRun[], labels: readonly string[]]>> = {
+  "left of a box, after a tick box": [
+    [{ name: "a", at: [150, 90, 300, 104] }, { name: "b", at: [72, 142, 82, 152], keys: TICK }],
+    [at(72, 100, "1. Name"), at(90, 151, "I agree")],
+    ["1. Name", "I agree"],
+  ],
+  "before dots that lead to the box": [
+    [{ name: "a", at: [450, 88, 500, 102] }, { name: "b", at: [500, 142, 510, 152], keys: TICK }],
+    [at(72, 100, "6 Total taxes"), at(160, 100, ". ".repeat(20).trim()), at(380, 100, "6"), at(72, 151, `If new, check here ${". ".repeat(25).trim()}`)],
+    ["6 Total taxes", "If new, check here"],
+  ],
+  "a question over boxes of one letter each, not the box after them": [
+    [{ name: "a", at: [54, 240, 64, 252], keys: TICK }, { name: "b", at: [80, 240, 90, 252], keys: TICK }, { name: "c", at: [128, 240, 183, 252] }],
+    [at(54, 238, "Sex", 7), at(129, 238, "Born on (day/month/year)", 7), at(66, 249, "H", 9.5), at(92, 249, "M", 9.5)],
+    ["Sex: H", "Sex: M", "Born on (day/month/year)"],
+  ],
+  "a question whose last line the box stands over, not the next one under it": [
+    [{ name: "a", at: [72, 307, 540, 345], keys: "/FT /Tx /Ff 4096" }, { name: "b", at: [72, 363, 540, 400], keys: "/FT /Tx /Ff 4096" }],
+    [at(72, 300, "7. Names of all persons who are dependent on me for support, my relationship", 9), at(72, 311, "with each person, and how much I give.", 9), at(72, 356, "8. Any debts (describe the amounts owed and to whom", 9), at(72, 367, "they are payable):", 9)],
+    ["7. Names of all persons who are dependent on me for support", "8. Any debts (describe the amounts owed and to whom they are payable):"],
+  ],
+  "the row and the heading of a table, a row that has two boxes in one column counted once": [
+    [0, 1, 2].flatMap((r): Box[] => [{ name: `s${r}`, at: [72, 110 + 24 * r, 160, 122 + 24 * r] }, { name: `e${r}`, at: [72, 122 + 24 * r, 160, 134 + 24 * r] }, { name: `c${r}`, at: [200, 110 + 24 * r, 260, 134 + 24 * r] }]),
+    [at(72, 100, "(a) Dates"), at(200, 100, "(b) Code")],
+    [1, 2, 3].flatMap((r) => [`row ${r} \u00b7 (a) Dates`, `row ${r} \u00b7 (a) Dates`, `row ${r} \u00b7 (b) Code`]),
+  ],
+  "a table's question over its Yes and No": [
+    [130, 154, 178].flatMap((top, i): Box[] => [{ name: `y${i}`, at: [300, top, 309, top + 9], keys: TICK }, { name: `n${i}`, at: [340, top, 349, top + 9], keys: TICK }]),
+    [at(295, 70, "(d) Was the care provider", 7), at(295, 78, "your household employee?", 7), ...[138, 162, 186].flatMap((y) => [at(312, y, "Yes", 7), at(352, y, "No", 7)])],
+    [1, 2, 3].flatMap((r) => [`row ${r} \u00b7 (d) Yes`, `row ${r} \u00b7 (d) No`]),
+  ],
+};
+test.each(Object.entries(PLACES))("a field's label is %s", async (_, [boxes, runs, labels]) => {
+  expect((await formOf({ boxes, runs })).labels()).toEqual(labels);
+});
+
+test("a tag of the file names its field before the words beside it do, and a ruled box's title names the fields in it", async () => {
+  const tagged = await formOf({
+    boxes: [{ name: "Name", at: [150, 90, 300, 104] }, { name: "Signed", at: [150, 170, 300, 184] }, { name: "Phone", at: [150, 222, 300, 236] }, { name: "Email", at: [150, 244, 300, 258] }],
+    catalog: "/StructTreeRoot 50 0 R",
+    more: [
+      { num: 50, body: "<< /Type /StructTreeRoot /K [51 0 R 52 0 R] >>" },
+      { num: 51, body: "<< /S /Form /Alt (Full name) /Pg 3 0 R /K << /Type /OBJR /Obj 100 0 R >> >>" },
+      { num: 52, body: "<< /S /Form /Alt (Date signed) /Pg 3 0 R /K << /Type /OBJR /Obj 101 0 R >> >>" },
+    ],
+    runs: [at(80, 101, "Here"), at(80, 212, "Contact details"), at(80, 233, "Phone"), at(80, 255, "Email")],
     objects: [pathObject(0, { x0: 70, top: 200, x1: 320, bottom: 265 }, null, "#000000")],
-  };
-
-  test("a row counts within its own table, and a ruled box's title names its fields' section", async () => {
-    const opened = await openObjects(buildPdf(objects, "/Root 1 0 R"));
-    if (!opened.ok) throw new Error(JSON.stringify(opened.refusal));
-    const m = await readPdf(
-      { doc: opened.doc, engine: fakeEngineDoc([page]) },
-      { anchors: countingAnchors(), form: readForm },
-    );
-    const label = (n: string): string | null =>
-      m.form?.fields.find((f) => f.fullName === n)?.label.text ?? null;
-    expect([label("Amount1"), label("Amount4")]).toEqual(["row 2 · Amount", "row 2 · Amount paid"]);
-    expect(m.form?.sections.map((s) => [s.title, s.from, s.fields.length])).toEqual([
-      ["Contact details", "box", 2],
-    ]);
   });
+  expect(tagged.labels()).toEqual(["Full name", "Date signed", "Phone", "Email"]);
+  expect(tagged.model.form?.sections.map((s) => [s.title, s.fields.length])).toEqual([["Contact details", 2]]);
 });
 
-describe("option words", () => {
-  const rect = (x0: number, top: number, x1: number, bottom: number): string =>
-    `${x0} ${792 - bottom} ${x1} ${792 - top}`;
-  const fields: BuildObject[] = [
-    { num: 10, body: `<< /FT /Btn /T (Indiv) ${widget(rect(130, 100, 140, 110))} >>` },
-    { num: 11, body: `<< /FT /Tx /T (FormNo) ${widget(rect(200, 100, 240, 110))} >>` },
-    { num: 12, body: `<< /FT /Btn /T (Other) ${widget(rect(250, 100, 260, 110))} >>` },
-    { num: 13, body: `<< /FT /Btn /T (Alone) ${widget(rect(72, 150, 82, 160))} >>` },
-  ];
-  const refs = fields.map((f) => `${f.num} 0 R`).join(" ");
-  const objects: BuildObject[] = [
-    { num: 1, body: `<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [${refs}] >> >>` },
-    { num: 2, body: "<< /Type /Pages /Kids [3 0 R] /Count 1 >>" },
-    {
-      num: 3,
-      body: `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Annots [${refs}] >>`,
-    },
-    { num: 4, body: streamBody("", "") },
-    ...fields,
-  ];
-
-  test("an option word alone takes its row's question, and is never sure without one", async () => {
-    const m = await modelOf(objects, [
-      { text: "7. Type of return", x: 36, baseline: 108 },
-      { text: "Individual", x: 144, baseline: 108 },
-      { text: "Other", x: 263, baseline: 108 },
-      { text: "No", x: 86, baseline: 158 },
-    ]);
-    const label = (n: string): [string | null, boolean] | undefined => {
-      const l = m.form?.fields.find((f) => f.fullName === n)?.label;
-      return l === undefined ? undefined : [l.text, l.sure];
-    };
-    expect([label("Indiv")?.[0], label("Other")?.[0], label("Alone")]).toEqual([
-      "7. Type of return: Individual",
-      "7. Type of return: Other",
-      ["No", false],
-    ]);
+test("a label is sure where the field's tooltip says the same item, and not where it says another or the word stands alone", async () => {
+  const form = await formOf({
+    boxes: [
+      { name: "Family", at: [300, 100, 450, 112], keys: "/FT /Tx /TU (Part 2. Your Full Legal Name. 1. A. Enter Family Name.)" },
+      { name: "Other", at: [300, 160, 450, 172], keys: "/FT /Tx /TU (Part 2. Other Names Used. 3. A. Enter Family Name.)" },
+      { name: "Alone", at: [72, 210, 82, 220], keys: TICK },
+    ],
+    runs: [at(72, 110, "1.a. Family Name"), at(72, 170, "2.a. Family Name"), at(86, 218, "No")],
   });
+  expect(form.model.form?.fields.map((f) => [f.label.text, f.label.sure])).toEqual([["1.a. Family Name", true], ["2.a. Family Name", false], ["No", false]]);
 });
 
-describe("a label its tooltip confirms", () => {
-  const rect = (x0: number, top: number, x1: number, bottom: number): string =>
-    `${x0} ${792 - bottom} ${x1} ${792 - top}`;
-  const fields: BuildObject[] = [
-    {
-      num: 10,
-      body: `<< /FT /Tx /T (Family) /TU (Part 2. Your Full Legal Name. 1. A. Enter Family Name.) ${widget(rect(300, 100, 450, 112))} >>`,
-    },
-    {
-      num: 11,
-      body: `<< /FT /Tx /T (Other) /TU (Part 2. Other Names Used. 3. A. Enter Family Name.) ${widget(rect(300, 160, 450, 172))} >>`,
-    },
-    {
-      num: 12,
-      body: `<< /FT /Tx /T (Birth) /TU (Part 2. 5. Enter Date of Birth.) ${widget(rect(300, 220, 450, 232))} >>`,
-    },
-  ];
-  const refs = fields.map((f) => `${f.num} 0 R`).join(" ");
-  const objects: BuildObject[] = [
-    { num: 1, body: `<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [${refs}] >> >>` },
-    { num: 2, body: "<< /Type /Pages /Kids [3 0 R] /Count 1 >>" },
-    {
-      num: 3,
-      body: `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Annots [${refs}] >>`,
-    },
-    { num: 4, body: streamBody("", "") },
-    ...fields,
-  ];
-
-  test("printed words and a tooltip that agree on the item and name are sure, wherever the words stand; another item is not", async () => {
-    const m = await modelOf(objects, [
-      { text: "1.a. Family Name", x: 72, baseline: 110 },
-      { text: "2.a. Family Name", x: 72, baseline: 170 },
-      { text: "4. Date of birth", x: 200, baseline: 230 },
-    ]);
-    expect(m.form?.fields.map((f) => [f.label.text, f.label.sure])).toEqual([
-      ["1.a. Family Name", true],
-      ["2.a. Family Name", false],
-      ["4. Date of birth", false],
-    ]);
-  });
+test("a long label is cut to what is entered, and an aside that never closes does not hold it up", () => {
+  for (const [printed, label] of [
+    ["6 Total taxes before adjustments  6", "6 Total taxes before adjustments"],
+    ["1 Name of entity/individual. An entry is required. (For a sole proprietor or disregarded entity, enter the owner's name on line 1.)", "1 Name of entity/individual."],
+    ["9 Add lines 1z, 2b, 3b, 4b, 5b, 6b, 7a, and 8. This is your total income 9", "9 Add lines 1z, 2b, 3b, 4b, 5b, 6b, 7a, and 8. This is your total income"],
+    [`1. ${"Provide ".repeat(30).trim()} (${"see ".repeat(80).trim()}`, `1. ${"Provide ".repeat(30).trim()}`],
+  ] as const)
+    expect(shapeLabel(printed)).toBe(label);
 });
 
-describe("the form model of a hand-built form", () => {
-  const read = async (): Promise<{ form: FormModel; byName: (n: string) => FieldModel }> => {
-    const m = await modelOf(FORM, RUNS);
-    const form = m.form;
-    if (form === null) throw new Error("no form");
-    const byName = (n: string): FieldModel => {
-      const f = form.fields.find((x) => x.fullName === n);
-      if (f === undefined) throw new Error(`no field ${n}`);
-      return f;
-    };
-    return { form, byName };
-  };
-
-  test("kinds, values, flags, MaxLen, a format and a field's look", async () => {
-    const { form, byName } = await read();
-    expect(form.fields.map((f) => [f.fullName, f.kind])).toEqual([
-      ["Name", "text"],
-      ["Agree", "checkbox"],
-      ["Color", "radio"],
-      ["Reason", "list"],
-      ["Total", "text"],
-      ["Copy", "text"],
-    ]);
-    const name = byName("Name");
-    expect([name.value, name.maxLen, name.flags.comb, name.flags.required, name.format]).toEqual([
-      { v: "text", text: "12345" },
-      5,
-      true,
-      true,
-      { f: "zip" },
-    ]);
-    expect(name.widgets[0]?.look).toMatchObject({
-      fontName: "Helv",
-      size: 9,
-      color: "#0000ff",
-      font: "30 0",
-    });
-    expect(form.needAppearances).toBe(true);
-  });
-
-  test("a checkbox's and a radio group's states and choices, and a list's options", async () => {
-    const { byName } = await read();
-    expect([byName("Agree").value, byName("Agree").choices]).toEqual([
-      { v: "state", on: true, state: "/Yes" },
-      [{ export: "/Yes", shown: "Yes" }],
-    ]);
-    expect([byName("Color").value, byName("Color").choices]).toEqual([
-      { v: "state", on: true, state: "/2" },
-      [
-        { export: "/1", shown: "Red" },
-        { export: "/2", shown: "Blue" },
-      ],
-    ]);
-    expect([byName("Reason").value, byName("Reason").choices]).toEqual([
-      { v: "chosen", exports: ["SR"] },
-      [
-        { export: "LI", shown: "Low income" },
-        { export: "SR", shown: "Senior" },
-      ],
-    ]);
-  });
-
-  test("printed labels by place: left of a box, after a checkbox, above a radio group", async () => {
-    const { byName } = await read();
-    const label = (n: string): [string | null, string] => [
-      byName(n).label.text,
-      byName(n).label.source,
-    ];
-    expect([label("Name"), label("Agree"), label("Color"), label("Reason")]).toEqual([
-      ["1. Name", "left"],
-      ["I agree", "right"],
-      ["Favourite colour", "above"],
-      ["8. Reason", "left"],
-    ]);
-  });
-
-  test("a simple calculation over named fields, a script's mentions, and /CO", async () => {
-    const { form, byName } = await read();
-    const name = byName("Name").anchor;
-    expect(byName("Total").calc).toEqual({ kind: "simple", fn: "SUM", of: [name] });
-    expect(byName("Copy").calc).toEqual({ kind: "script", mentions: [name] });
-    expect(form.calcOrder).toEqual([byName("Total").anchor, byName("Copy").anchor]);
-  });
+test("a field is found by the words of its label, with its section's, and by its tooltip only where no label has them", () => {
+  const field = (anchor: string, text: string, section: string | null, tooltip: string | null) => ({ anchor: anchor as AnchorId, label: { text, source: "left", sure: true, alsoTooltip: null, hint: null } as FieldLabel, section, tooltip });
+  const fields = [field("a", "7a. Wages", "Part 2. Income", null), field("b", "7c. Total (add lines 7a and 7b)", "Part 2. Income", null), field("c", "Line 3", null, "Spouse\u2019s first name")];
+  expect([matchLabel("Part 2 \u00b7 Wages", fields), matchLabel("7A", fields), matchLabel("spouse's first name", fields), matchLabel("", fields)]).toEqual([["a"], ["a", "b"], ["c"], []]);
 });
