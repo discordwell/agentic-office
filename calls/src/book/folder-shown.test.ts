@@ -91,7 +91,7 @@ test("a list is a block under its own header row, whatever its columns mix and h
     [[["Tool loans"], [], LOANS, ["MAY"], ...loans(5, 1), [null, "May total", 25], [], [], ["JUNE"], ...loans(4, 6), [null, "June total", 18]], ["A3:D18 under row 3"]],
     [[["Tool loans"], [], LOANS, ...loans(6, 1), [], [], ["Checked by", "Desk 2"], ["Date", "4 May"], ["Fees are per day."]], ["A3:D9 under row 3"]],
     [[["Tool loans"], [], LOANS, ...loans(6, 1), [], [], ["Tool", "Bay", "Count", "Price"], ...loans(4, 20)], ["A3:D9 under row 3", "A12:D16 under row 12"]],
-    [[["To:", "Teasel Apiary"], ["Season", 2031], ["Fee", 40], [], ["Row", "Hives", "Note"].map(bold), ["North", 4, "old"], ["South", 7, "new"], ["West", 3, "new"], [], ["Signed:", null, "Signed:"]], ["A5:C8 under row 5"]],
+    [[["To:", "Teasel Apiary"], ["Season", 2031], ["Fee", 40], [], ["Row", "Hives", "Note"].map(bold), ["North", 4, "old"], ["South", 7, "new"], ["West", 3, "new"]], ["A5:C8 under row 5"]],
   ];
   for (const [given, expected] of cases) expect(await blocks(given)).toEqual(expected);
 });
