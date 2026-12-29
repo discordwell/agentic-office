@@ -1,7 +1,8 @@
 // A table typed in the text of a Word file as its rows, with or without a line of its own over them: how it looks.
 import { expect, it } from "vitest";
+import { decided } from "../testing/calls.ts";
 import { table } from "../testing/word.ts";
-import { cell, file, grid, p, saved, under } from "../testing/word-folder.ts";
+import { cell, file, grid, itemOf, lines, p, saved, under } from "../testing/word-folder.ts";
 
 /** More words than a note under a table has. */
 const REST = `The rest of the text ${"goes on over the page and ".repeat(12)}ends.`;
@@ -149,4 +150,13 @@ it("a line and rows copied from the folder make the same table again", async () 
   const copied = await saved(from, (all) => [...all.slice(0, 5), "Between.", ...all.slice(1, 4).map((l) => l.replace(/^\{\w{6}\} /u, "")), ...all.slice(5)]);
   const tables = copied.lines.join("\n").split(/^(?=.*⟦table)/mu).slice(1).map((t) => t.split("\n").slice(0, 3).join("\n").replace(/kept on one page · |rows not split · /gu, ""));
   expect(tables[1]).toBe(tables[0]);
+});
+
+it("the empty paragraph between two tables takes no number from the item over them, and a tracked one can be rejected", async () => {
+  const listed = file(p("One", itemOf(2)), p("Two", itemOf(2)), grid("", cell("Oak") + cell("1")), p("End."));
+  const typed = (all: string[]) => under("Two", "| Yew | 2 |", "")(all);
+  const s = await saved(listed, typed);
+  expect(s.lines.filter((l) => !l.includes("⟦"))).toEqual(["- ⟨1.⟩ One", "- ⟨2.⟩ Two", "| Yew | 2 |", "", "| Oak | 1 |", "End."]);
+  const rejected = await decided((await saved(listed, typed, { tracked: true })).file, "reject");
+  expect(await lines(rejected)).toEqual(await lines(listed));
 });

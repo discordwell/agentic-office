@@ -290,7 +290,7 @@ export function placeTable(
   const asked = (side: "before" | "after"): boolean => plan.apart === side || plan.apart === "both";
   const empty = (): string => newParagraphs(n, at, [null], [""], w.ids, w.ctx.stamp);
   const lead = plan.gap === "lead" || asked("before") ? empty() : "";
-  const last = endsBody(n, at) ? smallest(wAt(n.t, at), tight) : at;
+  const last = endsBody(n, at) ? smallest(wAt(n.t, at), tight) : plan.numbered === true ? null : at;
   const split =
     plan.gap === "split" && holds === undefined
       ? newParagraphs(n, at, [last], [""], w.ids, w.ctx.stamp, at)
