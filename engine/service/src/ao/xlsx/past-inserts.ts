@@ -278,8 +278,10 @@ export function readAsNew(
     for (let k = 1; k <= count; k++)
       for (let col = p.area.left; col <= p.area.right; col++) {
         if (ins.typed[k - 1]?.has(col) === true) continue;
-        // A `+ |` line's row goes by the number the save leaves it at; an insert line's by its place in the insert.
-        const t = typed(on(ins.typed.length > 0 ? first + k - 1 : ins.after + k, col));
+        // A `+ |` line's row goes by the number the save leaves it at; an insert line's by its place in the insert, with
+        // all else its formula names as laid out, which the insert then moves.
+        const isPlus = ins.typed.length > 0;
+        const t = typed(isPlus || !formula ? on(first + k - 1, col) : movedTo(unescaped(back), was, cellKey(ins.after + k, col)));
         if (t.kind === "problem") continue;
         c.edits.push({
           kind: "set",
