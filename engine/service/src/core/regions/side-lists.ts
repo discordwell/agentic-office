@@ -73,7 +73,7 @@ export function tablesIn(s: SheetModel, model: WorkbookModel, r: Rows): number[]
     const first = held.shift() ?? [];
     const next = held.findIndex((run) => !isMore(run, first));
     const more = next < 0 ? held.length : next;
-    const isSpaced = more > 1 || !first.some(isFigures);
+    const isSpaced = more > 1 || (more === 1 && !first.some(isFigures));
     tables.push([...first, ...held.splice(0, isSpaced ? more : 0).flat()]);
   }
   for (let j = 1; j < tables.length; j++) {
@@ -89,7 +89,7 @@ export function tablesIn(s: SheetModel, model: WorkbookModel, r: Rows): number[]
 /** Functions that make one figure of the rows over them. */
 const OVER_ALL = /^=(?:SUM|SUBTOTAL|AGGREGATE|AVERAGE|COUNT|COUNTA|MAX|MIN|MEDIAN|PRODUCT)\(/iu;
 
-/** Whether a row of a list from row `first` to `end` is its total by what it holds, where no word says so: each cell a figure of the rows over it, and one at least with none but in a list of one column. */
+/** Whether a row of a list from row `first` to `end` is its total by what it holds, where no word says so: each cell a figure of the rows over it, and a column with none, where the list has several. */
 export function sumsUp(sheet: SheetModel, row: number, first: number, end: number, cols: readonly number[]): boolean {
   const held = cols.flatMap((col) => sheet.cells.get(row, col) ?? []).filter(isFilled);
   return (

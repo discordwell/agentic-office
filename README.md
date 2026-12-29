@@ -591,6 +591,10 @@ found.lists[0].headings.map((h) => h.text); // ["Boat", "Day", "Hours", "Fee", "
 With a `part`, `lines` are those that touch it, the one that heads its list among them, and `cells` those of its rows. A few
 rows of a list of 200,000 are read in some seconds the first time, and at once while the file is held.
 
+An empty column parts two lists, as in Excel, also where one of them has a single column. They stay one list in `lists`
+where formulas read across the empty column in their own row, and where empty columns stand between a table's own: names
+or days, and past each empty column figures that end on the same row.
+
 A line's name is its address in Excel's notation, so a program can name a cell it has not read. Edits come by line, as
 with a Word file, and by address, with values:
 
@@ -625,7 +629,7 @@ for (const c of done.changes) console.log(c.kind, `${c.was} ⇒ ${c.now}`, c.fol
 | `{ cell, comment }`, `{ answer, text }` | A comment by the call's `author`, and an answer to the one on a cell, `{ answer: "Hires!B3", text: "Done" }`, which stays as it is. Every word stands under the name of whoever wrote it: over their own comment an author writes other words, and its answers stay; another person's goes for the new one, and the note `comment_replaced` says whose it was and what it said. An answer is a reply in a thread, and in a note, which has none, a paragraph under its writer's name. |
 | `{ cell, typed }` | What a person typed, as the Excel of their `country` takes it: `"08.04.2027"`, `"1.234,50"`, `"12,5 %"`. |
 | `{ cells, values }`, `{ cells, formula }` | A range: an array for each row, or one formula filled over it as Excel fills it. |
-| `{ rows, into }`, `{ rows, after }` | New rows by the list's headings, or in the order of its columns, at the end of a list or under one row. Formula columns fill themselves, and totals, tables and names take the rows in. Of two lists side by side only the one the row goes into gives it formulas, looks and rules, and the change says which: `list: "Hires!A1:E9"`. |
+| `{ rows, into }`, `{ rows, after }` | New rows by the list's headings, or in the order of its columns, at the end of a list or under one row. Formula columns fill themselves, and totals, tables and names take the rows in. Of two lists side by side only the one the row goes into gives it formulas, looks and rules, and the change says which: `list: "Hires!A1:E9"`; under a row of both, `after` takes the one that has a column for each value. |
 | `{ rows, into, once }`, `{ removeDoubles, by }` | Only rows the list does not have yet, told apart by the headings in `once`; or doubles taken out. A note says where the other one stands and what only the one left out held. |
 | `{ sort, by }`, `{ filter, off }`, `{ choices, of }`, `{ table, over }` | A list in another order, its filter buttons, the words that may be typed into cells, a table made or sized. |
 | `{ takes, of }` | What else may be typed into cells: `{ takes: { whole: { from: 1, to: 9 } }, of: "Hires!C2:C40" }`, and so `number`, `date` (`"2027-01-01"`), `time` (`"08:30"`) and `length` of a text, with both bounds or one, or `{ formula: "=COUNTIF(B:B,B2)=1" }`. A bound may be a cell, `"=$F$1"`. It takes the words that `read` has for a rule as well, `"a whole number between 1 and 9"`; `null` takes the rule off. `hint` and `error`, here and with `choices`, are what Excel says beside the cell, and stay where they are left out. What stands in the cells stays: `check` with `against` names those that a new rule does not take. |

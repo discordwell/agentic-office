@@ -71,7 +71,7 @@ export interface BookSheet {
   readonly said: readonly string[];
 }
 
-/** Rows under headings, whether Excel holds them as a table or not. */
+/** Rows under headings, whether Excel holds them as a table or not. An empty column parts two, unless it stands between a table's own. */
 export interface BookList {
   readonly sheet: string;
   /** Its heading row and its rows, without a total under them. */
