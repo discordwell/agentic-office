@@ -186,3 +186,19 @@ test("read says behind each join onto a cut what it says of that file opened ane
     expect(await reading(file)).toEqual(said);
   }
 });
+
+test("a line of a cut that somebody cut in several meanwhile is there with all its parts, whichever of them has its name", async () => {
+  const [swept, tar] = ["The loft is swept every Monday by its older members.", "Fresh tar stands outside."];
+  const [as, tarred] = [{ id: "1A2B3C4D" }, para(run(tar), { id: "2A2B3C4D" })];
+  const file = word(para(run("Rules"), { props: HEADING }) + para(run(swept), as) + tarred);
+  const base = await cutOf(file, "swept", "Fresh tar");
+  const added = (await changed(base.file, [{ after: await named(base.file, "swept"), text: "Ladders stay upstairs." }], { ...BY, tracked: false })).file;
+  const sum = (await changed(base.file, [{ find: "older", text: "younger" }], { ...BY, tracked: false })).file;
+  const parts = ["The loft is swept", " every Monday", " by its older members."];
+  for (const own of [0, 2]) {
+    const now = word(para(run("Rules"), { props: HEADING }) + parts.map((t, k) => para(run(t), k === own ? as : {})).join("") + tarred);
+    expect(await texts((await joined({ base, theirs: added, now }, { tracked: false })).file)).toEqual(["# Rules", ...parts, "Ladders stay upstairs.", tar]);
+    const r = await joined({ base, theirs: sum, now }, { tracked: false });
+    expect([r.clashes, await texts(r.file)]).toEqual([[], ["# Rules", parts[0], parts[1], " by its younger members.", tar]]);
+  }
+});

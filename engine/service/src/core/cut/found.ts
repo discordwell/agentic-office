@@ -347,6 +347,21 @@ export function foundIn(small: OpenDocument, stood: Standing, long: OpenDocument
         }
         return some;
       });
+    /** The other parts of a line that somebody cut in several since: beside each other, they read as it did. */
+    const partsOf = (x: Known, at: number): Asked[] => {
+      const bare = (text = ""): string => text.replace(/\s+/gu, "");
+      const whole = bare(x.text ?? "");
+      const isFree = (j: number): boolean => there[j] !== undefined && !taken.has(j) && Math.abs(j - at) <= AROUND;
+      let read = bare(there[at]?.text);
+      if (read === "" || read.length >= whole.length) return [];
+      for (let from = at; whole.includes(read); read = bare(there[--from]?.text) + read) {
+        let to = at;
+        for (let on = read; on.length < whole.length && isFree(to + 1); ) if ((on += bare(there[++to]?.text)) === whole) return there.slice(from, to + 1).flatMap(({ el }, k) => (from + k === at ? [] : [{ scope, el }]));
+        if (read === whole) return there.slice(from, at).map(({ el }) => ({ scope, el }));
+        if (!isFree(from - 1)) break;
+      }
+      return [];
+    };
     /** What `theirs` made of some lines of the cut, by the words of its paragraphs. */
     const typedInto = (lines: readonly Paragraph[]): string[] => {
       const like = edited().paragraphs.filter((p) => lines.some((x) => (x.para !== null && x.para === p.para) || alike(x.text, p.text) >= LIKE));
@@ -364,7 +379,7 @@ export function foundIn(small: OpenDocument, stood: Standing, long: OpenDocument
       const asked = [...of].flatMap(([x, block]): Asked[] => {
         const at = block === b ? best.at.get(x) : undefined;
         const el = there[at ?? -1]?.el;
-        return at === undefined || el === undefined ? [] : [{ scope, el: climbed(best.n, el, up) }, ...came(at), ...came(at + 1)];
+        return at === undefined || el === undefined ? [] : [{ scope, el: climbed(best.n, el, up) }, ...partsOf(x, at), ...came(at), ...came(at + 1)];
       });
       const itsAt = b.count === 1 && b.gone !== undefined ? [...of].flatMap(([x, block]) => (block === b ? (best.at.get(x) ?? []) : []))[0] : undefined;
       const shownAt = b.shown === true ? [...of].flatMap(([x, block]) => (block === b ? (best.at.get(x) ?? []) : []))[0] : undefined;
