@@ -9,7 +9,8 @@ For many exact edits, tracked changes, forms and joining files, `ao open` lays a
 files beside it. The agent edits those files with its own file tools. `ao save` writes the edits into the file, keeps
 everything the agent did not change, and prints a receipt of what changed.
 
-The repository holds `ao`, the skill that tells an agent how to use it, and a Claude Code plugin that carries both.
+The repository holds `ao`, the skill that tells an agent how to use it, a second skill for making a document the way
+you made the last one, and a Claude Code plugin that carries all three.
 "agentic-office" is a working name.
 
 ## What a save does with each format
@@ -111,6 +112,10 @@ executable's SHA-256 against the table that the plugin itself carries (`plugin/s
 never against one it downloads, and runs nothing whose SHA-256 differs. It keeps the executable in the plugin's data
 folder, else in `~/.cache/agentic-office`, else in a folder of its own under the temporary folder, whichever it can
 write, and takes away those of older versions but for the last two.
+
+The plugin also brings the skill `like-my-last-one`, for a letter, contract, résumé or report of a kind you have made
+before: Claude looks for your earlier ones, starts from the closest, keeps your habits, and says what it could not find.
+It is text alone and does not need `ao`.
 
 ### In Claude Desktop
 
@@ -1385,7 +1390,7 @@ package alone, into `<out>/agentic-office-<version>.tgz`.
 | `host/`           | The file on disk as the engine's version door, and the side store beside the file.                                           |
 | `calls/`          | `read`, `change`, `compare`, `join`, `make`, `check`: bytes in, lines, changes or a file out, for a program.                    |
 | `cli/`            | `ao` itself, and its build into one executable.                                                                              |
-| `plugin/`         | The Claude Code plugin: its manifest, its hooks, and `skills/office/`, the skill with the launcher and its table.            |
+| `plugin/`         | The Claude Code plugin: its manifest, its hooks, and `skills/`: `office/` with the launcher, and `like-my-last-one/`.        |
 | `bench/`          | The generators that make the decks and workbooks `ao`'s tests run on, and the task files those tests open.                   |
 | `.claude-plugin/` | The marketplace that lists the plugin.                                                                                       |
 | `scripts/`        | The check, the local build, the release build and the library package's build.                                               |
