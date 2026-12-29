@@ -1,4 +1,5 @@
 // What a save of a workbook says beside the lines it wrote: what they came to, what they moved, and what to look at again.
+import { readFileSync } from "node:fs";
 import { afterEach, expect, test } from "vitest";
 import { made, rows, type Rows } from "../../../calls/src/testing/sheets.ts";
 import { removeCopies } from "../testing/files.ts";
@@ -95,7 +96,7 @@ test("a new colour rule says which cells it colours, a note whose it is, and a s
   expect(copy.under("Sheets copied:")).toEqual([expect.stringContaining("May"), expect.stringMatching(/A1.*Takings of April/u)]);
 });
 
-test("a save of lines that ask for what the file holds writes nothing, and one that says so of the rest leaves it byte for byte", async () => {
+test("a save of lines that ask for what the file holds writes nothing, and the file stays as it was byte for byte", async () => {
   const none = await saved(LOG, typed("A2: Boat 2"));
-  expect([none.exit, /^Nothing written/u.test(none.receipt), none.model.sheets[0]?.cells.get(2, 1)?.input]).toEqual([0, true, { kind: "text", s: "Boat 2" }]);
+  expect([none.exit, /^Nothing written/u.test(none.receipt), readFileSync(none.path).equals(LOG)]).toEqual([0, true, true]);
 });
