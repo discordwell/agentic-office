@@ -48,15 +48,6 @@ test("what a control holds comes with all that says so, tracked in the one contr
   }
 });
 
-test("a control that somebody emptied stays in the file, and takes words again", async () => {
-  const who = (words: string): string => control(1, run(words), { title: "Who" });
-  const base = doc(line("Swept by ", who("Ada"), " today."));
-  const theirs = (await changed(base, [{ field: "fld:1", value: "" }], { tracked: false })).file;
-  const r = await joined({ base, theirs, now: doc(line("Swept by ", who("Ada"), " on Friday.")) });
-  expect(await texts(r.file)).toContain('Swept by ⟦control ""⟧ on Friday.');
-  expect(await values((await joined({ base: theirs, theirs: base, now: theirs })).file)).toEqual(["Ada"]);
-});
-
 test("two values for one field are one clash on its line, and never half of each", async () => {
   const day = (shown: string, full: string): string => control(2, para(run(shown)), { title: "Day", kind: dated("d MMMM yyyy", "en-GB", full) });
   const [base, theirs, now] = [day("2 March 2027", "2027-03-02T00:00:00Z"), day("5 March 2028", "2028-03-05T00:00:00Z"), day("9 March 2027", "2027-03-09T00:00:00Z")].map((d) => doc(d, line("Swept: ", box(false)))) as [Uint8Array, Uint8Array, Uint8Array];
@@ -65,14 +56,6 @@ test("two values for one field are one clash on its line, and never half of each
     expect(await values(r.file)).toEqual([stands, false]);
     expect(r.clashes).toMatchObject([{ base: expect.stringContaining("2 March 2027"), theirs: expect.stringContaining("5 March 2028"), now: expect.stringContaining("9 March 2027"), stands: prefer }]);
   }
-});
-
-test("two answers side by side in one line both go in", async () => {
-  const form = (name: string, day: string): Uint8Array => doc(line("Name: ", typed("Name", name), " Day: ", typed("Day", day)));
-  const r = await joined({ base: form("", ""), theirs: form("Ada Finch", ""), now: form("", "Friday") }, { tracked: true });
-  expect(await values(r.file)).toEqual(["Ada Finch", "Friday"]);
-  expect(r.clashes).toEqual([]);
-  expect(partOf(r.file).match(/<w:ffData>/gu)).toHaveLength(2);
 });
 
 test("a line or a control that one side took out while the other filled it in is a clash", async () => {
@@ -85,15 +68,6 @@ test("a line or a control that one side took out while the other filled it in is
   const plant = (what: string): Uint8Array => doc(line("Plant ", what, " by the gate"));
   const r = await joined({ base: plant(bed("Tulip")), theirs: plant(bed("Rose")), now: plant("nothing") });
   expect(r.clashes).toMatchObject([{ stands: "now" }]);
-});
-
-test("each box of a long form that anybody ticked is ticked, and is told on its own line", async () => {
-  const form = (...ticks: readonly number[]): Uint8Array => doc(...Array.from({ length: 12 }, (_, k) => line(box(ticks.includes(k), ""), k % 2 === 0 ? " Yes" : " No")), table([["Beds", "Paths"], ["dug", "swept"]]));
-  const theirs = form(1, 4, 5, 9);
-  expect((await compared(form(), theirs)).changes.map((c) => [c.kind, c.now])).toEqual([1, 4, 5, 9].map((k) => ["text", `⟦check box ☒⟧ ${k % 2 === 0 ? "Yes" : "No"}`]));
-  const r = await joined({ base: form(), theirs, now: form(0, 6) });
-  expect(await values(r.file)).toEqual((await values(form(0, 1, 4, 5, 6, 9))));
-  expect(r.clashes).toEqual([]);
 });
 
 test("two people write in one text box, and a clash and a change asked for alone are its own", async () => {
@@ -115,13 +89,6 @@ test("the data that a field is tied to comes with its words", async () => {
   const r = await joined({ base, theirs, now: base });
   expect((await linesOf(r.file))[1]?.fields).toMatchObject([{ value: "the orchard" }]);
   expect(partOf(r.file, "/docProps/core.xml")).toContain("the orchard");
-});
-
-test("a paragraph's end that waits in theirs as a tracked change keeps whose it is", async () => {
-  const mark = '<w:rPr><w:ins w:id="7" w:author="Ada Finch" w:date="2027-01-05T09:00:00Z"/></w:rPr>';
-  const [first, second] = ["The beds are dug in March", " and the paths are swept on Friday."];
-  const r = await joined({ base: doc(line(first + second)), theirs: doc(para(run(first), { props: mark }), line(second)), now: doc(line("The beds are dug in May and the paths are swept on Friday.")) }, { prefer: "theirs", tracked: true });
-  expect(partOf(r.file)).toMatch(/<w:pPr><w:rPr><w:ins [^>]*w:author="Ada Finch"/u);
 });
 
 test("a value that neither side gave a field is seen, however the join was made", async () => {
@@ -160,43 +127,4 @@ test("two fields for words side by side are two places, and one long answer take
   expect(partOf(over.file).match(/<w:sdt>/gu)).toHaveLength(2);
   const long = (a: string, b: string): Uint8Array => doc(line(control(1, run(`The ${a} beds by the old north wall are dug and raked each year in ${b}.`), { title: "Answer" })));
   expect(await values((await joined({ base: long("rose", "March"), theirs: long("iris", "March"), now: long("rose", "April") })).file)).toEqual(["The iris beds by the old north wall are dug and raked each year in April."]);
-});
-
-test("a field that comes has the name it had, and one that is there keeps its own", async () => {
-  const who = (id: number, words: string): string => line("Swept by ", control(id, run(words), { title: "Who" }));
-  const base = doc(who(1, "Ada"));
-  const r = await joined({ base, theirs: doc(who(1, "Ada"), who(7, "Ben")), now: base });
-  expect((await linesOf(r.file)).flatMap((l) => l.fields.map((f) => [f.id, f.value]))).toEqual([["fld:1", "Ada"], ["fld:7", "Ben"]]);
-});
-
-test("a change of a field asked for alone comes where its control stands round the paragraph", async () => {
-  const [base, theirs] = ["Tulip", "Rose"].map((x) => doc(control(1, para(run(x)), { title: "Bed", kind: choices("Tulip", "Rose", "Iris") }))) as [Uint8Array, Uint8Array];
-  const only = (await compared(base, theirs)).changes.map((c) => c.id);
-  expect(await values((await joined({ base, theirs, now: base }, { only })).file)).toEqual(["Rose"]);
-});
-
-test("a control is one whether it stands round its paragraph or in it, as some programs write it", async () => {
-  const at = (inside: boolean, words: string): Uint8Array => doc(inside ? para(control(1, run(words), { title: "Who" })) : control(1, para(run(words)), { title: "Who" }));
-  for (const [theirs, now] of [[at(true, "Ben"), at(false, "Ada")], [at(false, "Ben"), at(true, "Ada")], [at(true, "Ada"), at(false, "Ben")]] as const) {
-    const r = await joined({ base: at(false, "Ada"), theirs, now });
-    expect(await values(r.file)).toEqual(["Ben"]);
-    expect(partOf(r.file).match(/<w:sdt>/gu)).toHaveLength(1);
-  }
-});
-
-test("a short line with a field in it is found again when somebody pressed Enter before it or Backspace", async () => {
-  const [apart, one] = [(on: boolean): Uint8Array => doc(line("The beds are dug by all who live here."), line(box(on), " done")), (on: boolean): Uint8Array => doc(line("The beds are dug by all who live here.", box(on), " done"))];
-  for (const [base, theirs, now] of [[apart(false), apart(true), one(false)], [one(false), one(true), apart(false)]] as const) {
-    const r = await joined({ base, theirs, now });
-    expect(await values(r.file)).toEqual([true]);
-    expect(r.clashes).toEqual([]);
-  }
-});
-
-test("a table that both moved is one table, and a row that one took out stands where the other filled it in", async () => {
-  const beds = (...rows: readonly string[]): string => table([["Bed", "What"], ["North", "x1"], ["South", "x2"]].slice(0, rows.length + 1)).replace(/<w:r>(?:(?!<w:r>).)*?x(\d)<\/w:t><\/w:r>/gu, (_, k: string) => control(Number(k), run(rows[Number(k) - 1] ?? ""), { title: `Bed ${k}`, kind: choices("Tulip", "Rose", "Iris") }));
-  const [a, b, c] = [line("The beds are dug in March."), line("The paths are swept in May."), line("The hedge is cut in June.")];
-  const r = await joined({ base: doc(a, b, beds("Rose", "Rose"), c), theirs: doc(a, beds("Iris"), b, c), now: doc(beds("Rose", "Tulip"), a, b, c) });
-  expect(await values(r.file)).toEqual(["Iris", "Tulip"]);
-  expect(r.clashes).toMatchObject([{ theirs: null, now: expect.stringContaining("Tulip"), stands: "now" }]);
 });

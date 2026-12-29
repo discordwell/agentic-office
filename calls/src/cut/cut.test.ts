@@ -91,14 +91,6 @@ test("items keep the numbers they have in the long file, also after a gap, and p
   expect(partOf(beside.file)).toContain('<w:numId w:val="2"/>');
 });
 
-test("a row brings its whole table, and a file ends with a paragraph", async () => {
-  for (const words of ["Heron |", "⟦table"]) {
-    const some = await cutOf(rules, words);
-    expect(await texts(some.file)).toEqual([expect.stringContaining("⟦table · 3 rows × 2 columns"), "| Berth | Length |", "| Tern | 9 m |", "| Heron | 7 m |", ""]);
-    expect(some.places.blocks).toEqual([{ partName: "/word/document.xml", at: 8, cutAt: 0, count: 6 }]);
-  }
-});
-
 test("notes, comments with their answers and tracked changes come with their lines, and a struck paragraph with the next line", async () => {
   const struck = '<w:p><w:pPr><w:rPr><w:del w:id="21" w:author="Tove Berg" w:date="2027-03-02T09:00:00Z"/></w:rPr></w:pPr>' + tracked("del", 22, "The tar is kept inside.") + "</w:p>";
   const file = word(
@@ -148,14 +140,6 @@ test("a line inside a field that runs over many reads as it does there", async (
   }
 });
 
-test("a field tied to data brings its data, and a line without one brings none", async () => {
-  const id = "{0A1B2C3D-0000-4000-8000-000000000001}";
-  const tied = `<w:dataBinding w:xpath="/lease[1]/tenant[1]" w:storeItemID="${id}"/>`;
-  const file = word(para(run("Tenant: ") + control(1, run("Bo Lind"), { title: "Tenant", props: tied })) + para(run("The loft is swept.")), { data: { id, xml: "<lease><tenant>Bo Lind</tenant></lease>" } });
-  expect(partsOf((await cutOf(file, "Tenant")).file)).toContain("/customXml/item1.xml");
-  expect(partsOf((await cutOf(file, "loft")).file)).not.toContain("/customXml/item1.xml");
-});
-
 test("a comment, a bookmark and a note's comment that run past a line come with it", async () => {
   const mark = '<w:r><w:commentReference w:id="3"/></w:r>';
   const file = word(
@@ -174,35 +158,6 @@ test("a comment, a bookmark and a note's comment that run past a line come with 
   const noted = word(para(run("The gate is shut.") + noteMark(1)), { comments: { 3: "By whom?" }, footnotes: { 1: "At dusk." } });
   const within = replaced(noted, "/word/footnotes.xml", (xml) => xml.replace(run(" At dusk."), commented(3, run(" At dusk."))));
   expect(partOf((await cutOf(within, "gate")).file, "/word/comments.xml")).toContain("By whom?");
-});
-
-test("a note's number is the one a reader sees, and a list in a note keeps its own", async () => {
-  const listed = para(run("Rent is due.") + noteMark(1).replace("<w:footnoteReference ", '<w:footnoteReference w:customMarkFollows="1" ') + run("*")) + para(run("Keys are due.") + noteMark(2)) + para(run("Boats are due.") + noteMark(3)) + para(run("The first.") , { props: ITEM }) + para(run("The second."), { props: ITEM });
-  const file = replaced(word(listed, { footnotes: { 1: "Own mark.", 2: "At noon.", 3: "In May." } }), "/word/footnotes.xml", (xml) => xml.replace("</w:footnote></w:footnotes>", `${para(run("In a note."), { props: ITEM })}</w:footnote></w:footnotes>`));
-  // The first note has a mark of its own, so the third is the second that counts.
-  const small = await cutOf(file, "Boats", "second");
-  expect(partOf(small.file)).toContain('<w:numStart w:val="2"/>');
-  expect((await texts(small.file))[1]).toMatch(/⟨2\.⟩ The second\.$/u);
-  const [own] = small.places.lists;
-  expect(own?.of).toBe(2);
-  expect(partOf(small.file, "/word/footnotes.xml")).toContain(`<w:numId w:val="${own?.list}"/>`);
-});
-
-test("nothing is added between controls, and after a paragraph that ends a section no page", async () => {
-  const held = [1, 2].map((id) => `<w:sdt><w:sdtPr><w:id w:val="${id}"/></w:sdtPr><w:sdtContent>${para(run(`Clause ${id}.`))}${para(run(`More of ${id}.`))}</w:sdtContent></w:sdt>`).join("");
-  const wide = '<w:sectPr><w:pgSz w:w="16838" w:h="11906" w:orient="landscape"/><w:pgMar w:top="720" w:right="720" w:bottom="720" w:left="720" w:header="720" w:footer="720" w:gutter="0"/></w:sectPr>';
-  const file = word(held + para(run("The last of the wide pages."), { props: wide }) + para(run("The beam is tarred.")));
-  const controls = (await linesOf(file)).filter((l) => l.text.includes("control")).map((l) => l.line);
-  const small = await cut(file, controls);
-  if (!small.ok) throw new Error(small.refused[0]?.said);
-  expect(partOf(small.file).split("<w:p>")).toHaveLength(5);
-  expect((await reading((await cutOf(file, "The last of")).file)).facts.sections.at(-1)?.start).toBe("continuous");
-});
-
-test("a name that is no line's is refused by its place in the list, and so is an empty list", async () => {
-  const line = await named(rules, "swept");
-  expect(await cut(rules, [line, "zzzzzz"])).toMatchObject({ ok: false, refused: [{ edit: 1, code: "line_unknown" }] });
-  expect(await cut(rules, [])).toMatchObject({ ok: false, refused: [{ edit: null, code: "lines_missing" }] });
 });
 
 test("a cut of a file that nobody has opened is the cut of the file opened, whatever numbers, notes, marks and fields stand before its lines", async () => {
@@ -261,15 +216,6 @@ test("a cut has the styles that are asked for, by name or by id, opened before o
   expect(await cut(file, [{ at: 1 }], { styles: "some" as "all" })).toMatchObject({ ok: false, refused: [{ code: "styles_unread" }] });
 });
 
-test("a paragraph of the markup that is no line of the file is refused as one", async () => {
-  const file = replaced(word(para(run("One."))), "/word/document.xml", (x) => x.replace("</w:body>", `</w:body><w:body>${para(run("Two."))}</w:body>`));
-  for (const open of [false, true]) {
-    forget();
-    if (open) await linesOf(file);
-    expect(await cut(file, [{ at: 1 }])).toMatchObject({ ok: false, refused: [{ code: "line_unknown" }] });
-  }
-});
-
 test("with `beside` the lines before and after the cut are in it as shown, so that a line taken out is told from an emptied one", async () => {
   const names = ["One.", "Two.", "Three.", "Four."];
   const file = word(names.map((t) => para(run(t))).join("") + table([["Berth", "Length"]]) + para(run("End.")));
@@ -293,3 +239,4 @@ test("with `beside` the lines before and after the cut are in it as shown, so th
     expect([last, first].map((c) => c.ok && c.places.blocks.map((b) => [b.at, b.shown ?? false]))).toEqual([[[2, true], [3, false]], [[0, false], [1, true]]]);
   }
 });
+

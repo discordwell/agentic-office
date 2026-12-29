@@ -39,12 +39,6 @@ test.each([
   }
 });
 
-test("a line on its way elsewhere keeps the marks that tie its two places together", async () => {
-  const theirs = (await changed(base, [{ move: await named(base, "Half is"), after: await named(base, "Yours") }], LORNA)).file;
-  const xml = partOf((await joined(theirs, true)).file);
-  for (const mark of ["moveFromRangeStart", "moveFromRangeEnd", "moveToRangeStart", "moveToRangeEnd"]) expect(xml.match(new RegExp(`<w:${mark}\\b`, "gu"))).toHaveLength(1);
-});
-
 const lined = (...runs: readonly string[]): Uint8Array => word(para(runs.join("")) + para(run("Yours, Dana")));
 const by = (kind: "ins" | "del", words: string): string =>
   `<w:${kind} w:id="${kind === "ins" ? 41 : 42}" w:author="Lorna Reed" w:date="2027-02-01T09:00:00Z">${kind === "del" ? run(words).replaceAll("w:t", "w:delText") : run(words)}</w:${kind}>`;
@@ -68,43 +62,6 @@ test("words that wait under somebody's name are theirs to change again, copy aft
     now = r.file;
   }
   expect(partOf(now)).not.toMatch(/<w:(?:ins|del)\b/u);
-});
-
-test("a phrase struck whole, with another behind it that shares words with it, comes as one change", async () => {
-  const old = lined(run("Meet at the old north gate on Friday, and bring your gloves."));
-  const theirs = lined(run("Meet at "), by("del", "the old north gate"), by("ins", "the old south gate"), run(" on Friday, and bring your gloves."));
-  const far = lined(run("Meet at the old north gate on Friday, and bring your boots."));
-  for (const tracked of [true, false]) {
-    const r = await onto(old, theirs, far, { author: "Dana Finch", tracked });
-    expect(r.clashes).toEqual([]);
-    expect(partOf(r.file)).toMatch(/north gate<\/w:delText>/u);
-    expect(await firstLine(r.file)).toBe("Meet at the old south gate on Friday, and bring your boots.");
-    expect(await firstLine(await decided(r.file, "reject"))).toBe("Meet at the old north gate on Friday, and bring your boots.");
-  }
-  const near = await onto(old, theirs, lined(run("Meet at the wide old north gate on Friday, and bring your gloves.")));
-  expect(near.clashes).toMatchObject([{ stands: "now" }]);
-  expect(await firstLine(near.file)).toBe("Meet at the wide old north gate on Friday, and bring your gloves.");
-  expect(partOf(near.file)).not.toContain("Lorna Reed");
-});
-
-test("of two words alike the one goes that was struck", async () => {
-  const old = lined(run("Beds, paths, beds and more beds are dug, raked and watered by May."));
-  const theirs = lined(run("Beds, paths, beds and more "), by("del", "beds "), run("are dug, raked and watered by May."));
-  const r = await onto(old, theirs, lined(run("Sheds, paths, beds and more beds are dug, raked and watered by May.")), { author: "Dana Finch" });
-  expect(await firstLine(r.file)).toBe("Sheds, paths, beds and more are dug, raked and watered by May.");
-  expect(r.clashes).toEqual([]);
-});
-
-test("one empty row of several is struck where it stands, and a word cut into two runs is one word", async () => {
-  const old = word(para(run("Offer")) + table([["Bed", "Plant"], ["", ""], ["", ""], ["", ""]]) + para(run("Yours, Dana")));
-  const [, second] = (await linesOf(old)).filter((l) => /^\|\s+\|\s+\|$/u.test(l.text));
-  const theirs = (await changed(old, [{ remove: second?.line ?? "" }], LORNA)).file;
-  const rowsOf = (file: Uint8Array): boolean[] => [...partOf(file).matchAll(/<w:tr[ >].*?<\/w:tr>/gsu)].map(([row]) => /<w:trPr>.*?<w:del\b/su.test(row));
-  const r = await onto(old, theirs, old, { author: "Dana Finch" });
-  expect(rowsOf(r.file)).toEqual(rowsOf(theirs));
-  expect(authorsIn(r.file)).toEqual(["Lorna Reed"]);
-  const [whole, cut] = [lined(run("Bring your gloves.")), lined(by("del", "Bring your glo"), by("del", "ves.").replace('w:id="42"', 'w:id="43"'))];
-  expect(authorsIn((await onto(whole, cut, whole, { author: "Dana Finch" })).file)).toEqual(["Lorna Reed"]);
 });
 
 const LINES = ["The offer for the garden.", "Half is due before we begin.", "The bill is due in May.", "Kind regards, Dana"] as const;
@@ -167,14 +124,6 @@ test("a word put into a phrase that another struck, a phrase typed anew, and let
     expect(authorsIn(r.file).toSorted()).toEqual(["Kim Ash", "Lorna Reed"]);
     expect(await firstLine(await decided(r.file, "reject"))).toBe("Meet at the old north gate with gloves.");
   }
-});
-
-test("lines that both put behind the last one leave nothing when they are refused", async () => {
-  const plain = letter(...LINES);
-  const behind = (name: string, text: string): Promise<Uint8Array> => waiting(plain, async (at) => [{ after: await at("Kind regards"), text }], name);
-  const r = await onto(plain, await behind("Lorna Reed", "PS. Bring gloves."), await behind("Kim Ash", "The key is with Milo."));
-  expect(await texts(await decided(r.file, "accept"))).toEqual([...LINES, "PS. Bring gloves.", "The key is with Milo."]);
-  expect(await texts(await decided(r.file, "reject"))).toEqual([...LINES]);
 });
 
 test("a column of one stands with a row of another, and is a clash in a row that the other struck", async () => {

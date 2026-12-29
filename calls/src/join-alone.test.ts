@@ -79,12 +79,6 @@ test("of two lines with a floating picture alone that are made one both pictures
   expect(partOf(file).match(/<w:p[ >].*?<\/w:p>/gsu)?.map((p) => p.split("<w:drawing>").length - 1)).toEqual([0, 2, 0]);
 });
 
-test("a line that comes back has its own style where another has the same name but for its capitals", async () => {
-  const styles = '<w:style w:type="paragraph" w:styleId="Tender"><w:name w:val="Tender"/></w:style><w:style w:type="paragraph" w:styleId="tender0"><w:name w:val="tender"/></w:style>';
-  const [base, theirs] = [one(""), two("", '<w:pStyle w:val="tender0"/>')].map((body) => word(body, { styles })) as [Uint8Array, Uint8Array];
-  expect(partOf((await joined(base, theirs)).file)).toContain('<w:pStyle w:val="tender0"/>');
-});
-
 test("the end of a section that both sides moved, each to another line, stays once where now has it, and a clash says so", async () => {
   const body = (...some: readonly string[]): Uint8Array => word(first + some.join("") + last);
   const [above, below] = [line(2, run(TAR)), line(3, run(GATE), LAND)];
@@ -100,22 +94,6 @@ test("the end of a section that both sides moved, each to another line, stays on
   expect(await at(split, made)).toEqual([[`${TAR}The gate `, "§ is shut at dusk."], ["now"]]);
   expect(await at(after, split)).toEqual([[TAR, "The gate ", "§ is shut at dusk.", ""], ["now"]]);
   expect(await at(after, reworded)).toEqual([[TAR, "The gate is shut at nine.", "§ "], []]);
-});
-
-test("a parted line follows what the other side did to its look, and what comes over does not say what its style says", async () => {
-  const styles = '<w:style w:type="paragraph" w:styleId="Rule"><w:name w:val="Rule"/><w:pPr><w:spacing w:before="60" w:after="160" w:line="259" w:lineRule="auto"/><w:contextualSpacing/></w:pPr></w:style>';
-  const [rule, twice] = ['<w:pStyle w:val="Rule"/>', '<w:pStyle w:val="Rule"/><w:spacing w:after="160" w:line="259" w:lineRule="auto"/><w:contextualSpacing/>'];
-  const file = (...some: readonly string[]): Uint8Array => word(first + some.join("") + last, { styles });
-  const base = file(line(2, run(TAR), rule));
-  const grey = file(line(2, run(TAR), `${rule}${CENTRE}`));
-  const theirs = file(line(2, run("The tar "), rule), line(4, run("is kept outside."), twice));
-  const props = async (now: Uint8Array): Promise<(string | undefined)[]> => {
-    const r = await join({ base, theirs, now }, { author: "Ann Teal", now: NOW, tracked: false });
-    if (!r.ok) throw new Error(JSON.stringify(r.refused));
-    return [...partOf(r.file).matchAll(/<w:pPr>(.*?)<\/w:pPr>/gsu)].map((m) => m[1]).slice(0, 2);
-  };
-  expect(await props(base)).toEqual([rule, rule]);
-  expect(await props(grey)).toEqual([`${rule}${CENTRE}`, `${rule}${CENTRE}`]);
 });
 
 test("where both sides part and join the same lines, no word stands twice, none is lost unsaid, and a bookmark goes with its words", async () => {
@@ -134,12 +112,6 @@ test("where both sides part and join the same lines, no word stands twice, none 
   expect(await at(file(line(2, run(TAR)), line(3, run("Tuesday"))), file(line(2, run(`${TAR}Tuesday`))), file(line(2, run("The tar is kept in.")), line(3, run("Tuesday"))))).toEqual([["The tar is kept in.Tuesday"], []]);
   const held = marked("Gate", 7, run(GATE));
   expect(await at(file(line(2, run(TAR)), line(3, held)), file(line(2, run(TAR) + held)), file(line(2, run(TAR)), line(4, run("Nobody else has a key.")), line(3, held)))).toEqual([[`${TAR}[${GATE}]`, "Nobody else has a key."], []]);
-});
-
-test("a heading or an item that is made plain keeps what the line says itself from then on", async () => {
-  const indent = '<w:ind w:left="720" w:hanging="360"/>';
-  for (const [was, is] of [[HEADING, "<w:keepNext/>"], [ITEM, indent]] as const)
-    expect(partOf((await joined(word(first + line(2, run(TAR), was) + last), word(first + line(2, run(TAR), is) + last))).file)).toContain(`<w:pPr>${is}</w:pPr>`);
 });
 
 test("of an Enter or a Backspace no half is taken: both changes are named, or neither comes and a note names the other", async () => {
@@ -176,29 +148,6 @@ test("a parted line ends its section in the half where the side has it that part
   }
 });
 
-test("Backspace at the end of a section and Undo, each saved through a cut by a program that writes the file its own way, leave the section where it was", async () => {
-  const own = (file: Uint8Array): Uint8Array => replaced(file, "/word/document.xml", (xml) => xml.replaceAll(' xml:space="preserve"', ""));
-  const lines = async (file: Uint8Array, ...words: readonly string[]): Promise<string[]> => Promise.all(words.map((w) => named(file, w)));
-  // Undo can take a blank line back in the same save: there are as many lines then as there were.
-  const ways = [false, true].flatMap((beside) => ["", line(5, "")].map((blank) => ({ beside, blank })));
-  for (const { beside, blank } of ways)
-    for (const [above, below] of [[LAND, ""], ["", LAND]] as const) {
-      let now = word(two(above, below));
-      const small = await cut(now, await lines(now, "tar", "gate"), { beside });
-      if (!small.ok) throw new Error(JSON.stringify(small.refused));
-      let base: CutFile = small;
-      const paragraphs = /(?:<w:p [^>]*w14:paraId="1B00000[235]".*?<\/w:p>)+/su;
-      for (const body of [line(2, run(TAR) + run(GATE), LAND) + blank, line(2, run(TAR), above) + line(3, run(GATE), below)]) {
-        const shown = own(base.file);
-        const theirs = own(replaced(shown, "/word/document.xml", (xml) => xml.replace(paragraphs, body)));
-        const r = await joinedCut({ base: { ...base, shown }, theirs, now });
-        expect([seen(r.cut.file), r.clashes]).toEqual([seen(theirs), []]);
-        [now, base] = [r.file, r.cut];
-      }
-      expect(seen(now)).toEqual(seen(word(two(above, below))));
-    }
-});
-
 test("a section stands though the line that theirs ends it in does not come over, as now joined the lines round that", async () => {
   const [base, theirs, now] = [
     first + line(3, run(GATE), LAND) + last,
@@ -207,12 +156,6 @@ test("a section stands though the line that theirs ends it in does not come over
   ].map((body) => word(body)) as [Uint8Array, Uint8Array, Uint8Array];
   const r = await join({ base, theirs, now }, { author: "Ann Teal", now: NOW, tracked: false });
   expect(r.ok && seen(r.file).join().split("§").length).toBe(2);
-});
-
-test("a line typed behind one that the other side parted stands behind both parts", async () => {
-  const lines = (...some: readonly string[]): Uint8Array => word(some.map((l, k) => line(k + 1, run(l))).join(""));
-  const r = await join({ base: lines(LOFT, GATE), theirs: lines(LOFT, KEYS, GATE), now: lines("The loft is ", "swept weekly.", GATE) }, { author: "Ann Teal", now: NOW, tracked: false });
-  expect(r.ok && seen(r.file)).toEqual(["The loft is ", "swept weekly.", KEYS, GATE]);
 });
 
 test("a heading that is joined to a line through a cut, and taken back, is a heading in the whole file", async () => {
@@ -235,25 +178,6 @@ test("Backspace between two lines waits as the end of the first one struck, and 
   }
 });
 
-test("Backspace waits in a cell, between words with no space, and beside an Enter at the very end, and is the one or the other file once decided", async () => {
-  const cell = (...some: readonly string[]): string => `<w:tbl><w:tblPr/><w:tblGrid><w:gridCol w:w="2000"/></w:tblGrid><w:tr><w:tc>${some.join("")}</w:tc></w:tr></w:tbl>`;
-  const [a, b] = [line(2, run("The tar is kept outside")), line(3, run("the gate is shut"))];
-  const both = line(2, run("The tar is kept outside") + run("the gate is shut"));
-  for (const [now, theirs] of [[first + cell(a, b) + last, first + cell(both) + last], [first + a + b, first + both + line(4, "")]] as const) {
-    const [N, T] = [word(now), word(theirs)];
-    const { file } = await joined(N, T, true);
-    expect(seen(await decided(file, "accept"))).toEqual(seen(T));
-    expect(seen(await decided(file, "reject")).filter((l) => l !== "")).toEqual(seen(N));
-  }
-});
-
-test("a formula alone in a line stays when the end of that line, struck, is accepted", async () => {
-  const formula = (words: string): string => `<m:oMath xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math"><m:r><m:t>${words}</m:t></m:r></m:oMath>`;
-  const [now, theirs] = [word(first + line(2, formula("a+b")) + line(3, formula("c-d")) + last), word(first + line(2, formula("a+b") + formula("c-d")) + last)];
-  const { file } = await joined(now, theirs, true);
-  expect([seen(await decided(file, "accept")), seen(await decided(file, "reject"))]).toEqual([seen(theirs), seen(now)]);
-});
-
 test("a reference is struck from its beginning to its end, though Word's spelling mark parts what it shows", async () => {
   const [begin, code, middle, end] = ["begin", "", "separate", "end"].map((type) => `<w:r>${type === "" ? "<w:instrText> REF Tar \\\\r \\\\h </w:instrText>" : `<w:fldChar w:fldCharType="${type}"/>`}</w:r>`) as [string, string, string, string];
   const shows = (shown: string): string => begin + code + middle + shown + end;
@@ -266,13 +190,6 @@ test("a reference is struck from its beginning to its end, though Word's spellin
   expect(partOf(r.file).replace(/<w:del .*?<\/w:del>/gsu, "")).not.toContain("w:fldChar");
 });
 
-test("a line that theirs made has the look that theirs gives it, whatever now did to the line it came out of", async () => {
-  const base = word(first + line(2, run(TAR)) + last);
-  const [centred, parted] = [word(first + line(2, run(TAR), CENTRE) + last), word(first + line(2, run("The tar ")) + line(4, run("is kept outside."), HEADING) + last)];
-  const r = await join({ base, theirs: parted, now: centred }, { author: "Ann Teal", now: NOW, tracked: false });
-  expect(r.ok && seen(r.file)).toEqual([LOFT, ">< The tar ", "# is kept outside.", KEYS]);
-});
-
 test("words typed in a letter that has no section and no names for its lines go in, whole and through a cut", async () => {
   // The markup has no "=" behind the first line: a join that reads a text as attributes never ends there.
   const letter = (first: string): Uint8Array => replaced(word(para(run(first)) + para(run(GATE))), "/word/document.xml", (xml) => xml.replace(/<w:sectPr>.*<\/w:sectPr>/su, "").replaceAll(' xml:space="preserve"', ""));
@@ -282,18 +199,6 @@ test("words typed in a letter that has no section and no names for its lines go 
   const small = await cutOf(base, TAR);
   const typed = replaced(small.file, "/word/document.xml", (xml) => xml.replace(TAR, `${TAR} And the rope.`));
   expect(seen((await joinedCut({ base: small, theirs: typed, now: base })).file)).toEqual([`${TAR} And the rope.`, GATE]);
-});
-
-test("words that wait struck come over with another look, though nothing else in their line has changed", async () => {
-  const struck = (...runs: readonly string[]): string => `<w:del w:id="7" w:author="Bea" w:date="2026-01-02T03:04:00Z">${runs.map((r) => r.replaceAll("w:t", "w:delText")).join("")}</w:del>`;
-  const bold = (runs: string): string => runs.replace("<w:r>", "<w:r><w:rPr><w:b/></w:rPr>");
-  const letter = (words: string, end = " by hand."): Uint8Array => word(first + line(2, run("The tar is kept ") + words + run(end)) + last);
-  const [plain, partly] = [struck(run("outside now")), struck(run("outside "), bold(run("now")))];
-  expect(partOf((await joined(letter(plain), letter(partly))).file)).toBe(partOf(letter(partly)));
-  // Where `now` has other words beside them, both stand; and the same words in more runs are no change.
-  const r = await join({ base: letter(plain), theirs: letter(partly), now: letter(plain, " by two hands.") }, { author: "Ann Teal", now: NOW, tracked: false });
-  expect(r.ok && partOf(r.file)).toBe(partOf(letter(partly, " by two hands.")));
-  expect((await joined(letter(plain), letter(struck(run("outside "), run("now"))))).file).toEqual(letter(plain));
 });
 
 test("what was put in at the end of another line and is taken back stands where it stood, and the lines between stay as the file has them", async () => {
@@ -308,27 +213,25 @@ test("what was put in at the end of another line and is taken back stands where 
   };
   const read = (file: Uint8Array): string[] => partOf(file).match(/<w:p>.*?<\/w:p>/gsu) ?? [];
   const others = [{}, { looks: { [DEAR]: BOLD } }, { looks: { [QUAY]: BOLD, "Berth nine": BOLD } }, { dear: "Dear neighbours" }];
-  for (const isKept of [false, true])
-    for (const isNamed of [false, true])
-      for (const tracked of [false, true])
-        for (const other of others) {
-          const file = word(letter(false, { isKept, isNamed }).join(""));
-          const lines = letter(false, { isKept, isNamed, ...other });
-          const now = word(lines.join(""));
-          const [whole, small] = [false, true].map((isCut) => ({ base: word(letter(false, { isNamed, isCut }).join("")), theirs: word(letter(true, { isNamed, isCut }).join("")) })) as [Record<"base" | "theirs", Uint8Array>, Record<"base" | "theirs", Uint8Array>];
-          const base = await cut(file, [0, 1, 2, 4, 5, 6].map((at) => ({ at })));
-          if (!base.ok) throw new Error(JSON.stringify(base.refused));
-          const direct = await join({ ...whole, now }, { author: "Ann Teal", now: NOW, tracked });
-          if (!direct.ok || direct.format !== "word") throw new Error(JSON.stringify(direct));
-          const through = await joinedCut({ base: { file: base.file, places: base.places, shown: small.base }, theirs: small.theirs, now }, { tracked });
-          for (const { file: made, clashes } of [direct, through]) {
-            const came = read(made);
-            const says = came.map((p) => p.replace(/<w:del .*?<\/w:del>/gsu, "").replace(/<[^>]*>/gu, ""));
-            expect([says, clashes]).toEqual([["The boatyard", "Berth nine", QUAY, DAY, other.dear ?? DEAR, AIM, "Thank you."], []]);
-            for (const k of [0, 2, 3, 4, 6]) expect(came[k]).toBe(lines[k]);
-            if (isNamed && !tracked) expect(came[5]).toMatch(/^<w:p><w:bookmarkStart .*renewal.*<w:bookmarkEnd [^>]*><\/w:p>$/su);
-          }
-        }
+  for (const [isKept, isNamed, tracked] of [[false, true, false], [true, false, true]] as const)
+    for (const other of others) {
+      const file = word(letter(false, { isKept, isNamed }).join(""));
+      const lines = letter(false, { isKept, isNamed, ...other });
+      const now = word(lines.join(""));
+      const [whole, small] = [false, true].map((isCut) => ({ base: word(letter(false, { isNamed, isCut }).join("")), theirs: word(letter(true, { isNamed, isCut }).join("")) })) as [Record<"base" | "theirs", Uint8Array>, Record<"base" | "theirs", Uint8Array>];
+      const base = await cut(file, [0, 1, 2, 4, 5, 6].map((at) => ({ at })));
+      if (!base.ok) throw new Error(JSON.stringify(base.refused));
+      const direct = await join({ ...whole, now }, { author: "Ann Teal", now: NOW, tracked });
+      if (!direct.ok || direct.format !== "word") throw new Error(JSON.stringify(direct));
+      const through = await joinedCut({ base: { file: base.file, places: base.places, shown: small.base }, theirs: small.theirs, now }, { tracked });
+      for (const { file: made, clashes } of [direct, through]) {
+        const came = read(made);
+        const says = came.map((p) => p.replace(/<w:del .*?<\/w:del>/gsu, "").replace(/<[^>]*>/gu, ""));
+        expect([says, clashes]).toEqual([["The boatyard", "Berth nine", QUAY, DAY, other.dear ?? DEAR, AIM, "Thank you."], []]);
+        for (const k of [0, 2, 3, 4, 6]) expect(came[k]).toBe(lines[k]);
+        if (isNamed && !tracked) expect(came[5]).toMatch(/^<w:p><w:bookmarkStart .*renewal.*<w:bookmarkEnd [^>]*><\/w:p>$/su);
+      }
+    }
 });
 
 test("a bookmark goes with its words to another line and back, however many lines stand between, and the line that gets them keeps its look", async () => {

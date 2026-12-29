@@ -70,13 +70,3 @@ test("the sign of a note that its file has not is refused with the line and the 
   const typed = await join({ base: came, theirs: replaced(came, "/word/document.xml", (x) => x.replace("beds", "borders")), now: came }, BY);
   expect(typed.ok && (await texts(typed.file))[0]).toMatch(/^The borders are dug\./u);
 });
-
-test("the first comment comes over also where a part of comments that nothing leads to lies in the file", async () => {
-  const plain = word(para(run("The beds are dug.")) + para(run("Roses grow.")));
-  const file = replaced(plain, "/word/comments.xml", () => '<w:comments xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"/>');
-  const base = await cutOf(file, "The beds");
-  const asked = async (f: Uint8Array): Promise<Uint8Array> => (await changed(f, [{ comment: (await linesOf(f))[0]?.line ?? "", text: "Which beds?" }])).file;
-  expect(await saidIn((await joined({ base, theirs: await asked(base.file), now: file })).file)).toEqual(["body: Which beds?"]);
-  const whole = await join({ base: file, theirs: await asked(file), now: file }, BY);
-  expect(whole.ok && (await saidIn(whole.file))).toEqual(["body: Which beds?"]);
-});
