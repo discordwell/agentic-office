@@ -55,6 +55,12 @@ test("rows put in under a list's heading and under its last row at once are all 
   ]);
 });
 
+test("a row put in right under a section's heading is in the section's total", async () => {
+  const costs = book([{ name: "Costs", rows: [["Unit", "Fee"], ["Wages"], ["Perch", 10], ["Tench", 20], ["Wages in all", { f: "SUM(B3:B4)", v: 30 }], [], ["Meals"], ["Bleak", 4], ["Chub", 5], ["Meals in all", { f: "SUM(B8:B9)", v: 9 }], ["All", { f: "B5+B10", v: 39 }]] }]);
+  const r = await changed(costs, [{ after: "Costs!2:2", rows: [["Roach", 30]] }, { after: "Costs!7:7", rows: [["Dace", 6]] }]);
+  expect(told(r).filter((c) => /!B(?:6|12|13)$/u.test(String((c as unknown[])[1]))).map((c) => (c as unknown[])[3])).toEqual(["B6: =SUM(B3:B5) → 60", "B12: =SUM(B9:B11) → 15", "B13: =B6+B12 → 75"]);
+});
+
 test("a value by address changes its cell and what is worked out from it, on other sheets too, and no other part", async () => {
   const r = await changed(hires, [{ cell: "Hires!C3", value: 40 }]);
   expect(told(r)).toEqual([

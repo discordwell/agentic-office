@@ -1,7 +1,9 @@
 // What an insert finds in the base: the detected region or Excel table whose data rows it lands in, and whether it
 // lands right after the last of them, or right under its header at the first, where rule 6 grows every span of exactly
-// those rows, and at their end each of its header and them, a table with no totals row among them (parts/tables.ts). Rows inserted right above a row that totals the rows above it, a section's subtotal
-// inside a region as much as the region's own total row, join those rows: rule 6 grows every span of exactly them.
+// those rows, and at their end each of its header and them, a table with no totals row among them (parts/tables.ts).
+// Rows inserted right above a row that totals the rows above it, a section's subtotal inside a region as much as the
+// region's own total row, join those rows, and so do rows right under a section's heading: rule 6 grows every span of
+// exactly them.
 // Rule 6 runs only on a table, on a region of high confidence and on one the insert's sender names; for any other the
 // receipt notes range_not_widened with the call that widens each formula.
 // A row put in is one of the whole sheet, and goes into the lists its cells are of: of several side by side, those whose
@@ -9,8 +11,8 @@
 // under. The others get no formula and no look of theirs, and nothing that spans them grows.
 import type { SheetReceiptNote } from "@agentic-office/contracts";
 import type { DraftRev, InsertLines } from "@agentic-office/types";
-import { isCounted, listsIn, narrowed, regionsOf } from "../regions/index.ts";
-import type { Region, SheetModel, WorkbookModel } from "../sml/index.ts";
+import { isCounted, isFilled, listsIn, narrowed, regionsOf } from "../regions/index.ts";
+import type { CellModel, Region, SheetModel, WorkbookModel } from "../sml/index.ts";
 import type { Grow } from "./span.ts";
 import type { Widened } from "./types.ts";
 
@@ -91,19 +93,35 @@ export function joined(r: Region, ins: InsertLines): boolean {
   return ins.before > top && ins.before <= r.data.last + 1;
 }
 
-/**
- * The rows first..row-1 when row `row` totals them: a formula cell of it reads a range of its own column, on its own
- * sheet, that ends right above it and starts higher; one in the columns of `beside` is another list's.
- */
+/** The rows a formula cell totals: it reads a range of its own column, on its own sheet, that ends right above it and starts higher. */
+function totalled(sheet: SheetModel, c: CellModel | undefined): Grow | null {
+  if (c?.formula == null || c.role !== "own") return null;
+  for (const r of c.formula.refs) {
+    if (r.kind !== "range" || (r.sheet !== null && r.sheet !== sheet.key)) continue;
+    const a = r.range;
+    if (a.left === c.at.col && a.right === c.at.col && a.bottom === c.at.row - 1 && a.top < a.bottom)
+      return { first: a.top, last: a.bottom };
+  }
+  return null;
+}
+
+/** The rows first..row-1 when row `row` totals them; a total in the columns of `beside` is another list's. */
 export function totalAbove(sheet: SheetModel, row: number, beside: readonly Beside[] = []): Grow | null {
   for (const c of sheet.cells.row(row)) {
-    const f = c.formula;
-    if (f == null || c.role !== "own" || isIn(beside, c.at.col)) continue;
-    for (const r of f.refs) {
-      if (r.kind !== "range" || (r.sheet !== null && r.sheet !== sheet.key)) continue;
-      const a = r.range;
-      if (a.left === c.at.col && a.right === c.at.col && a.bottom === row - 1 && a.top < a.bottom)
-        return { first: a.top, last: a.bottom };
+    const rows = isIn(beside, c.at.col) ? null : totalled(sheet, c);
+    if (rows !== null) return rows;
+  }
+  return null;
+}
+
+/** The rows row..last when they are a section's right under its heading, a row with nothing over their figures, and the row below totals them. */
+function totalUnder(sheet: SheetModel, row: number, beside: readonly Beside[]): Grow | null {
+  if (!sheet.cells.row(row - 1).some(isFilled)) return null;
+  for (const { at } of sheet.cells.row(row)) {
+    if (isIn(beside, at.col) || isFilled(sheet.cells.get(row - 1, at.col))) continue;
+    for (let n = row + 1; isFilled(sheet.cells.get(n, at.col)); n++) {
+      const rows = totalled(sheet, sheet.cells.get(n, at.col));
+      if (rows?.first === row) return rows;
     }
   }
   return null;
@@ -132,7 +150,7 @@ export function landingOf(
   const header = end && headerRow === first - 1 ? { header: headerRow } : {};
   const only = beside.length === 0 ? {} : { cols: [region.range.left, region.range.right] as const };
   const data = end || topOf(region, ins) ? { first, last, ...header, ...only } : null;
-  const above = ins.axis === "rows" ? totalAbove(sheet, ins.before, beside) : null;
+  const above = ins.axis === "rows" ? (totalAbove(sheet, ins.before, beside) ?? totalUnder(sheet, ins.before, beside)) : null;
   const total = above === null ? null : { ...above, ...only };
   // A total of the very rows the region holds, with the region's header over them.
   const span = total === null || (total.first === data?.first && total.last === data.last) ? data : total;
