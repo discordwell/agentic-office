@@ -13,8 +13,7 @@ import {
   type Elsewhere,
 } from "@agentic-office/service/ao/xlsx";
 import type { Paths } from "@agentic-office/host/state";
-import { putText } from "../laid.ts";
-import { nowText } from "./folder.ts";
+import { nowText, putRead } from "./folder.ts";
 import { bookRead, sheetPath, type WorkbookLayout } from "@agentic-office/service/folder/xlsx";
 
 interface Moved extends Elsewhere {
@@ -46,7 +45,7 @@ export function linesPut(p: Paths, now: WorkbookLayout, changed: readonly string
     // A file the moved lines ended is as it was before them.
     for (const m of moved) if (m.from !== m.place) append(linesOf(m.from));
     for (const m of moved) if (m.from !== m.place) put(m, linesOf);
-    for (const [path, lines] of texts) putText(p.folder, path, `${lines.join("\n")}\n`);
+    for (const [path, lines] of texts) putRead(p, path, `${lines.join("\n")}\n`);
   }
   return [...setUp, ...lettered, ...said(moved.filter((m) => m.from !== m.place)), ...read.flatMap((r) => r.notes)];
 }
@@ -69,7 +68,7 @@ function setUpsPut(p: Paths, now: WorkbookLayout): string[] {
   const { lines, put } = setUpPut(typed, (name) => laid.has(name) || nowText(p, sheetPath(name)) !== null);
   if (put.length === 0) return [];
   append(lines);
-  putText(p.folder, "book.md", `${lines.join("\n")}\n`);
+  putRead(p, "book.md", `${lines.join("\n")}\n`);
   const places = Map.groupBy(put, (x) => x.sheet);
   return [...places].map(
     ([sheet, of]) => `Read on the line of ${sheet} in book.md, where how it shows and prints goes: ${of.map((x) => `line ${x.line} (${x.typed})`).join("; ")}`,

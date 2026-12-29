@@ -9,7 +9,7 @@ import type { VersionId } from "@agentic-office/types";
 import { z } from "zod";
 import { withoutSigns, withSigns } from "@agentic-office/service/ao/xlsx";
 import { DiskVersionDoor } from "@agentic-office/host/door";
-import { changedFiles, textIn, writeFiles } from "../laid.ts";
+import { changedFiles, putText, textIn, writeFiles } from "../laid.ts";
 import { readJson, writeJson, type HostRecord, type Paths } from "@agentic-office/host/state";
 import { isEditable, layoutOf, modelOf, type WorkbookLayout } from "@agentic-office/service/folder/xlsx";
 
@@ -86,6 +86,9 @@ const read = (path: string, text: string | null): string | null => (text === nul
 
 /** A file as the agent left it, each sign as the character it stands for, or null when it is gone. */
 export const nowText = (p: Paths, path: string): string | null => read(path, textIn(p.folder, path));
+
+/** Puts a text nowText read, with lines of it made anew, in the folder: each character stands there as its sign again. */
+export const putRead = (p: Paths, path: string, text: string): void => putText(p.folder, path, withSigns(text));
 
 /** A file as the folder was laid out, read alike; null for one it did not hold. */
 export const laidText = (base: XlsxBase, path: string): string | null => read(path, base.files[path] ?? null);

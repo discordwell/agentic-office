@@ -5,8 +5,8 @@
 // read one text.
 import { parseSheet, withCells, withRows, withRowsPutIn } from "@agentic-office/service/ao/xlsx";
 import type { Paths } from "@agentic-office/host/state";
-import { putText } from "../laid.ts";
 import type { WorkbookLayout } from "@agentic-office/service/folder/xlsx";
+import { putRead } from "./folder.ts";
 
 /** The lines typed outside `path` that may name a row of its sheet by its new number: looks, charts and other sheets' formulas. */
 function typedElsewhere(path: string, now: WorkbookLayout, seen: ReadonlyMap<string, string | null>): string[] {
@@ -29,7 +29,7 @@ export function rowsPut(p: Paths, now: WorkbookLayout, seen: Map<string, string 
     const cells = withCells(rows?.text ?? held, base, base?.name ?? name);
     const put = cells ?? rows ?? by;
     if (put === null) return [];
-    putText(p.folder, path, put.text);
+    putRead(p, path, put.text);
     seen.set(path, put.text);
     return [...(by?.notes ?? []), ...(rows?.notes ?? []), ...(cells?.notes ?? [])];
   });

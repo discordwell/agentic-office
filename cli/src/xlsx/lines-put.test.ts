@@ -49,3 +49,11 @@ test("words over a formula lose the arrow left at their end, and a value typed a
   expect([r.held("A2"), r.held("A3"), r.result("A3"), r.held("A4")]).toEqual(["Pots this week", "=B1*2", 60, "Turn over →"]);
   expect(r.rows()).toEqual(expect.arrayContaining(["A4: 'Turn over →", "A3: =B1*2 → 60"]));
 });
+
+test("a cell whose own text holds ↵ or ⍽ keeps it where another line of its sheet is read as cells or as a look", async () => {
+  const file = made({ Sheet1: [["Press ↵ to land", "a ⍽ sign", "bar\u00a0x"]] });
+  for (const line of ["A6: Salt &amp; sun", "A6: x | y", "A6:B6: bold"]) {
+    const r = await saved(file, { "sheets/Sheet1.md": (l) => [...l, line] });
+    expect([r.exit, r.held("A1"), r.held("B1"), r.held("C1")]).toEqual([0, "Press ↵ to land", "a ⍽ sign", "bar\u00a0x"]);
+  }
+});

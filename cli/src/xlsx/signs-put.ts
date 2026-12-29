@@ -2,8 +2,8 @@
 // it. A line with a cell typed after a leading ' keeps its signs.
 import type { Paths } from "@agentic-office/host/state";
 import { signsRead, signsSaid, type SignForm } from "@agentic-office/service/ao";
-import { putText } from "../laid.ts";
 import type { WorkbookLayout } from "@agentic-office/service/folder/xlsx";
+import { putRead } from "./folder.ts";
 
 const FORM: SignForm = {
   lineBreak: "\\n",
@@ -23,7 +23,7 @@ export function signsPut(p: Paths, now: WorkbookLayout, seen: Map<string, string
     const { lines, read } = signsRead(text.split("\n"), (l) => !laid.has(l) && !KEPT.test(l), held, FORM);
     if (read.length === 0) return [];
     const put = lines.join("\n");
-    putText(p.folder, path, put);
+    putRead(p, path, put);
     seen.set(path, put);
     return [`${path} line ${read[0]?.line ?? 1}: ${signsSaid(read)}`];
   });
