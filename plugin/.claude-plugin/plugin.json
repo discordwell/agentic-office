@@ -1,6 +1,6 @@
 {
   "name": "office",
-  "version": "0.1.60",
+  "version": "0.1.61",
   "description": "Word files, workbooks, decks and PDFs, written any way: shows each as its reader sees it, names what is cut off or past its page or slide before the work ends, and lays one out as a folder of plain text for many exact edits, tracked changes and forms.",
   "author": { "name": "discordwell" },
   "homepage": "https://github.com/discordwell/agentic-office",
