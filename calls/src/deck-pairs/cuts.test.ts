@@ -30,15 +30,17 @@ const CASES: readonly (readonly [says: string, base: readonly string[], one: rea
   ["Backspace, and a word of the second line", BASE, [`${SWEPT} ${KEPT}`, SHUT], [SWEPT, KEPT.replace("outside", "indoors"), SHUT], [`${SWEPT} ${KEPT.replace("outside", "indoors")}`, SHUT]],
 ];
 
-test.each(CASES)("%s", async (_says, base, one, other, reads) => {
-  // Whichever of the two is there already.
-  for (const [theirs, now] of [[one, other], [other, one]] as const) {
-    const r = await joined(file(...base), file(...theirs), file(...now));
-    expect([await words(r.file), r.clashes]).toEqual([reads, []]);
-    const back = await joined(r.file, file(...now), r.file);
-    const left = await compare(file(...now), back.file);
-    expect(left.ok && left.changes).toEqual([]);
-    expect((await joined(file(...base), file(...theirs), r.file)).changes).toEqual([]);
+test("a line cut in two, or made one with the next, takes the word that the other hand wrote in either half, and is taken back whole", async () => {
+  for (const [says, base, one, other, reads] of CASES) {
+    // Whichever of the two is there already.
+    for (const [theirs, now] of [[one, other], [other, one]] as const) {
+      const r = await joined(file(...base), file(...theirs), file(...now));
+      expect([says, await words(r.file), r.clashes]).toEqual([says, reads, []]);
+      const back = await joined(r.file, file(...now), r.file);
+      const left = await compare(file(...now), back.file);
+      expect([says, left.ok && left.changes]).toEqual([says, []]);
+      expect((await joined(file(...base), file(...theirs), r.file)).changes).toEqual([]);
+    }
   }
 });
 
@@ -84,12 +86,14 @@ const HARD: readonly (readonly [says: string, theirs: readonly string[], now: re
   ["a line cut and moved, and a word of it by the other", [KEPT, SHUT, HEAD, TAIL], [SWEPT.replace("door", "stove"), KEPT, SHUT], "now", [KEPT, SHUT, HEAD, TAIL.replace("door", "stove")], 0],
   ["a word typed after Enter, and a word near it by the other", [SWEPT.replace("needles", "sails"), KEPT, SHUT], [HEAD, `Now ${TAIL}`, KEPT, SHUT], "theirs", [HEAD, `Now ${TAIL.replace("needles", "sails")}`, KEPT, SHUT], 0],
 ];
-test.each(HARD)("%s", async (_says, theirs, now, prefer, reads, clashes) => {
-  const r = await joined(file(...BASE), file(...theirs), file(...now), { prefer });
-  expect([await words(r.file), r.clashes.length]).toEqual([reads, clashes]);
-  if (clashes === 1) expect(r.clashes[0]?.now?.split("\n")).toHaveLength(2);
-  expect((await joined(file(...BASE), file(...theirs), r.file, { prefer })).changes).toEqual([]);
-  expect((await joined(r.file, file(...now), r.file)).differs).toEqual([]);
+test("a line that one hand cut and the other took out, moved or cut elsewhere stands by the side asked for, with a clash only where one must give way", async () => {
+  for (const [says, theirs, now, prefer, reads, clashes] of HARD) {
+    const r = await joined(file(...BASE), file(...theirs), file(...now), { prefer });
+    expect([says, await words(r.file), r.clashes.length]).toEqual([says, reads, clashes]);
+    if (clashes === 1) expect(r.clashes[0]?.now?.split("\n")).toHaveLength(2);
+    expect((await joined(file(...BASE), file(...theirs), r.file, { prefer })).changes).toEqual([]);
+    expect((await joined(r.file, file(...now), r.file)).differs).toEqual([]);
+  }
 });
 
 test("of lines that read alike each keeps its own cut, and one that went does not take the other along at a second join", async () => {

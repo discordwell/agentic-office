@@ -2,7 +2,7 @@
 // conversion past its deadline is, and a file PDFium cannot load is load_failed (RenderRefusalCode).
 import type { PdfEngine } from "@agentic-office/contracts";
 import type { OfficeConverter } from "@agentic-office/contracts/render";
-import { describe, expect, test } from "vitest";
+import { expect, test } from "vitest";
 import { buildPdf } from "../core/pdf/objects/testing/build.ts";
 import { renderPages } from "./index.ts";
 
@@ -21,11 +21,8 @@ const answering = (refused: "deadline" | "malformed"): PdfEngine => ({
   open: () => Promise.resolve({ refused }),
 });
 
-describe("renderPages when PDFium does not open the PDF", () => {
-  test.each([
-    ["deadline", "deadline"],
-    ["malformed", "load_failed"],
-  ] as const)("PDFium's %s answer is refused as %s", async (refused, code) => {
+test("a PDF that PDFium does not open is refused by why: past its time, or not to be read", async () => {
+  for (const [refused, code] of [["deadline", "deadline"], ["malformed", "load_failed"]] as const) {
     const drawn = await renderPages(
       { bytes: PDF, name: "slow.pdf" },
       { pages: [1], longSidePx: 100 },
@@ -33,5 +30,5 @@ describe("renderPages when PDFium does not open the PDF", () => {
       60_000,
     );
     expect(drawn).toMatchObject({ ok: false, refusal: { code } });
-  });
+  }
 });

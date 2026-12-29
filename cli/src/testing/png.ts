@@ -43,28 +43,6 @@ export function framedSquarePng(size: number, from: number, to: number): Uint8Ar
   ]);
 }
 
-/**
- * A see-through image `w` × `h` pixels, dark from row `from` down, and dark from row 0 in the columns from `logo` on:
- * a band at a picture's foot, with a mark at its right that reaches its top. 8-bit RGBA.
- */
-export function bandPng(w: number, h: number, from: number, logo: number): Uint8Array {
-  const ihdr = Buffer.alloc(13);
-  ihdr.writeUInt32BE(w, 0);
-  ihdr.writeUInt32BE(h, 4);
-  ihdr.set([8, 6, 0, 0, 0], 8);
-  const row = w * 4 + 1;
-  const raw = Buffer.alloc(h * row, 0);
-  for (let y = 0; y < h; y++)
-    for (let x = 0; x < w; x++)
-      if (y >= from || x >= logo) raw.set([31, 78, 121, 255], y * row + 1 + x * 4);
-  return Buffer.concat([
-    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
-    chunk("IHDR", ihdr),
-    chunk("IDAT", deflateSync(raw)),
-    chunk("IEND", new Uint8Array(0)),
-  ]);
-}
-
 const range = (from: number, to: number, step: number): number[] =>
   Array.from({ length: Math.max(0, Math.ceil((to - from) / step)) }, (_, k) => from + k * step);
 

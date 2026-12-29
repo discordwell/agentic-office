@@ -2,7 +2,7 @@
 // placeholder, filling a square region at least 3 in on a side, in the theme's accent1 with one in accent2, the
 // colour a deck marks what to notice in. Expected values are the rule's: the placeholders' boxes and the layout's own
 // shapes as the deck reads them.
-import { describe, expect, it } from "vitest";
+import { expect, it } from "vitest";
 import type { Box } from "@agentic-office/types";
 import { DEFAULT_LIMITS, openPackage } from "../opc/index.ts";
 import { readDeck } from "../pml/index.ts";
@@ -12,10 +12,8 @@ import { pptxStarter } from "./pptx.ts";
 const IN = 914_400;
 const right = (b: Box): number => b.x + b.w;
 
-describe("a new deck's cover", () => {
-  it.each(DECK_THEMES)(
-    "in the %s theme carries a graphic right of its words, in accent1 with one shape in accent2",
-    (theme) => {
+it("a new deck's cover carries a graphic right of its words, in accent1 with one shape in accent2, in every theme", () => {
+    for (const theme of DECK_THEMES) {
       const opened = openPackage(pptxStarter(theme), DEFAULT_LIMITS, ["presentation"]);
       if (!opened.ok) throw new Error(opened.refusal.reason);
       const read = readDeck(opened.doc);
@@ -37,6 +35,5 @@ describe("a new deck's cover", () => {
         marked: slots.filter((s) => s === "accent2").length,
         rest: new Set(slots.filter((s) => s !== "accent2")),
       }).toEqual({ words: 3, wide: true, tall: true, marked: 1, rest: new Set(["accent1"]) });
-    },
-  );
+    }
 });

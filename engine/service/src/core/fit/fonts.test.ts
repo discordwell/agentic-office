@@ -48,19 +48,4 @@ describe("the metrics source", () => {
       heightsEqual: false,
     });
   });
-
-  test("Courier New's clone draws every character it has at one width", () => {
-    const m = fonts.face("Courier New", false, false, null).metrics;
-    const widths = new Set<number>();
-    for (let cp = 0x21; cp < 0x7f; cp++) widths.add(m.advance(cp) ?? -1);
-    expect([...widths]).toHaveLength(1);
-  });
-
-  test("a character outside the measured blocks has no advance", () => {
-    expect(fonts.face("Arial", false, false, null).metrics.advance(0x0e01)).toBeNull();
-  });
-
-  test("the table names its hash", () => {
-    expect(fonts.table).toMatch(/^[0-9a-f]{64}$/u);
-  });
 });

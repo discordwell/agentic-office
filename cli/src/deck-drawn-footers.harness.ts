@@ -14,7 +14,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, expect, it } from "vitest";
 import { pdfiumEngine } from "@agentic-office/runtime/pdf";
 import { sofficeOf } from "@agentic-office/host/soffice";
 import { runAo } from "./cli.ts";
@@ -119,18 +119,11 @@ function expectFooters(lines: Map<string, Line>): void {
   expect(Math.abs((number?.x1 ?? 0) - NUMBER_RIGHT)).toBeLessThan(2);
 }
 
-describe("LibreOffice draws a deck's footers as PowerPoint does in ao's drawings", () => {
-  it("ao look: the date, footer and number in the theme's face, at the master's sizes and places", async () => {
-    const file = written("Deck.pptx", footerDeck());
-    const pdfs = await drawnBy("look", file);
+it("ao look draws the date, footer and number of a slide in the theme's face, at the master's sizes and places, all slides or one", async () => {
+  const file = written("Deck.pptx", footerDeck());
+  for (const more of [[], ["--pages", "1"]]) {
+    const pdfs = await drawnBy("look", file, ...more);
     expect(pdfs.length).toBe(1);
     for (const pdf of pdfs) expectFooters(await linesOf(pdf));
-  }, 120_000);
-
-  it("ao look --pages: the same", async () => {
-    const file = written("Deck.pptx", footerDeck());
-    const pdfs = await drawnBy("look", file, "--pages", "1");
-    expect(pdfs.length).toBe(1);
-    for (const pdf of pdfs) expectFooters(await linesOf(pdf));
-  }, 120_000);
-});
+  }
+}, 120_000);

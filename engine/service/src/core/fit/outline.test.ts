@@ -29,18 +29,15 @@ describe("what a shape fills", () => {
     expect(has(drawn(preset("rect"), ' rot="2700000"'), [2, 1], [-0.1, -1.1], [0.9, -0.1])).toEqual([true, false, true]);
   });
 
-  test.each([
-    ["ellipse", "", [true, false, false, false]],
-    ["triangle", "", [true, false, true, false]],
-    ["donut", "", [false, false, false, false]],
-    ["rtTriangle", "", [true, true, true, false]],
-    ["pie", '<a:gd name="adj1" fmla="val 0"/><a:gd name="adj2" fmla="val 10800000"/>', [true, false, false, false]],
-  ])("a preset %s by its definition", (name, av, holds) => {
+  test("a preset by its definition, which its adjusts move", () => {
     // Just under the middle, then near the corners: top left, bottom left, top right.
-    expect(has(drawn(preset(name, av)), [2, 1.05], [0.1, 0.1], [0.12, 1.95], [3.9, 0.1])).toEqual(holds);
-  });
-
-  test("a preset's adjusts move its outline", () => {
+    for (const [name, av, holds] of [
+      ["ellipse", "", [true, false, false, false]],
+      ["triangle", "", [true, false, true, false]],
+      ["donut", "", [false, false, false, false]],
+      ["rtTriangle", "", [true, true, true, false]],
+      ["pie", '<a:gd name="adj1" fmla="val 0"/><a:gd name="adj2" fmla="val 10800000"/>', [true, false, false, false]],
+    ] as const) expect([name, has(drawn(preset(name, av)), [2, 1.05], [0.1, 0.1], [0.12, 1.95], [3.9, 0.1])]).toEqual([name, holds]);
     const [blunt, sharp] = [10_000, 90_000].map((v) => drawn(preset("homePlate", `<a:gd name="adj" fmla="val ${v}"/>`)));
     expect([has(blunt ?? null, [3.6, 0.1]), has(sharp ?? null, [3.6, 0.1])]).toEqual([[true], [false]]);
   });
@@ -65,31 +62,24 @@ describe("what a shape fills", () => {
   });
 });
 
-describe("where two shapes meet", () => {
-  const triangle = (corner: string): Drawn | null => drawn(preset("rtTriangle"), corner);
-  const whole = at(1, 1, 4, 2);
+const triangle = (corner: string): Drawn | null => drawn(preset("rtTriangle"), corner);
+const whole = at(1, 1, 4, 2);
 
-  test("two halves of a box do not, and one laid over the other does", () => {
-    expect(drawnTogether(triangle(""), triangle(' rot="10800000"'), whole, 45_720)).toEqual([]);
-    expect(drawnTogether(triangle(""), triangle(' flipH="1"'), whole, 45_720).length).toBeGreaterThan(0);
-  });
-
-  test("a shape meets words in a corner it does not fill by none, and in its middle by the part it covers", () => {
-    const disc = drawn(preset("ellipse"));
-    expect(disc === null ? null : boundsIn(disc, at(1, 1, 0.5, 0.2))).toBeNull();
-    const part = disc === null ? null : boundsIn(disc, at(0, 1.8, 2, 0.4));
-    expect({ x: (part?.x ?? 0) / emu(1), h: (part?.h ?? 0) / emu(1) }).toEqual({ x: expect.closeTo(1, 1), h: expect.closeTo(0.4, 2) });
-  });
-
-  test("words that run past a shape's outline are met there too", () => {
-    // They start where the triangle's text area does, at x 2 y 2, and run 3 in on one line, past its side at x 4.1.
-    const over = (words: string): number => {
-      const { deck, slide } = oneSlide(
-        box({ id: 2, at: [emu(1), emu(1), emu(4), emu(2)], geom: preset("triangle"), spPr: FILL, shape: true, bodyPr: `${NO_INSETS} wrap="none"`, paras: para([[words, 'sz="2000"', latin("Arial")]]) }) +
-          box({ id: 3, at: [emu(4.4), emu(2), emu(1), emu(0.3)], spPr: FILL, shape: true, paras: "<a:p/>" }),
-      );
-      return fitSlide(deck, slide, packMetrics()).overlaps.length;
-    };
-    expect([over("Shoals of the outer bank"), over("")]).toEqual([1, 0]);
-  });
+test("two shapes meet where both draw, and words where a shape draws under them, past its outline too", () => {
+  expect(drawnTogether(triangle(""), triangle(' rot="10800000"'), whole, 45_720)).toEqual([]);
+  expect(drawnTogether(triangle(""), triangle(' flipH="1"'), whole, 45_720).length).toBeGreaterThan(0);
+  const disc = drawn(preset("ellipse"));
+  expect(disc === null ? null : boundsIn(disc, at(1, 1, 0.5, 0.2))).toBeNull();
+  const part = disc === null ? null : boundsIn(disc, at(0, 1.8, 2, 0.4));
+  expect({ x: (part?.x ?? 0) / emu(1), h: (part?.h ?? 0) / emu(1) }).toEqual({ x: expect.closeTo(1, 1), h: expect.closeTo(0.4, 2) });
+  // They start where the triangle's text area does, at x 2 y 2, and run 3 in on one line, past its side at x 4.1.
+  const over = (words: string): number => {
+    const { deck, slide } = oneSlide(
+      box({ id: 2, at: [emu(1), emu(1), emu(4), emu(2)], geom: preset("triangle"), spPr: FILL, shape: true, bodyPr: `${NO_INSETS} wrap="none"`, paras: para([[words, 'sz="2000"', latin("Arial")]]) }) +
+        box({ id: 3, at: [emu(4.4), emu(2), emu(1), emu(0.3)], spPr: FILL, shape: true, paras: "<a:p/>" }),
+    );
+    return fitSlide(deck, slide, packMetrics()).overlaps.length;
+  };
+  expect([over("Shoals of the outer bank"), over("")]).toEqual([1, 0]);
 });
+

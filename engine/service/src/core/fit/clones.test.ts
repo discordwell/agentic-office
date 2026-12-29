@@ -53,20 +53,14 @@ const lines = (text: string, face: string, widthPt: number, bold = false): reado
   laid(text, face, widthPt, bold).lines;
 
 describe("a face the server lacks, measured with its metric clone", () => {
-  test("Segoe UI Light keeps on one line what PowerPoint draws on one", () => {
+  test("Segoe UI Light, its Semilight and Georgia's digits break where PowerPoint breaks them", () => {
     const column = drawnPt(WORDS, LIGHT, 20) * 1.02;
     expect(lines(WORDS, "Segoe UI Light", column)).toEqual([1]);
-  });
-
-  test("Segoe UI Semilight, and its bold, which PowerPoint draws at the Semilight's widths", () => {
-    const column = drawnPt(WORDS, SEMILIGHT, 20) * 1.025;
+    const semilight = drawnPt(WORDS, SEMILIGHT, 20) * 1.025;
     expect([
-      lines(WORDS, "Segoe UI Semilight", column),
-      lines(WORDS, "Segoe UI Semilight", column, true),
+      lines(WORDS, "Segoe UI Semilight", semilight),
+      lines(WORDS, "Segoe UI Semilight", semilight, true),
     ]).toEqual([[1], [1]]);
-  });
-
-  test("Georgia's wider digits take the second line PowerPoint gives them", () => {
     const digits = "0123456789";
     const both = 2 * ((GEORGIA_DIGITS.reduce((a, w) => a + w, 0) / 1000) * 20);
     // Short of both numbers by more than a space, so PowerPoint draws them on two lines.

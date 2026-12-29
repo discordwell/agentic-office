@@ -67,13 +67,6 @@ test("a change has one id whichever file is called the older, and equal changes 
   expect(back.changes.map((c) => [c.was, c.now])).toEqual(there.changes.map((c) => [c.now, c.was]));
 });
 
-test("what another program spells its own way is no change, and one hand's edit in its file is", async () => {
-  const theirs = anew(club, 3);
-  expect(told(await compared(club, theirs))).toEqual([]);
-  const edited = rewritten(theirs, "/ppt/slides/slide1.xml", (xml) => xml.replace("slip stays", "slip is").replace(" stays", " is"));
-  expect(told(await compared(club, edited))).toEqual(["text 1>1 • The slip stays free → • The slip is free"]);
-});
-
 const FADES = '<p:transition><p:fade/></p:transition>';
 test("a movement that a program lost is named in a note, and one that a hand took out is a change", async () => {
   const moving = deck(CLUB.map((s) => ({ ...s, after: FADES })));

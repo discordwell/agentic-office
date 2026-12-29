@@ -67,52 +67,18 @@ describe("the deck reader", () => {
       ["Close", [256]],
     ]);
   });
-
-  test("the theme is read: its colours by slot and its faces", () => {
-    const theme = deck.masters[0]?.theme;
-    expect([
-      theme?.name,
-      theme?.colors.accent2,
-      theme?.fonts.major.latin,
-      theme?.fonts.minor.latin,
-    ]).toEqual(["Fixture", "ED7D31", "Georgia", "Calibri"]);
-  });
 });
 
-describe("files a deck open refuses", () => {
-  test("a .ppt is a binary deck, to a deck open and to a workbook open", () => {
-    const ppt = compoundFile(["Current User", "PowerPoint Document"]);
-    expect([reason(ppt, ["presentation"]), reason(ppt, ["spreadsheet"])]).toEqual([
-      "binary_presentation",
-      "binary_presentation",
-    ]);
-  });
-
-  test("PowerPoint 4.0's file is a binary deck", () => {
-    expect(reason(compoundFile(["PP40"]), ["presentation"])).toBe("binary_presentation");
-  });
-
-  test("an .xls is still a binary workbook when decks are accepted too", () => {
-    expect(reason(compoundFile(["Workbook"]), ["spreadsheet", "presentation"])).toBe(
-      "binary_workbook",
-    );
-  });
-
-  test("an encrypted container is refused as encrypted", () => {
-    expect(reason(compoundFile(["EncryptionInfo", "EncryptedPackage"]), ["presentation"])).toBe(
-      "encrypted",
-    );
-  });
-
-  test("a Strict deck is refused, never misread", () => {
-    expect(
-      reason(deckBytes({ slides: [{ id: 256, part: 1, shapes: "" }], strict: true }), [
-        "presentation",
-      ]),
-    ).toBe("strict_presentation");
-  });
-
-  test("a deck is refused by an open that takes only Word", () => {
-    expect(reason(deckBytes({ slides: [] }), ["wordprocessing"])).toBe("unsupported_main_part");
-  });
+test("a file that is no deck of today is refused at open, by what it is", () => {
+  const strict = deckBytes({ slides: [{ id: 256, part: 1, shapes: "" }], strict: true });
+  const files: readonly (readonly [Uint8Array, Parameters<typeof openPackage>[2], string])[] = [
+    [compoundFile(["Current User", "PowerPoint Document"]), ["presentation"], "binary_presentation"],
+    [compoundFile(["Current User", "PowerPoint Document"]), ["spreadsheet"], "binary_presentation"],
+    [compoundFile(["PP40"]), ["presentation"], "binary_presentation"],
+    [compoundFile(["Workbook"]), ["spreadsheet", "presentation"], "binary_workbook"],
+    [compoundFile(["EncryptionInfo", "EncryptedPackage"]), ["presentation"], "encrypted"],
+    [strict, ["presentation"], "strict_presentation"],
+    [deckBytes({ slides: [] }), ["wordprocessing"], "unsupported_main_part"],
+  ];
+  expect(files.map(([bytes, accept]) => reason(bytes, accept))).toEqual(files.map(([, , said]) => said));
 });

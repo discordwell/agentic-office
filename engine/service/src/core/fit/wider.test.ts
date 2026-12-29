@@ -2,7 +2,7 @@
 // out, so text within its box fits. A substitute whose direction is not known keeps the approximate band: it may
 // overflow from 85% of the box.
 import type { Box, Emu } from "@agentic-office/types";
-import { describe, expect, test } from "vitest";
+import { expect, test } from "vitest";
 import { pieceAt } from "../pml/index.ts";
 import { box, latin, NO_INSETS, oneSlide, para } from "./fit.fixture.ts";
 import { layoutBody, packMetrics, SINGLE_LINE_EM } from "./index.ts";
@@ -21,11 +21,9 @@ function fitAt90(face: string, italic: boolean) {
   return [l.status, l.metrics];
 }
 
-describe("a face measured with a wider substitute", () => {
-  test("fits within its box, where a substitute of unknown direction may overflow", () => {
-    expect([fitAt90("Segoe UI Semilight", true), fitAt90("Verdana", false)]).toEqual([
-      ["fits", "approximate"],
-      ["may_overflow", "approximate"],
-    ]);
-  });
+test("fits within its box, where a substitute of unknown direction may overflow", () => {
+  expect([fitAt90("Segoe UI Semilight", true), fitAt90("Verdana", false)]).toEqual([
+    ["fits", "approximate"],
+    ["may_overflow", "approximate"],
+  ]);
 });

@@ -29,7 +29,7 @@ const prst = (name: string, adj?: number): string =>
   `<a:prstGeom prst="${name}"><a:avLst>${adj === undefined ? "" : `<a:gd name="adj" fmla="val ${adj}"/>`}</a:avLst></a:prstGeom>`;
 
 describe("a shape's text area", () => {
-  test("a rounded rectangle lays its text inside its corners", () => {
+  test("a rounded rectangle lays its text inside its corners, as round as they are written", () => {
     const inset = ((H * 16_667) / 100_000) * IN;
     // 23 characters: the whole box holds 24, the area inside the corners less than 23.
     expect((W - 2 * inset) / CHAR).toBeLessThan(23);
@@ -38,40 +38,27 @@ describe("a shape's text area", () => {
     const round = laid(prst("roundRect"), words);
     expect(round.lines).toEqual([2]);
     expect(Math.abs((round.covered?.y ?? 0) - inset)).toBeLessThanOrEqual(1);
-  });
-
-  test("a rounded rectangle's written corner sets its area", () => {
     const pill = ((H * 50_000) / 100_000) * IN;
     // 21 characters fit inside the default corners, not inside a pill's.
     expect((W - 2 * pill) / CHAR).toBeLessThan(21);
-    const words = "aaaaa bbbbb ccccc ddd";
-    expect(laid(prst("roundRect"), words).lines).toEqual([1]);
-    expect(laid(prst("roundRect", 50_000), words).lines).toEqual([2]);
+    const fewer = "aaaaa bbbbb ccccc ddd";
+    expect(laid(prst("roundRect"), fewer).lines).toEqual([1]);
+    expect(laid(prst("roundRect", 50_000), fewer).lines).toEqual([2]);
   });
 
-  test("an ellipse lays its text inside its curve", () => {
+  test("an ellipse, a diamond and a pentagon arrow lay their text inside their sides, and words past a diamond's middle half fit as long as its sides hold them", () => {
     expect((W - W * IN) / CHAR).toBeLessThan(17);
     const words = "aaaaa bbbbb ccccc";
     expect(laid(prst("rect"), words).lines).toEqual([1]);
     expect(laid(prst("ellipse"), words).lines).toEqual([2]);
-  });
-
-  test("a diamond lays its text in its middle half, and a flow chart's decision as it", () => {
     // 12 characters fit half the width.
-    const words = "aaaaa bbbbb ccccc";
     expect(laid(prst("diamond"), words).lines).toEqual([2]);
     expect(laid(prst("flowChartDecision"), words).lines).toEqual([2]);
     expect(laid(prst("diamond"), "aaaaa").covered?.y).toBe(H / 4);
-  });
-
-  test("a pentagon arrow lays its text up to the middle of its point, which its adjust sets", () => {
     // 24 characters fit the box, 21 the area with the point half as long as the arrow is high, 23 with a tenth.
-    const words = "aaaaa bbbbb ccccc ddddd";
-    expect(laid(prst("homePlate"), words).lines).toEqual([2]);
-    expect(laid(prst("homePlate", 10_000), words).lines).toEqual([1]);
-  });
-
-  test("words past a diamond's middle half fit as long as its sides hold them", () => {
+    const pointed = "aaaaa bbbbb ccccc ddddd";
+    expect(laid(prst("homePlate"), pointed).lines).toEqual([2]);
+    expect(laid(prst("homePlate", 10_000), pointed).lines).toEqual([1]);
     // The box is 7.2 lines high: four lines of five letters run past the half between, inside the sides, six past them.
     const four = laid(prst("diamond"), "aaaaa bbbbbbb ccccccc ddddd", true);
     expect([four.lines, four.needs < four.has, four.status]).toEqual([[4], true, "fits"]);

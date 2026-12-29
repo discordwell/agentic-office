@@ -1,7 +1,5 @@
 // A small deck for one test: its slides' pieces as the generator writes them, in one theme, with a title and text
 // boxes in one line each.
-import { readFileSync } from "node:fs";
-import { DEFAULT_LIMITS, openPackage, partXml } from "@agentic-office/service/core";
 import { box, writePptx, type GDeck, type GPiece, type GRun, type GSlide } from "@agentic-office/bench/generator/pptx";
 
 const THEME = {
@@ -47,11 +45,3 @@ export const boxOf = (name: string, y: number, text: string, look: Omit<GRun, "t
   box: box(1, y, 7, 0.6),
   body: { paras: [{ runs: [{ text, ...look }] }] },
 });
-
-/** A part of a deck's file, `/ppt/slides/slide2.xml`, as its XML; "" where it has none. */
-export function deckPart(file: string, name: string): string {
-  const opened = openPackage(new Uint8Array(readFileSync(file)), DEFAULT_LIMITS, ["presentation"]);
-  if (!opened.ok) throw new Error(opened.refusal.detail);
-  const read = partXml(opened.doc, name);
-  return read?.ok === true ? read.xml.text : "";
-}

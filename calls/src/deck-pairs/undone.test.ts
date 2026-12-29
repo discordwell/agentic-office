@@ -46,13 +46,15 @@ async function without(done: Uint8Array, only?: readonly string[]): Promise<Uint
 /** What a change says, but for the numbers of where it stands: lines before it may have come or gone. */
 const said = (cs: readonly DeckChange[]): string[] => cs.map((c) => `${c.kind} ${c.kind === "moved" ? "" : (c.what ?? "")} ${c.was} → ${c.now}`).sort();
 
-test.each(Object.entries(EDITS))("%s", async (_, edits) => {
-  const done = await change(file, edits, BY);
-  if (!done.ok || done.format !== "deck") throw new Error(JSON.stringify(done));
-  const all = await between(file, done.file);
-  expect(done.changes.map(({ edit: _edit, followed: _followed, ...c }) => c)).toEqual(all);
-  expect(all.length).toBeGreaterThan(0);
-  expect((await between(done.file, file)).map((c) => c.id).sort()).toEqual(all.map((c) => c.id).sort());
-  expect(await between(file, await without(done.file))).toEqual([]);
-  for (const c of all) expect(said(await between(file, await without(done.file, [c.id])))).toEqual(said(all.filter((x) => x !== c)));
+test("what a call changed is told alike by compare, and is taken back whole, or one change of it with the others as they are", async () => {
+  for (const [says, edits] of Object.entries(EDITS)) {
+    const done = await change(file, edits, BY);
+    if (!done.ok || done.format !== "deck") throw new Error(JSON.stringify(done));
+    const all = await between(file, done.file);
+    expect(done.changes.map(({ edit: _edit, followed: _followed, ...c }) => c)).toEqual(all);
+    expect(all.length, says).toBeGreaterThan(0);
+    expect((await between(done.file, file)).map((c) => c.id).sort()).toEqual(all.map((c) => c.id).sort());
+    expect([says, await between(file, await without(done.file))]).toEqual([says, []]);
+    for (const c of all) expect(said(await between(file, await without(done.file, [c.id])))).toEqual(said(all.filter((x) => x !== c)));
+  }
 });

@@ -43,70 +43,43 @@ function laid(
 
 const monoRun = (t: string): string => para([[t, RUN, latin("Liberation Mono")]]);
 
-describe("line breaking", () => {
-  test("breaks at the last space that fits", () => {
-    // 20 characters of room: "aaaa bbbb cccc dddd" is 19, and "eeee" would need 24.
-    const l = laid(monoRun("aaaa bbbb cccc dddd eeee ffff"), 20.5);
-    expect(l.lines).toEqual([2]);
-    expect(l.metrics).toBe("measured");
-  });
-
-  test("a word longer than the line breaks between characters", () => {
-    expect(laid(monoRun("abcdefghijklmnopqrstuvwxyz"), 10.5).lines).toEqual([3]);
-  });
-
-  test("breaks after a hyphen", () => {
-    // In 6 characters of room "aa bb-" fills the first line; with no break after the hyphen it would be "aa" alone.
-    const l = laid(monoRun("aa bb-cc"), 6.5);
-    expect(l.lines).toEqual([2]);
-    expect(l.widest).toBe(Math.round(CHAR * 6));
-  });
-
-  test("a:br forces a line, and wrap none breaks nowhere else", () => {
-    const paras = `<a:p><a:r><a:rPr lang="en-US" ${RUN}>${latin("Liberation Mono")}</a:rPr><a:t>one two three four</a:t></a:r><a:br><a:rPr lang="en-US" ${RUN}/></a:br><a:r><a:rPr lang="en-US" ${RUN}>${latin("Liberation Mono")}</a:rPr><a:t>five</a:t></a:r></a:p>`;
-    // "one two" | "three" | "four" then the break | "five".
-    expect(laid(paras, 9.5).lines).toEqual([4]);
-    const unwrapped = laid(paras, 9.5, { bodyPr: 'wrap="none"' });
-    expect(unwrapped.lines).toEqual([2]);
-    expect(unwrapped.widest).toBe(Math.round(CHAR * 18));
-  });
-
-  test("a narrower box never holds the text in fewer lines", () => {
-    const text = "the quick brown fox jumps over the lazy dog and runs far away";
-    let last = 0;
-    for (let chars = 40; chars >= 6; chars -= 2) {
-      const [n = 0] = laid(monoRun(text), chars + 0.5).lines;
-      expect(n).toBeGreaterThanOrEqual(last);
-      last = n;
-    }
-  });
+test("a line breaks at the last space that fits, after a hyphen, within a word that no line holds, and at a:br", () => {
+  // 20 characters of room: "aaaa bbbb cccc dddd" is 19, and "eeee" would need 24.
+  const l = laid(monoRun("aaaa bbbb cccc dddd eeee ffff"), 20.5);
+  expect(l.lines).toEqual([2]);
+  expect(l.metrics).toBe("measured");
+  expect(laid(monoRun("abcdefghijklmnopqrstuvwxyz"), 10.5).lines).toEqual([3]);
+  // In 6 characters of room "aa bb-" fills the first line; with no break after the hyphen it would be "aa" alone.
+  const hyphened = laid(monoRun("aa bb-cc"), 6.5);
+  expect(hyphened.lines).toEqual([2]);
+  expect(hyphened.widest).toBe(Math.round(CHAR * 6));
+  const paras = `<a:p><a:r><a:rPr lang="en-US" ${RUN}>${latin("Liberation Mono")}</a:rPr><a:t>one two three four</a:t></a:r><a:br><a:rPr lang="en-US" ${RUN}/></a:br><a:r><a:rPr lang="en-US" ${RUN}>${latin("Liberation Mono")}</a:rPr><a:t>five</a:t></a:r></a:p>`;
+  // "one two" | "three" | "four" then the break | "five".
+  expect(laid(paras, 9.5).lines).toEqual([4]);
+  const unwrapped = laid(paras, 9.5, { bodyPr: 'wrap="none"' });
+  expect(unwrapped.lines).toEqual([2]);
+  expect(unwrapped.widest).toBe(Math.round(CHAR * 18));
 });
 
 describe("height and status", () => {
-  test("needs is the lines' single-spacing height plus the insets", () => {
+  test("needs is the lines' single-spacing height, the space before a paragraph and the insets, less the first paragraph's space and a shrunk body's empty last lines", () => {
     const l = laid(`${monoRun("aaaa bbbb cccc dddd eeee ffff")}${monoRun("x")}`, 20.5);
     expect(l.lines).toEqual([2, 1]);
     expect(Math.abs(l.needs - 3 * LINE)).toBeLessThanOrEqual(1);
-  });
-
-  test("a percentage of space before a paragraph is that share of its size", () => {
     const spaced = `<a:p><a:pPr><a:spcBef><a:spcPct val="50000"/></a:spcBef></a:pPr><a:r><a:rPr lang="en-US" ${RUN}>${latin("Liberation Mono")}</a:rPr><a:t>two</a:t></a:r></a:p>`;
-    const l = laid(`${monoRun("one")}${spaced}`, 20.5);
-    expect(Math.abs(l.needs - (2 * LINE + 0.5 * SIZE * 12_700))).toBeLessThanOrEqual(1);
+    const apart = laid(`${monoRun("one")}${spaced}`, 20.5);
+    expect(Math.abs(apart.needs - (2 * LINE + 0.5 * SIZE * 12_700))).toBeLessThanOrEqual(1);
   });
 
-  test("a measured fit fits within the room less 2%, overflows past 2% over, and may overflow between", () => {
+  test("a measured fit fits within the room less 2%, overflows past 2% over and may overflow between, and an approximate one never says overflows", () => {
     const text = monoRun("aaaa bbbb cccc dddd eeee ffff");
     expect(laid(text, 20.5, { height: Math.round(2 * LINE * 1.03) }).status).toBe("fits");
     expect(laid(text, 20.5, { height: Math.round(2 * LINE) }).status).toBe("may_overflow");
     expect(laid(text, 20.5, { height: Math.round(2 * LINE * 0.9) }).status).toBe("overflows");
-  });
-
-  test("an approximate fit never says overflows", () => {
-    const text = para([
-      ["a long line of text in a face pack 1 does not hold", RUN, latin("Verdana")],
+    const unknown = para([
+      ["a long line of unknown in a face pack 1 does not hold", RUN, latin("Verdana")],
     ]);
-    const l = laid(text, 12.5, { height: Math.round(LINE) });
+    const l = laid(unknown, 12.5, { height: Math.round(LINE) });
     expect(l.metrics).toBe("approximate");
     expect(l.status).toBe("may_overflow");
     expect(l.faces).toContainEqual(

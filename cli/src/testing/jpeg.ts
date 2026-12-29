@@ -32,13 +32,6 @@ const seg = (marker: number, body: readonly number[]): number[] => [
   ...body,
 ];
 
-/** The YCbCr of an RGB colour, as JPEG's encoders convert it. */
-export const yccOf = (r: number, g: number, b: number): [number, number, number] => [
-  Math.round(0.299 * r + 0.587 * g + 0.114 * b),
-  Math.round(128 - 0.168736 * r - 0.331264 * g + 0.5 * b),
-  Math.round(128 + 0.5 * r - 0.418688 * g - 0.081312 * b),
-];
-
 /** The profile's APP2 segments, each at most 65,519 bytes of it after its 14-byte head (ICC.1:2010 B.4). */
 function iccSegments(icc: Uint8Array): number[] {
   const size = 65_519;

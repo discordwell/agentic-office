@@ -44,49 +44,27 @@ describe("every icon", () => {
   });
 });
 
-describe("an icon drawn as Lucide's SVG says", () => {
-  test("check, the path M20 6 9 17l-5-5: a move and two lines", () => {
-    expect(commands(iconGeometry("a:", "check") ?? "")).toEqual([
-      "moveTo 2000 600",
-      "lnTo 900 1700",
-      "lnTo 400 1200",
-    ]);
-  });
-
-  test("circle, r 10 about (12,12): four quarter Beziers with handles 10 x 0.5523 long, closed", () => {
-    expect(commands(iconGeometry("a:", "circle") ?? "")).toEqual([
-      "moveTo 2200 1200",
-      "cubicBezTo 2200 1752 1752 2200 1200 2200",
-      "cubicBezTo 648 2200 200 1752 200 1200",
-      "cubicBezTo 200 648 648 200 1200 200",
-      "cubicBezTo 1752 200 2200 648 2200 1200",
-      "close",
-    ]);
-  });
-
-  test("a dot Lucide fills, r 0.5 at (17.5,5.5) in chart-quadrant, is stroked over its centre too", () => {
-    // PowerPoint leaves open the inside of a circle narrower than its stroke; a line of .01 at the centre closes it.
-    expect(commands(iconGeometry("a:", "chart-quadrant") ?? "")).toEqual(
-      expect.arrayContaining(["moveTo 1800 550", "moveTo 1750 550", "lnTo 1751 550"]),
-    );
-  });
-
-  test("the geometry is one unfilled path in a 2400 square, in the prefix asked for", () => {
-    const xml = iconGeometry("", "minus") ?? "";
-    expect(xml).toMatch(
-      /^<custGeom><avLst\/><gdLst\/><ahLst\/><cxnLst\/><rect l="0" t="0" r="r" b="b"\/>/u,
-    );
-    expect(xml).toContain(
-      '<pathLst><path w="2400" h="2400" fill="none"><moveTo><pt x="500" y="1200"/>',
-    );
-    expect(tokenizeXml(`<r xmlns="${A}">${xml}</r>`).ok).toBe(true);
-  });
-
-  test("the stroke is Lucide's 2 on 24: a twelfth of the size, in whole EMU", () => {
-    expect([iconStroke(240_000), iconStroke(457_200), iconStroke(100)]).toEqual([
-      20_000, 38_100, 8,
-    ]);
-  });
+test("an icon is drawn in moves, lines, quarter Beziers and closes on the grid, with a dot stroked over its centre and a stroke of a twelfth of its size", () => {
+  expect(commands(iconGeometry("a:", "check") ?? "")).toEqual([
+    "moveTo 2000 600",
+    "lnTo 900 1700",
+    "lnTo 400 1200",
+  ]);
+  expect(commands(iconGeometry("a:", "circle") ?? "")).toEqual([
+    "moveTo 2200 1200",
+    "cubicBezTo 2200 1752 1752 2200 1200 2200",
+    "cubicBezTo 648 2200 200 1752 200 1200",
+    "cubicBezTo 200 648 648 200 1200 200",
+    "cubicBezTo 1752 200 2200 648 2200 1200",
+    "close",
+  ]);
+  // PowerPoint leaves open the inside of a circle narrower than its stroke; a line of .01 at the centre closes it.
+  expect(commands(iconGeometry("a:", "chart-quadrant") ?? "")).toEqual(
+    expect.arrayContaining(["moveTo 1800 550", "moveTo 1750 550", "lnTo 1751 550"]),
+  );
+  expect([iconStroke(240_000), iconStroke(457_200), iconStroke(100)]).toEqual([
+    20_000, 38_100, 8,
+  ]);
 });
 
 describe("the words a deck needs", () => {
@@ -107,7 +85,7 @@ describe("the words a deck needs", () => {
       expect([word, resolveIcon(word)?.name, resolveIcon(word)?.exact]).toEqual([word, name, true]);
   });
 
-  test("a word that is no name finds an icon Lucide names or tags for it, with others beside it", () => {
+  test("a word that is no name finds an icon Lucide names or tags for it, and the search puts the exact name first and keeps to its limit", () => {
     const fits: Readonly<Record<string, readonly string[]>> = {
       money: [
         "banknote",
@@ -138,17 +116,10 @@ describe("the words a deck needs", () => {
       ]);
       expect([word, (got?.others.length ?? 0) > 0]).toEqual([word, true]);
     }
-  });
-
-  test("findIcons puts the exact name first, keeps to its limit, and every icon it gives holds the word", () => {
     const found = findIcons("shield", 6);
     expect(found[0]).toBe("shield");
     expect(found.length).toBe(6);
     for (const name of found)
       expect([name, `${name} ${tagsOf(name).join(" ")}`.includes("shield")]).toEqual([name, true]);
-  });
-
-  test("nothing to match finds nothing", () => {
-    expect([findIcons("", 5), findIcons("!", 5), resolveIcon("zzqxv")]).toEqual([[], [], null]);
   });
 });

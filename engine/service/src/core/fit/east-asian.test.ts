@@ -23,15 +23,15 @@ function linesOf(text: string, ems: number): string[] {
 }
 
 describe("a line of East Asian letters", () => {
-  it.each([
-    ["breaks between any two of them", "渡船在九点离开", 4, ["渡船在九", "点离开"]],
-    ["starts with no closing mark", "渡船在九，点离开", 4, ["渡船在", "九，点离", "开"]],
-    ["starts with no small kana", "ロープをチェック", 5, ["ロープを", "チェック"]],
-    ["ends with no opening mark", "请到码头（北侧）", 5, ["请到码头", "（北侧）"]],
-    ["keeps a Latin word and a figure whole", "停在North12点", 4, ["停在", "North12", "点"]],
-    ["keeps a Korean word whole", "부두를 떠나 돌아온다", 5, ["부두를 ", "떠나 ", "돌아온다"]],
-  ])("%s", (_, text, ems, lines) => {
-    expect(linesOf(text, ems)).toEqual(lines);
+  it("breaks between any two letters but before a closing mark or a small kana and after an opening mark, and keeps words of other scripts whole", () => {
+    for (const [says, text, ems, lines] of [
+      ["breaks between any two of them", "渡船在九点离开", 4, ["渡船在九", "点离开"]],
+      ["starts with no closing mark", "渡船在九，点离开", 4, ["渡船在", "九，点离", "开"]],
+      ["starts with no small kana", "ロープをチェック", 5, ["ロープを", "チェック"]],
+      ["ends with no opening mark", "请到码头（北侧）", 5, ["请到码头", "（北侧）"]],
+      ["keeps a Latin word and a figure whole", "停在North12点", 4, ["停在", "North12", "点"]],
+      ["keeps a Korean word whole", "부두를 떠나 돌아온다", 5, ["부두를 ", "떠나 ", "돌아온다"]],
+    ] as const) expect([says, linesOf(text, ems)]).toEqual([says, lines]);
   });
 
   it("counts a full-width letter an em and a half-width one half", () => {
