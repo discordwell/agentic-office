@@ -39,6 +39,6 @@ function read(rows: readonly string[]): unknown {
   return [s?.used, [...(s?.rows ?? [])], [...(s?.heightsByHand ?? [])], s?.cells.rowNumbers().flatMap((row) => s.cells.row(row).map(said))];
 }
 
-test.for(Object.entries(ODD))("%s", ([, rows]) => {
-  expect(read(rows)).toEqual(read(PLAIN));
+test("they are read as the same rows written plainly are", () => {
+  for (const [how, rows] of Object.entries(ODD)) expect([how, read(rows)]).toEqual([how, read(PLAIN)]);
 });

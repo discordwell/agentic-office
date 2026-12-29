@@ -1,178 +1,63 @@
-import { describe, expect, test } from "vitest";
+// What working a workbook out anew after a change writes, and what it says of it.
+import { expect, test } from "vitest";
 import type { Calculator, RecalcFacts, Trust } from "@agentic-office/contracts";
 import type { CellAt, SheetKey } from "@agentic-office/types";
 import { packagePart, replaceParts } from "../opc/index.ts";
-import { recalculate, type BatchRecalc } from "./index.ts";
-import { book, failing, num, row, scripted, sheet, sheetData } from "./fixtures/calc.fixture.ts";
+import { partOfBook, recalculate, type BatchRecalc } from "./index.ts";
+import { book, failing, num, row, scripted, sheet, sheetData, type Book } from "./fixtures/calc.fixture.ts";
 
-const at = (sheetKey: number, r: number, c: number): CellAt => ({
-  sheet: sheetKey as SheetKey,
-  row: r,
-  col: c,
-});
-
-function run(
-  b: ReturnType<typeof sheet>,
-  set: readonly CellAt[],
-  calculator: Calculator,
-  trust: (at: CellAt) => Trust | undefined = () => "agrees",
-): Promise<BatchRecalc> {
-  return recalculate({
-    doc: b.doc,
-    model: b.model,
-    set,
-    rewritten: [],
-    trusted: () => Promise.resolve(trust),
-    baseFlag: false,
-    calculator,
-    deadlineMs: 3_000,
-    today: "2026-11-23",
-  });
-}
-
+const at = (r: number, col: number): CellAt => ({ sheet: 1 as SheetKey, row: r, col });
+const run = (b: Book, set: readonly CellAt[], calculator: Calculator, trust: (at: CellAt) => Trust | undefined = () => "agrees"): Promise<BatchRecalc> =>
+  recalculate({ doc: b.doc, model: b.model, set, rewritten: [], trusted: () => Promise.resolve(trust), baseFlag: false, calculator, deadlineMs: 3_000, today: "2026-11-23" });
 const ran = (f: RecalcFacts): Extract<RecalcFacts, { ran: true }> => {
   if (!f.ran) throw new Error(`the batch did not run: ${f.why}`);
   return f;
 };
+const left = (r: BatchRecalc): string[] => ran(r.facts).notComputed.map((n) => `${n.at} ${n.why}`).toSorted();
 
-describe("a batch's values and its receipt facts", () => {
-  test("an affected formula takes the engine's value and an unaffected one keeps its own", async () => {
-    const b = sheet([
-      row(1, [
-        ["A1", "<v>5</v>"],
-        ["B1", "<f>A1*2</f><v>2</v>"],
-        ["C1", "<f>Z1+1</f><v>7</v>"],
-      ]),
-    ]);
-    const r = await run(b, [at(1, 1, 1)], scripted({ "1!B1": num(10), "1!C1": num(1) }));
-    const written = replaceParts(b.doc, r.edits);
-    const text = written.ok ? (packagePart(written.doc, "/xl/worksheets/sheet1.xml")?.xml?.text ?? "") : "";
-    expect([
-      text.includes('<c r="B1"><f>A1*2</f><v>10</v></c>'),
-      text.includes('<c r="C1"><f>Z1+1</f><v>7</v></c>'),
-      r.recalculated,
-      r.fullCalcOnLoad,
-    ]).toEqual([true, true, [at(1, 1, 2)], false]);
-  });
+test("a formula that the change reaches takes its new value, and another keeps the one it has", async () => {
+  const b = sheet([row(1, [["A1", "<v>5</v>"], ["B1", "<f>A1*2</f><v>2</v>"], ["C1", "<f>Z1+1</f><v>7</v>"]])]);
+  const r = await run(b, [at(1, 1)], scripted({ "1!B1": num(10), "1!C1": num(1) }));
+  const written = replaceParts(b.doc, r.edits);
+  const text = written.ok ? packagePart(written.doc, "/xl/worksheets/sheet1.xml")?.xml?.text : "";
+  expect(text).toContain('<c r="B1"><f>A1*2</f><v>10</v></c><c r="C1"><f>Z1+1</f><v>7</v></c>');
+  expect([r.recalculated, r.fullCalcOnLoad]).toEqual([[at(1, 2)], false]);
+});
 
-  test("changes downstream are counted without the batch's own cells, other sheets first, then the largest", async () => {
-    const b = book({
-      sheets: [
-        {
-          name: "S",
-          body: sheetData(
-            row(1, [
-              ["A1", "<v>2</v>"],
-              ["B1", "<f>A1</f><v>1</v>"],
-              ["C1", "<f>A1*100</f><v>100</v>"],
-              ["D1", "<f>A1*3</f>"],
-            ]),
-          ),
-        },
-        { name: "T", body: sheetData(row(1, [["A1", "<f>S!A1+1</f><v>2</v>"]])) },
-      ],
-    });
-    const engine = scripted({ "1!B1": num(2), "1!C1": num(200), "1!D1": num(6), "2!A1": num(3) });
-    const f = ran((await run(b, [at(1, 1, 1), at(1, 1, 4)], engine)).facts);
-    expect([f.changed, f.bySheet, f.top.map((t) => `${t.at} ${t.before} → ${t.after}`)]).toEqual([
-      3,
-      [
-        { sheet: "S", cells: 2 },
-        { sheet: "T", cells: 1 },
-      ],
-      ["T!A1 2 → 3", "S!B1 1 → 2", "S!C1 100 → 200"],
-    ]);
-  });
+test("the figures that moved are counted without those that were typed, those of other sheets first, then the largest", async () => {
+  const cells = row(1, [["A1", "<v>2</v>"], ["B1", "<f>A1</f><v>1</v>"], ["C1", "<f>A1*100</f><v>100</v>"], ["D1", "<f>A1*3</f>"]]);
+  const b = book({ sheets: [{ name: "S", body: sheetData(cells) }, { name: "T", body: sheetData(row(1, [["A1", "<f>S!A1+1</f><v>2</v>"]])) }] });
+  const f = ran((await run(b, [at(1, 1), at(1, 4)], scripted({ "1!B1": num(2), "1!C1": num(200), "1!D1": num(6), "2!A1": num(3) }))).facts);
+  expect([f.changed, f.bySheet, f.top.map((t) => `${t.at} ${t.before} ${t.after}`)]).toEqual([3, [{ sheet: "S", cells: 2 }, { sheet: "T", cells: 1 }], ["T!A1 2 3", "S!B1 1 2", "S!C1 100 200"]]);
+});
 
-  test("a cell that reads a cell not computed is not computed, and neither are its spill members", async () => {
-    const b = sheet([
-      row(1, [
-        ["A1", "<v>1</v>"],
-        ["B1", "<f>A1+1</f><v>99</v>"],
-        ["C1", '<f t="array" ref="C1:C2">B1*{1;2}</f><v>198</v>', 'cm="1"'],
-      ]),
-      row(2, [["C2", "<v>396</v>"]]),
-    ]);
-    const engine = scripted({ "1!B1": num(2), "1!C1": num(2), "1!C2": num(4) });
-    const trust = (c: CellAt): Trust => (c.col === 2 ? "unsupported" : "agrees");
-    const r = await run(b, [at(1, 1, 1)], engine, trust);
-    expect([
-      ran(r.facts)
-        .notComputed.map((n) => `${n.at} ${n.why}`)
-        .toSorted(),
-      r.fullCalcOnLoad,
-    ]).toEqual([
-      ["S!B1 engine_lacks", "S!C1 depends_on_not_computed", "S!C2 depends_on_not_computed"],
-      true,
-    ]);
-  });
+test("a result that cannot be had here is left to Excel, with all that reads it", async () => {
+  const b = sheet([row(1, [["A1", "<v>1</v>"], ["B1", "<f>A1+1</f><v>99</v>"], ["C1", '<f t="array" ref="C1:C2">B1*{1;2}</f><v>198</v>', 'cm="1"']]), row(2, [["C2", "<v>396</v>"]])]);
+  const r = await run(b, [at(1, 1)], scripted({ "1!B1": num(2), "1!C1": num(2), "1!C2": num(4) }), (c) => (c.col === 2 ? "unsupported" : "agrees"));
+  expect([left(r), r.fullCalcOnLoad]).toEqual([["S!B1 engine_lacks", "S!C1 depends_on_not_computed", "S!C2 depends_on_not_computed"], true]);
+});
 
-  test("a spill the engine grew past its ref leaves the anchor and members not computed", async () => {
-    const b = sheet([
-      row(1, [
-        ["A1", "<v>1</v>"],
-        [
-          "C1",
-          '<f t="array" ref="C1:C2">_xlfn._xlws.FILTER(A1:A3,A1:A3&gt;1)</f><v>2</v>',
-          'cm="1"',
-        ],
-      ]),
-      row(2, [
-        ["A2", "<v>2</v>"],
-        ["C2", "<v>3</v>"],
-      ]),
-      row(3, [["A3", "<v>3</v>"]]),
-    ]);
-    const engine = scripted({ "1!C1": num(5), "1!C2": num(2), "1!C3": num(3) });
-    const f = ran((await run(b, [at(1, 1, 1)], engine)).facts);
-    expect(f.notComputed.map((n) => `${n.at} ${n.why}`).toSorted()).toEqual([
-      "S!C1 spill_resized",
-      "S!C2 spill_resized",
-    ]);
-  });
+test("a list that a formula makes, and that would now be longer than the file has it, is left to Excel whole", async () => {
+  const list = (ref: string, more: string) => sheet([row(1, [["A1", "<v>1</v>"], ["C1", `<f t="array" ref="${ref}">_xlfn._xlws.FILTER(A1:A3,A1:A3&gt;1)</f><v>2</v>`, 'cm="1"']]), row(2, [["A2", "<v>2</v>"]]).replace("</row>", `${more}</row>`), row(3, [["A3", "<v>3</v>"]])]);
+  const engine = scripted({ "1!C1": num(5), "1!C2": num(2), "1!C3": num(3) });
+  expect(left(await run(list("C1:C2", '<c r="C2"><v>3</v></c>'), [at(1, 1)], engine))).toEqual(["S!C1 spill_resized", "S!C2 spill_resized"]);
+  expect(left(await run(list("C1", ""), [at(1, 1)], engine))).toEqual(["S!C1 spill_resized"]);
+});
 
-  test("a dynamic array of one cell that the engine spilled is not computed", async () => {
-    const b = sheet([
-      row(1, [
-        ["A1", "<v>1</v>"],
-        ["C1", '<f t="array" ref="C1">_xlfn._xlws.FILTER(A1:A2,A1:A2&gt;1)</f><v>2</v>', 'cm="1"'],
-      ]),
-      row(2, [["A2", "<v>2</v>"]]),
-    ]);
-    const f = ran(
-      (await run(b, [at(1, 1, 1)], scripted({ "1!C1": num(5), "1!C2": num(2) }))).facts,
-    );
-    expect(f.notComputed.map((n) => `${n.at} ${n.why}`)).toEqual(["S!C1 spill_resized"]);
-  });
+test("an error that a change makes is said with the cell it comes from", async () => {
+  const b = sheet([row(1, [["A1", "<v>0</v>"], ["B1", "<f>10/A1</f><v>5</v>"]])]);
+  const f = ran((await run(b, [at(1, 1)], scripted({ "1!B1": { kind: "error", e: "#DIV/0!" } }))).facts);
+  expect(f.newErrors).toEqual([{ at: "S!B1", error: "#DIV/0!", formula: "=10/A1", cause: "S!A1" }]);
+});
 
-  test("a new #DIV/0! is listed with the cell it divides by", async () => {
-    const b = sheet([
-      row(1, [
-        ["A1", "<v>0</v>"],
-        ["B1", "<f>10/A1</f><v>5</v>"],
-      ]),
-    ]);
-    const f = ran(
-      (await run(b, [at(1, 1, 1)], scripted({ "1!B1": { kind: "error", e: "#DIV/0!" } }))).facts,
-    );
-    expect(f.newErrors).toEqual([
-      { at: "S!B1", error: "#DIV/0!", formula: "=10/A1", cause: "S!A1" },
-    ]);
-  });
+test("where the time runs out no result is written, and Excel is to work the workbook out as it opens", async () => {
+  const b = sheet([row(1, [["A1", "<v>1</v>"], ["B1", "<f>A1+1</f><v>2</v>"], ["C1", "<f>B1+1</f><v>3</v>"]])]);
+  const r = await run(b, [at(1, 1)], failing("deadline"));
+  expect([r.facts, r.fullCalcOnLoad]).toMatchObject([{ ran: false, blanked: 2 }, true]);
+});
 
-  test("an evaluation past its deadline writes no value and says how many it blanked", async () => {
-    const b = sheet([
-      row(1, [
-        ["A1", "<v>1</v>"],
-        ["B1", "<f>A1+1</f><v>2</v>"],
-        ["C1", "<f>B1+1</f><v>3</v>"],
-      ]),
-    ]);
-    const r = await run(b, [at(1, 1, 1)], failing("deadline"));
-    expect([r.facts.ran, r.facts.ran ? 0 : r.facts.blanked, r.fullCalcOnLoad]).toEqual([
-      false,
-      2,
-      true,
-    ]);
-  });
+test("a formula is worked out from every cell it reads, in whatever order the file has its rows", () => {
+  const { model } = sheet([row(9, [["C9", "<f>SUM(A1:A3)</f><v>6</v>"]]), ...[1, 2, 3].map((r) => row(r, [[`A${r}`, `<v>${r}</v>`]]))]);
+  const [part] = partOfBook(model, [at(9, 3)]).model.sheets;
+  expect([1, 2, 3].map((r) => part?.cells.get(r, 1)?.cached)).toEqual([1, 2, 3].map((n) => ({ kind: "number", n })));
 });

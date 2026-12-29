@@ -51,7 +51,7 @@ const read = (spec: BookSpec) => {
 };
 const said = (now: BookSpec, was?: BookSpec): string[] => bookFaults(read(now), was === undefined ? null : read(was)).map(faultSaid);
 
-test.for<readonly [string, BookSpec, BookSpec, string]>([
+const FAULTS: readonly (readonly [what: string, wrong: BookSpec, right: BookSpec, said: string])[] = [
   ["an error, first where the others have it from", moor(sheetData(row(1, [figure("A1", 9), sum("C1", "A1/B1", "#DIV/0!"), sum("D1", "C1*2", "#DIV/0!")]))), moor(sheetData(row(1, [figure("A1", 9), figure("B1", 3), sum("C1", "A1/B1", "3")]))), "sheet \"Moorings\", C1, D1: show #DIV/0! in place of a value, as Moorings!B1 is empty. Fill Moorings!B1, or mend the formula of C1, `=A1/B1`."],
   ["a figure that shows as ###", moor(`${width(2, 6)}${sheetData(row(1, [words("A1", "Dues"), figure("B1", 1234567.5, 1)]))}`), moor(`${width(2, 14)}${sheetData(row(1, [words("A1", "Dues"), figure("B1", 1234567.5, 1)]))}`), "sheet \"Moorings\", B1: shows ###, not its value. Width 13 shows it (it is 6): set that width on B."],
   ["a text cut off by the next cell", cut(true), cut(false), "sheet \"Moorings\", A2: shows its text cut off by the next cell. Width 51 shows it whole (it is 12): set that width on A."],
@@ -61,9 +61,10 @@ test.for<readonly [string, BookSpec, BookSpec, string]>([
   ["a chart over filled cells", charted(1), charted(3), "sheet \"Moorings\", chart 1 \"Nights\": it is drawn over 3 filled cells in B1:B3, its own figures among them. Move it clear of them: at D1 nothing stands."],
   ["a text that runs on under a chart", charted(3, LONG), charted(9, LONG), "sheet \"Moorings\", chart 1 \"Nights\": the text in A3 (\"Mooring lines are doubled when the wind goes no…\") runs on under it. Wrap it in the cells left of the chart, merged and with the row high enough, or move the chart clear of it."],
   ["formulas with no value stored", moor(sheetData(row(1, [figure("A1", 9), sum("B1", "A1*2")]))), moor(sheetData(row(1, [figure("A1", 9), sum("B1", "A1*2", "18")]))), "the workbook, Moorings!B1: the workbook's one formula holds no stored value: a preview, a phone or a program that does not calculate shows it empty, until Excel has saved the file. Run ao check on it with --values, which works them out and stores them."],
-])("%s", ([, wrong, right, line]) => {
-  expect(said(wrong)).toEqual([line]);
-  expect(said(right)).toEqual([]);
+];
+
+test("each fault of a finished workbook is said once, with its place and what mends it, and a workbook without it is passed over", () => {
+  for (const [what, wrong, right, line] of FAULTS) expect([what, said(wrong), said(right)]).toEqual([what, [line], []]);
 });
 
 test("beside the workbook as it was only what is new is said, wherever a cell stands by now", () => {

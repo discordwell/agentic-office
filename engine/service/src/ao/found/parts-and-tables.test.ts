@@ -20,13 +20,15 @@ const docOf = (bytes: Uint8Array, kind: "wordprocessing" | "spreadsheet" = "word
 };
 const PLAIN = docx({ body: para("The kiln is lit at six."), comments: `<w:comment w:id="1" w:author="Ash">${para("Which kiln?")}</w:comment>` });
 
-test.for<readonly [string, Uint8Array, string]>([
+const STOPS: readonly (readonly [what: string, bytes: Uint8Array, why: string])[] = [
   ["a part named and not there", rewritten(PLAIN, "word/_rels/document.xml.rels", (x) => x.replace("</Relationships>", '<Relationship Id="rId99" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/kiln.png"/></Relationships>')), "/word/document.xml names /word/media/kiln.png, which is not in the file"],
   ["a field never closed", docx({ body: '<w:p><w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText>PAGE</w:instrText></w:r></w:p>' }), "a field (/word/document.xml) is opened and never closed"],
   ["two comments of one id", rewritten(PLAIN, "word/comments.xml", (x) => x.replace(/<w:comment .*<\/w:comment>/u, "$&$&")), "two comments have the id 1"],
   ["a part with no type", rewritten(PLAIN, "[Content_Types].xml", (x) => x.replace(/<Default Extension="xml"[^>]*>/u, "").replace(/<Override PartName="\/word\/comments\.xml"[^>]*>/u, "")), "[Content_Types].xml gives /word/comments.xml no type"],
-])("%s is what Word may stop at", ([, bytes, why]) => {
-  expect(opensWhole(docOf(bytes), "Word").map(faultSaid)).toEqual([`the file: Word may ask to repair it or drop a part: ${why}. Mend that part.`]);
+];
+
+test("what Word may stop at as it opens a file is said with its part", () => {
+  for (const [what, bytes, why] of STOPS) expect([what, opensWhole(docOf(bytes), "Word").map(faultSaid)]).toEqual([what, [`the file: Word may ask to repair it or drop a part: ${why}. Mend that part.`]]);
 });
 
 test("a file whose parts are all there and read is passed over, and one with a part whose XML breaks off is told where", () => {
@@ -42,14 +44,16 @@ const table = (widths: readonly number[], ...rows: readonly (readonly string[])[
   });
 const GLAZES = [["Glaze", "Temperature", "Notes"], ["Celadon", "1280", "reduction"]] as const;
 
-test.for<readonly [string, Uint8Array, string]>([
+const TABLES: readonly (readonly [what: string, wrong: Uint8Array, seen: string])[] = [
   ["a table that runs off its page", table([5000, 5000, 5000], ...GLAZES), "it is 750 pt wide where the page's text is 451 pt, so its last column runs off the page. Set its columns to 150, 150, 150 pt, which fits the page."],
   ["a column too narrow for a word", table([2000, 500, 2000], ...GLAZES), 'its column 2, 25 pt wide, is narrower than "Temperature", which Word breaks into "Te" and "mperature"; so too "1280" in column 2. Set its columns to 81, 63, 81 pt, which keeps every word whole.'],
-])("%s", ([, wrong, seen]) => {
-  const line = `the table "Glaze | Temperature | Notes": ${seen}`;
+];
+
+test("a table that runs off its page or breaks a word is said with widths that mend it, and not again where it stood so before", () => {
   const right = table([3000, 3000, 3000], ...GLAZES);
-  expect(tableFaults(wrong, null).map(faultSaid)).toEqual([line]);
   expect(tableFaults(right, null)).toEqual([]);
-  // As it stood before, it is not said again.
-  expect([tableFaults(wrong, wrong), tableFaults(wrong, right).map(faultSaid)]).toEqual([[], [line]]);
+  for (const [what, wrong, seen] of TABLES) {
+    const line = [`the table "Glaze | Temperature | Notes": ${seen}`];
+    expect([what, tableFaults(wrong, null).map(faultSaid), tableFaults(wrong, wrong), tableFaults(wrong, right).map(faultSaid)]).toEqual([what, line, [], line]);
+  }
 });

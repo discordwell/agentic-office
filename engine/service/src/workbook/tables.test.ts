@@ -4,6 +4,7 @@ import { expect, it } from "vitest";
 import { DEFAULT_LIMITS, openPackage, partXml } from "../core/opc/index.ts";
 import { readWorkbook } from "../core/sml/index.ts";
 import { tableBook, type TableCell } from "./index.ts";
+import { sheetNames } from "./names.ts";
 
 const words = (value: string, format: string | null = null): TableCell => ({ value, format, shown: value });
 const number = (value: number, format: string, shown: string): TableCell => ({ value, format, shown });
@@ -59,4 +60,9 @@ it("a wide table prints on its side one page wide, and one no page's width could
     [true, true],
     [false, true],
   ]);
+});
+
+it("a sheet's name is mended to one that Excel takes, and numbered where another has it", () => {
+  const long = "a".repeat(40);
+  expect(sheetNames(["Flu/lab:results?", "x", "X", "", "'q'", long, long])).toEqual(["Flu lab results", "x", "X (2)", "Sheet", "q", "a".repeat(31), `${"a".repeat(27)} (2)`]);
 });

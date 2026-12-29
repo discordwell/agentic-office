@@ -1,5 +1,5 @@
 // Each part of these workbooks parses, and Excel stops at it or repairs it: the door writes none that a save made so.
-import { describe, expect, it } from "vitest";
+import { expect, it } from "vitest";
 import { zip } from "./packages.fixture.ts";
 import { unreadPart } from "./written-parts.ts";
 
@@ -50,26 +50,22 @@ const STOPS: readonly (readonly [string, string, string, string, string])[] = [
   ["two notes on a cell", "xl/comments1.xml", "</commentList>", '<comment ref="A1" authorId="0"/></commentList>', "the cell A1 has two notes"],
 ];
 
-describe("a workbook a save wrote", () => {
-  it.each(STOPS)("is not written with %s", (_, part, from, to, detail) => {
-    const now = changed(part, from, to);
-    expect(unreadPart(zip(PARTS), zip(now))).toEqual({ part: `/${part}`, detail });
-  });
+it("a save does not write a workbook that Excel would stop at", () => {
+  for (const [what, part, from, to, detail] of STOPS) expect([what, unreadPart(zip(PARTS), zip(changed(part, from, to)))]).toEqual([what, { part: `/${part}`, detail }]);
+  const { "xl/tables/table2.xml": _gone, ...now } = PARTS;
+  expect(unreadPart(zip(PARTS), zip(now))?.detail).toBe("rId4 names /xl/tables/table2.xml, which the file does not hold");
+});
 
-  it.each(STOPS)("may keep %s it had, and take another change", (_, part, from, to) => {
+it("a workbook that had such a fault already may keep it and take another change", () => {
+  for (const [what, part, from, to] of STOPS) {
     const was = changed(part, from, to);
     const now = changed(SHEET, "<v>1</v>", "<v>2</v>", { ...was, [part]: `${was[part] ?? ""}\n` });
-    expect(unreadPart(zip(was), zip(now))).toBeNull();
-  });
+    expect([what, unreadPart(zip(was), zip(now))]).toEqual([what, null]);
+  }
+});
 
-  it("has every part its relationships name, where the save took one out", () => {
-    const { "xl/tables/table2.xml": _gone, ...now } = PARTS;
-    expect(unreadPart(zip(PARTS), zip(now))?.detail).toBe("rId4 names /xl/tables/table2.xml, which the file does not hold");
-  });
-
-  it("may hold several rules' lists, a link of no address, and lists of other namespaces", () => {
-    const now = changed(SHEET, "<legacyDrawing", '<conditionalFormatting sqref="A1"/><conditionalFormatting sqref="A2"/><hyperlinks><hyperlink ref="A1" r:id=""/></hyperlinks><legacyDrawing');
-    const wrapped = changed(SHEET, "<legacyDrawing", '<mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"/><legacyDrawing', now);
-    expect(unreadPart(zip(PARTS), zip(wrapped))).toBeNull();
-  });
+it("several lists of rules, a link of no address and parts for newer programs are no fault", () => {
+  const now = changed(SHEET, "<legacyDrawing", '<conditionalFormatting sqref="A1"/><conditionalFormatting sqref="A2"/><hyperlinks><hyperlink ref="A1" r:id=""/></hyperlinks><legacyDrawing');
+  const wrapped = changed(SHEET, "<legacyDrawing", '<mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"/><legacyDrawing', now);
+  expect(unreadPart(zip(PARTS), zip(wrapped))).toBeNull();
 });
