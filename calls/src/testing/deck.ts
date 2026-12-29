@@ -112,14 +112,15 @@ export function bytesOf(file: Uint8Array, name: string): Uint8Array {
   return read.bytes;
 }
 
-/** The parts of a deck's file by name, "/ppt/slides/slide1.xml": XML as its text, another part as its size. */
+/** The parts of a deck's file by name, "/ppt/slides/slide1.xml": XML as its text, another part as its bytes, one letter each. */
 export function partsOf(file: Uint8Array): Map<string, string> {
   const opened = openPackage(file, DEFAULT_LIMITS, ["presentation"]);
   if (!opened.ok) throw new Error(opened.refusal.detail);
   return new Map(
     packageParts(opened.doc).map((p) => {
       const read = partXml(opened.doc, p.name);
-      return [p.name as string, read?.ok === true ? read.xml.text : ""] as const;
+      const kept = partBytes(opened.doc, p.name);
+      return [p.name as string, read?.ok === true ? read.xml.text : kept?.ok === true ? Buffer.from(kept.bytes).toString("latin1") : ""] as const;
     }),
   );
 }
