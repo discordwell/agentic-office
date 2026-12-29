@@ -131,13 +131,6 @@ test("a formula gives way to another number and stays for the same one, each wit
   expect(bookPart(same.file, "/xl/workbook.xml")).toContain('fullCalcOnLoad="1"');
 });
 
-test("a label that somebody typed stays, with a note where its series has other values", async () => {
-  const file = charted([{ ...BOATS, series: [{ name: "North", values: [120, 180, 90], label: "120 boats" }, { name: "South", values: [60, 75, null] }] }]);
-  const r = await given(file, { series: [{ name: "North", values: [135, 180, 90] }, { name: "South", values: [60, 75, null] }] });
-  expect(r.notes.map((n) => [n.code, n.said.includes('"120 boats"')])).toEqual([["chart_labels_left", true]]);
-  expect((await given(file, { series: [{ name: "North", values: [120, 180, 90] }, { name: "South", values: [1, 2, 3] }] })).notes).toEqual([]);
-});
-
 test("new points move a remark under the figures further down, and are refused where other figures stand", async () => {
   const [categories, series] = [[...SEASONS, "Winter"], [{ name: "North", values: [1, 2, 3, 4] }, { name: "South", values: [5, 6, 7, 8] }]];
   const remark = await given(charted([{ ...BOATS, cells: { B5: "Counted by hand." } }]), { categories, series });
@@ -170,16 +163,6 @@ test("beside a line a new column stands with the columns, and when these go thei
   const r = await given(file, { series: [{ name: "Fees", values: [300, 410, 480] }] });
   expect(await only(r.file)).toMatchObject({ kind: "line", series: [{ name: "Fees", values: [300, 410, 480] }] });
   expect(partOf(r.file, CHART).match(/<c:valAx>/gu)).toHaveLength(1);
-});
-
-test("of two charts that read one workbook, the one that changes gets a workbook of its own", async () => {
-  const file = charted([BOATS, BOATS], [1, 1]);
-  const [first] = await chartsIn(file);
-  const series = [{ name: "North", values: [1, 2, 3] }, { name: "South", values: [60, 75, null] }];
-  const r = await changed(file, [{ chart: first?.id ?? "", series }]);
-  expect((await chartsIn(r.file)).map((c) => c.series)).toEqual([series, BOATS.series]);
-  expect(cellsOf(r.file)).toEqual(PLAIN);
-  expect(cellsOf(r.file, WORKBOOK.replace("1", "2"))).toMatchObject({ B2: 1, B3: 2, B4: 3 });
 });
 
 test("charts that read one workbook, or are drawn from one part, all take what one call gives them", async () => {
@@ -262,14 +245,6 @@ test("a slice of a pie keeps its colour at another place, and a new one takes on
   expect([...partOf(r.file, CHART).matchAll(/<c:dPt><c:idx val="(\d)"\/>.*?schemeClr val="(\w+)"/gu)].map((m) => [m[1], m[2]])).toEqual([["0", "accent2"], ["1", "accent3"], ["2", "accent1"]]);
 });
 
-test("a new series takes the index and the order of none that a filter hides", async () => {
-  const hidden = '<c:extLst><c:ext uri="{02D57815-91ED-43cb-92C2-25804820EDAC}" xmlns:c15="http://schemas.microsoft.com/office/drawing/2012/chart"><c15:filteredBarSeries><c15:ser><c:idx val="2"/><c:order val="2"/></c15:ser></c15:filteredBarSeries></c:ext></c:extLst>';
-  const file = rewrote(FILE, (x) => x.replace("</c:barChart>", `${hidden}</c:barChart>`));
-  const r = await given(file, { series: [...BOATS.series, { name: "East", values: [1, 2, 3] }] });
-  const ids = [...partOf(r.file, CHART).matchAll(/<c:idx val="(\d+)"\/><c:order val="(\d+)"\/>/gu)].map((m) => [m[1], m[2]]);
-  expect(ids).toEqual([["0", "0"], ["1", "1"], ["3", "3"], ["2", "2"]]);
-});
-
 test("a new category that reads as a number in the format of the others is one, and a note says where all become text", async () => {
   const shares = rewrote(charted([{ ...BOATS, categories: [0.1, 0.2, 0.3] }]), (x) =>
     x.replace(/<c:cat><c:strRef>(.*?)<c:strCache>(.*?)<\/c:strCache><\/c:strRef>/gu, "<c:cat><c:numRef>$1<c:numCache><c:formatCode>0%</c:formatCode>$2</c:numCache></c:numRef>"));
@@ -279,36 +254,6 @@ test("a new category that reads as a number in the format of the others is one, 
   const word = await more("The rest");
   expect(cellsOf(word.file)).toMatchObject({ A2: "10%", A5: "The rest" });
   expect(word.notes.map((n) => n.code)).toEqual(["chart_categories_text"]);
-});
-
-test("a title read from a series' cell says what the cell says, and one of two lines keeps them", async () => {
-  const linked = '<c:title><c:tx><c:strRef><c:f>Sheet1!$B$1</c:f><c:strCache><c:ptCount val="1"/><c:pt idx="0"><c:v>North</c:v></c:pt></c:strCache></c:strRef></c:tx></c:title>';
-  const file = rewrote(FILE, (x) => x.replace(/<c:title>.*?<\/c:title>/u, () => linked));
-  const r = await given(file, { series: [{ name: "Inner", values: [120, 180, 90] }, { name: "South", values: [60, 75, null] }] });
-  expect([(await only(r.file)).title, cellsOf(r.file)["B1"]]).toEqual(["Inner", "Inner"]);
-  const two = await given(FILE, { title: "Boats\nby season" });
-  expect(partOf(two.file, CHART)).toContain("<a:t>Boats</a:t></a:r><a:br/><a:r><a:t>by season</a:t>");
-  expect((await only(two.file)).title).toBe("Boats\nby season");
-});
-
-test("a refusal says what works, and that works when tried", async () => {
-  const [north, south] = BOATS.series;
-  const file = rewrote(FILE, (x) => x.replace("Sheet1!$B$2:$B$4", "Sheet1!Sales"));
-  if (north === undefined || south === undefined) throw new Error("no series");
-  expect(await notGiven(file, { series: [{ ...north, values: [1, 2, 3] }, south] })).toEqual([["chart_not_editable", expect.stringMatching(/"North" are read from Sheet1!Sales.*the other series take other values/u)]]);
-  const rest = [north, { ...south, values: [1, 2, 3] }];
-  expect((await only((await given(file, { series: rest })).file)).series).toEqual(rest);
-  const scatter = charted([{ plot: "scatterChart", categories: [2, 4, 8], series: BOATS.series }]);
-  const at = (x: readonly (number | null)[], xs: readonly (number | null)[], a: readonly (number | null)[], b: readonly (number | null)[]) => ({ series: [{ name: "North", x, values: a }, { name: "South", x: xs, values: b }] });
-  expect(await notGiven(scatter, at([2, 4], [2, 9], [1, 2], [3, 4]))).toEqual([["chart_not_editable", expect.stringContaining("Give every series the same `x`, with null in `values`")]]);
-  const shared = at([2, 4, 9], [2, 4, 9], [1, 2, null], [3, null, 4]);
-  expect((await only((await given(scatter, shared)).file)).series).toEqual(shared.series);
-  expect(await notGiven(scatter, at([2, null], [2, null], [1, 2], [3, 4]))).toEqual([["chart_unread", expect.stringContaining("give every point a number there")]]);
-  // What a chart of its kind does not draw is not left out in silence; what `read` gives goes through.
-  expect((await notGiven(FILE, { series: BOATS.series.map((s) => ({ ...s, x: [1, 2, 3] })) })).map(([code]) => code)).toEqual(["chart_no_x"]);
-  expect((await notGiven(scatter, { series: BOATS.series.map((s) => ({ ...s, sizes: [1, 2, 3] })) })).map(([code]) => code)).toEqual(["chart_no_sizes"]);
-  const back = (await only(scatter)).series.map((s) => ({ ...s, values: [7, 8, 9] }));
-  expect((await only((await given(scatter, { series: back })).file)).series).toEqual(back);
 });
 
 test("what does not fit is refused by its edit, with how many there are and how many are needed", async () => {

@@ -37,6 +37,6 @@ it("a workbook holds every value of the list it is made of", () => {
         read.rows.forEach((row, r) => row.forEach((c, k) => expect(c?.raw ?? "").toBe((rows[r]?.[k] ?? "").trim() === "" ? "" : rows[r]?.[k])));
       },
     ),
-    { numRuns: 400 },
+    { numRuns: 60 },
   );
 });

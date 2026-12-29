@@ -1,6 +1,6 @@
 // A note's fact against the version the turn opened: its numbers may move, its blocks and its page's text may not.
 import type { LayoutNote, PageLegend } from "@agentic-office/contracts/render";
-import { describe, expect, test } from "vitest";
+import { expect, test } from "vitest";
 import { markTurn } from "./render-turn.ts";
 
 const page = (n: number, first: string, starts: readonly string[] = []): PageLegend => ({
@@ -21,48 +21,19 @@ const wide = (n: number, cm: string): LayoutNote => ({
   text: `page ${n}: the table {8p97ed} runs ${cm} cm past the right margin`,
 });
 
-describe("a note against the version the turn opened", () => {
-  test("a short last page of other text is new, though the opened version's last page was short too", () => {
-    const opened = { notes: [short(3, 4)], legend: [page(3, "9. Signatures")] };
-    const now = { notes: [short(6, 3)], legend: [page(6, "27. The landlord's counsel")] };
-    expect(markTurn(now, opened).map((n) => n.turn)).toEqual(["new"]);
-  });
+const empty: LayoutNote = { kind: "empty_lower_part", page: 2, text: "its own content ends 46% of the way down, so its lower 54% is empty" };
+const slide = (first: string): PageLegend => ({ page: 2, first, last: "count the spawn", starts: ["s1ide2", "t1t1e2", "b0dy22"], slide: { number: 2, hidden: false } });
+const count: LayoutNote = { kind: "page_count", page: null, text: "6 pages" };
+type Seen = Parameters<typeof markTurn>[0];
+const CASES: Readonly<Record<string, readonly [opened: Seen | null, now: Seen, turns: readonly (string | undefined)[]]>> = {
+  "a short last page of other text is new": [{ notes: [short(3, 4)], legend: [page(3, "9. Signatures")] }, { notes: [short(6, 3)], legend: [page(6, "27. The landlord's counsel")] }, ["new"]],
+  "the same short last page, moved by pages before it, is not": [{ notes: [short(3, 4)], legend: [page(3, "9. Signatures", ["a1b2c3"])] }, { notes: [short(5, 4)], legend: [page(5, "9. Signatures", ["a1b2c3"])] }, ["before"]],
+  "a table named by its anchor stays the one it was at another width and page": [{ notes: [wide(4, "1.7")], legend: [] }, { notes: [wide(5, "2.0"), short(6, 2)], legend: [page(6, "x")] }, ["before", "new"]],
+  "a slide whose title alone reads otherwise is as empty as it was": [{ notes: [empty], legend: [slide("Tench Ospery Vintrel")] }, { notes: [empty], legend: [slide("Tench ospery vintrel")] }, ["before"]],
+  "nothing is said where the opened version was not read": [null, { notes: [short(6, 3)], legend: [] }, [undefined]],
+  "nothing is said of the count of pages": [{ notes: [], legend: [] }, { notes: [count], legend: [] }, [undefined]],
+};
 
-  test("the same short last page, moved by pages before it, was there before", () => {
-    const opened = { notes: [short(3, 4)], legend: [page(3, "9. Signatures", ["a1b2c3"])] };
-    const now = { notes: [short(5, 4)], legend: [page(5, "9. Signatures", ["a1b2c3"])] };
-    expect(markTurn(now, opened).map((n) => n.turn)).toEqual(["before"]);
-  });
-
-  test("a table named by its anchor keeps its fact when its overflow and its page change", () => {
-    const opened = { notes: [wide(4, "1.7")], legend: [] };
-    const now = { notes: [wide(5, "2.0"), short(6, 2)], legend: [page(6, "x")] };
-    expect(markTurn(now, opened).map((n) => n.turn)).toEqual(["before", "new"]);
-  });
-
-  test("a deck slide's empty space was there before when only its title's words changed", () => {
-    const empty: LayoutNote = {
-      kind: "empty_lower_part",
-      page: 2,
-      text: "its own content ends 46% of the way down, so its lower 54% is empty",
-    };
-    const slide = (first: string): PageLegend => ({
-      page: 2,
-      first,
-      last: "count the spawn",
-      starts: ["s1ide2", "t1t1e2", "b0dy22"],
-      slide: { number: 2, hidden: false },
-    });
-    const opened = { notes: [empty], legend: [slide("Tench Ospery Vintrel")] };
-    const now = { notes: [empty], legend: [slide("Tench ospery vintrel")] };
-    expect(markTurn(now, opened).map((n) => n.turn)).toEqual(["before"]);
-  });
-
-  test("no mark where the opened version was not read, and none on the count", () => {
-    const count: LayoutNote = { kind: "page_count", page: null, text: "6 pages" };
-    expect(markTurn({ notes: [short(6, 3)], legend: [] }, null)[0]?.turn).toBeUndefined();
-    expect(
-      markTurn({ notes: [count], legend: [] }, { notes: [], legend: [] })[0]?.turn,
-    ).toBeUndefined();
-  });
+test("a note on the pages is new, or was there before the turn, by its place and its text and not by its numbers", () => {
+  for (const [what, [opened, now, turns]] of Object.entries(CASES)) expect([what, markTurn(now, opened).map((n) => n.turn)]).toEqual([what, turns]);
 });

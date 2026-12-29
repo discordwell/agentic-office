@@ -179,18 +179,6 @@ test("a value goes to the field of just its name, and a picture or a figure that
   expect((await changed(file, [{ itemAfter: one?.id ?? "" }])).notes).toMatchObject([{ code: "item_kept", said: expect.stringContaining('"Pay"') }]);
 });
 
-test("the copy of a row in the midst of a joined cell goes on with it, and one with an emptied cell has a paragraph there", async () => {
-  const cell = (inner: string, pr = ""): string => `<w:tc><w:tcPr><w:tcW w:w="3000" w:type="dxa"/>${pr}</w:tcPr>${inner}</w:tc>`;
-  const joined = (words: string, pr: string): string => `<w:tr>${cell(para(run(words)), pr)}${cell(para(run("b")))}</w:tr>`;
-  const file = word(table(section("Boats", joined("Fleet", '<w:vMerge w:val="restart"/>'), joined("", "<w:vMerge/>"))) + para(run("End")));
-  const [top] = await itemsOf(file);
-  expect(partOf((await changed(file, [{ itemAfter: top?.id ?? "" }])).file).match(/vMerge w:val="restart"/gu)).toHaveLength(1);
-  const struck = `<w:p><w:pPr><w:rPr><w:del w:id="800" w:author="Tove Berg" w:date="2027-03-02T09:00:00Z"/></w:rPr></w:pPr>${tracked("del", 801, "gone")}</w:p>`;
-  const emptied = word(table(section("Boats", `<w:tr>${cell(struck)}${cell(para(field("Boat", "Tern")))}</w:tr>`)) + para(run("End")));
-  const [tern] = await itemsOf(emptied);
-  expect(await valuesIn((await changed(emptied, [{ itemAfter: tern?.id ?? "", values: { Boat: "Gull" } }])).file)).toEqual([["Tern"], ["Gull"]]);
-});
-
 test("a new item that somebody else put in comes into this version with its marks whole", async () => {
   const [ann] = await itemsOf(inText);
   const { file: theirs } = await changed(inText, [{ itemAfter: ann?.id ?? "", values: { Who: "Karl" } }], { tracked: true, author: "Tove Berg" });

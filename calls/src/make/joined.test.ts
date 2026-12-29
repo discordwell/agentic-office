@@ -4,7 +4,8 @@ import { DEFAULT_LIMITS, openPackage, PartPlan, relationshipsOf, replaceParts, s
 import type { PartName } from "@agentic-office/types";
 import { expect, test } from "vitest";
 import { make, read, type MadeJoined, type WordOfParts } from "../index.ts";
-import { field, HEADING, ITEM, marked, noteMark, para, partOf, run, word } from "../testing/word.ts";
+import { over, related } from "../testing/over.ts";
+import { commented, field, HEADING, ITEM, marked, noteMark, para, partOf, run, word } from "../testing/word.ts";
 
 const NOW = new Date("2027-03-02T09:00:00Z");
 const TITLE = '<w:pStyle w:val="Title"/>';
@@ -115,6 +116,16 @@ test("lists come into a file that has none, and two parts keep a style of one na
   expect(partOf(both.file, "/word/styles.xml")).toMatch(/FF0000[\s\S]*00FF00/u);
 });
 
+test("a part whose own font alone differs keeps it, by a style of its own", async () => {
+  const own = '<w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Georgia" w:hAnsi="Georgia"/><w:sz w:val="26"/></w:rPr></w:rPrDefault></w:docDefaults>';
+  const costs = over(word(para(run("Two firms sent a price."))), {
+    "/word/styles.xml": (xml) => xml.replace(/<w:docDefaults>.*?<\/w:docDefaults>/su, own).replace(/<w:style [^>]*w:styleId="Normal".*?<\/w:style>/su, '<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style>'),
+  });
+  const made = await joined([{ file: RULES, name: "Rules" }, { file: costs, name: "Costs" }]);
+  expect(await texts(made.file)).toContain("[Normal (Costs)] Two firms sent a price.");
+  expect(partOf(made.file, "/word/styles.xml")).toMatch(/<w:name w:val="Defaults \(Costs\)"\/>.*?w:ascii="Georgia" w:hAnsi="Georgia"\/><w:sz w:val="26"\/>/su);
+});
+
 test("captions count on through the parts of a report with the references to them, and begin again in papers of their own", async () => {
   const caption = (n: number, words: string): string => para(`<w:bookmarkStart w:id="${n}" w:name="_Ref${n}"/>${run("Table ")}${field("SEQ Table \\* ARABIC", "1")}<w:bookmarkEnd w:id="${n}"/>${run(`: ${words}`)}`);
   const part = (words: string): Uint8Array => word(para(run("As ") + field("REF _Ref7 \\h", "Table 1") + run(" shows.")) + caption(7, words));
@@ -128,4 +139,54 @@ test("captions count on through the parts of a report with the references to the
   // Captions in text boxes are not counted here: Word does that, and the answer says so.
   const boxed = { file: word(para(`<w:r><w:pict><w:txbxContent>${caption(8, "Oars")}</w:txbxContent></w:pict></w:r>`)), name: "Oars" };
   expect((await joined([...parts, boxed], { pageNumbers: "through" })).notes).toMatchObject([{ code: "captions_left", said: expect.stringContaining(": Table.") }]);
+});
+
+test("notes and comments count through the parts, each still at its words, and a link goes to the mark of its own part", async () => {
+  const part = (words: string): Uint8Array =>
+    word(para(marked("Here", 5, run(words)) + noteMark(1)) + para(commented(3, run("Look")) + run(" ") + `<w:hyperlink w:anchor="Here">${run("above")}</w:hyperlink>`), { footnotes: { 1: `Of ${words}.` }, comments: { 3: `Are ${words} in?` } });
+  const { file } = await joined([{ file: part("oars"), name: "One" }, { file: part("sails"), name: "Two" }]);
+  const r = await read(file);
+  if (!r.ok || r.format !== "word") throw new Error("unread");
+  const lines = r.lines.filter((l) => !l.text.includes("⟦section break"));
+  expect(lines.map((l) => l.text)).toEqual(["oars[^1]", "Look [above](#Here)", "sails[^2]", "Look [above](#Here_2)", "[^1]: Of oars.", "[^2]: Of sails."]);
+  expect(lines.flatMap((l) => l.comments.map((c) => c.text))).toEqual(["Are oars in?", "Are sails in?"]);
+});
+
+test("a part whose first page has no head shows none there, not that of the part before", async () => {
+  const terms = over(word(para(run("The terms.")), { header: para(run("Terms")) }), { "/word/document.xml": (xml) => xml.replace("</w:sectPr>", "<w:titlePg/></w:sectPr>") });
+  const made = await joined([{ file: RULES, name: "Rules" }, { file: terms, name: "Terms" }]);
+  const heads = await read(made.file, { part: "header" });
+  expect(heads.ok && heads.lines.map((l) => l.text.replace(/ ·[^\]]*\]/u, "]"))).toEqual(["[section 1] Rules", "[section 2] ", "[section 2] Terms"]);
+});
+
+const LOCK = '<w:documentProtection w:edit="readOnly" w:enforcement="1" w:cryptProviderType="rsaAES" w:cryptAlgorithmClass="hash" w:cryptAlgorithmType="typeAny" w:cryptAlgorithmSid="14" w:cryptSpinCount="100000" w:hash="q83vEjRWeJA=" w:salt="mrzZqrzN"/>';
+
+test("a part with a password on its text or saved as Strict is refused by its place, and a password on the first holds for the whole", async () => {
+  const locked = word(para(run("Two firms sent a price.")), { settings: LOCK });
+  const strict = over(RULES, { "/_rels/.rels": (xml) => xml.replace("http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument", "http://purl.oclc.org/ooxml/officeDocument/relationships/officeDocument") });
+  const r = await make({ as: "word", parts: [{ file: RULES, name: "Rules" }, { file: locked, name: "Costs" }, { file: strict, name: "Dates" }] });
+  expect(r.ok ? [] : r.refused.map((x) => [x.edit, x.code])).toEqual([[1, "cannot_join"], [2, "cannot_join"]]);
+  const first = await joined([{ file: locked, name: "Costs" }, { file: RULES, name: "Rules" }]);
+  expect(partOf(first.file, "/word/settings.xml")).toContain('w:hash="q83vEjRWeJA="');
+});
+
+test("macros, a signature, a protection and the link to a mail merge's list stay behind, and each is told", async () => {
+  const typed = (part: string, type: string) => (xml: string): string => xml.replace("</Types>", `<Override PartName="${part}" ContentType="${type}"/></Types>`);
+  const macros = over(FEES, {
+    "/word/vbaProject.bin": "macros",
+    "/word/_rels/document.xml.rels": related('<Relationship Id="rIdVba" Type="http://schemas.microsoft.com/office/2006/relationships/vbaProject" Target="vbaProject.bin"/>'),
+    "/[Content_Types].xml": (xml) => typed("/word/vbaProject.bin", "application/vnd.ms-office.vbaProject")(xml.replace("application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml", "application/vnd.ms-word.document.macroEnabled.main+xml")),
+  });
+  const signed = over(FEES, {
+    "/_xmlsignatures/origin.sigs": "signed",
+    "/_rels/.rels": related('<Relationship Id="rIdSign" Type="http://schemas.openxmlformats.org/package/2006/relationships/digital-signature/origin" Target="_xmlsignatures/origin.sigs"/>'),
+    "/[Content_Types].xml": typed("/_xmlsignatures/origin.sigs", "application/vnd.openxmlformats-package.digital-signature-origin"),
+  });
+  const form = word(para(run("Your name")), { settings: '<w:mailMerge><w:mainDocumentType w:val="formLetters"/></w:mailMerge><w:documentProtection w:edit="forms" w:enforcement="1"/>' });
+  for (const parts of [[RULES, macros, signed, form], [macros, RULES], [signed, RULES]]) {
+    const made = await joined(parts.map((file, k) => ({ file, name: `Part ${k}` })));
+    const told = [...(parts.includes(macros) ? ["without_macros"] : []), ...(parts.includes(signed) ? ["without_signature"] : []), ...(parts.includes(form) ? ["without_merge", "without_protection"] : [])];
+    expect(made.notes.map((n) => n.code)).toEqual(told);
+    expect(["/[Content_Types].xml", "/_rels/.rels", "/word/settings.xml"].map((x) => partOf(made.file, x)).join("")).not.toMatch(/macroEnabled|vbaProject|xmlsignatures|documentProtection|mailMerge/u);
+  }
 });

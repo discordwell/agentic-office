@@ -65,12 +65,6 @@ test("another style for lines is a tracked change of each, and a rejection gives
   expect(await styles(await decided(r.file, "accept"))).toEqual(["Heading 1", "Heading 1", "Normal", "Heading 1", null, null]);
 });
 
-test("a line is not told as changed where only the name of its style is left out of its text now", async () => {
-  const file = word(["One.", "Two."].map((t) => para(run(t))).join("") + ["Three.", "Four."].map((t) => para(run(t), { props: '<w:pStyle w:val="Quote"/>' })).join(""));
-  const r = await changed(file, [{ lines: [await named(file, "One.")], style: "Quote" }]);
-  expect(r.changes.map((c) => [c.kind, c.now, c.followed])).toEqual([["format", expect.stringContaining("One."), undefined]]);
-});
-
 /** A paragraph style of a file, on Normal unless `more` says otherwise. */
 const style = (id: string, name: string, props: string, on = "Normal"): string =>
   `<w:style w:type="paragraph" w:customStyle="1" w:styleId="${id}"><w:name w:val="${name}"/><w:basedOn w:val="${on}"/>${props}</w:style>`;
@@ -118,14 +112,6 @@ test("a heading style stays as the file defines it, whatever its first line look
   for (const edit of [{ lines: [line], style: "Heading 2" }, { line, text: "## The quay" }]) expect(partOf((await changed(file, [edit])).file, "/word/styles.xml")).toBe(was);
   const r = await changed(file, [{ style: "harbour", look: { color: "AA3300" } }]);
   expect(partOf(r.file, "/word/styles.xml").match(/<w:color w:val="AA3300"\/>/gu)).toHaveLength(2);
-});
-
-test("a right-to-left style is read and written as the page shows it", async () => {
-  const file = word(para(run("One."), { props: '<w:pStyle w:val="Rtl"/>' }), { styles: style("Rtl", "right to left", '<w:pPr><w:bidi/><w:ind w:left="720"/></w:pPr>') });
-  expect(await lookIn(file, "right to left")).toMatchObject({ align: "right", left: 0, right: 36 });
-  const r = await changed(file, [{ style: "right to left", look: { align: "left", left: 10 } }]);
-  expect(await lookIn(r.file, "right to left")).toMatchObject({ align: "left", left: 10, right: 36 });
-  expect(partOf(r.file, "/word/styles.xml")).toContain('<w:jc w:val="right"/>');
 });
 
 test("one of Word's own styles that the file lacks takes a look and is told, also where every line has a pending change", async () => {

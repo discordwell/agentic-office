@@ -1,8 +1,7 @@
-// The inline parser and its match-text form for a claim's `now`. Every expected value follows the notation's rules:
-// marks, link targets and escapes dropped, ⍽ a no-break space, [^n] ⟦fn n⟧.
-import { describe, expect, it } from "vitest";
+// Two readings of a line of the folder: its words alone, as edits and comments name them, and a ↳ line as what it says.
+import { expect, it } from "vitest";
 import { readAttach } from "./attach.ts";
-import { matchText, NBSP, parseInline } from "@agentic-office/contracts/marks";
+import { matchText, NBSP } from "@agentic-office/contracts/marks";
 
 const MATCH_TEXT: readonly (readonly [string, string, string])[] = [
   ["bold", "**$7.40**", "$7.40"],
@@ -27,104 +26,20 @@ const MATCH_TEXT: readonly (readonly [string, string, string])[] = [
   ["escapes at a line's start", "\\#1 and \\- item and \\{x}", "#1 and - item and {x}"],
 ];
 
-describe("match text", () => {
-  it.each(MATCH_TEXT)("match text: %s", (_, now, want) => {
-    expect(matchText(now)).toBe(want);
-  });
+it("words are matched as they read: without marks, link targets and backslashes, a note's mark as its sign", () => {
+  for (const [what, now, want] of MATCH_TEXT) expect([what, matchText(now)]).toEqual([what, want]);
 });
 
-describe("the inline parser", () => {
-  it("inline: a bold word in a sentence takes bold alone", () => {
-    expect(parseInline("rises to **$7.25**.").tokens).toEqual([
-      { t: "text", text: "rises to ", marks: [] },
-      { t: "text", text: "$7.25", marks: ["b"] },
-      { t: "text", text: ".", marks: [] },
-    ]);
-  });
-
-  it("inline: nested marks, and a mark that runs through a link, reach the link's words", () => {
-    expect(parseInline("*a **b** [c](u)*").tokens).toEqual([
-      { t: "text", text: "a ", marks: ["i"] },
-      { t: "text", text: "b", marks: ["b", "i"] },
-      { t: "text", text: " ", marks: ["i"] },
-      { t: "link", target: "u", children: [{ t: "text", text: "c", marks: ["i"] }] },
-    ]);
-  });
-
-  it("inline: an asterisk with whitespace on both sides stays text, as CommonMark leaves it", () => {
-    expect(parseInline("rates * 1.1 and 2 * 3").tokens).toEqual([
-      { t: "text", text: "rates * 1.1 and 2 * 3", marks: [] },
-    ]);
-  });
-
-  it("inline: a run beside punctuation still pairs, so **(b)** marks the parenthesis", () => {
-    expect(parseInline("a**(b)**c").tokens).toEqual([
-      { t: "text", text: "a", marks: [] },
-      { t: "text", text: "(b)", marks: ["b"] },
-      { t: "text", text: "c", marks: [] },
-    ]);
-  });
-
-  it("inline: a target with spaces is read between angle brackets", () => {
-    expect(parseInline("[x](<a b(c>)").tokens).toEqual([
-      { t: "link", target: "a b(c", children: [{ t: "text", text: "x", marks: [] }] },
-    ]);
-  });
-
-  it("inline: an unclosed tag, atom or link target is named, an unpaired * is not", () => {
-    expect(parseInline("<u>under").unclosed).toBe("<u>");
-    expect(parseInline("over</sup>").unclosed).toBe("</sup>");
-    expect(parseInline("see ⟦field REF").unclosed).toBe("⟦");
-    expect(parseInline("[page](https://x").unclosed).toBe("](");
-    expect(parseInline("note[^1 here").unclosed).toBe("[^");
-    expect(parseInline("*one* and *two").unclosed).toBeNull();
-  });
-});
-
-describe("↳ lines read as what they say", () => {
-  it("attach: a pending line, as written and turned to accept", () => {
-    const line = 'pending deletion by Talia Ferro, 2026-11-02: "1 March"';
-    expect(readAttach(line)).toEqual({
-      k: "pending",
-      verb: "pending",
-      yours: false,
-      kind: "deletion",
-      author: "Talia Ferro",
-      date: "2026-11-02",
-      text: "1 March",
-    });
-    expect(readAttach(line.replace("pending", "accept"))).toMatchObject({ verb: "accept" });
-  });
-
-  it("attach: a comment, resolved, a new reply and a new comment", () => {
-    const comment = 'comment #3 by Legal on "within 30 days": Check against ordinance 14-220';
-    expect(readAttach(comment)).toEqual({
-      k: "comment",
-      state: "comment",
-      id: "3",
-      author: "Legal",
-      quote: "within 30 days",
-      text: "Check against ordinance 14-220",
-    });
-    expect(readAttach(comment.replace("comment", "resolved"))).toMatchObject({ state: "resolved" });
-    expect(readAttach("reply #3: Checked; it holds.")).toEqual({
-      k: "reply",
-      to: "3",
-      author: null,
-      text: "Checked; it holds.",
-    });
-    expect(readAttach('comment on "45 days": Is this the ordinance\'s number?')).toEqual({
-      k: "new_comment",
-      quote: "45 days",
-      text: "Is this the ordinance's number?",
-    });
-  });
-
-  it("attach: a set-aside change's comment, its author's name with a colon and its reviewer's with brackets, as written and turned, by the kind, state, verb and number the diff reads", () => {
-    const [author, reviewer] = ["Wicket: Ysolde Quillet", "Iselt Varrow (Brine (Hulks))"];
-    const text = `${reviewer} suggested: replace "30 days" with "45 days"`;
-    const comment = `comment #2 by ${author} on "30 days": ${text}`;
-    expect(readAttach(comment)).toMatchObject({ k: "comment", state: "comment", id: "2" });
-    expect(readAttach(comment.replace("comment #", "pending #"))).toMatchObject({ k: "take", verb: "pending", id: "2" });
-  });
+it("a ↳ line is read as what it says: a change that waits, a comment and its state, an answer, a new one, whatever signs a name has", () => {
+  const pending = 'pending deletion by Talia Ferro, 2026-11-02: "1 March"';
+  expect(readAttach(pending)).toEqual({ k: "pending", verb: "pending", yours: false, kind: "deletion", author: "Talia Ferro", date: "2026-11-02", text: "1 March" });
+  expect(readAttach(pending.replace("pending", "accept"))).toMatchObject({ verb: "accept" });
+  const comment = 'comment #3 by Legal on "within 30 days": Check against ordinance 14-220';
+  expect(readAttach(comment)).toEqual({ k: "comment", state: "comment", id: "3", author: "Legal", quote: "within 30 days", text: "Check against ordinance 14-220" });
+  expect(readAttach(comment.replace("comment", "resolved"))).toMatchObject({ state: "resolved" });
+  expect(readAttach("reply #3: Checked; it holds.")).toEqual({ k: "reply", to: "3", author: null, text: "Checked; it holds." });
+  expect(readAttach('comment on "45 days": Is this the ordinance\'s number?')).toEqual({ k: "new_comment", quote: "45 days", text: "Is this the ordinance's number?" });
+  const odd = 'comment #2 by Wicket: Ysolde Quillet on "30 days": Iselt Varrow (Brine (Hulks)) suggested: replace "30 days" with "45 days"';
+  expect(readAttach(odd)).toMatchObject({ k: "comment", state: "comment", id: "2" });
+  expect(readAttach(odd.replace("comment #", "pending #"))).toMatchObject({ k: "take", verb: "pending", id: "2" });
 });

@@ -1,7 +1,7 @@
 // The word as the diff takes it: each edge case is a choice, made from what Word's typing over a
 // double-clicked word replaces and what reads right on a redline. The cases from memory of Word are inference.
 import { foldChar } from "@agentic-office/contracts/fold";
-import { describe, expect, test } from "vitest";
+import { expect, test } from "vitest";
 import { tokenize } from "./diff.ts";
 
 const shown = (text: string): string[] =>
@@ -45,19 +45,17 @@ const CASES: readonly (readonly [string, string, readonly string[]])[] = [
   ],
 ];
 
-describe("a word", () => {
-  test.each(CASES)("%s", (_, text, tokens) => {
-    expect(shown(text)).toEqual(tokens);
-  });
+test("a word is taken whole with the signs that belong to it, and each other sign by itself", () => {
+  for (const [rule, text, tokens] of CASES) expect([rule, shown(text)]).toEqual([rule, tokens]);
+});
 
-  test("a word joined by any look-alike of an apostrophe or a hyphen is one word, so a folded match keeps it", () => {
-    const joiners: string[] = [];
-    for (let c = 0; c < 0x10000; c++) {
-      const ch = String.fromCharCode(c);
-      const to = foldChar(ch)?.to;
-      if (to === "'" || to === "-") joiners.push(ch);
-    }
-    expect(joiners.length).toBeGreaterThan(8);
-    expect(joiners.filter((ch) => shown(`a${ch}b`).length !== 1)).toEqual([]);
-  });
+test("a word joined by any look-alike of an apostrophe or a hyphen is one word, so a folded match keeps it", () => {
+  const joiners: string[] = [];
+  for (let c = 0; c < 0x10000; c++) {
+    const ch = String.fromCharCode(c);
+    const to = foldChar(ch)?.to;
+    if (to === "'" || to === "-") joiners.push(ch);
+  }
+  expect(joiners.length).toBeGreaterThan(8);
+  expect(joiners.filter((ch) => shown(`a${ch}b`).length !== 1)).toEqual([]);
 });

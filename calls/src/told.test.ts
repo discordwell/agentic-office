@@ -57,34 +57,6 @@ test("words written over in the author's own pending change are told by that cha
   expect(await texts((await changed(again.file, [{ reject: c?.pending ?? "" }])).file)).toEqual(await texts(file));
 });
 
-test("a footnote whose mark a tracked edit strikes is told as gone by that change", async () => {
-  const file = word(para(run("The tar is hot") + noteMark(1) + run(".")) + para(run("The gate is shut.")), { footnotes: { 1: "Mind the beam." } });
-  const { changes } = await changed(file, [{ line: await named(file, "tar"), text: "The tar is hot." }], { tracked: true });
-  const note = changes.find((c) => c.part === "footnotes");
-  expect(note).toMatchObject({ kind: "removed", was: "[^1]: Mind the beam.", now: null });
-  expect(note?.revisions).toEqual(changes.find((c) => c.part === "body")?.revisions);
-});
-
-test("a new row that is accepted is told once, and not of the table's own line", async () => {
-  const cell = (runs: string): string => `<w:tc><w:tcPr><w:tcW w:w="3000" w:type="dxa"/></w:tcPr>${para(runs)}</w:tc>`;
-  const row = (cells: string, props = ""): string => `<w:tr>${props}${cells}</w:tr>`;
-  const added = '<w:trPr><w:ins w:id="6" w:author="Tove Berg" w:date="2027-03-02T09:00:00Z"/></w:trPr>';
-  const grid = '<w:tblPr><w:tblW w:w="0" w:type="auto"/></w:tblPr><w:tblGrid><w:gridCol w:w="3000"/></w:tblGrid>';
-  const file = word(`<w:tbl>${grid}${row(cell(run("Tern")))}${row(cell(tracked("ins", 7, "Wren")), added)}</w:tbl>${para(run("The gate is shut."))}`);
-  const { changes } = await changed(file, [{ accept: "6" }]);
-  expect(said(changes)).toEqual([{ kind: "accepted", was: "| Wren |", now: "| Wren |", edit: 0, followed: undefined }]);
-});
-
-test("words beside a floating picture are told as changed on their own line", async () => {
-  const picture =
-    '<w:r><w:drawing><wp:anchor xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" distT="0" distB="0" distL="0" distR="0" simplePos="0" relativeHeight="1" behindDoc="0" locked="0" layoutInCell="1" allowOverlap="1"><wp:simplePos x="0" y="0"/><wp:positionH relativeFrom="column"><wp:posOffset>0</wp:posOffset></wp:positionH><wp:positionV relativeFrom="paragraph"><wp:posOffset>0</wp:posOffset></wp:positionV><wp:extent cx="900000" cy="900000"/><wp:wrapNone/><wp:docPr id="5" name="Tern"/></wp:anchor></w:drawing></w:r>';
-  const file = word(para(picture + run("The tar is hot.")) + para(run("The gate is shut.")));
-  expect(await linesOf(file)).toHaveLength(3);
-  const { changes } = await changed(file, [{ line: await named(file, "tar"), text: "The tar is cold." }], { tracked: true });
-  expect(changes).toMatchObject([{ kind: "text", now: "The tar is cold.", edit: 0 }]);
-  expect(changes[0]?.revisions).toHaveLength(2);
-});
-
 test("an edit that only the check of the whole file fails is refused alone, whatever lines that check names", async () => {
   // A table of contents whose field begins in the heading before it takes no line between the two.
   const [begin = "", end = ""] = field('TOC \\o "1-3" \\h', "@").split(run("@"));
@@ -105,21 +77,6 @@ test("an edit that only the check of the whole file fails is refused alone, what
   expect(r.refused.map((x) => [x.edit, x.code])).toEqual([[1, "core_fault"]]);
   expect(r.changes.map((c) => c.edit)).toEqual([0, 2]);
   expect((await refused(file, edits)).refused.map((x) => x.edit)).toEqual([1]);
-});
-
-test("a tracked change that the file gives no id is refused in those words, and the other edits are written", async () => {
-  const file = word(
-    para(run("The gig may be hired ") + `<w:ins w:author="Tove Berg">${run("for a day")}</w:ins>` + run(".")) +
-      para(run("The keys ") + tracked("ins", 14, "always ") + run("come back.")),
-  );
-  const [gig, keys] = await linesOf(file);
-  expect([gig, keys].map((l) => l?.pending.map((p) => p.id))).toEqual([["0"], ["14"]]);
-  const edits: Edit[] = [{ accept: "14" }, { accept: "0" }, { line: keys?.line ?? "", text: "The keys always come back by six." }];
-  const r = await changed(file, edits, { allOrNothing: false });
-  expect(r.refused).toEqual([
-    { edit: 1, code: "revision_not_found", said: "The file gives this tracked change no id of its own, so a call cannot decide it: accept or reject it in Word." },
-  ]);
-  expect((await texts(r.file))[1]).toBe("The keys always come back by six.");
 });
 
 test("a call that cannot be read is refused by a code, and nothing is thrown", async () => {

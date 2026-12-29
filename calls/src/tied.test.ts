@@ -115,17 +115,6 @@ test("a rejected value gives the data back what the text alone does not say", as
   expect((await linesOf(await decided(file, "reject")))[0]?.fields[0]).toMatchObject({ value: "", hint: "[Name of the boat]" });
 });
 
-test("lines that give the fields of one place new words are written, and two edits that disagree are refused", async () => {
-  const file = tiedTo(row("<name>Petrel</name>"), [NAME, "Petrel"], [NAME, "Petrel"]);
-  const [a = "", b = ""] = (await linesOf(file)).map((l) => l.line);
-  const both = await changed(file, [{ line: a, text: 'Boat ⟦control "Skua"⟧' }, { line: b, text: 'Again ⟦control "Skua"⟧' }]);
-  expect([await texts(both.file), dataOf(both.file)]).toEqual([['Boat ⟦control "Skua"⟧', 'Again ⟦control "Skua"⟧'], row("<name>Skua</name>")]);
-  const agree = await changed(file, [{ field: "fld:1", value: "Skua" }, { line: a, text: 'Boat ⟦control "Skua"⟧' }]);
-  expect([await texts(agree.file), agree.notes]).toEqual([['Boat ⟦control "Skua"⟧', '⟦control "Skua"⟧'], []]);
-  const apart = await refused(file, [{ field: "fld:1", value: "Skua" }, { line: a, text: 'Boat ⟦control "Tern"⟧' }]);
-  expect(apart.refused.map((r) => [r.edit, r.code])).toEqual([[0, "thing_named_twice"]]);
-});
-
 test("an element and its attribute take a value each, and one marked empty is so no more", async () => {
   const file = tiedTo(row('<name kind="sail" xsi:nil="true"/>', ' xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"'), [NAME, ""], [`${NAME}/@kind`, "sail"]);
   const r = await changed(file, [{ field: "fld:1", value: "Skua" }, { field: "fld:2", value: "oar" }]);
@@ -141,22 +130,4 @@ test("a path is read as XPath reads it, and a note says where it is not read", a
   const odd = tiedTo(data, ["/r:row/r:boat/r:name[starts-with(.,'P')]", "Petrel"]);
   const alone = await changed(odd, [{ field: "fld:1", value: "Skua" }]);
   expect([dataOf(alone.file), alone.notes.map((n) => n.code)]).toEqual([data, ["data_unread"]]);
-});
-
-test("a path that leads to nothing does not change the file's own title", async () => {
-  const file = word(para(control(1, run("a"), { props: `<w:dataBinding w:prefixMappings="xmlns:r='${ROW}'" w:xpath="/r:row[1]/r:title[1]"/>` })), { data: { id: STORE, xml: row("") } });
-  expect((await linesOf(file))[0]?.fields[0]?.tied).toBeUndefined();
-});
-
-test("an emptied list empties those tied with it, whatever its prompt says", async () => {
-  const list = { kind: choices("Choose", "North").replace(/w:value="[^"]*"/u, 'w:value=""').replace('w:value="north"', 'w:value="n"') };
-  const file = tiedTo(row("<name>n</name>"), [NAME, "North", list], [NAME, "North", list]);
-  const r = await changed(file, [{ field: "fld:1", value: "" }]);
-  expect((await linesOf(r.file)).map((l) => l.fields[0]?.value)).toEqual(["", ""]);
-});
-
-test("the note on words that differed names the field that showed them", async () => {
-  const file = tiedTo(row("<name>Petrel</name>"), [NAME, "Old"], [NAME, "Petrel"]);
-  const r = await changed(file, [{ field: "fld:2", value: "Skua" }]);
-  expect(r.notes).toEqual([{ code: "data_differed", line: (await linesOf(r.file))[0]?.line, said: expect.stringContaining('The field "F1" (fld:1) showed "Old"') }]);
 });

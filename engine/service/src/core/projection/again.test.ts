@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { expect, it } from "vitest";
 import type { OpenDocument } from "@agentic-office/contracts";
 import { DEFAULT_LIMITS, mainDocumentPart, openPackage, packagePart, replaceParts } from "../opc/index.ts";
 import { docx } from "../wml/docx.fixture.ts";
@@ -27,38 +27,28 @@ const read = (doc: OpenDocument): unknown => {
   return { total: body?.total, blocks: body?.blocks.map((b) => [b.path, b.ordinal, b.place, b.body]), counted: [...(body?.counted.values() ?? [])] };
 };
 
-describe("the view of a long story after a change", () => {
-  // Items at both levels at its start, and more far on.
-  const items = new Map([[1, 0], [2, 1], [3, 0], [600, 0], [601, 1]]);
-  const body = (n: number): string => Array.from({ length: n }, (_, k) => p(k, items.get(k))).join("");
+// Items at both levels at its start, and more far on.
+const items = new Map([[1, 0], [2, 1], [3, 0], [600, 0], [601, 1]]);
+const body = (n: number): string => Array.from({ length: n }, (_, k) => p(k, items.get(k))).join("");
+const BY = 'w:author="Ann Teal" w:date="2027-03-02T09:00:00Z"';
+const before = `<w:p><w:pPr><w:rPr><w:ins w:id="91" ${BY}/></w:rPr></w:pPr><w:r><w:t>The last clause but one.</w:t></w:r></w:p>`;
+const CASES: Readonly<Record<string, readonly [file: string, ...changes: readonly (readonly [was: string, now: string])[]]>> = {
+  "an item at the start is none any more, then a change further on": [body(900), [p(2, 1), p(2)], ["Clause 100 stands.", "Clause 100 goes."]],
+  // The moved paragraph is the first of the blocks that are read anew.
+  "a paragraph moved to the end behind one whose break came with it": [`${body(255)}${before}<w:p><w:moveTo w:id="92" ${BY}><w:r><w:t>Moved here.</w:t></w:r></w:moveTo></w:p>`, ["Moved here.", "Moved to here."]],
+  "two changes that stand far apart": [body(1200), ["Clause 5 stands.", "Clause 5 goes."], ["Clause 1100 stands.", "Clause 1100 goes."]],
+};
 
-  it("counts the items of its lists as a reading of the file alone does, once an item before them is none", () => {
-    const first = opened(body(900));
-    viewOf(first);
-    const plain = written(first, p(2, 1), p(2));
-    viewOf(plain);
-    const last = written(plain, "Clause 100 stands.", "Clause 100 goes.");
-    const alone = opened(body(900).replace(p(2, 1), p(2)).replace("Clause 100 stands.", "Clause 100 goes."));
-    expect(read(last)).toEqual(read(alone));
-  });
-
-  it("keeps the break before a paragraph moved to the story's end with its move, where that paragraph is changed again", () => {
-    const by = 'w:author="Ann Teal" w:date="2027-03-02T09:00:00Z"';
-    const before = `<w:p><w:pPr><w:rPr><w:ins w:id="91" ${by}/></w:rPr></w:pPr><w:r><w:t>The last clause but one.</w:t></w:r></w:p>`;
-    // The moved paragraph is the first of the blocks that are read anew.
-    const file = `${body(255)}${before}<w:p><w:moveTo w:id="92" ${by}><w:r><w:t>Moved here.</w:t></w:r></w:moveTo></w:p>`;
+it("the view of a long text after changes is that of the changed file read alone, and what no change touched is not read again", () => {
+  for (const [what, [file, ...changes]] of Object.entries(CASES)) {
     const first = opened(file);
-    viewOf(first);
-    expect(read(written(first, "Moved here.", "Moved to here."))).toEqual(read(opened(file.replace("Moved here.", "Moved to here."))));
-  });
-
-  it("is that of the file read alone where two changes stand far apart", () => {
-    const first = opened(body(1200));
-    viewOf(first);
-    const [a, b] = ["Clause 5 stands.", "Clause 1100 stands."];
-    const last = written(written(first, a, "Clause 5 goes."), b, "Clause 1100 goes.");
-    const at = [first, last].map((doc) => viewOf(doc).stories[0]?.blocks[700]);
-    expect(at[0]).toBe(at[1]);
-    expect(read(last)).toEqual(read(opened(body(1200).replace(a, "Clause 5 goes.").replace(b, "Clause 1100 goes."))));
-  });
+    const untouched = viewOf(first).stories[0]?.blocks[700];
+    const last = changes.reduce((doc, [was, now]) => {
+      const next = written(doc, was, now);
+      viewOf(next);
+      return next;
+    }, first);
+    expect([what, read(last)]).toEqual([what, read(opened(changes.reduce((xml, [was, now]) => xml.replace(was, now), file)))]);
+    if (what.startsWith("two")) expect(viewOf(last).stories[0]?.blocks[700]).toBe(untouched);
+  }
 });

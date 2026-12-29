@@ -17,24 +17,27 @@ const code = async (as: FromOld["as"], from: Uint8Array, convert: Converter): Pr
   return r.ok ? undefined : r.refused[0]?.code;
 };
 
-test.each([
+const OLD = [
   ["word", "winch.doc", "winch.docx", "82 words"],
   ["word", "winch.rtf", "winch.docx", "2 tables"],
   ["word", "winch.odt", "winch.docx", "1 footnote"],
   ["workbook", "tides.xls", "tides.xlsx", "39 cells"],
   ["workbook", "tides.ods", "tides.xlsx", "3 sheets"],
   ["deck", "mooring.odp", "mooring.pptx", "1 table"],
-] as const)("%s from %s is the converter's file, with what stands in both", async (as, from, today, counted) => {
-  const asked: string[] = [];
-  const r = await made(as, old(from), (file, to) => {
-    asked.push(to);
-    expect(file).toEqual(old(from));
-    return Promise.resolve(old(today));
-  });
-  expect(asked).toEqual([today.slice(today.indexOf(".") + 1)]);
-  expect(r.file).toEqual(old(today));
-  expect([r.apart, r.uncounted]).toEqual([[], null]);
-  expect(r.same).toContain(counted);
+] as const;
+test("a file of an older kind is the converter's file, with what stands in both counted", async () => {
+  for (const [as, from, today, counted] of OLD) {
+    const asked: string[] = [];
+    const r = await made(as, old(from), (file, to) => {
+      asked.push(to);
+      expect(file).toEqual(old(from));
+      return Promise.resolve(old(today));
+    });
+    expect(asked).toEqual([today.slice(today.indexOf(".") + 1)]);
+    expect(r.file).toEqual(old(today));
+    expect([from, r.apart, r.uncounted]).toEqual([from, [], null]);
+    expect(r.same).toContain(counted);
+  }
 });
 
 test("what the new file lacks is named", async () => {

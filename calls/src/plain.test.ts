@@ -4,19 +4,8 @@
 import { ESCAPABLE } from "@agentic-office/contracts/marks";
 import { expect, test } from "vitest";
 import { plain, words as wordsOf } from "./index.ts";
-import { changed, linesOf, named } from "./testing/calls.ts";
+import { changed, linesOf } from "./testing/calls.ts";
 import { field, HEADING, ITEM, link, para, partOf, run, table, word } from "./testing/word.ts";
-
-const clubs = word(
-  para(run("Loft rules"), { props: HEADING }) +
-    para(run("The loft is swept weekly.")) +
-    para(run("Dues are paid monthly."), { props: ITEM }) +
-    table([
-      ["Berth", "Boat"],
-      ["North", "Skiff"],
-    ]) +
-    para(run("The end.")),
-);
 
 /** Each sign of the notation where it could mean something: alone, first, round words, between them. */
 const signs = [...ESCAPABLE].filter((s) => s !== "⇥" && s !== "↵").flatMap((s) => [s, `${s} rent`, `${s}${s}rent${s}${s}`, `5 ${s} 3 ${s} 2`]);
@@ -29,38 +18,44 @@ const starts = [
   "⟦x⟧", "see ⟦pic 1⟧ and ⟦⟦a⟧ b⟧", " skiffs", "  3) skiffs", " (a) skiffs", " • skiffs", "  | a |", " ⟦x⟧",
 ];
 
-test.each([
-  ["a paragraph", "swept", (t: string) => t],
-  ["a heading", "Loft rules", (t: string) => `# ${t}`],
-  ["an item", "Dues", (t: string) => `- ${t}`],
-  ["a cell", "North", (t: string) => `| ${t} | Gig |`],
-])("words written by plain are those words in %s, on its line and on a new one", async (_, holds, written) => {
-  const line = await named(clubs, holds);
-  const kind = (text: string): string => /^(?:#+ |- |\| )?(?:⟨[^⟩]*⟩ )?/u.exec(text)?.[0].replace(/\d+/u, "n") ?? "";
-  const lines = await linesOf(clubs);
-  const at = lines.findIndex((l) => l.line === line);
-  for (const words of [...signs, ...starts])
-    for (const fresh of [false, true]) {
-      const text = written(plain(words));
-      const { file } = await changed(clubs, [fresh ? { after: line, text } : { line, text }], { tracked: false });
-      const held = [...partOf(file).matchAll(/<w:p[ >].*?<\/w:p>/gsu)].map(([p]) => [...p.matchAll(/<w:t(?: [^>]*)?>([^<]*)</gu)].map((m) => m[1]).join(""));
-      expect(held).toContain(words.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;"));
-      const now = await linesOf(file);
-      expect(now).toHaveLength(lines.length + (fresh ? 1 : 0));
-      expect(kind(now[at + (fresh ? 1 : 0)]?.text ?? "")).toBe(kind(lines[at]?.text ?? ""));
-    }
+const typed = [...signs, ...starts];
+const escaped = (l: string): string => l.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+/** The words of each paragraph as the file holds them. */
+const held = (file: Uint8Array): (string | undefined)[] => [...partOf(file).matchAll(/<w:p[ >].*?<\/w:p>/gsu)].map(([x]) => [...x.matchAll(/<w:t(?: [^>]*)?>([^<]*)</gu)].map((m) => m[1]).join(""));
+
+test("words written by plain are those words in a paragraph, a heading, an item and a cell, on its line and on a new one", async () => {
+  const kinds: readonly (readonly [string, (t: string) => string, (t: string) => string])[] = [
+    ["a paragraph", (t) => para(run(t)), (t) => t],
+    ["a heading", (t) => para(run(t), { props: HEADING }), (t) => `# ${t}`],
+    ["an item", (t) => para(run(t), { props: ITEM }), (t) => `- ${t}`],
+    ["a cell", (t) => table([[t, "Gig"]]) + para(run("Then.")), (t) => `| ${t} | Gig |`],
+  ];
+  for (const [kind, made, line] of kinds) {
+    // A line of the kind for each of the words: every one of them written over, and a new one put after it.
+    const was = word(typed.map((_, k) => made(`Berth ${k}`)).join("") + para(run("The end.")));
+    const at = (await linesOf(was)).filter((l) => l.text.includes("Berth"));
+    const over = await changed(was, at.map((l, k) => ({ line: l.line, text: line(plain(typed[k] ?? "")) })));
+    const beside = await changed(was, at.map((l, k) => ({ after: l.line, text: line(plain(typed[k] ?? "")) })));
+    expect([kind, held(over.file).filter((t) => t !== "Gig" && t !== "Then.").slice(0, -1)]).toEqual([kind, typed.map(escaped)]);
+    expect([kind, held(beside.file).filter((t) => t !== "Gig" && t !== "Then." && !/^Berth \d+$/u.test(t ?? "")).slice(0, -1)]).toEqual([kind, typed.map(escaped)]);
+    const like = (text: string): string => /^(?:#+ |- |\| )?(?:⟨[^⟩]*⟩ )?/u.exec(text)?.[0].replace(/\d+/u, "n") ?? "";
+    const [now, more] = [await linesOf(over.file), await linesOf(beside.file)];
+    expect([kind, now.length, more.length]).toEqual([kind, (await linesOf(was)).length, (await linesOf(was)).length + typed.length]);
+    expect(new Set([...now, ...more].filter((l) => typed.some((t) => l.text.includes(plain(t))) || /Berth \d/u.test(l.text)).map((l) => like(l.text))), kind).toEqual(new Set([like(at[0]?.text ?? "")]));
+  }
 });
 
-test.each([
-  ["a paragraph", (t: string) => t, (t: string) => t],
-  ["a paragraph with its look", (t: string) => `[centered · 6 pt after] ${t}`, (t: string) => t],
-  ["a heading", (t: string) => `## ⟨2.1⟩ ${t}`, (t: string) => t],
-  ["an item", (t: string) => `  - ⟨(a)⟩ ${t}`, (t: string) => t],
-  ["a cell", (t: string) => `| Berth | [centered] ${t} ¶ ${t} | 4 |`, (t: string) => `Berth\t${t}\n${t}\t4`],
-  ["a page head", (t: string) => `[section 1 · first-page header · Arial 9 pt] [Header] ${t}`, (t: string) => t],
-  ["a footnote", (t: string) => `[^1]: ${t}`, (t: string) => t],
-])("words gives back what was given to plain in %s", (_, written, read) => {
-  for (const typed of [...signs, ...starts, "Berth\t4"]) expect(wordsOf(written(plain(typed)))).toBe(read(typed));
+test("words gives back what was given to plain in any kind of line", () => {
+  const kinds: readonly (readonly [(t: string) => string, (t: string) => string])[] = [
+    [(t) => t, (t) => t],
+    [(t) => `[centered · 6 pt after] ${t}`, (t) => t],
+    [(t) => `## ⟨2.1⟩ ${t}`, (t) => t],
+    [(t) => `  - ⟨(a)⟩ ${t}`, (t) => t],
+    [(t) => `| Berth | [centered] ${t} ¶ ${t} | 4 |`, (t) => `Berth\t${t}\n${t}\t4`],
+    [(t) => `[section 1 · first-page header · Arial 9 pt] [Header] ${t}`, (t) => t],
+    [(t) => `[^1]: ${t}`, (t) => t],
+  ];
+  for (const [written, read] of kinds) for (const t of [...typed, "Berth\t4"]) expect(wordsOf(written(plain(t)))).toBe(read(t));
 });
 
 test("words gives a line of read as a person sees it", async () => {

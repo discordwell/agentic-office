@@ -60,16 +60,13 @@ test("a long list goes on over as many pages as it needs, and counts them", asyn
   expect(said.map(Number).toSorted((a, b) => a - b)).toEqual([1, 2, ...made.papers.map((x) => x.page)]);
 });
 
-test.each([
-  ["- 1 -", "- 3 -", "2"],
-  ["Page 1 out of 9", "Page 3 out of 3", "2"],
-  ["2027-001", "2027-003", "2027-002"],
-  ["Part 2, page 1", "Part 2, page 3", "2"],
-])("numbers from %s go on to %s, and the list says %s", async (first, last, listed) => {
-  const made = await bound({ papers: [{ file: RULES, name: "Rules" }], contents: { title: "Papers" }, numbers: { first } });
-  const pages = await words(made.file);
-  expect(pages.at(-1)?.at(-1)).toBe(last);
-  expect(pages[0]).toContain(listed);
+test("page numbers go on in the form of the first one given, and the list says each by itself where it can", async () => {
+  for (const [first, last, listed] of [["- 1 -", "- 3 -", "2"], ["Page 1 out of 9", "Page 3 out of 3", "2"], ["2027-001", "2027-003", "2027-002"], ["Part 2, page 1", "Part 2, page 3", "2"]] as const) {
+    const made = await bound({ papers: [{ file: RULES, name: "Rules" }], contents: { title: "Papers" }, numbers: { first } });
+    const pages = await words(made.file);
+    expect(pages.at(-1)?.at(-1)).toBe(last);
+    expect(pages[0]).toContain(listed);
+  }
 });
 
 test("a number is white on a dark page, and one that a page has no room for is told", async () => {
@@ -79,11 +76,6 @@ test("a number is white on a dark page, and one that a page has no room for is t
   const made = await bound({ papers: [{ file: dark, name: "Night" }, { file: under, name: "Form" }, { file: small, name: "Stamp" }], numbers: { first: "Page 1" } });
   expect(made.notes.map((n) => [n.code, /\d+/u.exec(n.said)?.[0]])).toEqual([["number_over_words", "2"], ["number_cut", "3"]]);
   expect((await shades(made.file)).slice(0, 2)).toEqual([1, 0]);
-});
-
-test("a name with letters written as two signs or with odd blanks is shown as one would write it", async () => {
-  const made = await bound({ papers: [{ file: FEES, name: "Mu\u0308ller,\u00a0Nr.\t5" }], contents: { title: "Papers" } });
-  expect((await words(made.file))[0]).toContain("Müller, Nr. 5");
 });
 
 test("what is no PDF, a page that is not there and letters that no reader has are refused, each by its place", async () => {

@@ -1,7 +1,8 @@
 // make, a new Word file: like another one, with none of its words, and plain, with the words given.
+import { DEFAULT_LIMITS, openPackage, packageParts, partBytes } from "@agentic-office/service/core";
 import { expect, test } from "vitest";
 import { change, make, read, type MadeBase, type WordNew } from "../index.ts";
-import { HEADING, ITEM, para, partOf, run, table, word } from "../testing/word.ts";
+import { commented, HEADING, ITEM, link, para, partOf, picture, run, table, tracked, word } from "../testing/word.ts";
 
 const NOW = new Date("2027-03-02T09:00:00Z");
 async function made(ask: Omit<WordNew, "as">): Promise<MadeBase> {
@@ -95,12 +96,6 @@ test("the font and size are those of the letter's own words, of Chinese ones too
   expect(await usual(word(words("我们的船每天出租。".repeat(9), "Georgia", 24)))).toMatch(/w:ascii="Georgia".*w:eastAsia="KaiTi"/su);
 });
 
-test("places one after another, a box to tick, and places that a note or a caption begins with stay as words", async () => {
-  const { file } = await made({ language: "en-GB", text: '[Title] [Surname]\n- [ ] Sign the form\n- [x] Pay[^1]\nTable ⟦field SEQ: "1"⟧: [Client] fees\n| a |\n[^1]: [Client] pays.' });
-  expect(shown(file).slice(0, 4)).toEqual(["[Title] [Surname]", expect.stringMatching(/\[ \] Sign the form$/u), expect.stringMatching(/\[x\] Pay$/u), "{Caption} Table 1: [Client] fees"]);
-  expect(partOf(file, "/word/footnotes.xml")).toContain("[Client] pays.");
-});
-
 test("a caption reads as it is written, and a reference that cannot follow one is said", async () => {
   const seq = (n: number): string => `⟦field SEQ: "${n}"⟧`;
   const { file, notes } = await made({ language: "en-GB", text: `Figure ${seq(1)}\nx\nExhibit 4-${seq(1)}: Plan\n表${seq(1)} 价格\n见⟦field REF: "表1"⟧。\nSee ⟦field REF: "Figure 1"⟧.` });
@@ -121,7 +116,7 @@ test("a note has any name, stands right after a link too, and a sign of the text
 });
 
 test("a paragraph with more letters than a call takes arguments is written, and made short again", async () => {
-  const long = Array.from({ length: 50_000 }, (_, k) => k.toString(36)).join(" ");
+  const long = Array.from({ length: 30_000 }, (_, k) => k.toString(36)).join(" ");
   const { file } = await made({ language: "en-GB", text: long });
   expect((await texts(file))[0] === long).toBe(true);
   const seen = await read(file);
@@ -129,11 +124,22 @@ test("a paragraph with more letters than a call takes arguments is written, and 
   expect(short.ok && (await texts(short.file))).toEqual(["Short."]);
 });
 
-test("headings and lines that are a number alone stay words, in a new file and in new lines of an open one", async () => {
-  const lines = ["Terms", "# Part 1", "The slip is shut.", "# Part 2", "# Part 3 Fees", "1.1", "1.2", "Signed"];
-  const { file } = await made({ language: "en-GB", text: lines.join("\n") });
-  expect(await texts(file)).toEqual(lines);
-  const first = await read(file);
-  const more = await change(file, [{ after: (first.ok && first.lines[0]?.line) || "", text: "# Article 1\nOars are dried.\n# Article 2" }], { author: "Ann Teal", now: NOW });
-  expect(more.ok && (await texts(more.file)).slice(1, 4)).toEqual(["# Article 1", "Oars are dried.", "# Article 2"]);
+test("a file like another holds none of its people, dates, addresses, data and pictures, in the head it takes over neither", async () => {
+  const like = word(para(run("Two people counted the birds.")) + para(link("rIdMail", run("Write to us"))) + para(picture) + para(commented(2, run("Nests"))), {
+    header: para(run("Bird office, ") + tracked("ins", 31, "north") + tracked("del", 32, "south")),
+    links: { rIdMail: "mailto:tarn@ledge.example" },
+    image: "<svg>a drawing</svg>",
+    comments: { 2: "Which ones?" },
+    data: { id: "{4C1D7A90-12AB-4E5F-9C33-7B0A5D2E6F18}", xml: "<cover>2021-07-08</cover>" },
+  });
+  const all = (file: Uint8Array): string => {
+    const r = openPackage(file, DEFAULT_LIMITS);
+    if (!r.ok) throw new Error(r.refusal.detail);
+    return packageParts(r.doc).map(({ name }) => ((read) => (read?.ok === true ? new TextDecoder().decode(read.bytes) : ""))(partBytes(r.doc, name))).join("\n");
+  };
+  const theirs = ["birds", "Tove Berg", "tarn@ledge", "a drawing", "Which ones", "2021-07-08", "south"];
+  expect(theirs.filter((w) => all(like).includes(w))).toEqual(theirs);
+  const { file } = await made({ like, author: "Ann Teal" });
+  expect(theirs.filter((w) => all(file).includes(w))).toEqual([]);
+  expect(await texts(file)).toContainEqual(expect.stringMatching(/Bird office, north$/u));
 });

@@ -1,10 +1,11 @@
-// What one changed word costs in a long Word file, counted and not timed: how many functions run for each paragraph
-// that the file has more. A pass over the whole file that somebody adds to a call shows here the day it comes.
+// What a long Word file costs. One changed word is counted and not timed: how many functions run for each paragraph that
+// the file has more, so that a pass over the whole file that somebody adds to a call shows here. Many changed lines are timed.
 import { Session } from "node:inspector/promises";
 import { afterAll, beforeAll, expect, test } from "vitest";
-import { cut, forget, join, read } from "./index.ts";
-import { BY, changed, reading } from "./testing/calls.ts";
-import { HEADING, ITEM, para, run, table, word } from "./testing/word.ts";
+import { cut, forget, join, read } from "../index.ts";
+import { BY, changed, reading } from "../testing/calls.ts";
+import { HEADING, ITEM, para, run, table, word } from "../testing/word.ts";
+import { saved } from "../testing/word-folder.ts";
 
 const letter = (length: number): Uint8Array =>
   word(
@@ -60,4 +61,19 @@ test("one changed word takes no more work for each paragraph that a file has mor
   await calls(800);
   const [short, long] = [await calls(1000), await calls(2000)];
   for (const [what, most] of Object.entries(MOST) as [keyof typeof MOST, number][]) expect((long[what] - short[what]) / 1000, what).toBeLessThan(most);
+});
+
+test("four times the lines changed in one save take about four times as long, tracked or not", async () => {
+  const file = word(Array.from({ length: 240 }, (_, k) => para(run(`Berth ${k} is let for ${k} days.`))).join(""));
+  for (const tracked of [false, true]) {
+    const seconds = async (n: number): Promise<number> => {
+      const from = performance.now();
+      const s = await saved(file, (all) => all.map((l, k) => (k < n ? l.replace(/is let for \d+/u, "is hired for 9") : l)), { tracked });
+      expect([s.problems, s.xml().split("hired").length - 1]).toEqual([[], n]);
+      return performance.now() - from;
+    };
+    await seconds(60);
+    const [few, many] = [await seconds(60), await seconds(240)];
+    expect(many).toBeLessThan(7 * few);
+  }
 });

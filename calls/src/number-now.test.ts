@@ -14,16 +14,12 @@ const numbers = (lines: readonly WordLine[]): unknown[] =>
   });
 const struck = async (words: string, file = RULES): Promise<Uint8Array> => (await changed(file, [{ remove: await named(file, words) }], { ...BY, tracked: true })).file;
 
-test("read gives the number Word shows after a clause that is struck, beside the one it will have", async () => {
+test("read gives the number Word shows after a struck clause beside the one it will have, and one again once that is decided", async () => {
   expect(numbers(await linesOf(RULES))).toEqual([["1.", null], ["2.", null], ["3.", null], ["4.", null], ["5.", null]]);
   const one = await struck("Sails");
   expect(numbers(await linesOf(one))).toEqual([["1.", null], ["2.", "3."], ["3.", "4."], ["4.", "5."]]);
   const two = await struck("Gates", one);
   expect(numbers(await linesOf(two))).toEqual([["1.", null], ["2.", "3."], ["3.", "5."]]);
-});
-
-test("once the change is accepted or rejected, the two are one again", async () => {
-  const one = await struck("Sails");
   const ids = (await linesOf(one)).flatMap((l) => l.pending.map((p) => p.id));
   for (const [decision, left] of [["accept", 4], ["reject", 5]] as const) {
     const { file } = await changed(one, ids.map((id) => (decision === "accept" ? { accept: id } : { reject: id })));

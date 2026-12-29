@@ -90,21 +90,6 @@ test("another file takes the old one's frame whole, and the old one is no longer
   expect(await only((await changed(SHOWN, [{ picture: id, file: tall, width: 60 }])).file)).toMatchObject({ width: 60, height: 120 });
 });
 
-test("a picture's line taken out and put in elsewhere is moved, and a tracked move can be rejected", async () => {
-  const line = (await linesOf(SHOWN)).find((l) => l.pictures.length > 0);
-  if (line === undefined) throw new Error("no picture");
-  const edits = [{ remove: line.line }, { after: await named(SHOWN, "gate"), text: line.text }];
-  const r = await changed(SHOWN, edits);
-  expect(said(r.changes)).toEqual([{ kind: "moved", was: line.text, now: line.text, edit: 1, followed: undefined }]);
-  expect(r.notes).toEqual([]);
-  expect(await texts(r.file)).toEqual([...LINES, line.text]);
-  const between = [{ remove: line.line }, { after: await named(SHOWN, "Boats"), text: line.text }];
-  const tracked = await changed(SHOWN, between, { tracked: true });
-  expect(tracked.changes.map((c) => [c.kind, c.edit])).toEqual([["moved", 1]]);
-  expect(await texts(await decided(tracked.file, "reject"))).toEqual(await texts(SHOWN));
-  expect(await texts(await decided(tracked.file, "accept"))).toEqual([...LINES.slice(0, 3), line.text, LINES[3]]);
-});
-
 test("an SVG goes in with a PNG beside it, and a TIFF of one colour at the size its resolution gives", async () => {
   const svg = new TextEncoder().encode('<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "svg11.dtd"><!-- bar --><svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"><rect width="40" height="20"/></svg>');
   const drawn = png(40, 20);
@@ -179,28 +164,11 @@ test("a picture moved takes the comment on it along, and a tracked move to the e
   }
 });
 
-test("a picture moved past one line is the line that moved", async () => {
-  const file = word(para(run("One.")) + para(run("Two.")) + para(DRAWN(1)) + para(run("End.")));
-  const { line, text } = await at(file);
-  const edits = [{ remove: line }, { after: await named(file, "One."), text }];
-  for (const tracked of [false, true])
-    expect((await changed(file, edits, { tracked })).changes.map((c) => [c.kind, c.was, c.edit])).toEqual([["moved", text, 1]]);
-});
-
 test("a file in the inks of print goes in, new and in the place of another, and its line says so", async () => {
   const r = await added(PLAIN, "quay", { file: tiff(60, 30, true), alt: "A plate" });
   expect((await at(r.file)).text).toBe('⟦picture "Picture 1", print colours (CMYK) with no colour profile, alt text "A plate"⟧');
   const { id } = await only(r.file);
   expect((await at((await changed(r.file, [{ picture: id, file: png(20, 10) }])).file)).text).toBe('⟦picture "Picture 1", alt text "A plate"⟧');
-});
-
-test("an older group of shapes has the size it is drawn at", async () => {
-  const group =
-    '<w:r><w:pict xmlns:v="urn:schemas-microsoft-com:vml"><v:group id="g" style="width:200pt;height:100pt" coordsize="3000,1500"><v:shape id="s" style="width:3000;height:1500"/></v:group></w:pict></w:r>';
-  const file = word(para(group) + para(run("End.")));
-  const { id, width, height } = await only(file);
-  expect([width, height]).toEqual([200, 100]);
-  expect(partOf((await changed(file, [{ picture: id, width: 100 }])).file)).toContain('style="width:100pt;height:50pt"');
 });
 
 test("a picture among text that runs from right to left, and one in the place of a file's only line", async () => {

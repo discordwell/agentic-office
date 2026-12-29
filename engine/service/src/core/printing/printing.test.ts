@@ -31,16 +31,15 @@ const page = (orientation: "portrait" | "landscape", fit: boolean): string =>
   `<pageMargins left="0.7" right="0.7" top="0.75" bottom="0.75" header="0.3" footer="0.3"/><pageSetup orientation="${orientation}"${fit ? ' fitToWidth="1" fitToHeight="0"' : ""}/>`;
 
 describe("printing: pages across", () => {
-  it("columns 492 points wide fit a portrait page; one more column of 72 points goes to page 2", () => {
+  it("columns past the first page's edge go to the next, and one page wide shrinks to the whole percent that fits, naming the widest", () => {
     const wide = book(`${cols([12, 44, 14, 12, 12, 14])}${grid(6, 3)}${page("portrait", false)}`);
     const narrow = book(`${cols([12, 44, 14, 12])}${grid(4, 3)}${page("portrait", false)}`);
     expect([
       printPagesOf(wide.m, wide.s).columns,
       printPagesOf(narrow.m, narrow.s).columns,
     ]).toEqual([["A:D", "E:F"], ["A:D"]]);
-  });
-
-  it("one page wide comes to the whole percent that fits, and names the columns that take half the width", () => {
+    const block = book(`${cols([28, 18, 18, 18, 11, 22])}${grid(6, 3)}${page("portrait", false)}`);
+    expect([pagesAcross(block.m, block.s, 8, 17), pagesAcross(block.m, block.s, 1, 3)]).toEqual([[2, 3], [1]]);
     const widths = [6, 11, 10, 14, 56, 108, 22, 13, 15, 9, 14];
     const tight = book(`${FIT}${cols(widths)}${grid(11, 3)}${page("landscape", true)}`);
     const easy = book(`${FIT}${cols([10, 10, 10])}${grid(3, 3)}${page("landscape", true)}`);
@@ -82,13 +81,6 @@ describe("printing: text, charts and rows", () => {
     ]).toEqual([true, null]);
   });
 
-  it("a block of columns past the first page's edge prints across two pages; one inside page 1 on one", () => {
-    const { m, s } = book(
-      `${cols([28, 18, 18, 18, 11, 22])}${grid(6, 3)}${page("portrait", false)}`,
-    );
-    expect([pagesAcross(m, s, 8, 17), pagesAcross(m, s, 1, 3)]).toEqual([[2, 3], [1]]);
-  });
-
   it("49 rows of 15 points, printed at 14.25, put row 49 alone on page 2; 48 rows fit one page", () => {
     const long = book(`${grid(3, 49)}${page("portrait", false)}`);
     const short = book(`${grid(3, 48)}${page("portrait", false)}`);
@@ -97,8 +89,9 @@ describe("printing: text, charts and rows", () => {
     expect([l.tall, l.lastRows, s.tall, s.lastRows]).toEqual([2, "row 49", 1, null]);
   });
 
-  // A list's formulas filled past its data give "" and can print a last page that shows nothing.
-  it("formulas that give empty text past the data print pages that show nothing, and the pages say so", () => {
+  // A list's formulas filled past its data give "" and can print a last page that shows nothing. One that a recalculation
+  // cut off has no value yet, and Excel computes it on opening the file.
+  it("a page of formulas that give empty text prints nothing and says so, and one of formulas without a value yet does not", () => {
     const empty = (r: number): string =>
       row(r, [[`A${r}`, '<f>IF(B1="","","x")</f><v></v>', 't="str"']]);
     const rows = (from: number, to: number): string[] =>
@@ -114,15 +107,10 @@ describe("printing: text, charts and rows", () => {
       2,
       undefined,
     ]);
-  });
-
-  // A recalculation cut off by its deadline can leave a list's formulas with no value.
-  it("formulas with no value yet are not called blank: Excel computes them when it opens the file", () => {
     const pending = (r: number): string => row(r, [[`A${r}`, "<f>B1+1</f>"]]);
-    const rows = Array.from({ length: 60 }, (_, i) => pending(61 + i));
-    const b = book(`${grid(3, 60, rows)}${page("portrait", false)}`);
-    const p = printPagesOf(b.m, b.s);
-    expect([p.tall, p.blank]).toEqual([3, undefined]);
+    const cut = book(`${grid(3, 60, Array.from({ length: 60 }, (_, i) => pending(61 + i)))}${page("portrait", false)}`);
+    const c = printPagesOf(cut.m, cut.s);
+    expect([c.tall, c.blank]).toEqual([3, undefined]);
   });
 });
 

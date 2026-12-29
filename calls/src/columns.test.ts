@@ -43,11 +43,11 @@ const CASES: readonly (readonly [string, (line: string) => Edit, readonly string
   ["the first one out", (line) => ({ removeColumn: line, column: 1 }), ["| Fares | ⟨merged⟩ |", "| Day | Night |", "| free | ⟨merged⟩ |", "| 4 | 6 |", "| 5 |", "| 7 | 9 |"]],
   ["the last one out", (line) => ({ removeColumn: line, column: 3 }), ["| Fares | ⟨merged⟩ |", "| Boat | Day |", "| Skua | free |", "| ⟨merged above⟩ | 4 |", "| Tern | 5 |", "| 7 |"]],
 ];
-for (const [name, edit, rows] of CASES)
-  test(`${name}: every row gets it, grows or stays, and one decision on the table's line takes it back`, async () => {
-    const line = await named(fares, "⟦table");
+test("a column put in at any place or taken out: every row gets it, grows or stays, and one decision on the table's line takes it back", async () => {
+  const line = await named(fares, "⟦table");
+  for (const [name, edit, rows] of CASES) {
     const direct = await changed(fares, [edit(line)]);
-    expect(await rowsOf(direct.file)).toEqual(rows);
+    expect(await rowsOf(direct.file), name).toEqual(rows);
     expect(direct.changes.every((c) => c.edit === 0)).toBe(true);
     const told = new Set(direct.changes.map((c) => c.now));
     const before = await rowsOf(fares);
@@ -56,7 +56,8 @@ for (const [name, edit, rows] of CASES)
     const whole = tracked.changes.find((c) => c.oldLine === line)?.pending ?? "";
     expect(await texts((await changed(tracked.file, [{ reject: whole }])).file)).toEqual(await texts(fares));
     expect(await texts((await changed(tracked.file, [{ accept: whole }])).file)).toEqual(await texts(direct.file));
-  });
+  }
+});
 
 test("a row that leaves columns out leaves out the new one too, with the width that stands for them", async () => {
   const { file } = await changed(fares, [{ columnAfter: await named(fares, "⟦table"), column: 0, values: ["", "", "", "", "", null] }]);
@@ -118,17 +119,6 @@ test("a struck column is none of those counted, in a later call and in the same 
   expect(await rowsOf(direct.file)).toEqual(["| Night | Week |", "| 6 | 20 |", "| 8 | 30 |"]);
   const tracked = await changed(boats, both, { tracked: true });
   expect(partOf(await decided(tracked.file, "accept")).match(/<w:tcW [^>]*>/gu)).toEqual(partOf(direct.file).match(/<w:tcW [^>]*>/gu));
-});
-
-test("a column put in while another is pending is decided with it, and a note says so", async () => {
-  const first = await changed(boats, [{ columnAfter: await named(boats, "⟦table"), column: 0, values: ["1", "2", "3"] }], { tracked: true });
-  const line = await named(first.file, "⟦table");
-  for (const edit of [{ columnAfter: line, column: 5, values: ["", "", ""] }, { removeColumn: line, column: 5 }] satisfies Edit[]) {
-    const second = await changed(first.file, [edit], { tracked: true });
-    expect(second.notes.map((n) => n.code)).toEqual(["decided_together"]);
-    const pending = second.changes.find((c) => c.oldLine === line)?.pending ?? "";
-    expect(await texts((await changed(second.file, [{ reject: pending }])).file)).toEqual(await texts(boats));
-  }
 });
 
 test("words for a new column go to the rows as the file had them, wherever the call puts those", async () => {
