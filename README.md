@@ -592,8 +592,10 @@ With a `part`, `lines` are those that touch it, the one that heads its list amon
 rows of a list of 200,000 are read in some seconds the first time, and at once while the file is held.
 
 An empty column parts two lists, as in Excel, also where one of them has a single column. They stay one list in `lists`
-where formulas read across the empty column in their own row, and where empty columns stand between a table's own: names
-or days, and past each empty column figures that end on the same row.
+where a sort of the one would make something say another thing: a formula that reads across the empty column in its own
+row or looks a row up on both sides, a filter, a rule for a row, a name, a chart or a pivot table over both. So does a
+table laid out with empty columns between its own: names or days, and past each empty column figures that end on the same
+row.
 
 A line's name is its address in Excel's notation, so a program can name a cell it has not read. Edits come by line, as
 with a Word file, and by address, with values:
