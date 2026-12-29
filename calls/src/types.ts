@@ -764,6 +764,12 @@ export interface Places {
    * moved on: the paragraph's number in its part, Word's id of it, and a sum of its words.
    */
   readonly beside?: readonly { readonly partName: string; readonly at: number; readonly para: string | null; readonly words: string }[];
+  /**
+   * The ends of sections that an earlier `join` took out of the long file, for when their lines come back: a sum of the
+   * line's words, the section's properties in the file's markup, and the headers and footers that the next section names since;
+   * `beside`: of a line that the cut has not, which stays.
+   */
+  readonly ends?: readonly { readonly line: string; readonly section: string; readonly on: readonly string[]; readonly beside?: true | undefined }[];
 }
 
 /** A small Word file of some lines of a long one, and where they stand there. */

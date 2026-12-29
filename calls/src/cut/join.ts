@@ -53,7 +53,7 @@ const areTexts = (one: Fields, names: readonly string[]): boolean => names.every
 /** Whether this is what `cut` gives: it may have been kept as JSON, and come back in another form. */
 function arePlaces(x: unknown): x is Places {
   if (typeof x !== "object" || x === null) return false;
-  const { of, blocks, lists, sections, renamed = [], beside = [] } = x as Fields;
+  const { of, blocks, lists, sections, renamed = [], beside = [], ends = [] } = x as Fields;
   return (
     typeof of === "string" &&
     isList(blocks, (b) => areTexts(b, ["partName"]) && ["at", "cutAt", "count"].every((k) => isNumber(b[k])) && (b["gone"] === undefined || (Array.isArray(b["gone"]) && b["gone"].every((w: unknown) => typeof w === "string")))) &&
@@ -62,16 +62,18 @@ function arePlaces(x: unknown): x is Places {
     Array.isArray(sections) &&
     sections.every((k: unknown) => k === null || isNumber(k)) &&
     isList(renamed, (r) => areTexts(r, ["what", "cut", "of"])) &&
-    isList(beside, (b) => areTexts(b, ["partName", "words"]) && isNumber(b["at"]) && (b["para"] === null || typeof b["para"] === "string"))
+    isList(beside, (b) => areTexts(b, ["partName", "words"]) && isNumber(b["at"]) && (b["para"] === null || typeof b["para"] === "string")) &&
+    isList(ends, (e) => areTexts(e, ["line", "section"]) && Array.isArray(e["on"]) && e["on"].every((w: unknown) => typeof w === "string"))
   );
 }
 
-const standingOf = ({ blocks, lists, sections, renamed = [], beside = [] }: Places): Standing => ({
+const standingOf = ({ blocks, lists, sections, renamed = [], beside = [], ends }: Places): Standing => ({
   blocks: blocks.map(({ partName, at, cutAt, count, gone, shown }) => ({ part: partName as PartName, at, cutAt, count, ...(gone === undefined ? {} : { gone }), ...(shown === true ? { shown } : {}) })),
   lists: lists.map((l) => ({ numId: l.list, from: l.of })),
   sections,
   renamed,
   beside: beside.map(({ partName, at, para, words }) => ({ part: partName as PartName, at, para, words })),
+  ends,
 });
 
 /** The lines of the cut as the whole file has them now. */
@@ -132,8 +134,9 @@ async function headed(laid: Pick<Here, "file" | "stands">, small: OpenDocument, 
   return made.ok ? { file: savePackage(made.doc), stands: { ...laid.stands, blocks: laid.stands.blocks.filter((b) => b.count === 0 || !heads.has(b.part)) } } : laid;
 }
 
-/** The lines as they are now, with the lists that the small file knew and none of them is in. */
-async function listed({ file, stands }: Pick<Here, "file" | "stands">, small: OpenDocument, stood: Standing): Promise<Pick<Here, "file" | "stands">> {
+/** The lines as they are now, with the lists that the small file knew and none of them is in, and the ends of sections that are out. */
+async function listed({ file, stands: laid }: Pick<Here, "file" | "stands">, small: OpenDocument, stood: Standing): Promise<Pick<Here, "file" | "stands">> {
+  const stands = { ...laid, ends: stood.ends };
   const opened = await openedFile(file);
   const made = opened.ok ? withLists(opened.file.doc, small) : null;
   if (made === null) return { file, stands };
@@ -262,6 +265,8 @@ export async function joinCut({ base, theirs: given, now }: CutVersions, options
   const { inside, outside } = made.renewed;
   const more: Note[] = signatureNotes(long.file.doc, "`now`");
   if (outside > 0) more.push({ code: "numbers_renewed", line: null, said: `${outside === 1 ? "A line" : `${outside} lines`} of the whole file beside the cut named a number that is another one now, as of a clause or a caption, and ${outside === 1 ? "shows" : "show"} the new one.` });
+  if (made.unshown.length > 0) more.push({ code: "header_unshown", line: null, said: `The end of a section went, and with it what no page shows any more: ${made.unshown.map((words) => `"${words.slice(0, 80)}"`).join(" and ")}. The pages before it have the header and footer of the section after it.` });
+  if (made.bare > 0) more.push({ code: "header_missing", line: null, said: "The end of a section is back, and not the header or footer that went with it, as no page showed that any more: it stands in an earlier version of the file." });
   // A comment on more lines than the cut has goes from the small file with the one it had, and stays in the whole one.
   const stays = commentsIn(made.doc) === commentsIn(long.file.doc);
   const told = (changes: readonly WordChange[], now: Standing): readonly WordChange[] => ofLines(changes, here.stands, now).filter((c) => !(stays && c.kind === "uncommented"));

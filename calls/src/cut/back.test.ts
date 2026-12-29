@@ -219,6 +219,86 @@ test("the last line of a section goes from its paragraph, whose break and header
   expect(await texts(back.file)).toEqual(await texts(file));
 });
 
+const HEAD = (id: string, type = "default"): string => `<w:headerReference w:type="${type}" r:id="${id}"/>`;
+const PAPER = '<w:pgSz w:w="12240" w:h="15840"/>';
+/** The file with a header of these words under each id. */
+const headed = (file: Uint8Array, heads: Readonly<Record<string, string>>): Uint8Array =>
+  Object.entries(heads).reduce((made, [id, words]) => withPart(made, "header", `header-${id}.xml`, id, WORDS("header"), `<w:hdr ${W}>${para(run(words))}</w:hdr>`), file);
+const sectionEnds = (file: Uint8Array): number => (partOf(file).match(/<w:sectPr/gu) ?? []).length - 1;
+/** The small file without the paragraph, or the paragraph without the break, that ends a section. */
+const PARAGRAPH = /<w:p(?: [^>]*)?><w:pPr>(?:<w:keepNext\/>)?<w:sectPr>(?:(?!<\/w:p>).)*<\/w:p>/u;
+const BREAK = /<w:sectPr>(?:(?!<\/w:sectPr>).)*<\/w:sectPr>(?=<\/w:pPr>)/u;
+
+test("the end of a section that somebody takes out of a cut goes from the whole file, whatever of the section the cut had not shown, and comes back as it was", async () => {
+  for (const [out, id] of [[PARAGRAPH, "11110003"], [PARAGRAPH, undefined], [BREAK, "11110003"]] as const)
+    for (const props of [PAPER, HEAD("rId8") + PAPER, `${PAPER}<w:titlePg/>`, `${HEAD("rId8") + HEAD("rId9", "first") + PAPER}<w:titlePg/>`]) {
+      const ends = para("", { props: `<w:sectPr>${props}</w:sectPr>`, ...(id === undefined ? {} : { id }) });
+      const file = headed(word(para(run("One.")) + para(run("Two.")) + ends + para(run("Three.")) + para(run("Four."))), { rId8: "Head.", rId9: "First." });
+      const lines = await linesOf(file);
+      const at = lines.findIndex((l) => l.text === "Two.");
+      const base = await cut(file, lines.slice(at, at + 3).map((l) => l.line));
+      if (!base.ok) throw new Error(JSON.stringify(base.refused));
+      const gone = await joined({ base, theirs: swap(base.file, out, ""), now: file });
+      expect([sectionEnds(gone.file), gone.changes[0]?.kind, gone.notes]).toEqual([0, "removed", []]);
+      // The section after it showed the header by going on from it, and shows it still.
+      expect(partOf(gone.file).includes(HEAD("rId8"))).toBe(props.includes(HEAD("rId8")));
+      const back = await joined({ base: asKept(gone.cut), theirs: base.file, now: gone.file });
+      expect(partOf(back.file)).toBe(partOf(file));
+      expect(back.cut.places.ends).toBeUndefined();
+    }
+});
+
+test("a header that no page shows any more is told when the end of its section goes, and when the end comes back without it", async () => {
+  const ends = para(run("Two."), { props: `<w:sectPr>${HEAD("rId8") + PAPER}</w:sectPr>` });
+  const file = swap(headed(word(para(run("One.")) + ends + para(run("Three."))), { rId8: "The harbour office", rId9: "The boats" }), /<w:sectPr>(?!.*<w:sectPr>)/u, `<w:sectPr>${HEAD("rId9")}`);
+  const base = await cutOf(file, "One.", "Two.", "Three.");
+  const gone = await joined({ base, theirs: swap(base.file, BREAK, ""), now: file });
+  expect(gone.notes.map((n) => [n.code, n.said.includes('"The harbour office"')])).toEqual([["header_unshown", true]]);
+  expect(partOf(gone.file)).toContain(HEAD("rId9"));
+  const back = await joined({ base: asKept(gone.cut), theirs: base.file, now: gone.file });
+  expect(back.notes.map((n) => n.code)).toEqual(["header_missing"]);
+  expect(partOf(back.file)).toBe(partOf(file).replace(HEAD("rId8"), ""));
+});
+
+test("the end of a section on a line that the cut has not goes from that line, which stays, and comes back to it", async () => {
+  const props = `<w:keepNext/><w:sectPr>${HEAD("rId8") + PAPER}</w:sectPr>`;
+  const file = headed(word(para(run("One.")) + para(run("Two."), { props }) + para(run("Three.")) + para(run("Four."))), { rId8: "Head." });
+  const base = await cutOf(file, "One.", "Four.");
+  const now = swap(file, "Two.", "Two boats.");
+  const gone = await joined({ base, theirs: swap(base.file, PARAGRAPH, ""), now });
+  expect([sectionEnds(gone.file), linesIn(gone.file)]).toEqual([0, ["One.", "Two boats.", "Three.", "Four."]]);
+  expect(partOf(gone.file)).toContain(HEAD("rId8"));
+  const back = await joined({ base: asKept(gone.cut), theirs: base.file, now: gone.file });
+  expect(partOf(back.file)).toBe(partOf(now));
+  expect(partOf((await joined({ base: asKept(back.cut), theirs: gone.cut.file, now: back.file })).file)).toBe(partOf(gone.file));
+});
+
+test("a line that a cut writes its own way goes from the whole file as it goes from one that nobody cut", async () => {
+  const [top, end] = [para(run("Top.")), para(run("End."))];
+  const line = (words: string, runs = run(words), props = ""): string => para(runs, { props });
+  const three = (props: string): string => top + ["Alder.", "Birch.", "Cedar."].map((t) => line(t, run(t), props)).join("") + end;
+  const notes = { footnotes: { 1: "At dusk.", 2: "By the door.", 3: "Of oak." } };
+  const noted = top + ["Alder.", "Birch.", "Cedar."].map((t, k) => line(t, run(t) + noteMark(k + 1))).join("") + end;
+  const kinds: readonly (readonly [name: string, file: Uint8Array, cut: readonly string[], goes: string])[] = [
+    ["an item in a list of the cut's own", word(three(ITEM)), ["Alder.", "Cedar."], "Cedar."],
+    ["a note that starts at another number", word(noted, notes), ["Birch.", "Cedar."], "Birch."],
+    ["the last note", word(noted, notes), ["Birch.", "Cedar."], "Cedar."],
+    ["the start of a bookmark that ends past the cut", word(top + line("Alder.", `<w:bookmarkStart w:id="5" w:name="both"/>${run("Alder.")}`) + line("Birch.", `${run("Birch.")}<w:bookmarkEnd w:id="5"/>`) + end), ["Top.", "Alder."], "Alder."],
+    ["a line under a comment", word(top + line("Alder.", commented(1, run("Alder."))) + line("Birch.") + end, { comments: { 1: "Why?" } }), ["Alder.", "Birch."], "Alder."],
+    ["a line beside a table", word(top + table([["A", "1"]]) + line("Birch.") + end), ["1", "Birch."], "Birch."],
+  ];
+  const without = (file: Uint8Array, words: string): Uint8Array => swap(file, new RegExp(`<w:p(?: [^>]*)?>(?:(?!</w:p>).)*${words.replace(".", "\\.")}(?:(?!</w:p>).)*</w:p>`, "u"), "");
+  for (const [name, file, words, goes] of kinds) {
+    const base = await cutOf(file, ...words);
+    const parted = await joined({ base, theirs: without(base.file, goes), now: file });
+    const whole = await join({ base: file, theirs: without(file, goes), now: file }, BY);
+    expect(await texts(parted.file), name).toEqual(whole.ok ? await texts(whole.file) : whole);
+    expect(linesIn(parted.file), name).not.toContain(goes);
+    const back = await joined({ base: asKept(parted.cut), theirs: base.file, now: parted.file });
+    expect(await texts(back.file), name).toEqual(await texts(file));
+  }
+});
+
 test("a clause that comes in through a cut gives the clauses after it other numbers, and so does every sentence that names one", async () => {
   // Names of bookmarks can have signs that mean something in a pattern.
   const clauses = para(run("Rent."), { props: ITEM }) + para(run("Pets."), { props: ITEM }) + para(marked("_h=a.1(b", 5, run("Deposit.")), { props: ITEM });

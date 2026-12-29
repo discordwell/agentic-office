@@ -9,13 +9,14 @@ import { struckSteps } from "../struck.ts";
 import type { CutOptions, Cut, LineAt, Note, Places, Refusal, Refused } from "../types.ts";
 
 /** Where a small file stands in the one with this hash, as plain data. */
-export const placesOf = (of: string, { blocks, lists, sections, renamed, beside }: Standing): Places => ({
+export const placesOf = (of: string, { blocks, lists, sections, renamed, beside, ends = [] }: Standing): Places => ({
   of,
   blocks: blocks.map(({ part, at, cutAt, count, gone, shown }) => ({ partName: part, at, cutAt, count, ...(gone === undefined ? {} : { gone }), ...(shown === true ? { shown } : {}) })),
   lists: lists.map((l) => ({ list: l.numId, of: l.from })),
   sections,
   ...(renamed.length === 0 ? {} : { renamed }),
   beside: beside.map(({ part, at, para, words }) => ({ partName: part, at, para, words })),
+  ...(ends.length === 0 ? {} : { ends }),
 });
 
 type Named = { readonly asked: readonly Asked[] } | { readonly refused: readonly Refusal[] };

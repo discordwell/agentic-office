@@ -999,6 +999,11 @@ What stands outside the cut is not looked at, so this takes a small part of a se
 an item, a caption or a note came or went are the numbers that other lines name brought up to date in the whole file; a
 note, `numbers_renewed`, says how many lines outside the cut show another one now.
 
+Where the end of a section is taken out of a cut it goes from the whole file, as in Word: the pages before it have the
+paper, header and footer of the section after it, and what that one showed only from the section before it stays. A header
+that no page shows any more goes with it, and a note, `header_unshown`, says its words. When the end comes back in a later
+join it brings back all that the section had, but for such a header: `header_missing` says so.
+
 Lines are found in a `now` that has moved on by the ids of their paragraphs, by their words and by what stands beside
 them; a note, `line_gone`, names one that is not there, and words typed into it stand where it stood. What stands in
 the small file stands in the whole one: a paragraph of which every word was deleted is an empty line there too, also
