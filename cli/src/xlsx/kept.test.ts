@@ -60,6 +60,15 @@ test("a look, a rule and a chart's line that are refused stay under their sheet 
   expect([out.exit, out.lines("format.md")]).toEqual([0, ["## Log", "A1:B1: bold", "## Rates", "A1: italic"]]);
 });
 
+test("a new chart's line that is refused beside one that is written stays as a new chart's, and draws over none once mended", async () => {
+  const chart = (n: string, title: string, at: string, sheet: string): string => `chart${n}: line "${title}" · at ${at} · categories A4:A8 · series ${sheet}B4:B8 named B3`;
+  const r = await saved(LOG, { "charts.md": (l) => [...l, chart(" 2", "Kept", "F16:J28", "None!"), chart(" 3", "Drawn", "F30:J42", "")] });
+  const titles = (x: Saved): (string | undefined)[] => x.lines("charts.md").slice(1).map((l) => /^chart[^"]*"([^"]*)"/u.exec(l)?.[1]);
+  expect([r.exit, titles(r).toSorted(), r.lines("charts.md").find((l) => l.includes("Kept"))]).toEqual([1, ["Drawn", "Kept", "Landed"], expect.stringContaining("series None!B4:B8")]);
+  const again = await savedAgain(r.path, { "charts.md": (l) => l.map((x) => x.replace("None!", "")) });
+  expect([again.exit, titles(again).toSorted()]).toEqual([0, ["Drawn", "Kept", "Landed"]]);
+});
+
 test("a refused look of a sheet whose rows the save moved is quoted whole and not kept, as its cells may be others now", async () => {
   const r = await saved(LOG, { ...typed("insert 1 row after 2", "A3: Mop"), "format.md": (l) => [...l, "## Log", "A5: like None!B5"] });
   expect([r.exit, line(r, "format.md", "A5: like"), r.under(TO_FIX)]).toEqual([1, undefined, [expect.stringContaining("under ## Log: A5: like None!B5")]]);

@@ -84,6 +84,10 @@ test("the axis of a chart over days is one of days in the cells' format, and hou
   const axis = (xml: string): unknown => [/<c:(catAx|dateAx)>/u.exec(xml)?.[1], /<c:(?:catAx|dateAx)>.*?<c:numFmt formatCode="([^"]*)"/su.exec(xml)?.[1], /<c:auto val="(\d)"/u.exec(xml)?.[1]];
   // With auto 1 Excel makes the axis one of days.
   expect([axis(await drawn("A")), axis(await drawn("B"))]).toEqual([["catAx", "d mmm", "1"], ["catAx", "yyyy-mm-dd hh:mm", "0"]]);
+  // A chart that stands and gets hours for its days would have all its points on one day.
+  const days = await folderSaved(file, { "charts.md": (l) => [...l.filter((x) => x !== "(no charts)"), "## Log", 'chart: column "Out" · at E2:K16 · categories A2:A5 · series C2:C5 named C1'] });
+  const hours = await folderSaved(days.file, { "charts.md": (l) => l.map((x) => x.replace("Log!A2:A5", "Log!B2:B5")) });
+  expect([hours.not, /<c:auto val="(\d)"/u.exec(chartXml(hours.file, "Out"))?.[1]]).toEqual([[], "0"]);
 });
 
 test("a chart is drawn over what the same save works out: a scatter whose x values are formulas typed with it", async () => {

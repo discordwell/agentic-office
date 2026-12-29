@@ -57,3 +57,12 @@ test("a cell whose own text holds ↵ or ⍽ keeps it where another line of its 
     expect([r.exit, r.held("A1"), r.held("B1"), r.held("C1")]).toEqual([0, "Press ↵ to land", "a ⍽ sign", "bar\u00a0x"]);
   }
 });
+
+test("a line of a sheet's file that belongs to another file of the folder is written from there, and the save says where", async () => {
+  const list: Rows = [["Punt", "Strakes"], ["Randan", 20.5], ["Sculler", 9]];
+  const cases = [["A1:B3: table Punts", "format.md", "A1:B3: table Punts"], ["A1:B1: bold", "format.md", "A1:B1: bold"], ['chart: column "Strakes" · at E2:K15 · categories A2:A3 · series B2:B3 named B1', "charts.md", 'chart 1: column "Strakes"'], ["frozen at A2", "book.md", "frozen at A2"]] as const;
+  for (const [line, at, held] of cases) {
+    const r = await typed([line], list);
+    expect([r.exit, r.receipt.includes(`Read in ${at} `), r.lines(at).filter((l) => l.includes(held)).length, r.lines("sheets/Sheet1.md").includes(line)]).toEqual([0, true, 1, false]);
+  }
+});
