@@ -1,6 +1,6 @@
 // A program in no typed language: an option that a call does not have, one of another kind and what is no file's bytes
 // are refused by name in every call, and never passed over.
-import { describe, expect, test } from "vitest";
+import { expect, test } from "vitest";
 import { change, check, compare, cut, join, make, origin, read, type JoinOptions, type ReadOptions, type Refusal, type WordReading } from "./index.ts";
 import { deckOf, textBox } from "./testing/deck.ts";
 import { para, run, word } from "./testing/word.ts";
@@ -19,22 +19,18 @@ const CALLS: Readonly<Record<string, (o: object, f?: Uint8Array) => Promise<unkn
 };
 const why = (r: unknown): readonly Refusal[] => (r as { readonly refused?: readonly Refusal[] }).refused ?? [];
 
-describe.each(Object.entries(CALLS))("%s", (name, call) => {
-  test("names the option that it does not have, and those it has", async () => {
+test("each call names the option that it does not have with those it has, takes an undefined one for none, and refuses what is no file's bytes", async () => {
+  for (const [name, call] of Object.entries(CALLS)) {
     const [r] = why(await call({ colour: "red" }));
     expect(r).toMatchObject({ edit: null, code: "options_unread" });
     expect(r?.said).toMatch(new RegExp(`^\`${name}\` has no \`colour\`\\. It has .*\`signal\``, "u"));
-  });
-  test("takes one that is undefined for one left out", async () => {
     expect(why(await call({ colour: undefined, signal: undefined }))).toEqual([]);
-  });
-  test("refuses what is no file's bytes, and takes a plain buffer of them", async () => {
     expect(why(await call({}, "gate.docx" as unknown as Uint8Array))[0]?.code).toBe(name === "make" ? "ask_unread" : "file_unread");
     expect(why(await call({}, file.slice().buffer as unknown as Uint8Array))).toEqual([]);
-  });
+  }
 });
 
-test.each([
+const WRONG: readonly (readonly [name: string, options: object, code: string, said: string])[] = [
   ["change", { tracked: "no" }, "options_unread", "`tracked` is true or false."],
   ["change", { allOrNothing: "no" }, "options_unread", "`allOrNothing` is true or false."],
   ["change", { books: { "Rates.xlsx": "bytes" } }, "books_unread", ""],
@@ -49,10 +45,12 @@ test.each([
   ["read", { pages: 3 }, "pages_unread", ""],
   ["cut", { styles: "some" }, "styles_unread", ""],
   ["cut", { beside: "yes" }, "options_unread", "`beside` is true or false."],
-])("%s refuses %j as %s", async (name, options, code, said) => {
-  const [r] = why(await CALLS[name]?.(options));
-  expect(r?.code).toBe(code);
-  expect(r?.said).toContain(said);
+];
+test("an option of another kind than the call takes is refused by its name", async () => {
+  for (const [name, options, code, said] of WRONG) {
+    const [r] = why(await CALLS[name]?.(options));
+    expect([r?.code, r?.said], `${name} ${JSON.stringify(options)}`).toEqual([code, expect.stringContaining(said)]);
+  }
 });
 
 test("options that are no object, a file left out of three and a list that is none are refused, and nothing is thrown", async () => {

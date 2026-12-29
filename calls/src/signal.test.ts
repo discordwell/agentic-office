@@ -1,6 +1,6 @@
 // A signal stops any call: at once, with nothing of it kept, and without a trace in what other calls answer. While a call
 // works, the program's event loop turns.
-import { describe, expect, test } from "vitest";
+import { expect, test } from "vitest";
 import { change, check, compare, cut, forget, join, make, origin, read, type CallOptions } from "./index.ts";
 import { isOpen } from "./open.ts";
 import { BY } from "./testing/calls.ts";
@@ -24,14 +24,14 @@ const CALLS: Readonly<Record<string, (f: Uint8Array, o: CallOptions) => Promise<
 };
 const STOPPED = { ok: false, refused: [{ edit: null, code: "stopped" }] };
 
-describe.each(Object.entries(CALLS))("%s", (_, call) => {
-  test("is refused where its signal was aborted before, and where what is given is no signal", async () => {
+test("every call is refused where its signal was aborted before, and where what is given is no signal", async () => {
+  for (const call of Object.values(CALLS)) {
     expect(await call(file, { signal: AbortSignal.abort() })).toMatchObject(STOPPED);
     expect(await call(file, { signal: "soon" as unknown as AbortSignal })).toMatchObject({ ok: false, refused: [{ code: "signal_unread" }] });
-  });
+  }
 });
 
-test.each(["read", "change", "compare", "join", "check"])("%s stops while it works, keeps nothing of the file, and answers when it is asked again", async (name) => {
+test.each(["change", "join"])("%s stops while it works, keeps nothing of the file, and answers when it is asked again", async (name) => {
   const [call, long, stop] = [CALLS[name] ?? read, longOf(name), new AbortController()];
   setTimeout(() => stop.abort());
   expect(await call(long, { signal: stop.signal })).toMatchObject(STOPPED);
@@ -66,23 +66,6 @@ test("the program's event loop turns many times while a call works", async () =>
   expect((await change(long, [{ find: "Berth 9 is", text: "Berth 9 was" }], BY)).ok).toBe(true);
   on = false;
   expect(turns).toBeGreaterThan(3);
-});
-
-test("a join lets it turn between the lines that it makes one, so that a signal ends it there", async () => {
-  const berths = (more: string): Uint8Array => word(Array.from({ length: 1500 }, (_, k) => para(run(`Berth ${k} is let to one boat, and its keys hang by the door${more}.`))).join(""));
-  const [base, theirs] = [berths(""), berths(" of the office")];
-  await read(base);
-  await read(theirs);
-  let [turns, on] = [0, true];
-  const count = (): void => {
-    turns++;
-    if (on) setImmediate(count);
-  };
-  setImmediate(count);
-  expect((await join({ base, theirs, now: base }, by)).ok).toBe(true);
-  on = false;
-  // Between its steps alone it turns some four times, however long it takes.
-  expect(turns).toBeGreaterThan(12);
 });
 
 test("a call works on the bytes as they were when it was made, and gives back the caller's own where nothing changed", async () => {

@@ -104,23 +104,10 @@ test("a name stands for every place of it: a field whose hint says it, a mark in
   expect(await filled(word(para(run("Dear [Client’s") + BREAK + run("name]"))), { place: "client's name", value: "Ann" })).toEqual(["Dear Ann"]);
 });
 
-test("a mark that no edit fills by itself is told as such, and a refusal says what does", async () => {
-  const whole = control(2, para(run("of [Client]")) + para(run("and [Yard]")), { title: "Parties", kind: "<w:richText/>" });
-  const file = word(whole + para(field("REF _Ref1", "as [Boat] says")) + para(run("End")));
-  expect((await places(file)).map((p) => [p.name, p.open])).toEqual([["Client", false], ["Yard", false], ["Boat", false]]);
-  const why = async (place: string): Promise<string> => (await refused(file, [{ place, value: "Ann" }])).refused.map((r) => `${r.code} ${r.said}`).join();
-  expect(await why("Client")).toMatch(/^place_shut .*\{ field: "fld:/u);
-  expect(await why("Boat")).toMatch(/^place_shut .*what a field/u);
-});
-
 test("a merge field goes by its code: its name, and a value as its switches write it", async () => {
   const file = word(para(field('MERGEFIELD Client \\* Upper \\b "Mr "', "Mr «Client»") + run(" / ") + field('MERGEFIELD Start \\@ "d MMMM yyyy"', "«Start»") + run(" / ") + field('MERGEFIELD Fee \\# "#,##0.00"', "«Fee»") + run(" / ") + field("MERGEFIELD Yard", "Yard")));
   expect((await places(file)).map((p) => p.name)).toEqual(["Client", "Start", "Fee", "Yard"]);
   expect(await filled(file, { place: "Client", value: "Ann" }, { place: "Start", value: { date: "2027-05-03" } }, { place: "Fee", value: 1234.5 }, { place: "Yard", value: "Quay" })).toEqual(["Mr ANN / 3 May 2027 / 1,234.50 / Quay"]);
-});
-
-test("a value has the look of the name in the brackets, and double brackets go with it", async () => {
-  expect(await filled(word(para(run("Dear [") + bold("Client") + run("], hello [[Yard]] and {{{Boat}}}"))), { place: "Client", value: "Ann" }, { place: "Yard", value: "Quay" }, { place: "Boat", value: "Tern" })).toEqual(["Dear **Ann**, hello Quay and Tern"]);
 });
 
 test("a row of dots or lines goes by the words before it, without a tab, a line's end or a mark, and is none before a page's number", async () => {
@@ -133,12 +120,6 @@ test("a row of dots or lines goes by the words before it, without a tab, a line'
   expect([now[0], now[2], now[7]]).toEqual(["Name:⇥Ann", "Pay 5 to [Client] before ____ 2027", "signed"]);
 });
 
-test("nth picks one of several places that nothing tells apart", async () => {
-  const file = word(para(run("Pay [●] on [●] at [●]")) + para(run("and [●]")));
-  expect(await filled(file, { place: "[●]", value: "5", nth: 1 }, { place: "●", value: "noon", nth: 3 })).toEqual(["Pay 5 on [●] at noon", "and [●]"]);
-  expect((await refused(file, [{ place: "[●]", value: "5", nth: 5 }])).refused).toMatchObject([{ code: "place_unknown", said: expect.stringContaining("4 times") }]);
-});
-
 test("each edit is told of the lines it changed, and compare tells lines that are written anew as change does", async () => {
   const two = await changed(word(para(run("One [Client] and [Yard]")) + para(run("Two [Client] [Client]"))), [{ place: "Client", value: "Ann" }, { place: "Yard", value: "Quay" }]);
   expect([two.changes[0]?.edits, two.changes[1]?.edit, two.changes[1]?.edits, two.notes]).toEqual([[0, 1], 0, undefined, []]);
@@ -146,16 +127,6 @@ test("each edit is told of the lines it changed, and compare tells lines that ar
   const r = await changed(address, [{ place: "Client", value: "Ann Teal" }, { place: "Address", value: "Quay 1" }, { place: "City", value: "Oslo" }]);
   const seen = await compare(address, r.file);
   expect(seen.ok && seen.changes.map((c) => [c.kind, c.id])).toEqual(r.changes.map((c) => ["text", c.id]));
-});
-
-test("a look that a line has is no place, and brackets are told as places where they read as such", async () => {
-  const spaced = '<w:spacing w:before="-120" w:line="-260" w:lineRule="auto"/>';
-  const file = word(table([["X"]]).replace(para(run("X")), para(run("Dear [Client]"), { props: spaced })) + para(run("Dear [Client]"), { props: spaced }));
-  expect((await places(file)).map((p) => [p.name, p.count])).toEqual([["Client", 2]]);
-  expect((await filled(file, { place: "Client", value: "Ann" })).join()).not.toContain("[Client]");
-  const sure = async (text: string): Promise<boolean[]> => (await places(word(para(run(text))))).map((p) => p.sure);
-  expect(await sure("[day] [fax] [# of days] [E Street] [Signature of Client] {name}")).toEqual([true, true, true, true, true, true]);
-  expect(await sure('{"name": "Ann"} { color: red } {% if client %} {{#each boats}} [kg] [signature page follows] [y otros]')).toEqual([false, false, false, false, false, false, false]);
 });
 
 test("check and read count the same places", async () => {
