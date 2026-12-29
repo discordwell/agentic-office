@@ -606,14 +606,18 @@ class Plan {
     this.beside.push({ kind: "note", sheet, at, text, expect: first?.text ?? null, by, ...(answers ? { answer: true } : {}), from: this.#fromHere(sheet, `note on ${at}: ${text ?? ""}`) });
   }
 
-  #list(into: string, adds = true): List {
+  #list(into: string, adds = true, rows: readonly BookRow[] = []): List {
     const all = this.#model.sheets.flatMap((s) => listsOf(this.#model, s));
     const table = all.find((l) => l.table?.toLowerCase() === into.trim().toLowerCase());
     if (table !== undefined) return table;
     if (this.#names.get(into.trim().toLowerCase()) === null)
       throw new Unread("list_unknown", `${into} is a sheet this call adds, which holds no list yet: write its headings and rows as { cells: "${addressOf(into.trim(), "A1:B3")}", values }, or add the rows in a call after this one.`);
-    const chosen = listChosen(all, into, this.#place(into));
+    const place = this.#place(into);
+    const chosen = listChosen(all, into, place);
     if (!("code" in chosen)) return chosen;
+    // Of several it is the only one that has a column for each value of the rows.
+    const fitting = chosen.code === "list_unclear" && rows.length > 0 ? listChosen(all.filter((l) => l.at === place.sheet && this.#fits(l, rows)), into, place) : chosen;
+    if (!("code" in fitting)) return fitting;
     throw new Unread(chosen.code, chosen.code === "list_unknown" && adds ? `${chosen.said.replace("under headings", "under headings to add to")}: write the cells by their addresses, as { cells, values }.` : chosen.code === "list_unknown" ? `${chosen.said}. Rows with no headings are sorted by a line, as { into: "${this.#place(into).sheet.name}", text: "sort rows 2 to 9 by A" }.` : `${chosen.said}, by an address in it.`);
   }
 
@@ -693,7 +697,7 @@ class Plan {
   }
 
   #rowsInto(rows: readonly BookRow[], into: string, once: unknown): void {
-    const list = this.#list(into);
+    const list = this.#list(into, true, rows);
     const values = this.#onceOnly(list, this.#byColumn(list, rows), once);
     if (values.length === 0) return;
     const { at, last, left, right } = list;

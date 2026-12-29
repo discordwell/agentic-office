@@ -5,7 +5,7 @@
 // column is written once for each such run of rows, as a range line, and its cells read `→ value`, whichever of the
 // column's formulas it is; a range line never covers a cell that does not hold its formula. Everything else is a cell
 // a line.
-import { foundBefore, regionsOf, sideLists, type SideList } from "../../core/regions/index.ts";
+import { foundBefore, regionsOf, sideLists, tiesSaid, type SideList } from "../../core/regions/index.ts";
 import { startXf } from "../../core/sheet-ops/index.ts";
 import { colsHeld, formsDown, madeOnce, once, type CellModel, type SheetModel, type WorkbookModel } from "../../core/sml/index.ts";
 import { endOf } from "./carried-on.ts";
@@ -166,7 +166,7 @@ export const blockOf = (blocks: readonly Block[], row: number): Block | undefine
 
 /** The sheet's blocks, top to bottom; their rows hold no line of another form. */
 export const blocksOf = (sheet: SheetModel, model: WorkbookModel): readonly Block[] => {
-  const beside = [model.styles, model.date1904];
+  const beside = [model.styles, model.date1904, tiesSaid(sheet, model)];
   return once(sheet, "blocks", beside, () => {
     // Found first, so that the next state can go on from this one.
     regionsOf(sheet, model);

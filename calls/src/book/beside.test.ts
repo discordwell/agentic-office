@@ -1,6 +1,6 @@
 // Rows for one of two lists that stand side by side: only the list a row goes into gets its formulas, looks and rules.
 import { expect, test } from "vitest";
-import { change, compare, read, type BookChanged, type BookEdit } from "../index.ts";
+import { change, compare, forget, read, type BookChanged, type BookEdit } from "../index.ts";
 import { book, DAY, MONEY, partsOf, type Given } from "../testing/book.ts";
 
 const boats = (n: number, row: number): Given[] => (row > n + 1 ? [null, null, null] : [`Gig ${row - 1}`, 10 * row, { f: `B${row}*2`, v: 20 * row }]);
@@ -156,4 +156,44 @@ test("a list of one column has its own total, and stands beside the list whose r
 test("a table laid out with empty columns between its own is one list, and so is one whose rows read each other's", async () => {
   expect(await lists(moored(1, ["Paid", 1, 2, 3, 4], ["Left", 5, 6, 7, 8]))).toEqual(["A1:F5"]);
   expect(await lists(moored(1, ["Twice", ...[2, 3, 4, 5].map((row) => ({ f: `B${row}*2`, v: 0 }))]))).toEqual(["A1:D5"]);
+});
+
+test("columns that something takes together are one list past an empty column: a sort of the one would make it say another thing", async () => {
+  const beside = (after = "", names = "", other: Given = null): Uint8Array =>
+    book([
+      { name: "Quay", rows: [["Boat", "Fee", null, "Status"], ["Gig", 300, null, "open"], ["Punt", 100, null, "paid"], ["Raft", 200, null, "open"], ["Skiff", 50, null, "late"]], after },
+      { name: "Sum", rows: [["All", other]] },
+    ], names);
+  const rule = (formula: string): string => `<conditionalFormatting sqref="A2:D5"><cfRule type="expression" priority="1"><formula>${formula}</formula></cfRule></conditionalFormatting>`;
+  for (const file of [
+    beside('<autoFilter ref="A1:D5"/>'),
+    beside(rule('$D2="open"')),
+    beside("", '<definedName name="Dues">Quay!$A$2:$D$5</definedName>'),
+    beside("", "", { f: 'VLOOKUP("Skiff",Quay!A2:D5,4,FALSE)', v: "late" }),
+    beside("", "", { f: 'SUMIF(Quay!D2:D5,"open",Quay!B2:B5)', v: 500 }),
+    beside("", "", { f: 'INDEX(Quay!D2:D5,MATCH("Skiff",Quay!A2:A5,0))', v: "late" }),
+  ]) {
+    expect(await lists(file)).toEqual(["A1:D5"]);
+    const sorted = await changed(file, [{ sort: "Quay!A1", by: "Fee" }]);
+    expect(await columnOf(sorted.file, "D")).toEqual(["Status", "late", "paid", "open", "open"]);
+  }
+  // Each by itself, or all of them for every row alike, says nothing of the rows.
+  for (const file of [beside("", "", { f: "SUM(Quay!B2:B5)+COUNTA(Quay!D2:D5)", v: 654 }), beside("", "", { f: 'SUMIF(Quay!A2:A5,"Gig",Quay!B2:B5)-COUNTIF(Quay!D2:D5,"open")', v: 298 }), beside(rule("MOD(ROW(),2)=0"))]) {
+    expect(await lists(file)).toEqual(["A1:B5", "D1:D5"]);
+  }
+});
+
+test("a look-up written on another sheet ties the columns from then on, whether the file is held or read anew", async () => {
+  const file = book([{ name: "Quay", rows: [["Boat", "Fee", null, "Status"], ["Gig", 300, null, "open"], ["Punt", 100, null, "paid"], ["Raft", 200, null, "late"]] }, { name: "Sum", rows: [["All"]] }]);
+  expect(await lists(file)).toEqual(["A1:B4", "D1:D4"]);
+  const r = await changed(file, [{ cell: "Sum!B1", formula: '=VLOOKUP("Gig",Quay!A2:D4,4,FALSE)' }]);
+  const held = await read(r.file);
+  forget();
+  expect(await read(r.file)).toEqual(held);
+  expect(await lists(r.file)).toEqual(["A1:D4"]);
+});
+
+test("rows by their headings go into the list of a sheet that has them", async () => {
+  const r = await changed(moored(1, ["Item", "Rope", "Oar", "Bell", "Lamp"]), [{ rows: [{ Boat: "Dory", Fee: 70 }], into: "Quay" }]);
+  expect(r.changes.map((c) => [c.kind, c.now])).toEqual([["added", "6 | Dory | 70"]]);
 });

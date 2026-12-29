@@ -6,6 +6,7 @@ import { isFilled } from "./grid.ts";
 import { regionsOf } from "./regions.ts";
 import { TOTAL_LABEL } from "./scan.ts";
 import { shownText } from "./shown.ts";
+import { tiesOn } from "./tied.ts";
 import { typingKind } from "./typing.ts";
 
 /** The rows and columns of a region or a block, and its data rows. */
@@ -46,8 +47,9 @@ function readsRows(s: SheetModel, { data }: Rows, own: readonly number[], cols: 
 
 /**
  * The columns of each table in a region. Past a column with nothing in any row a table of its own begins, also of one
- * column. Two things say that the rows go on past it: formulas that read each other's rows, and a table laid out with
- * empty columns between its own, where figures that end on the same row follow names or days alone, or follow twice.
+ * column. The rows go on past it where formulas read each other's, where something else takes both together (tied.ts), and
+ * in a table laid out with empty columns between its own: figures that end on the same row follow names or days alone, or
+ * follow twice.
  */
 export function tablesIn(s: SheetModel, model: WorkbookModel, r: Rows): number[][] {
   const rows = rowsFrom(r.top, r.bottom);
@@ -76,9 +78,13 @@ export function tablesIn(s: SheetModel, model: WorkbookModel, r: Rows): number[]
     const isSpaced = more > 1 || (more === 1 && !first.some(isFigures));
     tables.push([...first, ...held.splice(0, isSpaced ? more : 0).flat()]);
   }
+  const ties = tables.length < 2 ? [] : tiesOn(s, model);
+  /** Whether something takes both in at least two of the rows, or in the only one. */
+  const isTied = (a: readonly number[], b: readonly number[]): boolean =>
+    ties.some((tie) => [a, b].every((cols) => tie.some((x) => cols.some((col) => x.left <= col && col <= x.right) && Math.min(x.bottom, r.data.last) - Math.max(x.top, r.data.first) >= Math.min(1, r.data.last - r.data.first))));
   for (let j = 1; j < tables.length; j++) {
     const own = tables[j] ?? [];
-    const i = tables.findIndex((cols, k) => k < j && (readsRows(s, r, own, cols) || readsRows(s, r, cols, own)));
+    const i = tables.findIndex((cols, k) => k < j && (readsRows(s, r, own, cols) || readsRows(s, r, cols, own) || isTied(own, cols)));
     if (i < 0) continue;
     tables.splice(i, j - i + 1, tables.slice(i, j + 1).flat());
     j = i;
