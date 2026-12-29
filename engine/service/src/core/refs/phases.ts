@@ -74,13 +74,14 @@ function one(
   notes: SheetReceiptNote[],
   gone: SheetModel | null,
   start: WorkbookModel,
+  before: readonly Done[],
 ): { book: HolderBook; done: Done } | RefusalReason {
   const sheet = lineSheet(book.model, p.change);
   if ("code" in sheet) return sheet;
   // Rows the batch has put in are empty yet, so the region a new column joins is read where the batch began.
   const [on, model] = p.insert?.axis === "cols" ? [lineSheet(start, p.change), start] : [sheet, book.model];
   const landing =
-    p.insert === null || "code" in on ? null : landingOf(model, on, p.insert, ctx.classes);
+    p.insert === null || "code" in on ? null : withEnd(landingOf(model, on, p.insert, ctx.classes), p.change, before);
   const plain = p.insert === null || "code" in on || !ctx.classes;
   const block = plain || p.insert.axis === "rows" ? (landing?.region ?? null) : (columnBlocks(model, on, p.insert)[0] ?? null);
   const grow = landing?.grow ?? null;
@@ -125,6 +126,20 @@ function one(
   };
 }
 
+/**
+ * Rows put in at a list's top, where the batch put rows in at its end before: these are empty yet, so the list read now
+ * ends above them, and the spans of its rows end at them.
+ */
+function withEnd(landing: Landing | null, c: Change, before: readonly Done[]): Landing | null {
+  const { grow } = landing ?? {};
+  if (landing === null || grow == null || c.at !== grow.first) return landing;
+  const changes = before.map((d) => d.change);
+  let last = grow.last;
+  for (const [k, { change }] of before.entries())
+    if (change.sheet === c.sheet && change.grow !== null && change.delta > 0 && lineThrough(change.at, c.sheet, "row", changes.slice(k + 1)) === last + 1) last += change.delta;
+  return { ...landing, grow: { ...grow, last } };
+}
+
 export function phase4(
   draft: SheetDraft,
   planned: readonly Planned[],
@@ -135,7 +150,7 @@ export function phase4(
   const notes: SheetReceiptNote[] = [];
   let was: HolderBook = draft;
   for (const p of planned) {
-    const r = one(book, p, ctx, notes, goneBelow(was, done.at(-1), p), draft.model);
+    const r = one(book, p, ctx, notes, goneBelow(was, done.at(-1), p), draft.model, done);
     if ("code" in r) return refused(r, p.change.index);
     [was, book] = [book, r.book];
     done.push(r.done);

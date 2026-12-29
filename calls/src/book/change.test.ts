@@ -47,6 +47,20 @@ const HIRES: SheetGiven = {
 const DUES: SheetGiven = { name: "Dues", rows: [["Hires", { f: "Hires!C5", v: 69 }], ["Quay", 10], ["All", { f: "SUM(B1:B2)", v: 79 }]] };
 const hires = book([HIRES, DUES]);
 
+test("rows put in under a list's heading and under its last row at once are all in its total", async () => {
+  const r = await changed(hires, [{ after: "Hires!1:1", rows: [["Skiff", 46479, 1]] }, { after: "Hires!4:4", rows: [["Yawl", 46483, 2]] }]);
+  expect(told(r).filter((c) => /!(?:C7|B1)$/u.test(String((c as unknown[])[1])))).toEqual([
+    ["text", "Hires!C7", "C5: =SUM(C2:C4) → 69.00", "C7: =SUM(C2:C6) → 72.00", true],
+    ["text", "Dues!B1", "B1: =Hires!C5 → 69", "B1: =Hires!C7 → 72", true],
+  ]);
+});
+
+test("a row put in right under a section's heading is in the section's total", async () => {
+  const costs = book([{ name: "Costs", rows: [["Unit", "Fee"], ["Wages"], ["Perch", 10], ["Tench", 20], ["Wages in all", { f: "SUM(B3:B4)", v: 30 }], [], ["Meals"], ["Bleak", 4], ["Chub", 5], ["Meals in all", { f: "SUM(B8:B9)", v: 9 }], ["All", { f: "B5+B10", v: 39 }]] }]);
+  const r = await changed(costs, [{ after: "Costs!2:2", rows: [["Roach", 30]] }, { after: "Costs!7:7", rows: [["Dace", 6]] }]);
+  expect(told(r).filter((c) => /!B(?:6|12|13)$/u.test(String((c as unknown[])[1]))).map((c) => (c as unknown[])[3])).toEqual(["B6: =SUM(B3:B5) → 60", "B12: =SUM(B9:B11) → 15", "B13: =B6+B12 → 75"]);
+});
+
 test("a value by address changes its cell and what is worked out from it, on other sheets too, and no other part", async () => {
   const r = await changed(hires, [{ cell: "Hires!C3", value: 40 }]);
   expect(told(r)).toEqual([
