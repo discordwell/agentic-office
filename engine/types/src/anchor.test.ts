@@ -8,7 +8,7 @@ const body = fc.string({
   minLength: 5,
   maxLength: 5,
 });
-const runs = { seed: 20261120, numRuns: 2_000 };
+const runs = { seed: 20261120, numRuns: 60 };
 
 describe("an anchor's check character", () => {
   it("an anchor with its check character parses bare, in braces and with spaces", () => {

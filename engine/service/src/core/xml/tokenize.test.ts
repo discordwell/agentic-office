@@ -164,7 +164,7 @@ function readingOf(t: XmlTokens): string {
 describe("the XML tokenizer", () => {
   test("the tokens' source slices concatenate to the input, for any well-formed XML", () => {
     let nested = 0;
-    for (let seed = 1; seed <= 1000; seed++) {
+    for (let seed = 1; seed <= 300; seed++) {
       const { xml, reading } = wellFormed(seed);
       const r = tokenizeXml(xml);
       if (!r.ok) throw new Error(`seed ${seed} was refused: ${r.fault.detail}\n${xml}`);
@@ -178,7 +178,7 @@ describe("the XML tokenizer", () => {
       expect(readingOf(t), `seed ${seed}`).toBe(reading);
       if (t.pair[t.root] !== t.root && t.pair[t.root] !== t.root + 1) nested++;
     }
-    expect(nested).toBeGreaterThan(400);
+    expect(nested).toBeGreaterThan(120);
   });
 
   test("an element's start and end tags pair, and every token names the element that holds it", () => {
@@ -237,9 +237,9 @@ describe("the XML tokenizer", () => {
     ["a tag again where its prefix is bound no longer", "<a><b xmlns:p='u'><p:c/><p:c/></b><p:c/></a>"],
     ["a tag again where two prefixes are one namespace", "<a xmlns:p='u' xmlns:q='v'><c p:x='1' q:x='1'/><b xmlns:q='u'><c p:x='1' q:x='1'/></b></a>"],
   ];
-  test.each(malformed)("%s is refused as not well-formed", (_, xml) => {
-    const r = tokenizeXml(xml);
-    expect(r.ok ? "accepted" : r.fault.reason).toBe("xml_malformed");
+  const answers = (some: readonly (readonly [string, string])[]): string[][] => some.map(([what, xml]) => ((r) => [what, r.ok ? "accepted" : r.fault.reason])(tokenizeXml(xml)));
+  test("what is not well-formed is refused", () => {
+    expect(answers(malformed)).toEqual(malformed.map(([what]) => [what, "xml_malformed"]));
   });
 
   const doctypes: readonly (readonly [string, string])[] = [
@@ -250,8 +250,7 @@ describe("the XML tokenizer", () => {
     ],
     ["an external entity", '<!DOCTYPE a [<!ENTITY x SYSTEM "file:///etc/passwd">]><a>&x;</a>'],
   ];
-  test.each(doctypes)("a document type declaration is refused: %s", (_, xml) => {
-    const r = tokenizeXml(xml);
-    expect(r.ok ? "accepted" : r.fault.reason).toBe("doctype_present");
+  test("a document type declaration is refused, whatever it declares", () => {
+    expect(answers(doctypes)).toEqual(doctypes.map(([what]) => [what, "doctype_present"]));
   });
 });

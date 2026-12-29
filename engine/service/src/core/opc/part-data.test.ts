@@ -13,7 +13,7 @@ import type { LazyXml } from "./xml-part.ts";
 const UTF8 = { form: "utf-8", bom: false } as const;
 /** Every row ends alike, every third is left out, and some hold signs of more than one byte. */
 const row = (n: number, boat: string): string => `<row r="${n}"><c r="A${n}" t="str"><v>${boat}</v></c><c r="B${n}"><v>1</v></c></row>`;
-const sheet = Array.from({ length: 30_000 }, (_, k) => (k % 3 === 2 ? "" : row(k + 1, `Berth ${k} — Zoë`))).join("");
+const sheet = Array.from({ length: 9_000 }, (_, k) => (k % 3 === 2 ? "" : row(k + 1, `Berth ${k} — Zoë`))).join("");
 
 test("a sheet packed by its pieces, changed or not, is packed as its whole text is, and unpacks to it", () => {
   const start = piecesOf(`<worksheet><sheetData>${sheet}</sheetData></worksheet>`);

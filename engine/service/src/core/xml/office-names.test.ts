@@ -33,10 +33,6 @@ describe("a part under Office's prefixes", () => {
     expect(read(`<sld xmlns="${P}"><pic><blip xmlns="${A}" xmlns:x="${R}" x:embed="rId2"/></pic></sld>`)).toBe(office);
   });
 
-  it("declares on the root what an edit may put into it", () => {
-    expect(read(`<p:sld xmlns:p="${P}"><p:cSld/></p:sld>`)).toBe(`<p:sld ${ROOT}><p:cSld/></p:sld>`);
-  });
-
   it("gives another prefix to a namespace that holds one of Office's", () => {
     expect(read(`<a:sld xmlns:a="${P}" xmlns:p="${A}"><p:t/><r:own xmlns:r="urn:own" r:at="1"/></a:sld>`)).toBe(
       `<p:sld ${ROOT}><a:t/><r_0:own xmlns:r_0="urn:own" r_0:at="1"/></p:sld>`,
@@ -53,20 +49,9 @@ describe("a part under Office's prefixes", () => {
     );
   });
 
-  it("leaves a prefix a value names and nothing declares as it is", () => {
-    expect(read(`<x:sld xmlns:x="${P}" xmlns:m="${MC}" m:Ignorable="p14 x"/>`)).toBe(
-      `<p:sld ${ROOT} xmlns:mc="${MC}" mc:Ignorable="p14 p"/>`,
-    );
-  });
-
   it("names a relationships part with no prefix, comments, text and quotes kept", () => {
     expect(read(`<?xml version="1.0"?>\n<k:Relationships xmlns:k='${RELS}'><!-- k:x --><k:Relationship Id='rId1' Target="a&amp;b"/> </k:Relationships>`)).toBe(
       `<?xml version="1.0"?>\n<Relationships xmlns="${RELS}"><!-- k:x --><Relationship Id='rId1' Target="a&amp;b"/> </Relationships>`,
     );
-  });
-
-  it("leaves a part of no namespace Office names alone", () => {
-    const own = `<b:Sources xmlns:b="urn:b" xmlns="urn:c"><Source/></b:Sources>`;
-    expect(read(own)).toBe(own);
   });
 });

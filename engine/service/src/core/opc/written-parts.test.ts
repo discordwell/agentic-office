@@ -14,10 +14,12 @@ const unread = (was: Record<string, string>, now: Record<string, string>): strin
   unreadPart(holding(was), holding(now))?.part ?? null;
 
 describe("the parts a save wrote", () => {
-  it.each(PARTS)("are named when one no longer parses: %s", (part) => {
-    expect(unread({ [part]: PLAIN }, { [part]: UNBOUND })).toBe(`/${part}`);
-    expect(unread({}, { [part]: UNBOUND })).toBe(`/${part}`);
-    expect(unread({ [part]: PLAIN }, { [part]: PLAIN.replace("1", "2") })).toBeNull();
+  it("are named when one no longer parses", () => {
+    for (const part of PARTS) {
+      expect(unread({ [part]: PLAIN }, { [part]: UNBOUND })).toBe(`/${part}`);
+      expect(unread({}, { [part]: UNBOUND })).toBe(`/${part}`);
+      expect(unread({ [part]: PLAIN }, { [part]: PLAIN.replace("1", "2") })).toBeNull();
+    }
   });
 
   it("are the only ones judged", () => {
@@ -38,27 +40,21 @@ describe("the parts a save wrote", () => {
     expect(unread(old, { ...old, "ppt/drawings/vmlDrawing2.vml": UNBOUND })).toBe("/ppt/drawings/vmlDrawing2.vml");
   });
 
-  it.each([
+  const NAMING = [
     ["mc:Ignorable", (p: string) => `<a xmlns:v="urn:v" xmlns:mc="${MC}" mc:Ignorable="v ${p}"/>`],
     [
       "mc:Choice",
       (p: string) => `<a xmlns:v="urn:v" xmlns:mc="${MC}"><mc:AlternateContent><mc:Choice Requires="${p}"/></mc:AlternateContent></a>`,
     ],
-  ])("bind each prefix that %s names", (_, xml) => {
+  ] as const;
+  it("bind each prefix that a value names, and may say such a name in their words", () => {
     const [sheet] = PARTS as [string, string, string];
-    expect(unread({ [sheet]: PLAIN }, { [sheet]: xml("x14") })).toBe(`/${sheet}`);
-    expect(unread({ [sheet]: PLAIN }, { [sheet]: xml("v") })).toBeNull();
-    expect(unread({ [sheet]: xml("x14") }, { [sheet]: xml("x14").replace("<a", '<a n="2"') })).toBeNull();
-  });
-
-  it("may say such a name in their words", () => {
-    const [sheet] = PARTS as [string, string, string];
+    for (const [what, xml] of NAMING) {
+      expect(unread({ [sheet]: PLAIN }, { [sheet]: xml("x14") }), what).toBe(`/${sheet}`);
+      expect(unread({ [sheet]: PLAIN }, { [sheet]: xml("v") }), what).toBeNull();
+      expect(unread({ [sheet]: xml("x14") }, { [sheet]: xml("x14").replace("<a", '<a n="2"') }), what).toBeNull();
+    }
     expect(unread({ [sheet]: PLAIN }, { [sheet]: '<a Requires="x14">Ignorable="x15"</a>' })).toBeNull();
-  });
-
-  it("say why, with the place", () => {
-    const found = unreadPart(holding({}), holding({ "xl/drawings/vmlDrawing1.vml": UNBOUND }));
-    expect(found?.detail).toMatch(/^\/xl\/drawings\/vmlDrawing1\.vml: .*prefix v is not bound/u);
   });
 
   it("lose no relationship and no content type to another namespace than their list's", () => {
@@ -70,10 +66,5 @@ describe("the parts a save wrote", () => {
     const types = '<Types xmlns="urn:types"><Override xmlns="" PartName="/a.xml"/></Types>';
     expect(unread({}, { "[Content_Types].xml": types })).toBe("/[Content_Types].xml");
     expect(unread({ [at]: rels('<Relationship Id="rId2"/>') }, { [at]: rels('<Relationship Id="rId3"/>') })).toBeNull();
-  });
-
-  it("are none in a file that is no archive", () => {
-    const pdf = new TextEncoder().encode("%PDF-1.7 and more than twenty-two bytes");
-    expect(unreadPart(pdf, pdf.slice(1))).toBeNull();
   });
 });

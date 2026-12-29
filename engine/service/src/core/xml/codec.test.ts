@@ -15,15 +15,16 @@ describe("the XML codec", () => {
     expect(decodeUtf8(encodeUtf8(text))).toBe(text);
   });
 
-  test.each([
+  const NO_UTF8 = [
     ["an overlong slash", [0xc0, 0xaf]],
     ["an overlong three-byte form", [0xe0, 0x80, 0xaf]],
     ["an encoded surrogate", [0xed, 0xa0, 0x80]],
     ["a code point above U+10FFFF", [0xf4, 0x90, 0x80, 0x80]],
     ["a cut sequence", [0x41, 0xe2, 0x82]],
     ["a lone continuation byte", [0x80]],
-  ])("strict UTF-8 refuses %s", (_, xs) => {
-    expect(decodeUtf8(bytes(...xs))).toBeNull();
+  ] as const;
+  test("strict UTF-8 refuses what is none", () => {
+    for (const [what, xs] of NO_UTF8) expect(decodeUtf8(bytes(...xs)), what).toBeNull();
   });
 
   test("a part's bytes come back from its text and encoding, byte order mark included", () => {
@@ -42,7 +43,7 @@ describe("the XML codec", () => {
     }
   });
 
-  test.each([
+  const OTHER = [
     ["UTF-16 with no byte order mark", bytes(0x3c, 0, 0x61, 0)],
     [
       "a part that declares Latin-1 and holds other bytes",
@@ -53,11 +54,9 @@ describe("the XML codec", () => {
       bytes(...ascii("<?xml version='1.0' encoding='UTF-16'?><a/>")),
     ],
     ["bytes that are not UTF-8", bytes(...ascii("<a>"), 0xff, ...ascii("</a>"))],
-  ])("decoding refuses %s", (_, b) => {
-    expect(decodeXmlBytes(b).ok).toBe(false);
-  });
-
-  test("an ASCII part may declare an encoding that agrees with ASCII", () => {
+  ] as const;
+  test("a part whose bytes are not what it declares is refused, but for one of plain letters under a name that agrees", () => {
+    for (const [what, b] of OTHER) expect(decodeXmlBytes(b).ok, what).toBe(false);
     expect(
       decodeXmlBytes(bytes(...ascii("<?xml version='1.0' encoding='windows-1252'?><a/>"))).ok,
     ).toBe(true);

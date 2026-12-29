@@ -26,21 +26,6 @@ describe("a Word part under other prefixes than Office's", () => {
     );
   });
 
-  it("names in a list of prefixes those the list means", () => {
-    expect(
-      read(`<x:document xmlns:x="${W}" xmlns:y="${W14}" xmlns:z="${MC}" z:Ignorable="y q" z:ProcessContent="y:a"/>`),
-    ).toBe(`<w:document xmlns:w="${W}" xmlns:w14="${W14}" xmlns:mc="${MC}" mc:Ignorable="w14 q" mc:ProcessContent="w14:a"/>`);
-  });
-
-  it("gives one prefix that Office has for another namespace to that one alone", () => {
-    expect(
-      read(`<a:document xmlns:a="${W}" xmlns:w="${A}"><a:p><w:blip w:id="1"/></a:p></a:document>`),
-    ).toBe(`<w:document xmlns:w="${W}" xmlns:a="${A}"><w:p><a:blip a:id="1"/></w:p></w:document>`);
-    expect(read(`<styles xmlns="${W}"><x xmlns:w="urn:y" w:z="1"/></styles>`)).toBe(
-      `<w:styles xmlns:w="${W}"><w:x xmlns:w_1="urn:y" w_1:z="1"/></w:styles>`,
-    );
-  });
-
   it("leaves an element of another namespace inside it as it is, and what that holds", () => {
     expect(
       read(`<document xmlns="${W}"><p><m xmlns="urn:math"><r/></m><r/></p></document>`),

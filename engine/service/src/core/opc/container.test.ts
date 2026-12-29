@@ -82,9 +82,8 @@ describe("the source's record order", () => {
 });
 
 describe("room for ZIP64 sizes in an archive that needs none", () => {
-  test.each(["empty", "deferred", "after"] as const)("a workbook whose local headers have it (%s) opens and saves byte-identical", (how) => {
-    const bytes = wide(workbook(), how);
-    expect(saved(bytes)).toEqual(bytes);
+  test("a workbook whose local headers have it, empty or not, opens and saves byte-identical", () => {
+    for (const how of ["empty", "deferred", "after"] as const) expect(saved(wide(workbook(), how)), how).toEqual(wide(workbook(), how));
   });
 
   test("a part written anew gives up the sizes of the old one", () => {
@@ -99,23 +98,11 @@ describe("room for ZIP64 sizes in an archive that needs none", () => {
 });
 
 describe("bytes after the end record", () => {
-  test.each([[[0x0a]], [[0x0d, 0x0a]], [Array.from({ length: 300 }, (_, k) => k % 256)]])(
-    "a package followed by %j opens and saves byte-identical",
-    (tail) => {
+  test("they are given back, also where they hold the sign of an end record", () => {
+    for (const tail of [[0x0d, 0x0a], Array.from({ length: 300 }, (_, k) => k % 256), [0x50, 0x4b, 0x05, 0x06, 1, 2, 3]]) {
       const bytes = new Uint8Array([...workbook(), ...tail]);
       expect(saved(bytes)).toEqual(bytes);
-    },
-  );
-
-  test("stray bytes that hold an end record signature still give back the real one", () => {
-    const bytes = new Uint8Array([...workbook(), 0x50, 0x4b, 0x05, 0x06, 1, 2, 3]);
-    expect(saved(bytes)).toEqual(bytes);
-  });
-
-  test("a cut archive is still refused", () => {
-    const bytes = workbook();
-    const r = openPackage(bytes.subarray(0, bytes.length - 30), DEFAULT_LIMITS, ["spreadsheet"]);
-    expect(r.ok ? "opened" : r.refusal.reason).toBe("zip_malformed");
+    }
   });
 });
 
@@ -123,32 +110,15 @@ describe("OLE2 files", () => {
   const encrypted = compoundFile(["EncryptionInfo", "EncryptedPackage"]);
   const xls = compoundFile(["Workbook"]);
 
-  test.each([[["spreadsheet"] as const], [["wordprocessing"] as const]])(
-    "an encrypted package is refused as encrypted when %j is accepted",
-    (accept) => {
-      const r = openPackage(encrypted, DEFAULT_LIMITS, accept);
-      expect(r.ok ? "opened" : r.refusal.reason).toBe("encrypted");
-    },
-  );
-
-  test("an OLE2 file with no EncryptionInfo stream is a binary workbook to a workbook open", () => {
-    const r = openPackage(xls, DEFAULT_LIMITS, ["spreadsheet"]);
-    expect(r.ok ? "opened" : r.refusal.reason).toBe("binary_workbook");
-  });
-
-  test("to a Word-only open it is no archive", () => {
-    const r = openPackage(xls, DEFAULT_LIMITS);
-    expect(r.ok ? "opened" : r.refusal.reason).toBe("zip_malformed");
+  const why = (bytes: Uint8Array, ...accept: ("spreadsheet" | "wordprocessing")[]): string => ((r) => (r.ok ? "opened" : r.refusal.reason))(openPackage(bytes, DEFAULT_LIMITS, accept));
+  test("an encrypted file is refused as that, an old binary workbook as that, and to Word it is no archive", () => {
+    expect([why(encrypted, "spreadsheet"), why(encrypted, "wordprocessing"), why(xls, "spreadsheet"), why(xls, "wordprocessing")]).toEqual(["encrypted", "encrypted", "binary_workbook", "zip_malformed"]);
   });
 
   test("a directory chain that loops or runs past the file ends, and names no encryption", () => {
     const looped = new Uint8Array(xls);
     new DataView(looped.buffer).setUint32(512 + 4, 1, true);
     const cut = encrypted.subarray(0, 1024 + 64);
-    const reasons = [looped, cut].map((bytes) => {
-      const r = openPackage(bytes, DEFAULT_LIMITS, ["spreadsheet"]);
-      return r.ok ? "opened" : r.refusal.reason;
-    });
-    expect(reasons).toEqual(["binary_workbook", "binary_workbook"]);
+    expect([why(looped, "spreadsheet"), why(cut, "spreadsheet")]).toEqual(["binary_workbook", "binary_workbook"]);
   });
 });

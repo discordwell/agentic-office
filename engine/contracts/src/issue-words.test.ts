@@ -43,11 +43,7 @@ function said(wrong: Readonly<Record<string, unknown>>): string {
   return issueWords(issue.message, `boats[0].${issue.path.join(".")}`);
 }
 
-it("the made-up input is right as it stands", () => {
-  expect(Boat.safeParse(RIGHT).success).toBe(true);
-});
-
-it.each([
+const CASES: readonly (readonly [wrong: Readonly<Record<string, unknown>>, words: string])[] = [
   [{ berths: [] }, "berths is empty, where it takes one at least"],
   [{ berths: ["A", "B", "C", "D"] }, "berths has too many items: it takes 3 at most"],
   [{ crew: ["Ada"] }, "crew has too few items: it takes 2 at least"],
@@ -68,8 +64,9 @@ it.each([
   [{ ropes: 3 }, "ropes is an entry with its own fields, and this is a number"],
   [{ name: undefined }, "name is missing"],
   [{ sail: "red" }, "there is no field sail"],
-])("%j", (wrong, words) => {
-  expect(said(wrong)).toBe(words);
+];
+it("each fault is said of the field by its name, with what it takes", () => {
+  expect(CASES.map(([wrong]) => said(wrong))).toEqual(CASES.map(([, words]) => words));
 });
 
 it("leaves a schema's own words as they are", () => {

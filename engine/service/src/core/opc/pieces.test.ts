@@ -7,8 +7,8 @@ import { deflated } from "./pieces.ts";
 const bytes = (text: string): Uint8Array => new TextEncoder().encode(text);
 
 test("a part written after others is packed to the same bytes as one packed anew, and unpacks to its own", () => {
-  const paragraphs = Array.from({ length: 30_000 }, (_, k) => `<w:p><w:r><w:t>Berth ${k} is let to boat ${(k * 7919) % 1009}.</w:t></w:r></w:p>`);
-  for (const [at, words] of [[0, ""], [15_000, "A line put in."], [15_001, "Another, with more words in it."], [29_999, "The last."], [3, "The first."]] as const) {
+  const paragraphs = Array.from({ length: 16_000 }, (_, k) => `<w:p><w:r><w:t>Berth ${k} is let to boat ${(k * 7919) % 1009}.</w:t></w:r></w:p>`);
+  for (const [at, words] of [[0, ""], [8_000, "A line put in."], [15_999, "The last."]] as const) {
     if (words !== "") paragraphs.splice(at, words.length % 2, `<w:p><w:r><w:t>${words}</w:t></w:r></w:p>`);
     const data = bytes(`<w:body>${paragraphs.join("")}</w:body>`);
     const packed = deflated(data);

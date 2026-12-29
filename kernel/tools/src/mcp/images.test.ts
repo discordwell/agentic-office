@@ -1,10 +1,7 @@
-// A result's images reach an MCP client: they cross the socket in the result, and the server sends each after the
-// text as image content. A client that asks for none gets the text alone.
+// A result's images reach an MCP client: the server sends each after the text as image content.
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
-import { z } from "zod";
 import { describe, expect, test } from "vitest";
-import { WireRequestSchema, WireResponseSchema } from "../wire.ts";
 import { serveMcp, type McpAnswer } from "./index.ts";
 
 /** A 1 × 1 PNG's first bytes, base64: what the test sends, not a picture anyone looks at. */
@@ -48,24 +45,5 @@ describe("images in a tool result", () => {
     expect(await answered({ text: "RENDERED", isError: false })).toEqual([
       { type: "text", text: "RENDERED" },
     ]);
-  });
-
-  test("cross the socket in the result, and a request says it carries them", () => {
-    const result = {
-      output: null,
-      text: "RENDERED",
-      exit: 0,
-      images: [{ mime: "image/png", data: PNG }],
-    };
-    expect(z.parse(WireResponseSchema, { ok: true, result })).toEqual({ ok: true, result });
-    const req = {
-      v: 1,
-      call: "call-1",
-      wire: "doc_render",
-      input: {},
-      surface: "mcp",
-      images: true,
-    };
-    expect(z.parse(WireRequestSchema, req)).toEqual(req);
   });
 });

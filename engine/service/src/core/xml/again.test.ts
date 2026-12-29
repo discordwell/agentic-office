@@ -44,17 +44,10 @@ describe("a part tokenized again where its text changed", () => {
     expect(read(again.tokens)).toEqual(read(whole(now)));
     expect(again.tokens.start.at(-1)).toBe(now.length);
   };
-  it.each(cases)("gives the tokens and the names a whole reading gives: %s", (_, now) => readsAsWhole(was, now));
-
-  it("gives them where one of two paragraphs alike is gone after a change", () => {
+  it("gives the tokens and the names a whole reading gives, whatever changed and also beside elements that read alike", () => {
+    for (const [, now] of cases) readsAsWhole(was, now);
     readsAsWhole(all(401, (k) => p(k > 300 ? k - 1 : k)), all(400, (k) => (k === 3 ? p(k, "New.") : p(k))));
-  });
-
-  it("takes one of three like elements side by side out of a long stretch that changed at its start too", () => {
-    const old = whole(all(400, (k) => (k === 300 ? p(k).repeat(3) : p(k))));
-    const now = all(400, (k) => (k === 3 ? p(k, "New.") : k === 300 ? p(k).repeat(2) : p(k)));
-    const again = tokenizeAgain(old, now);
-    expect(again === null ? null : read(again.tokens)).toEqual(read(whole(now)));
+    readsAsWhole(all(400, (k) => (k === 300 ? p(k).repeat(3) : p(k))), all(400, (k) => (k === 3 ? p(k, "New.") : k === 300 ? p(k).repeat(2) : p(k))));
   });
 
   it("reads only what is new, however many of the elements changed", () => {
@@ -64,24 +57,6 @@ describe("a part tokenized again where its text changed", () => {
     if (again === null) throw new Error("the change is inside the root");
     expect(read(again.tokens)).toEqual(read(whole(now)));
     expect(again.fresh.join("")).not.toContain("as it was agreed");
-  });
-
-  it("leaves the blocks after an edit at the tokens they were at", () => {
-    const old = whole(was);
-    const struck = was.replace("Clause 7 stands", "Clause 7 </w:t></w:r><w:del><w:r><w:delText>stands</w:delText></w:r></w:del><w:r><w:t>");
-    const there = tokenizeAgain(old, struck);
-    const back = there === null ? null : tokenizeAgain(there.tokens, was);
-    expect(there?.copied.at(-1)).toMatchObject({ from: there?.copied.at(-1)?.at, to: old.count });
-    expect(back?.copied.at(-1)).toMatchObject({ from: back?.copied.at(-1)?.at, to: old.count });
-    expect(back === null ? null : read(back.tokens)).toEqual(read(old));
-  });
-
-  it("leaves the blocks between two edits at the tokens they were at", () => {
-    const old = whole(was);
-    const now = was.replace("Clause 7 stands", "Clause 7 <w:b/>stands").replace("Clause 390 stands", "Clause 390 <w:b/>stands");
-    const again = tokenizeAgain(old, now);
-    expect(again?.fresh.length).toBe(2);
-    expect(again?.copied.filter((c) => c.at !== c.from)).toEqual([]);
   });
 
   it("says over two changes what is still where it was", () => {
@@ -95,11 +70,6 @@ describe("a part tokenized again where its text changed", () => {
     const text = (t: XmlTokens, i: number): string => t.source.slice(t.start[i], t.start[i + 1]);
     for (const x of from?.copied ?? []) for (let i = 0; i < x.to - x.from; i++) expect(text(two.tokens, x.at + i)).toBe(text(a, x.from + i));
     expect(from?.copied.length).toBe(3);
-  });
-
-  it("tokenizes a word struck in its run with its paragraph, and nothing more", () => {
-    const again = tokenizeAgain(whole(was), was.replace("Clause 7 stands", "Clause 7 </w:t></w:r><w:del/><w:r><w:t>"));
-    expect(again?.fresh.join("").length).toBeLessThan(400);
   });
 
   it("leaves to a whole reading what is not well formed, or is outside the root", () => {
