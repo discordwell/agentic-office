@@ -1,8 +1,9 @@
 // What a save of a workbook names: what its lines took out or left as it was, the dates no source gives, texts cut off, and where a cell reads now.
+import { readFileSync } from "node:fs";
 import { afterEach, expect, test } from "vitest";
 import { made, rows, withPart } from "../../../calls/src/testing/sheets.ts";
 import { removeCopies } from "../testing/files.ts";
-import { saved, type Edits, type Saved } from "../testing/receipt.ts";
+import { saved, savedAgain, type Edits, type Saved } from "../testing/receipt.ts";
 
 afterEach(removeCopies);
 const LOG = made({ Log: [["Boat", "Hours", "Fee", "Sent"], ...rows(2, 9, (r) => [`Boat ${r}`, r * 10, r])], "Old rates": [["Rate for skiffs", 5]] }, (s) => {
@@ -54,4 +55,13 @@ test("a cell typed on a line of its own that a row's line takes in is said to re
 test("formulas with no value stored are said by reason, a function that is not worked out here with its cells", async () => {
   const r = await saved(LOG, typed('F2:F3: =CUBEVALUE("x","y")', 'G2: =IF(ISNUMBER(SEARCH({"G","u"},A2)),1,0)', "H2: =G2+1"));
   expect(missing(r, /^4 formula cells hold no stored value now: /mu, /Log!F2, Log!F3: [^;]*CUBEVALUE/u, /Log!G2: SEARCH/u, /Log!H2: [^;]*Log!G2/u)).toEqual([]);
+});
+
+test("a chart in the place of one the same save takes out lies over nothing, and one over a chart that stands is said by their numbers in the saved file", async () => {
+  const chart = (title: string, at: string): string => `chart: column "${title}" · at ${at} · categories A2:A9 · series B2:B9 named B1`;
+  const first = await saved(LOG, { "charts.md": (l) => [...l.filter((x) => x !== "(no charts)"), "## Log", chart("Hours", "G2:L15"), chart("By boat", "G20:L34")] });
+  const now = (at: string): Edits => ({ "charts.md": (l) => [...l.filter((x) => !x.startsWith("chart 1:")), chart("Anew", at)] });
+  const instead = await saved(new Uint8Array(readFileSync(first.path)), now("G2:L15"));
+  expect([instead.model.sheets[0]?.charts.map((c) => c.title), instead.receipt.includes("lies over")]).toEqual([["By boat", "Anew"], false]);
+  expect((await savedAgain(first.path, now("G22:L36"))).receipt).toMatch(/Log chart 2 "Anew" at G22:L36 lies over chart 1 "By boat"/u);
 });

@@ -98,6 +98,21 @@ test("a look says how each sheet prints, refuses what it cannot show, and takes 
   for (const bad of [["--sheet", "None"], ["--range", "A1"], ["--range", "?"], ["--pages", "0"], ["--pages", "3-1"], ["--zoom", "none"]]) expect([bad.join(" "), (await look(...bad)).exit]).toEqual([bad.join(" "), 2]);
 });
 
+test("a look of a long workbook draws the sheets its saves changed, and from the first page where they changed none", async () => {
+  const path = written("Log.xlsx", made({ Log: rows(1, 1500, (r) => [`Boat ${r}`, r]), Notes: [["Rigged in May"]] }));
+  await ao("open", path);
+  // The renderer keeps the workbook it is given.
+  const { SOFFICE = "", ...env } = drawing([["1"]]), given = join(dirname(SOFFICE), "given.xlsx"), keeper = join(dirname(SOFFICE), "keeper");
+  writeFileSync(keeper, `#!/bin/sh\nfor a in "$@"; do last="$a"; done\ncp "$last" "${given}"\nexec "${SOFFICE}" "$@"\n`, { mode: 0o755 });
+  const drawn = async (): Promise<string[]> => {
+    expect((await runAo(["look", path], { ...env, SOFFICE: keeper })).exit).toBe(0);
+    return bookIn(given).sheets.flatMap((s) => (s.state === "visible" ? [s.name] : []));
+  };
+  expect(await drawn()).toEqual(["Log", "Notes"]);
+  typed(path, "sheets/Notes.md", (t) => t.replace("in May", "in June"));
+  expect([(await ao("save", path)).exit, await drawn()]).toEqual([0, ["Notes"]]);
+});
+
 test("a look says which printed pages hold nothing, and what to write so they go", async () => {
   const path = written("Log.xlsx", made({ Log: [["Boat"], ...rows(2, 9, (r) => [`Boat ${r}`]), ...rows(10, 200, (): Rows[number] => [{ s: { fill: "DDEEFF" } }])] }));
   const r = await runAo(["look", path], drawing([["1"], ["2"]]));
@@ -115,6 +130,9 @@ test("a new workbook is made empty, from a list, and beside a file that stands i
   expect((await ao("new", from, "--from", list)).exit).toBe(0);
   expect([1, 2, 3, 4].map((c) => cell(from, [2, c]))).toEqual(["0073", 46146, 1250, 0.125]);
   expect(existsSync(`${from}.ao`)).toBe(true);
+  const back = join(dirname(list), "back.csv");
+  expect([(await ao("new", back, "--from", from)).exit, readFileSync(back, "utf8")]).toEqual([0, "\uFEFFCode,Sent,Qty,Share\r\n0073,2026-05-04,1250,0.125\r\n1204,2026-05-13,3,0.07\r\n"]);
+  expect([(await ao("new", back, "--from", from)).exit, (await ao("new", join(dirname(list), "two.csv"), "--from", `${from} · sheet Nope`)).exit]).toEqual([2, 2]);
 });
 
 test("check ends with 0 where nothing is wrong and 1 with a line for what is, and --values stores what formulas come to", async () => {

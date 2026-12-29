@@ -85,3 +85,10 @@ test("the axis of a chart over days is one of days in the cells' format, and hou
   // With auto 1 Excel makes the axis one of days.
   expect([axis(await drawn("A")), axis(await drawn("B"))]).toEqual([["catAx", "d mmm", "1"], ["catAx", "yyyy-mm-dd hh:mm", "0"]]);
 });
+
+test("a chart is drawn over what the same save works out: a scatter whose x values are formulas typed with it", async () => {
+  const r = await folderSaved(MONTHS, { "sheets/Hires.md": (l) => [...l, "F2:F7: =B2*2"], "charts.md": (l) => [...l, `chart: scatter "Fee by hour" · ${PLACE} · categories F2:F7 · ${FEES}`] });
+  expect([r.not, r.result("F7"), charts(r).length]).toEqual([[], 42, 2]);
+  const drawn = /<c:xVal>.*?<\/c:xVal>/su.exec(chartXml(r.file, "Fee by hour"))?.[0] ?? "";
+  expect([...drawn.matchAll(/<c:v>([^<]*)</gu)].map((m) => Number(m[1]))).toEqual([12, 18, 24, 30, 36, 42]);
+});
