@@ -208,7 +208,7 @@ class Measured {
     if (i === null || i.w <= LEAST_MET || i.h <= LEAST_MET) return true;
     const { fill, text } = front[0];
     if (typeof fill === "object" && coverOf(fill) <= SHEER && bodyWords(text) === "") return true;
-    return onPurpose(d, s, !f.covers, [back, front]) || pairMeant(d, s, anchor, f.other) || this.#isGhost(back) || this.#isGhost(front);
+    return onPurpose(d, s, !f.covers, [back, front], true) || pairMeant(d, s, anchor, f.other) || this.#isGhost(back) || this.#isGhost(front);
   }
   /** Words with no ground of their own in nearly the colour of what is behind them. */
   #isGhost([p, path]: Placed): boolean {

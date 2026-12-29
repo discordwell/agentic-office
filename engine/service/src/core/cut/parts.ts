@@ -4,7 +4,7 @@
 // other came by itself.
 import { attr, type Named } from "../wml/index.ts";
 import { sharedBy, tokensOf, weightOf, type Token } from "../onto/shared.ts";
-import { aligned, alignedAlone, markupOf, type Pair } from "./align.ts";
+import { aligned, alignedAlone, markupOf, wordsOf, type Pair } from "./align.ts";
 
 export interface Parted {
   readonly pairs: readonly Pair[];
@@ -35,9 +35,10 @@ export function partsOf(c: Named, was: readonly number[], j: Named, now: readonl
   const named = new Map(now.map((el) => [idOf.now(el), el] as const));
   /** Whether a line is what it was, with nothing in front of it that has its id now, as after Enter there. */
   const isItself = (x: number, y: number): boolean => tokensOf(c, x, 0).length > 0 && (named.get(idOf.was(x) ?? "") ?? y) === y;
-  // What is the same stands, and so does a table or a control, which nobody parts.
+  const readsAlike = (x: number, y: number): boolean => wordsOf(c, x).trim() !== "" && wordsOf(c, x) === wordsOf(j, y);
+  // What is the same stands, however its markup is written now, and so does a table or a control, which nobody parts.
   for (const p of aligned(c, was, j, now)) {
-    if (p.was !== null && p.now !== null && (c.name[p.was] !== "w:p" || (p.same && isItself(p.was, p.now)))) {
+    if (p.was !== null && p.now !== null && (c.name[p.was] !== "w:p" || ((p.same || readsAlike(p.was, p.now)) && isItself(p.was, p.now)))) {
       flush();
       pairs.push(p);
       continue;
@@ -87,7 +88,7 @@ function stretch(c: Named, a: readonly number[], j: Named, b: readonly number[],
   // What stands between two parts of a line is in it.
   for (const k of b.keys()) if (home[k] === null && before(k) !== null && before(k) === after(k)) home[k] = before(k);
   // Of a line that lost only what it began with, what stands there now came in that place, but where the one above lost its
-  // end, or a line between the two has none any more.
+  // end, or a line between the two has none any more. What it began with is not lost where it stands in a line of its own.
   const first = (tokens: readonly Token[] | undefined, k: number): boolean => tokens?.[0] !== undefined && tokens[0].says === y[k]?.[0]?.says;
   const last = (tokens: readonly Token[] | undefined, k: number): boolean => tokens?.at(-1) === undefined || tokens.at(-1)?.says === y[k]?.at(-1)?.says;
   for (const k of b.keys()) {
@@ -95,7 +96,8 @@ function stretch(c: Named, a: readonly number[], j: Named, b: readonly number[],
     if (home[k] !== null || next === null || next !== (above ?? -1) + 1 || (y[k]?.length ?? 0) === 0) continue;
     const ends = above === null ? k === 0 : last(x[above], k - 1);
     const its = [...home.keys()].filter((i) => home[i] === next && (y[i]?.length ?? 0) > 0);
-    if (ends && its[0] !== undefined && !first(x[next], its[0]) && last(x[next], its.at(-1) ?? k)) home[k] = next;
+    const isElsewhere = b.some((_, i) => home[i] !== next && first(x[next], i));
+    if (ends && !isElsewhere && its[0] !== undefined && !first(x[next], its[0]) && last(x[next], its.at(-1) ?? k)) home[k] = next;
   }
 
   const out: Pair[] = [];

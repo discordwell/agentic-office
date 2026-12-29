@@ -295,3 +295,61 @@ test("words that wait struck come over with another look, though nothing else in
   expect(r.ok && partOf(r.file)).toBe(partOf(letter(partly, " by two hands.")));
   expect((await joined(letter(plain), letter(struck(run("outside "), run("now"))))).file).toEqual(letter(plain));
 });
+
+test("what was put in at the end of another line and is taken back stands where it stood, and the lines between stay as the file has them", async () => {
+  const [AIM, QUAY, DAY, DEAR] = ["The renewal of the mooring, number QK-440-17", "Low Quay", "3 May 2027", "Dear friends"];
+  /** `isKept`: as Word saves it, with another mark of the save in each line, and saying of every text that its blanks stay. */
+  const words = (text: string, mark: string, isKept: boolean, look = ""): string => `<w:r${isKept ? ` w:rsidR="00D9${mark}"` : ""}>${look}<w:t${isKept ? ' xml:space="preserve"' : ""}>${text}</w:t></w:r>`;
+  const BOLD = "<w:rPr><w:b/></w:rPr>";
+  const letter = (isBack: boolean, { isKept = false, isNamed = false, isCut = false, dear = DEAR, looks = {} }: { isKept?: boolean; isNamed?: boolean; isCut?: boolean; dear?: string; looks?: Record<string, string> }): string[] => {
+    const aim = isNamed ? START + words(AIM, "E792", isKept) + END : words(AIM, "E792", isKept);
+    const of = (text: string, mark: string): string => para(words(text, mark, isKept, looks[text]));
+    return [of("The boatyard", "D5A4"), para(words("Berth nine", "E792", isKept, looks["Berth nine"]) + (isBack ? "" : aim)), of(QUAY, "A69F"), ...(isCut ? [] : [of(DAY, "A69F")]), of(dear, "A69F"), para(isBack ? aim : ""), of("Thank you.", "C1B0")];
+  };
+  const read = (file: Uint8Array): string[] => partOf(file).match(/<w:p>.*?<\/w:p>/gsu) ?? [];
+  const others = [{}, { looks: { [DEAR]: BOLD } }, { looks: { [QUAY]: BOLD, "Berth nine": BOLD } }, { dear: "Dear neighbours" }];
+  for (const isKept of [false, true])
+    for (const isNamed of [false, true])
+      for (const tracked of [false, true])
+        for (const other of others) {
+          const file = word(letter(false, { isKept, isNamed }).join(""));
+          const lines = letter(false, { isKept, isNamed, ...other });
+          const now = word(lines.join(""));
+          const [whole, small] = [false, true].map((isCut) => ({ base: word(letter(false, { isNamed, isCut }).join("")), theirs: word(letter(true, { isNamed, isCut }).join("")) })) as [Record<"base" | "theirs", Uint8Array>, Record<"base" | "theirs", Uint8Array>];
+          const base = await cut(file, [0, 1, 2, 4, 5, 6].map((at) => ({ at })));
+          if (!base.ok) throw new Error(JSON.stringify(base.refused));
+          const direct = await join({ ...whole, now }, { author: "Ann Teal", now: NOW, tracked });
+          if (!direct.ok || direct.format !== "word") throw new Error(JSON.stringify(direct));
+          const through = await joinedCut({ base: { file: base.file, places: base.places, shown: small.base }, theirs: small.theirs, now }, { tracked });
+          for (const { file: made, clashes } of [direct, through]) {
+            const came = read(made);
+            const says = came.map((p) => p.replace(/<w:del .*?<\/w:del>/gsu, "").replace(/<[^>]*>/gu, ""));
+            expect([says, clashes]).toEqual([["The boatyard", "Berth nine", QUAY, DAY, other.dear ?? DEAR, AIM, "Thank you."], []]);
+            for (const k of [0, 2, 3, 4, 6]) expect(came[k]).toBe(lines[k]);
+            if (isNamed && !tracked) expect(came[5]).toMatch(/^<w:p><w:bookmarkStart .*renewal.*<w:bookmarkEnd [^>]*><\/w:p>$/su);
+          }
+        }
+});
+
+test("a bookmark goes with its words to another line and back, however many lines stand between, and the line that gets them keeps its look", async () => {
+  const AIM = START + run("The renewal of the mooring, number QK-440-17") + END;
+  const bold = (runs: string): string => runs.replace("<w:r>", "<w:r><w:rPr><w:b/></w:rPr>");
+  for (const between of [0, 2, 5])
+    for (const isUp of [true, false])
+      for (const isBlank of [true, false]) {
+        const letter = (isAway: boolean, look = (runs: string): string => runs): string[] => {
+          const [home, other] = [isAway ? (isBlank ? [line(2, "")] : []) : [line(2, AIM)], line(3, look(run(TAR)) + (isAway ? AIM : ""))];
+          const middle = Array.from({ length: between }, (_, k) => para(run(`Line ${k + 1} stands here.`), { id: `1C00000${k}` }));
+          return [first, ...(isUp ? [other, ...middle, ...home] : [...home, ...middle, other]), last];
+        };
+        for (const isAway of [true, false]) {
+          const [base, theirs] = [letter(!isAway), letter(isAway)].map((some) => word(some.join(""))) as [Uint8Array, Uint8Array];
+          for (const look of [undefined, bold]) {
+            const r = await join({ base, theirs, now: word(letter(!isAway, look).join("")) }, { author: "Ann Teal", now: NOW, tracked: false });
+            if (!r.ok || r.format !== "word") throw new Error(JSON.stringify(r));
+            expect(seen(r.file)).toEqual(seen(theirs));
+            expect(partOf(r.file).includes(bold(run(TAR)))).toBe(look !== undefined);
+          }
+        }
+      }
+});
