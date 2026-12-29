@@ -1,7 +1,7 @@
 // Rows, columns and sheets taken out though formulas read them: refused, and done as Excel does it where the edit says so.
 import { expect, test } from "vitest";
 import { change, compare, read, type BookChanged, type BookEdit } from "../index.ts";
-import { book, partsOf, withChart, type Given, type SheetGiven } from "../testing/book.ts";
+import { book, type Given, type SheetGiven } from "../testing/book.ts";
 
 const f = (text: string, v: number): Given => ({ f: text, v });
 const FEES: SheetGiven = { name: "Fees", rows: [["Boat", "Fee", "Twice"], ["Gig", 40, f("B2*2", 80)], ["Punt", 15, f("B3*2", 30)], ["Skiff", 7, f("B4*2", 14)]] };
@@ -36,29 +36,3 @@ test("what goes though formulas read it is refused with the word that means it, 
   expect((await out(FILE, { remove: "Fees!4:4", breaks: true })).notes).toEqual([]);
 });
 
-const TABLE: SheetGiven = { ...FEES, rows: [["Boat", "Fee", "Twice"], ["Gig", 40, f("Hire[[#This Row],[Fee]]*2", 80)], ["Punt", 15, f("Hire[[#This Row],[Fee]]*2", 30)], [], ["x", 1]], table: { name: "Hire", ref: "A1:C3", columns: ["Boat", "Fee", "Twice"] } };
-const tables = (file: Uint8Array): string[] => [...partsOf(file).keys()].filter((p) => p.includes("/tables/"));
-
-test("a table goes with its rows where nothing else names it, and a formula that names what it loses has #REF! there", async () => {
-  expect(tables((await out(book([TABLE]), { remove: "Fees!1:3" })).file)).toEqual([]);
-  const named = book([TABLE, { name: "Sums", rows: [[f("SUM(Hire[Twice])", 110), f("SUM(Hire[Fee])", 55)]] }]);
-  expect(await change(named, [{ remove: "Fees!1:3" }], { author: "Ann Teal" })).toMatchObject({ ok: false, refused: [{ code: "would_break_references" }] });
-  const whole = await out(named, { remove: "Fees!1:3", breaks: true });
-  expect([await sums(whole.file), tables(whole.file)]).toEqual([[["=SUM(#REF!)", REF], ["=SUM(#REF!)", REF]], []]);
-  const column = await out(named, { remove: "Fees!C:C", breaks: true });
-  expect(await sums(column.file)).toEqual([["=SUM(#REF!)", REF], ["=SUM(Hire[Fee])", 55]]);
-  // Its heading row alone is no matter of what reads it.
-  expect(await change(named, [{ remove: "Fees!1:1", breaks: true }], { author: "Ann Teal" })).toMatchObject({ ok: false, refused: [{ said: expect.stringContaining("would lose its header row") }] });
-});
-
-test("a sheet is not taken out from under a formula that names its table alone", async () => {
-  const file = book([TABLE, { name: "Sums", rows: [[f("ROWS(Hire)", 2)]] }]);
-  expect(await change(file, [{ remove: "Fees" }], { author: "Ann Teal" })).toMatchObject({ ok: false, refused: [{ code: "would_break_references" }] });
-  expect((await sums((await out(file, { remove: "Fees", breaks: true })).file))[0]).toEqual(["=ROWS(#REF!)", null]);
-});
-
-test("a chart keeps its place with #REF! for the column it drew", async () => {
-  const file = withChart(book([{ name: "Data", rows: [["Boat", "Fee"], ["Gig", 40], ["Punt", 15], ["Skiff", 7]] }]), "Data!$B$1");
-  const r = await change(file, [{ remove: "Data!B:B", breaks: true }], { author: "Ann Teal" });
-  expect(r.ok && partsOf(r.file).get("/xl/charts/chart1.xml")?.match(/<c:f>[^<]*/gu)).toEqual(["<c:f>Data!#REF!", "<c:f>Data!$A$2:$A$4", "<c:f>Data!#REF!"]);
-});

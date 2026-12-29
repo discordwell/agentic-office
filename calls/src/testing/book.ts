@@ -20,9 +20,9 @@ const NS = 'xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xm
 const REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 const TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml";
 
-/** The cell styles by their place: plain, a day, money, bold, one left open for a protected sheet, a day with its time as the system shows it, a day in German, and the system's long date. */
-export const DAY = 1, MONEY = 2, BOLD = 3, OPEN = 4, MOMENT = 5, GERMAN = 6, LONG = 7;
-const STYLES = `${XML_DECLARATION}<styleSheet ${NS}><numFmts count="4"><numFmt numFmtId="164" formatCode="yyyy\\-mm\\-dd"/><numFmt numFmtId="165" formatCode="#,##0.00"/><numFmt numFmtId="166" formatCode="[$-407]d\\. mmmm\\ yyyy"/><numFmt numFmtId="167" formatCode="[$-F800]dddd\\,\\ mmmm\\ dd\\,\\ yyyy"/></numFmts><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="8"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="165" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyProtection="1"><protection locked="0"/></xf>${[22, 166, 167].map((n) => `<xf numFmtId="${n}" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>`).join("")}</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
+/** The cell styles by their place: plain, a day, money, bold, one left open for a protected sheet, a day with its time as the system shows it, a day in German, the system's long date, and a blue and a pink fill. */
+export const DAY = 1, MONEY = 2, BOLD = 3, OPEN = 4, BLUE = 8, PINK = 9;
+const STYLES = `${XML_DECLARATION}<styleSheet ${NS}><numFmts count="4"><numFmt numFmtId="164" formatCode="yyyy\\-mm\\-dd"/><numFmt numFmtId="165" formatCode="#,##0.00"/><numFmt numFmtId="166" formatCode="[$-407]d\\. mmmm\\ yyyy"/><numFmt numFmtId="167" formatCode="[$-F800]dddd\\,\\ mmmm\\ dd\\,\\ yyyy"/></numFmts><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>${["FF9FC5E8", "FFD5A6BD"].map((c) => `<fill><patternFill patternType="solid"><fgColor rgb="${c}"/></patternFill></fill>`).join("")}</fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="10"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="165" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyProtection="1"><protection locked="0"/></xf>${[22, 166, 167].map((n) => `<xf numFmtId="${n}" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>`).join("")}${[2, 3].map((n) => `<xf numFmtId="0" fontId="0" fillId="${n}" borderId="0" xfId="0" applyFill="1"/>`).join("")}</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles><dxfs count="1"><dxf><font><b/></font></dxf></dxfs></styleSheet>`;
 
 /** A typed value; or a formula with what it came to, the cells it fills where it fills several, or a value with its style. */
 export type Given = number | string | boolean | null | { readonly f?: string; readonly fills?: string; readonly v?: number | string | boolean; readonly s?: number };
@@ -96,31 +96,6 @@ export function book(sheets: readonly SheetGiven[], names = ""): Uint8Array {
   const kept = (listed?.ok === true ? listed.xml.text : "").replace(/<Override [^>]*PartName="\/xl\/worksheets\/[^>]*\/>/gu, "").replace("</Types>", `${types.join("")}</Types>`);
   edits.push({ part: CONTENT_TYPES_PART, text: kept });
   const made = replaceParts(doc, edits);
-  if (!made.ok) throw new Error(made.refusal.detail);
-  return savePackage(made.doc);
-}
-
-/** The workbook with a chart of columns beside the first sheet's list, A2:B4, whose title is the cell `title` names. */
-export function withChart(bytes: Uint8Array, title: string): Uint8Array {
-  const doc = opened(bytes);
-  const sheet = title.split("!")[0] ?? "";
-  const [draw, chart] = ["http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing", "http://schemas.openxmlformats.org/drawingml/2006/chart"];
-  const cells = (tag: string, kind: "str" | "num", ref: string): string => `<c:${tag}><c:${kind}Ref><c:f>${ref}</c:f></c:${kind}Ref></c:${tag}>`;
-  const links = (type: string, to: string): string => `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${REL}/${type}" Target="${to}"/></Relationships>`;
-  const text = (part: string): string => {
-    const read = partXml(doc, part as PartName);
-    if (read?.ok !== true) throw new Error(part);
-    return read.xml.tokens.source;
-  };
-  const parts: [string, string][] = [
-    ["/xl/worksheets/sheet1.xml", text("/xl/worksheets/sheet1.xml").replace("</worksheet>", '<drawing r:id="rId1"/></worksheet>')],
-    ["/xl/worksheets/_rels/sheet1.xml.rels", `${XML_DECLARATION}${links("drawing", "../drawings/drawing1.xml")}`],
-    ["/xl/drawings/drawing1.xml", `${XML_DECLARATION}<xdr:wsDr xmlns:xdr="${draw}" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><xdr:twoCellAnchor><xdr:from><xdr:col>4</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>1</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from><xdr:to><xdr:col>9</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>12</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to><xdr:graphicFrame macro=""><xdr:nvGraphicFramePr><xdr:cNvPr id="2" name="Chart 1"/><xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr><xdr:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/></xdr:xfrm><a:graphic><a:graphicData uri="${chart}"><c:chart xmlns:c="${chart}" xmlns:r="${REL}" r:id="rId1"/></a:graphicData></a:graphic></xdr:graphicFrame><xdr:clientData/></xdr:twoCellAnchor></xdr:wsDr>`],
-    ["/xl/drawings/_rels/drawing1.xml.rels", `${XML_DECLARATION}${links("chart", "../charts/chart1.xml")}`],
-    ["/xl/charts/chart1.xml", `${XML_DECLARATION}<c:chartSpace xmlns:c="${chart}" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><c:chart><c:title><c:tx><c:strRef><c:f>${title}</c:f></c:strRef></c:tx></c:title><c:plotArea><c:layout/><c:barChart><c:barDir val="col"/><c:grouping val="clustered"/><c:ser><c:idx val="0"/><c:order val="0"/>${cells("cat", "str", `${sheet}!$A$2:$A$4`)}${cells("val", "num", `${sheet}!$B$2:$B$4`)}</c:ser><c:axId val="1"/><c:axId val="2"/></c:barChart><c:catAx><c:axId val="1"/><c:scaling/><c:axPos val="b"/><c:crossAx val="2"/></c:catAx><c:valAx><c:axId val="2"/><c:scaling/><c:axPos val="l"/><c:crossAx val="1"/></c:valAx></c:plotArea></c:chart></c:chartSpace>`],
-    [CONTENT_TYPES_PART, text(CONTENT_TYPES_PART).replace("</Types>", '<Override PartName="/xl/drawings/drawing1.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/><Override PartName="/xl/charts/chart1.xml" ContentType="application/vnd.openxmlformats-officedocument.drawingml.chart+xml"/></Types>')],
-  ];
-  const made = replaceParts(doc, parts.map(([part, xml]) => ({ part: part as PartName, text: xml })));
   if (!made.ok) throw new Error(made.refusal.detail);
   return savePackage(made.doc);
 }

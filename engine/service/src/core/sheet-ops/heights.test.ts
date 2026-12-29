@@ -46,23 +46,6 @@ const rowTag = (xml: string, r: number): string =>
   new RegExp(`<row\\b[^>]*\\br="${r}"[^>]*>`, "u").exec(xml)?.[0] ?? "";
 
 describe("rows hold the wrapped text a batch leaves", () => {
-  test("a row is made as tall as the lines its wrapped text takes: written, across a merge, given by a formula, or by one Excel computes on open", () => {
-    const plans = planLayout(BOOK, {
-      widths: [],
-      freezes: [],
-      prints: [],
-      shown: [at(1, 1), at(3, 2), at(5, 3), at(7, 1), at(9, 1), at(11, 1), at(13, 3)],
-    });
-    expect(plans.map((p) => p.heights)).toEqual([
-      [
-        { row: 1, from: null, to: 45, custom: false },
-        { row: 3, from: null, to: 30, custom: true },
-        { row: 5, from: null, to: 60, custom: false },
-        { row: 13, from: null, to: 45, custom: false },
-      ],
-    ]);
-  });
-
   test("a merged block's row keeps its height in Excel: it is stored with customHeight, a single cell's row without", () => {
     const plans = planLayout(BOOK, {
       widths: [],

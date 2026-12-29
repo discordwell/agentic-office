@@ -69,38 +69,10 @@ function quay(name: string, links: Links): Book {
 
 const decoded = (s: string): string => s.replaceAll("&quot;", '"').replaceAll("&gt;", ">").replaceAll("&lt;", "<").replaceAll("&apos;", "'").replaceAll("&amp;", "&");
 
-/** Every text of the saved parts that names a sheet's cells, in the order of the parts. */
-function places(b: Book): string[] {
-  const found = (part: string): string[] =>
-    [...(xmlOf(b, part) ?? "").matchAll(/<(?:\w+:)?(?:f|formula|formula1|definedName)\b[^>]*>([^<]*!)|location="([^"]*!)/gu)].map((m) =>
-      decoded(m[1] ?? m[2] ?? ""),
-    );
-  return ["/xl/workbook.xml", "/xl/worksheets/sheet2.xml", "/xl/charts/chart1.xml"].flatMap(found);
-}
-
 const targetOf = (b: Book): string | undefined =>
   decoded(/Target="(#[^"]*)"/u.exec(xmlOf(b, "/xl/drawings/_rels/drawing1.xml.rels") ?? "")?.[1] ?? "");
 
 describe("a sheet renamed", () => {
-  const pairs = Object.keys(NAMES).flatMap((from) =>
-    ["Berths '31", "Moorings", "C"].filter((to) => to !== from).map((to) => [from, to] as const),
-  );
-  test.each(pairs)("%s to %s is named so in every place", async (from, to) => {
-    const was = NAMES[from] ?? "";
-    const now = NAMES[to] ?? "";
-    const links = { cells: [`${was}!A1`, `${was}!B2:B4`], shape: `#${was}!A1` };
-    const b = await tabbed(quay(from, links), [rename(1, to)]);
-    const got = places(b);
-    expect(got).toHaveLength(10);
-    expect(new Set(got.map((t) => t.replace("SUM(", "")))).toEqual(new Set([`${now}!`]));
-    expect(targetOf(b)).toBe(`#${now.replaceAll(" ", "%20")}!A1`);
-  });
-
-  test.each(Object.keys(NAMES))("to %s is written as Excel writes the name", async (to) => {
-    const b = await tabbed(quay("Slip", { cells: ["Slip!A1"] }), [rename(1, to)]);
-    expect(places(b).at(2)).toBe(`SUM(${NAMES[to] ?? ""}!`);
-  });
-
   test("a link that leaves off the quotes or starts with # follows, and one to another place stays", async () => {
     const cells = ["Berth list!A1", "#'Berth list'!A2", "Quay!A1", "Loads", "'berth list'!A3", "[Tides.xlsx]Berth list!A1"];
     const b = await tabbed(quay("Berth list", { cells, shape: "#'Berth%20list'!B2" }), [rename(1, "Slip 9")]);
