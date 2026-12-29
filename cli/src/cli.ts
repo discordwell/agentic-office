@@ -1,7 +1,7 @@
 // ao's command line: open, save, look and close on a Word file, a workbook, a deck or a PDF on disk, undo on each, and
-// new on a Word file, a workbook or a deck. Plain text out; the exit code is 0 when a command did its work or had none
-// to do, 1 when a save wrote less than the folder asks or a close found edits no save took, 2 for usage or a file it
-// cannot open.
+// new and check on a Word file, a workbook or a deck. Plain text out; the exit code is 0 when a command did its work or
+// had none to do, 1 when a save wrote less than the folder asks, a close found edits no save took or a check something
+// wrong, 2 for usage or a file it cannot open.
 import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { dirname } from "node:path";
 import { parseArgs } from "node:util";
@@ -9,6 +9,7 @@ import type { AoFormat } from "@agentic-office/runtime/ao";
 import { isAnswer } from "./answered.ts";
 import { findWords } from "./find.ts";
 import { pagesFlag, splitFrom } from "./from-arg.ts";
+import { aoCheck } from "./check/check.ts";
 import { deckLook } from "./deck/look.ts";
 import { deckLookAt } from "./deck/look-at.ts";
 import { deckNear } from "./deck/near.ts";
@@ -71,6 +72,7 @@ export const USAGE: string = [
   "       ao look <file.pptx> --near <0.5> [--pages <3-5>]     list every piece whose ink lies within that many inches of a slide's edge, drawing nothing",
   "       ao find <file.docx|file.pptx> <words>               every place a Word file or a deck holds the words: the folder's lines, then what no line shows, as alt text, a chart's data, properties and other parts",
   "       ao close <file> [--discard] [--original <name>]     remove the folder; refused while it holds edits no save took; --original leaves the file as the first ao open found it beside it under that name, never over a file that stands",
+  "       ao check <file> [--against <old file>] [--values]   name what a finished Word file, workbook or deck shows wrong, and where: a file that does not open whole, formulas with no value stored, errors in cells, text cut off, pieces of a slide past their place or over each other, tables and pages that end badly; with --against only what the old file had not; exit 1 when something is named, and no words when nothing is; --values first works out a workbook's formulas and stores what they come to, where a script left none",
   "       ao pending [--session <id>] [--saving]              name each document the Claude Code session (CLAUDE_CODE_SESSION_ID unless --session names one) opened, saved or undid that an ao command saves now, and, but with --saving, each whose folder holds edits no save took and, once, the faults the session's saves left in it and the pages of one it made that nobody looked at; exit 1 when one is named",
   "       ao --version, ao version                            print ao's version",
   "       ao --help, ao help                                  print this",
@@ -102,6 +104,7 @@ const TAKES: Readonly<Record<string, readonly string[]>> = {
   close: ["discard", "original"],
   find: [],
   pending: ["saving", "session"],
+  check: ["against", "values"],
 };
 
 /** The command line's words and switches; null where they do not parse. */
@@ -132,6 +135,8 @@ function parsedOf(args: readonly string[]) {
         in: { type: "string" },
         saving: { type: "boolean" },
         session: { type: "string" },
+        against: { type: "string", multiple: true },
+        values: { type: "boolean" },
         version: { type: "boolean" },
         help: { type: "boolean" },
         only: { type: "string", multiple: true },
@@ -148,7 +153,7 @@ export function pathsIn(args: readonly string[]): PathAt[] {
   const named = tokens.flatMap((t) => (t.kind === "positional" ? [t] : []));
   const files = named[0]?.value === "find" ? named.slice(1, 2) : named.slice(1);
   const given = tokens.flatMap((t) =>
-    t.kind === "option" && ["out", "like", "from"].includes(t.name) && t.value !== undefined
+    t.kind === "option" && ["out", "like", "from", "against"].includes(t.name) && t.value !== undefined
       ? [{ at: t.inlineValue ? t.index : t.index + 1, path: t.value }]
       : [],
   );
@@ -224,6 +229,10 @@ export async function runAo(
           env,
         )
       : usage;
+  if (verb === "check")
+    return file === undefined || rest.length > 0 || !given.every((f) => f === "against" || f === "values")
+      ? usage
+      : withStore(verb, file, () => aoCheck(file, { against: parsed.values.against ?? [], values: parsed.values.values === true }, env, limit), env);
   const from = verb === "new" ? fromOf(parsed.tokens) : [];
   if (verb === undefined || file === undefined || takes === undefined) return usage;
   if (rest.length > from.length) return usage;

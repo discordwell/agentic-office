@@ -6,6 +6,7 @@
     "./*": "./src/*.ts"
   },
   "dependencies": {
+    "@agentic-office/calls": "workspace:*",
     "@agentic-office/contracts": "workspace:*",
     "@agentic-office/deck": "workspace:*",
     "@agentic-office/files": "workspace:*",

@@ -42,29 +42,39 @@ export function fitsOf(side: Side, n: number): ReadonlyMap<string, DeckFits> {
 const GROWN = 91_440;
 const reachOf = (m: Misfit): number => (m.kind === "covers" ? Math.min(m.w, m.h) : m.by);
 
+/** One of them on a slide, by its number from 0. */
+export interface Standing {
+  readonly slide: number;
+  readonly misfit: Misfit;
+}
+const standingOn = (side: Side, n: number, stood: (m: Misfit) => boolean): Standing[] => wrongOn(side, n).flatMap((misfit) => (stood(misfit) ? [] : [{ slide: n, misfit }]));
+
 const CODES = { over: "words_over", covers: "box_covers", outside: "off_slide" } as const;
-/** What is wrong on slide `n`, a note each, less what `stood` says was so before. */
-function told(side: Side, n: number, stood: (m: Misfit) => boolean): Told[] {
-  const wrong = wrongOn(side, n).filter((m) => !stood(m));
-  const names = new Map(wrong.length === 0 ? [] : side.lines(n).map((l) => [l.line, l.text.split(/ · |: |:$/u)[0] ?? ""] as const));
-  return wrong.map((m) => ({ code: CODES[m.kind], line: m.anchor, slide: n + 1, said: inACall(`slide ${n + 1}, ${names.get(m.anchor) ?? "box"} ${m.anchor}: ${m.said}`) }));
+/** What is wrong, a note each. */
+function told(side: Side, all: readonly Standing[]): Told[] {
+  return [...Map.groupBy(all, (s) => s.slide)].flatMap(([n, on]) => {
+    const names = new Map(side.lines(n).map((l) => [l.line, l.text.split(/ · |: |:$/u)[0] ?? ""] as const));
+    return on.map(({ misfit: m }) => ({ code: CODES[m.kind], line: m.anchor, slide: n + 1, said: inACall(`slide ${n + 1}, ${names.get(m.anchor) ?? "box"} ${m.anchor}: ${m.said}`) }));
+  });
 }
 type Told = Note & { readonly line: string; readonly slide: number };
 
 const slidesIn = (side: Side): number[] => side.file.side.asRead.slides.map((_, n) => n);
 /** All that is wrong in a deck. */
-export const misfitsIn = (side: Side): Told[] => slidesIn(side).flatMap((n) => told(side, n, () => false));
+export const standingIn = (side: Side): Standing[] => slidesIn(side).flatMap((n) => standingOn(side, n, () => false));
+export const misfitsIn = (side: Side): Told[] => told(side, standingIn(side));
 
 /** What is wrong in the newer deck that was not so in the older. */
-export function newMisfits(d: Difference): Told[] {
+export function newlyStanding(d: Difference): Standing[] {
   const { old, now, diff, turned } = d;
   // What a master, a layout, the theme or the slides' size sets may move the words of any slide.
   const [was, is] = [old, now].map((s) => s.file.side.asRead.size);
   const isOfAll = diff.standing.length > 0 || was?.cx !== is?.cx || was?.cy !== is?.cy;
   const changed = new Set([...diff.slides.map((s) => (turned ? s.a : s.b)), ...(turned ? diff.gone : diff.added)]);
   // The older deck's slides are measured only where the newer one's have something wrong.
-  return slidesIn(now).filter((n) => (isOfAll || changed.has(n)) && wrongOn(now, n).length > 0).flatMap((n) => told(now, n, stoodIn(d, n)));
+  return slidesIn(now).filter((n) => (isOfAll || changed.has(n)) && wrongOn(now, n).length > 0).flatMap((n) => standingOn(now, n, stoodIn(d, n)));
 }
+export const newMisfits = (d: Difference): Told[] => told(d.now, newlyStanding(d));
 
 /** The boxes a fault is of: the one it is told on, and the one behind it. */
 const boxesOf = (m: Misfit): string[] => [m.anchor, ...(m.kind === "covers" ? [m.other] : [])];

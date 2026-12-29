@@ -13,7 +13,7 @@ export { chartEntries } from "./chart-lines.ts";
 export { chartsLayout, type ChartsLayout } from "./charts.ts";
 export { errorsNow } from "./errors-now.ts";
 export { faintAmong, faintLine, faintLines, faintStyled } from "./contrast.ts";
-export { cutAmong, cutLine, cutSaid, cutWritten, hashFresh, hashLine, hashRows, hashSaid, IN_FOLDER, standInSaid, type NotWhole, type Ways } from "./cut.ts";
+export { cutAmong, cutLine, cutSaid, cutWritten, hashFresh, hashLine, hashRows, hashSaid, IN_FOLDER, standInSaid, type ColumnRun, type NotWhole, type Ways } from "./cut.ts";
 export { bookCopied, copiesAsked, copyCall, isCopy, type CopyEdit } from "./copy-lines.ts";
 export { linesOf, withBookWords, type Held } from "./book-lines.ts";
 export { setUpPut } from "./set-up-lines.ts";

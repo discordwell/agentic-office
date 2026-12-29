@@ -81,6 +81,15 @@ function lyingOver(model: WorkbookModel, sheet: SheetModel, d: Drawn, drawn: rea
   return { what: "over", seen: `it is drawn over ${listed(what)}`, fix: `Move it clear of them: at ${clearCell(model, sheet, d, drawn)} nothing stands`, rank: 1, reach: (cells?.count ?? 0) + charts.length + notes.length };
 }
 
+/** The charts of a sheet that lie over its filled cells, a text box or another chart, or over a text that runs on under them. */
+export function chartsOverWords({ doc, model }: BookRead, sheet: SheetModel): (Pick<ChartFault, "at" | "what" | "seen" | "fix"> & { readonly chart: ChartModel })[] {
+  const drawn = drawnOver(doc, sheet);
+  return drawn.flatMap((d) => {
+    const { chart } = d;
+    return chart === null ? [] : [lyingOver(model, sheet, d, drawn), textsUnder(model, sheet, d)].flatMap((s) => (s === null ? [] : [{ ...s, chart, at: chartAt(sheet, chart, d.over) }]));
+  });
+}
+
 /** Figures stored in the chart's part that its cells have otherwise now: Excel draws the cells, a preview what is stored. */
 function storedOld(t: XmlTokens, read: ChartRead, model: WorkbookModel): Said | null {
   const all = unlikeCells(t, read, model).filter((u) => u.what === "value");

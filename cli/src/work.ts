@@ -37,7 +37,8 @@ export async function runCommand(given: readonly string[]): Promise<void> {
             () => aoCommand(args, process.env, limit),
           )
         : await saveWorker(args, process.env, worker, limit);
-    answer(`${inOneAnswer(said, process.env)}\n${after === null ? "" : `${after}\n`}`, said.exit);
+    const text = inOneAnswer(said, process.env);
+    answer(`${text === "" ? "" : `${text}\n`}${after === null ? "" : `${after}\n`}`, said.exit);
   } catch (error) {
     process.stderr.write(`ao: ${faultSaid(namedBy(args).verb, error)}\n`);
     process.exit(2);

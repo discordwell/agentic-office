@@ -299,6 +299,9 @@ importers:
 
   cli:
     dependencies:
+      '@agentic-office/calls':
+        specifier: workspace:*
+        version: link:../calls
       '@agentic-office/contracts':
         specifier: workspace:*
         version: link:../engine/contracts

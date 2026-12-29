@@ -56,7 +56,7 @@ describe("the plugin", () => {
 
   it("has a hook that runs a script it holds", () => {
     const { hooks } = JSON.parse(read("plugin/hooks/hooks.json")) as Hooks;
-    expect(Object.keys(hooks)).toEqual(["Stop"]);
+    expect(Object.keys(hooks)).toEqual(["UserPromptSubmit", "Stop"]);
     for (const { command } of Object.values(hooks).flat().flatMap((h) => h.hooks)) {
       const script = /^sh "\$\{CLAUDE_PLUGIN_ROOT\}\/(hooks\/[a-z-]+\.sh)"/u.exec(command)?.[1] ?? "";
       expect(script, command).not.toBe("");

@@ -45,7 +45,7 @@ import { cellNeed, isFilled, narrowColumns, standInOf, type StandIn } from "../.
 import { formatA1, parseA1 } from "@agentic-office/types";
 import type { CellModel, SheetModel, WorkbookModel } from "../../core/sml/index.ts";
 import type { StillFault, Watch } from "./still-fault.ts";
-import { FOLDER, type Where } from "./where.ts";
+import { FOLDER, WORKBOOK, type Where } from "./where.ts";
 import { chartCovers, chartLine, chartsPlaced, chartTextsFault, chartTextsLine, type PlacedChart } from "./charts-over.ts";
 import { type Sent, sheetPath } from "../../folder/xlsx/index.ts";
 import { keptLost, lostIn, lostSaid, type Lost } from "./lost-rows-said.ts";
@@ -79,9 +79,9 @@ interface Found extends Watch {
 /** A fault as it stands in the file now, from where it was found, with the others found; null once it is gone. */
 type Look = (model: WorkbookModel, sheet: SheetModel, w: Found, where: Where, all: readonly Found[]) => Omit<StillFault, "key" | "named" | "line" | "watch"> & { readonly cells: readonly string[] } | null;
 
-const widthOf = (sheet: SheetModel, col: number): number => sheet.cols.get(col)?.size ?? sheet.defaultWidth;
+export const widthOf = (sheet: SheetModel, col: number): number => sheet.cols.get(col)?.size ?? sheet.defaultWidth;
 /** Whether what needs `need` is wider than a width whatever the face, where `by` stands in for its own. */
-const surely = (by: StandIn | null, need: number, width: number): boolean => by === null || (by.known && need >= width * CLEAR);
+export const surely = (by: StandIn | null, need: number, width: number): boolean => by === null || (by.known && need >= width * CLEAR);
 
 const LONG = 40;
 const cutText = (t: string): string => (t.length > LONG ? `${t.slice(0, LONG - 1).trimEnd()}…` : t);
@@ -212,6 +212,10 @@ const LOOKS: Readonly<Record<string, Look>> = {
     };
   },
 };
+
+/** Cells of a sheet that show one error, `cause` the cell they have it from, "" for none known: what is seen and what to write, for a workbook with no folder. */
+export const errorIn = (model: WorkbookModel, sheet: SheetModel, cells: readonly string[], cause: string): Pick<StillFault, "at" | "seen" | "fix"> | null =>
+  LOOKS["error"]?.(model, sheet, { kind: "error", sheet: String(sheet.key), cells, found: cause }, WORKBOOK, []) ?? null;
 
 /** What formulas say, one after another. */
 const textsOf = (cells: readonly CellModel[]): string => cells.map((c) => c.formula?.stored ?? "").join("; ");

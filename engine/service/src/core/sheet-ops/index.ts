@@ -14,6 +14,7 @@ export { freeName, nameWhy, type SheetTabOp } from "./sheets.ts";
 export type { CellOp, SheetCellOp, SheetDraft, SheetOpsContext } from "./types.ts";
 export { coveredBy, type Covered } from "./chart-room.ts";
 export { refreshCaches } from "./chart-caches.ts";
+export { lowTexts, type LowText } from "./low-rows.ts";
 export { drawnOver, type Drawn, type Span } from "./chart-reach.ts";
 export { rangesOf } from "./tabs/copy.ts";
 export { figuresOf } from "./tabs/figures.ts";

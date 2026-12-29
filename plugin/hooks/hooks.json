@@ -1,6 +1,11 @@
 {
-  "description": "Has a turn wait for an ao save that runs, and end once with no edit left unsaved in a document's folder.",
+  "description": "Has a turn wait for an ao save that runs, and go on once where a document's folder holds unsaved edits, or a document shows something wrong that it did not before.",
   "hooks": {
+    "UserPromptSubmit": [
+      {
+        "hooks": [{ "type": "command", "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/start.sh\"", "timeout": 20 }]
+      }
+    ],
     "Stop": [
       {
         "hooks": [{ "type": "command", "command": "sh \"${CLAUDE_PLUGIN_ROOT}/hooks/stop.sh\"", "timeout": 120 }]

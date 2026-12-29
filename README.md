@@ -1,7 +1,9 @@
 # agentic-office
 
 `ao` works beside an AI agent on Word files, workbooks, decks and PDFs. The agent writes them any way it likes.
-`ao look` shows it a file as its reader sees it.
+`ao look` shows it a file as its reader sees it, and `ao check` names what is made wrong in one: a slide's words past
+their box, a column too narrow for its figures, a table wider than its page, a formula with no value. With the Claude
+Code plugin the check runs by itself before a turn ends that changed a document.
 
 For many exact edits, tracked changes, forms and joining files, `ao open` lays a file out as a folder of plain text
 files beside it. The agent edits those files with its own file tools. `ao save` writes the edits into the file, keeps
@@ -52,6 +54,7 @@ cannot be written whole; any other save adds one revision.
 | `ao look <file> [--out <dir>] [--pages <3-5>]`      | Draws pages as PNG files: a PDF always, the other formats where LibreOffice is installed. `--zoom 2` draws them 2,000 pixels on the long side, not 1,000, and `--clean` leaves off the anchors drawn over a PDF's fields. |
 | `ao look <file> --in office`                        | Draws them in the program a person on this Mac opens the file in: Word, Excel, PowerPoint, or Preview's engine for a PDF. |
 | `ao find <file> <words>`                            | Names every place a Word file or a deck holds the words, its other parts and properties too.                |
+| `ao check <file> [--against <old>] [--values]`      | Names what a finished Word file, workbook or deck shows wrong, whatever program wrote it, and where. A file that does not open whole. In workbooks: formulas with no value stored, errors in cells, text and figures cut off, a row too low for its text, text under a chart, a note's box too small. On slides: words, tables, boxes and pictures past their place, over each other or off the slide. In Word files: a table wider than the page, a column that breaks its words, and, where LibreOffice is installed, a last page of a line or two, a table's last row or a heading left alone. `--against` leaves out what the old file had already. `--values` first stores what a workbook's formulas come to, where a script left none. It prints nothing and exits 0 when nothing is wrong. |
 | `ao close <file> [--discard] [--original <name>]`   | Removes the folder. It refuses while the folder holds edits that no save took, and once while the file still has faults that the session's own saves left in it, which it names. For `ao undo`, ao keeps the file as it was before each of its last saves for a day, beside its executable. `--original` leaves the file as it was given beside the new one, under that name. |
 | `ao pending [--session <id>] [--saving]`            | Names each document the session worked on that `ao` saves now, or whose folder holds unsaved edits, and, once, the faults its saves left in a file. |
 | `ao mcp`                                            | Serves `open`, `new`, `save`, `undo`, `bring`, `look`, `find` and `close` as MCP tools on stdin and stdout. |
@@ -84,9 +87,13 @@ claude plugin marketplace add discordwell/agentic-office
 claude plugin install office@agentic-office
 ```
 
-The plugin brings a skill of 60 words, `ao` on the Bash tool's PATH, and a hook. A turn does not end while an `ao` save
-runs on a document the session opened, saved or undid, nor, once, while such a document's folder holds edits no save
-took. The hook downloads nothing: where `ao` is not there yet, the turn ends.
+The plugin brings a skill of 60 words, `ao` on the Bash tool's PATH, and two hooks. A turn does not end while an `ao`
+save runs on a document the session opened, saved or undid, nor, once, while such a document's folder holds edits no
+save took, or while a document that was written in the turn shows something `ao check` names and did not show it before.
+To know what was so before, a hook copies the documents of the folder Claude works in at each request, 100 at most, up
+to 10 MB each and three folders deep, into `ao`'s own folder on your machine, readable by you alone. The copies go as
+the turn ends; those of a turn broken off go at a request a day later. `AO_COPIES=no` makes none, and then the hook does
+not check. The hooks download nothing: where `ao` is not there yet, the turn ends.
 
 The first time it runs, the plugin's launcher (`plugin/skills/office/scripts/ao`) downloads the executable for the
 machine from this repository's release of the plugin's version, about 50 MB, and unpacks it with `gzip`. It checks the
