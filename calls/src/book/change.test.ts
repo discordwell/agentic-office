@@ -200,6 +200,14 @@ test("an edit that cannot be made refuses the call, and with allOrNothing false 
   for (const { said } of [...no.refused, ...r.refused]) expect(said).not.toMatch(/\b(?:save|folder|receipt)\b|\.md\b/u);
 });
 
+test("a row of words written whole takes other words in one cell, below new rows too", async () => {
+  const file = book([{ name: "Crew", rows: [["Boat", "Skipper", "Berth"], ["Gig", "Ada", "Quay"], ["Punt", "Bea", "Slip"], ["Yawl", "Cy", "Pier"]] }]);
+  const row: BookEdit = { line: "Crew!3:3", text: "3 | Punt | Bea Lowe | Slip" };
+  expect(told(await changed(file, [row]))).toEqual([["text", "Crew!B3", "B3: Bea", "B3: Bea Lowe", 0]]);
+  const below = await changed(file, [{ rows: [["Skiff", "Dee", "Quay"]], after: "Crew!2:2" }, row]);
+  expect(told(below)).toEqual([["added", "Crew!3:3", null, "3 | Skiff | Dee | Quay", 0], ["text", "Crew!B4", "B3: Bea", "B4: Bea Lowe", 1]]);
+});
+
 test("an edit that asks for what is there gives back the bytes given and says so", async () => {
   const r = await changed(hires, [{ cell: "Hires!A2", value: "Gig 1" }, { line: "Hires!3:3", text: "3 | Gig 4 | 2027-04-04 | 30.00 | → 60" }]);
   expect(r.file).toBe(hires);

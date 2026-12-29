@@ -40,12 +40,14 @@ export function changesOf(old: LaidFile, now: LaidFile, asked: Asked): { readonl
   const alike = (edits: readonly number[]): number[] => edits.flatMap((k) => asked.together.get(k) ?? [k]);
   const lost = (edits: Numbered): Refusal[] => {
     const told = linesBy(changes, (_, k) => alike(by[k] ?? []), (c) => (c.now === null ? [] : c.now.split("\n").map(wordsRead)));
+    // A table's row and a box have their names from their words, and another one after the change.
+    const names = new Map(changes.flatMap((c) => (c.oldLine === null || c.line === null ? [] : [[c.oldLine, c.line] as const])));
     const own = (name: string): Lines => new Lines(now.lines.filter((l) => l.line === name || l.under === name).map((l) => wordsRead(l.text)));
     return unsaid(
       edits.map(([edit, e]) => ({
         edit,
         said: losesCells(e, edits) ? [] : broughtBy(e, wordsShown),
-        there: "chart" in e ? [chartLines(now.lines.flatMap((l) => l.chart ?? []))] : [...told(edit), ...("line" in e ? [own(e.line)] : [])],
+        there: "chart" in e ? [chartLines(now.lines.flatMap((l) => l.chart ?? []))] : [...told(edit), ...("line" in e ? [own(names.get(e.line) ?? e.line)] : [])],
       })),
     );
   };

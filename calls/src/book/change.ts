@@ -202,13 +202,19 @@ function lostWords(was: InMemory, now: InMemory, edits: Numbered, changes: reado
     return Array.from({ length: Math.max(0, bottom - area.top + 1) }, (_, k) => own.cells.row(area.top + k)).flatMap((row) => row.flatMap((c) => (c.at.col < area.left || c.at.col > area.right ? [] : [lineText(c, model)])));
   };
   const told = linesBy(changes, (c) => (c.edit === undefined || !isPlaced || (c.part === "sheets" && c.kind === "added") ? [] : [...(together.get(c.edit) ?? [c.edit])]), (c) => [c.now ?? "", ...(c.kind === "removed" ? [] : cellsIn(now, c.sheet, c.cells))]);
+  // A row's line has all its cells, and its change those alone that hold something else.
+  const names = new Map(changes.flatMap((c) => (c.oldLine === null ? [] : [[c.oldLine, c.line] as const])));
+  const rowNow = (name: string): Lines[] => {
+    const p = parseA1(names.get(name) ?? name);
+    return p.ok ? [new Lines([cellsIn(now, p.sheet, formatA1(p.range, null)).join(" ")])] : [];
+  };
   return unsaid(
     edits.map(([edit, e]) => {
       const p = "cell" in e ? parseA1(e.cell) : "cells" in e ? parseA1(e.cells) : null;
       const had = p?.ok === true ? new Lines(cellsIn(was, p.sheet, formatA1(p.range, null))) : null;
       // A new sheet is told with its cells, and not with what is remarked on them.
       const isRemark = "comment" in e && p?.ok === true && changes.some((c) => c.part === "sheets" && c.kind === "added" && c.sheet === p.sheet);
-      return { edit, said: isRemark ? [] : broughtBy(e, wordsShown), there: [...told(edit), ...(had === null ? [] : [had])] };
+      return { edit, said: isRemark ? [] : broughtBy(e, wordsShown), there: [...told(edit), ...(had === null ? [] : [had]), ...("line" in e ? rowNow(e.line) : [])] };
     }),
   );
 }

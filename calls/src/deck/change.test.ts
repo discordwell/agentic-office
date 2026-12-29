@@ -57,6 +57,15 @@ test("a box's words are its paragraphs: fewer take lines out, more put lines in"
   expect(said(more)).toEqual([{ kind: "added", slide: 1, was: null, now: "• One more", edit: 0 }]);
 });
 
+test("a table's row written whole takes other words in its first cell, or in every cell", async () => {
+  const file = harbour();
+  const { line } = await lineWith(file, "| Gig |");
+  for (const text of ["| Long gig | 120 | 124 |", "| Long gig | 130 | 134 |"]) {
+    const done = await changed(file, [{ line, text }]);
+    expect((await textsOn(done.file, 2)).filter((t) => t.startsWith("|"))).toEqual(["| Boat | 2026 | 2027 |", text, "| Yawl | 180 | 185 |"]);
+  }
+});
+
 test("a cell takes a value, a table of one column too", async () => {
   const file = harbour();
   const row = await lineWith(file, "Gig");
