@@ -120,6 +120,16 @@ test("a new line stands behind the line before it, and of a line cut in two eith
   expect(await texts((await joined({ base: word(p(whole, "1B000002")), theirs: more, now })).file)).toEqual([other, whole, "A list goes with it.", last]);
 });
 
+test("a line that one side moved takes along every part that the other cut it in, tracked or not", async () => {
+  const [swept, tar, boats] = ["The loft is swept every Monday for £40 by its older members.", "Fresh tar stands outside near our fence.", "Boats return before dusk."].map((x) => para(run(x))) as [string, string, string];
+  for (const [cut, tracked] of [["The loft| is swept every Monday for £40 by its older members.", false], ["The loft is swept every Monday| for £40 by its older members.", false], ["The loft is swept every Monday| for £40 by its older members.", true]].map(([x, how]) => [String(x).split("|"), how === true] as const)) {
+    const now = word(cut.map((x) => para(run(x))).join("") + tar + boats);
+    const r = await joined({ base: word(swept + tar + boats), theirs: word(tar + boats + swept), now }, { tracked });
+    expect(await texts(await decided(r.file, "accept"))).toEqual(["Fresh tar stands outside near our fence.", "Boats return before dusk.", ...cut]);
+    if (tracked) expect(await texts(await decided(r.file, "reject"))).toEqual(await texts(now));
+  }
+});
+
 test("a mark inside a word that nobody wrote, as of Word's spell checker, is in nobody's way", async () => {
   const styled = (text: string): string => run(text).replace("<w:r>", "<w:r><w:rPr><w:b/></w:rPr>");
   const from = word(para(run("Due on 1 September 2025 at noon.")));

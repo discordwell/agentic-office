@@ -552,7 +552,7 @@ export class Blocks {
       const x = fromT.get(y);
       const z = x === undefined ? undefined : toN.get(x);
       if (x !== undefined && z !== undefined && (stayT.has(x) || !stayN.has(x) || !this.#asked(x, y, whole))) {
-        anchor = stayN.has(x) ? (grouped.parted.get(z) ?? z) : anchor;
+        anchor = stayN.has(x) ? (grouped.parted.get(z)?.at(-1) ?? z) : anchor;
         beside = stayN.has(x);
         continue;
       }
@@ -578,8 +578,9 @@ export class Blocks {
           beside = true;
           continue;
         }
-        xml = this.#movedWhole(z) ?? this.#stamped(this.#ask.stamp === null ? this.#moved(z) : this.#ask.again(this.#moved(z)));
-        gone.add(z);
+        const parts = grouped.parted.get(z) ?? [z];
+        xml = parts.map((p) => this.#movedWhole(p) ?? this.#stamped(this.#ask.stamp === null ? this.#moved(p) : this.#ask.again(this.#moved(p)))).join("");
+        for (const p of parts) gone.add(p);
       } else if (x !== undefined) {
         // `now` took out what `theirs` has still. What somebody said there since keeps the line, as words do.
         if (!this.#ask.newer.theirs.has(y) && (this.#same(b, x, t, y) || !this.#asked(x, y, whole))) {
@@ -633,12 +634,12 @@ export class Blocks {
   /**
    * A paragraph that one side cut in two, or two that it made one, is made one with what the other did to its words as
    * one stretch of text, the end of a paragraph a sign in it. What is grouped so, by its blocks in `base`, and by those
-   * in `theirs` the blocks of `now` that the group ends with (`theirs`) and begins with (`begins`); `parted`: by the first
-   * part of a line that `now` alone cut, the last one.
+   * in `theirs` the blocks of `now` that the group ends with (`theirs`) and begins with (`begins`); `parted`: by the block
+   * of a line that `now` alone cut, all its parts.
    */
-  #groups(all: Kids, whole: boolean): Set<number> & { readonly theirs: Map<number, number>; readonly begins: Map<number, number>; readonly parted: Map<number, number> } {
+  #groups(all: Kids, whole: boolean): Set<number> & { readonly theirs: Map<number, number>; readonly begins: Map<number, number>; readonly parted: Map<number, readonly number[]> } {
     const [b, t, n] = [this.#b, this.#t, this.#n];
-    const done = Object.assign(new Set<number>(), { theirs: new Map<number, number>(), begins: new Map<number, number>(), parted: new Map<number, number>() });
+    const done = Object.assign(new Set<number>(), { theirs: new Map<number, number>(), begins: new Map<number, number>(), parted: new Map<number, readonly number[]>() });
     const isP = (s: Side, el: number | undefined): el is number => el !== undefined && s.n.name[el] === "w:p";
     const bare = (s: Side, el: number): string => this.#words(s, el).replace(/[\s\u0002]+/gu, "");
     const often = (text: string, words: string): number => text.split(words).length - 1;
@@ -807,8 +808,8 @@ export class Blocks {
       const gT = second !== undefined && y2 !== undefined ? parts(t, all.T, atT, all.fromT, [y, x], [y2, second], bare(n, z)) : cut(t, all.T, atT, all.fromT, y, [reads, bare(n, z)], x);
       const gN = second !== undefined && z2 !== undefined ? parts(n, all.N, atN, all.fromN, [z, x], [z2, second], bare(t, y)) : cut(n, all.N, atN, all.fromN, z, [reads, bare(t, y)], x);
       const gB = second === undefined ? [x] : [x, second];
-      // What `theirs` puts in behind a line that `now` parted stands behind the last part.
-      if (gB.length === 1 && gN[0] === z && gN.length > 1) done.parted.set(z, gN.at(-1) as number);
+      // What `theirs` puts in behind a line that `now` parted stands behind the last part, and all its parts move with it.
+      if (gB.length === 1 && gN.length > 1) done.parted.set(z, gN);
       if (gB.length + gT.length + gN.length === 3 || (gT.length === gB.length && gT.every((p, k) => bare(t, p) === bare(b, gB[k] as number) && heldIn(t.source(p)) === heldIn(b.source(gB[k] as number))))) continue;
       if (gN.some((p, k) => k > 0 && atN.get(p) !== (atN.get(gN[k - 1] as number) ?? -1) + 1) || gT.some((p) => done.theirs.has(p))) continue;
       group(gB, gT, gN);
