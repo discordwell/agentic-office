@@ -47,6 +47,14 @@ const HIRES: SheetGiven = {
 const DUES: SheetGiven = { name: "Dues", rows: [["Hires", { f: "Hires!C5", v: 69 }], ["Quay", 10], ["All", { f: "SUM(B1:B2)", v: 79 }]] };
 const hires = book([HIRES, DUES]);
 
+test("rows put in under a list's heading and under its last row at once are all in its total", async () => {
+  const r = await changed(hires, [{ after: "Hires!1:1", rows: [["Skiff", 46479, 1]] }, { after: "Hires!4:4", rows: [["Yawl", 46483, 2]] }]);
+  expect(told(r).filter((c) => /!(?:C7|B1)$/u.test(String((c as unknown[])[1])))).toEqual([
+    ["text", "Hires!C7", "C5: =SUM(C2:C4) → 69.00", "C7: =SUM(C2:C6) → 72.00", true],
+    ["text", "Dues!B1", "B1: =Hires!C5 → 69", "B1: =Hires!C7 → 72", true],
+  ]);
+});
+
 test("a value by address changes its cell and what is worked out from it, on other sheets too, and no other part", async () => {
   const r = await changed(hires, [{ cell: "Hires!C3", value: 40 }]);
   expect(told(r)).toEqual([
