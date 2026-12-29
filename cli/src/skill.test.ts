@@ -1,4 +1,4 @@
-// The plugin: one, as the marketplace lists it, with one skill of at most 60 words that leaves the writing to the model
+// The plugin: one, as the marketplace lists it, whose skill for ao has at most 60 words, leaves the writing to the model
 // and names ao look, ao check and ao open. Its hooks run scripts it holds, and an installed copy of its folder runs the
 // program its own table names.
 import { spawnSync } from "node:child_process";
