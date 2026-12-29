@@ -79,10 +79,8 @@ information licensed under the Open Government Licence - Canada." The licence is
 https://open.canada.ca/en/open-government-licence-canada.
 
 Every other file that is not code, such as the engine's test PDFs, workbooks and decks and the texts beside them,
-was made by this project and is under Apache-2.0. Two third-party tools made some of them from the project's own
-files: qpdf 12.3.2 encrypted the PDFs in engine/service/src/core/pdf/objects/crypt/testing/, and LibreOffice 24.2
-exported the first revision of engine/testing/src/fixtures/hearing-packet/Hearing packet 2026-14.pdf, which embeds
-subsets of Liberation Serif (OFL-1.1).
+was made by this project and is under Apache-2.0. A third-party tool made some of them from the project's own files:
+qpdf 12.3.2 encrypted the PDFs in engine/service/src/core/pdf/objects/crypt/testing/.
 
 ## Licence texts
 

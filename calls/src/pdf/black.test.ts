@@ -5,7 +5,7 @@ import { expect, test } from "vitest";
 import { pdfiumEngine, pdfiumHere } from "@agentic-office/runtime/pdf";
 import { decodePng } from "@agentic-office/service/core/pdf/projection";
 import type { PdfEdit } from "../index.ts";
-import { allSaid, changed, everything, latin1, noted, part, reading, refused, said, texts, values } from "./testing/calls.ts";
+import { allSaid, changed, everything, latin1, noted, part, reading, refused, said, texts } from "./testing/calls.ts";
 import { BOX_LOOKS, eastAsian, inScript, lettered, pdf, stream, textField } from "./testing/pdf.ts";
 
 const FILE = pdf([
