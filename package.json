@@ -6,6 +6,7 @@
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",
     "test": "vitest run",
+    "test:always": "tsc -p tsconfig.json && vitest run --config vitest.always.config.mjs",
     "harness": "vitest run --config vitest.harness.config.mjs",
     "build": "node cli/build/build.ts dist --target darwin-arm64 && node scripts/library.ts dist"
   },
