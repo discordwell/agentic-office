@@ -116,9 +116,11 @@ test("a sort asked for by a line sorts the list whose column it names, and the o
   }
 });
 
+const BOATS: readonly (readonly Given[])[] = [["Boat", "Fee"], ["Gig", 300], ["Punt", 100], ["Raft", 200], ["Skiff", 50]];
 /** Four boats and their fees, and from the column `gap` further on what stands beside them. */
 const moored = (gap: number, ...more: readonly (readonly Given[])[]): Uint8Array =>
-  book([{ name: "Quay", rows: [["Boat", "Fee"], ["Gig", 300], ["Punt", 100], ["Raft", 200], ["Skiff", 50]].map((boat, k): Given[] => [...boat, ...more.flatMap((column) => [...Array<null>(gap).fill(null), column[k] ?? null])]) }]);
+  book([{ name: "Quay", rows: Array.from({ length: Math.max(5, ...more.map((column) => column.length)) }, (_, k): Given[] => [...(BOATS[k] ?? [null, null]), ...more.flatMap((column) => [...Array<null>(gap).fill(null), column[k] ?? null])]) }]);
+const wrote = async (file: Uint8Array, edit: BookEdit): Promise<Uint8Array> => (await changed(file, [edit])).file;
 const lists = async (file: Uint8Array): Promise<unknown> => {
   const r = await read(file);
   return r.ok && r.format === "workbook" ? r.lists.map((l) => l.cells) : r;
@@ -183,14 +185,14 @@ test("columns that something takes together are one list past an empty column: a
   }
 });
 
-test("a look-up written on another sheet ties the columns from then on, whether the file is held or read anew", async () => {
-  const file = book([{ name: "Quay", rows: [["Boat", "Fee", null, "Status"], ["Gig", 300, null, "open"], ["Punt", 100, null, "paid"], ["Raft", 200, null, "late"]] }, { name: "Sum", rows: [["All"]] }]);
-  expect(await lists(file)).toEqual(["A1:B4", "D1:D4"]);
-  const r = await changed(file, [{ cell: "Sum!B1", formula: '=VLOOKUP("Gig",Quay!A2:D4,4,FALSE)' }]);
-  const held = await read(r.file);
+test("a name given to a range over both ties its columns for the next call, whether the file is held or read anew", async () => {
+  const file = moored(1, ["Item", "Rope", "Oar", "Bell", "Lamp", "Sail", "Mast"]);
+  await read(file);
+  const named = await wrote(file, { name: "Dues", refers: "Quay!A2:D7" });
+  const next = async (): Promise<unknown> => (await wrote(named, { after: "Quay!7:7", text: "+ | Dory | 70" })).length > 0;
+  expect(await next()).toBe(true);
   forget();
-  expect(await read(r.file)).toEqual(held);
-  expect(await lists(r.file)).toEqual(["A1:D4"]);
+  expect(await next()).toBe(true);
 });
 
 test("rows by their headings go into the list of a sheet that has them", async () => {

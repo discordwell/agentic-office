@@ -54,6 +54,15 @@ describe("a list beside a table", () => {
     expect(heading(await boats(0, [...(paid ?? []), ...(left ?? [])]))).toMatch(/^## A1:H5: .*header row 1\n1 \|/u);
   });
 
+  it("is no list of its own from the save on that puts a filter over both", async () => {
+    const file = await boats(0, ["F1: Paid", ...[2, 3, 4, 5].map((row) => `F${row}: ${row - 1}`)]);
+    expect(heading(file)).toContain("is a list of its own");
+    appendFileSync(sheetOf(file), "filter A1:F5\n");
+    expect(await save(file)).toMatch(/^Saved/u);
+    expect(read(file)).toContain("# filter buttons on A1:F5");
+    expect(heading(file)).toMatch(/^## A1:F5: .*header row 1\n1 \|/u);
+  });
+
   it("keeps a new row from going under the list's rows, with the line to write", async () => {
     const file = await boats(6);
     appendFileSync(sheetOf(file), "+ | Raft | 4\n");
