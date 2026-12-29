@@ -37,6 +37,16 @@ test("open lays the folder out, a save writes its lines and closes it when asked
   expect([(await ao("undo", path)).exit, readFileSync(path).equals(was)]).toEqual([0, true]);
 });
 
+test("an undo with the folder open puts the file back and lays the folder out from it, once for each save", async () => {
+  const path = log(), was = readFileSync(path);
+  await ao("open", path);
+  typed(path, "sheets/Log.md", (t) => `${t}C2: 7\n`);
+  await ao("save", path);
+  expect(cell(path, [2, 3])).toBe(7);
+  expect([(await ao("undo", path)).exit, readFileSync(path).equals(was), readFileSync(inFolder(path, "sheets/Log.md"), "utf8").includes("7")]).toEqual([0, true, false]);
+  expect([(await ao("undo", path)).exit, readFileSync(path).equals(was)]).toEqual([0, true]);
+});
+
 test("a save that leaves a line unwritten ends with 1 and keeps the folder open, and a close that would drop one says so", async () => {
   const path = log();
   await ao("open", path);
