@@ -13,7 +13,7 @@ const formatted = (name: string, format: string, more = ""): Box => ({
 const MONEY = 'AFNumber_Format(2, 0, 0, 0, "$", true);';
 
 /** What the field stores of a value and what its box shows, or the refusal. */
-async function kept(box: Box, value: string): Promise<unknown> {
+async function kept(box: Box, value: string | string[]): Promise<unknown> {
   const out = (await formOf({ boxes: [box] })).fill({ [box.name]: value });
   if (out.ok) return out.facts.fields.map((f) => [f.stored, f.after.replace(/^"|"$/gu, "")])[0];
   return out.reason.code === "value_format" ? out.reason.readings.map((r) => (r.input as { fields: { value: string }[] }).fields[0]?.value) : out.reason.code;
@@ -81,6 +81,7 @@ test("a choice is taken by the words it shows, a list takes several only where i
   expect(await kept(choice("Reason", 0), "low income")).toEqual(["LI", "Low income [LI]"]);
   expect(await kept(choice("Reason", 0), "Retired")).toBe("value_not_a_choice");
   expect(await kept(choice("Reason", 131072 + 262144), "Retired")).toEqual(["Retired", "Retired"]);
+  expect([await kept(choice("Reason", 0), ["LI", "SR"]), await kept(choice("Reason", 2097152), ["LI", "SR"])]).toEqual(["value_not_a_choice", ["LI, SR", "Low income [LI], Senior [SR]"]]);
 });
 
 test("the buttons of one field are one choice by the words printed beside them", async () => {

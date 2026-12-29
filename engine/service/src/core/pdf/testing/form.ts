@@ -49,8 +49,8 @@ interface Form {
   readonly model: PdfModel;
   readonly field: (name: string) => FieldModel;
   /** The values written in one call: what was built and what is told of it, or the refusal; `filled` takes no refusal. */
-  readonly fill: (values: Readonly<Record<string, string>>) => FillApplied | FillRefused;
-  readonly filled: (values: Readonly<Record<string, string>>) => FillApplied;
+  readonly fill: (values: Readonly<Record<string, string | string[]>>) => FillApplied | FillRefused;
+  readonly filled: (values: Readonly<Record<string, string | string[]>>) => FillApplied;
   readonly label: (name: string) => string | null;
   readonly labels: () => (string | null)[];
 }
