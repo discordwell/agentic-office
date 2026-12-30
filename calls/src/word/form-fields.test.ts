@@ -46,6 +46,14 @@ describe("a field of a form", () => {
     const locked = file(line("Name", control(1, run("Click"), { props: '<w:lock w:val="contentLocked"/>' })));
     expect((await fill(locked, ["Click", "Ada"])).told).toMatch(/lock/iu);
   });
+  it("round a source of Word's References stays whole beside an edit, and goes with its words to another line", async () => {
+    const source = `<w:sdt><w:sdtPr><w:citation/><w:id w:val="771"/></w:sdtPr><w:sdtContent>${field("CITATION Kil24 \\l 2057", "(Kilnwick, 2024)")}</w:sdtContent></w:sdt>`;
+    const loft = file(para(run("The loft was built in 1904 ") + source + run(" and is swept.")), p("The beam is oak."));
+    expect(partOf((await saved(loft, written(["is swept", "is tarred"]))).file)).toContain(source);
+    const token = '⟦control "⟦field CITATION: "(Kilnwick, 2024)"⟧"⟧';
+    const beam = partOf((await saved(loft, written([` ${token}`, ""], ["oak.", `oak ${token}.`]))).file).split("The beam")[1] ?? "";
+    expect([beam.includes("<w:citation/>"), beam.includes(" CITATION Kil24 \\l 2057 ")]).toEqual([true, true]);
+  });
   it("round a whole paragraph or cell shows and takes words as one among words does", async () => {
     const f = file(control(1, p("Click")), grid("", cell("Day") + control(2, cell("Pick"), { title: "Day" })), p("End."));
     const s = await fill(f, ['"Click"', '"Ada"'], ['"Pick"', '"Noon"']);

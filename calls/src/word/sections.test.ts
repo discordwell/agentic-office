@@ -2,7 +2,7 @@
 // change, a new break splits one section in two, and what a page shows changes only where a line says so.
 import { describe, expect, it } from "vitest";
 import { each } from "../testing/each.ts";
-import { bare, file, laidOut, p, saved, under, written } from "../testing/word-folder.ts";
+import { bare, file, itemOf, laidOut, listed, p, saved, under, written } from "../testing/word-folder.ts";
 import { ends, PAGE, refers, sectioned, sectionsOf, shown } from "../testing/word-sections.ts";
 import { reviewed, words } from "../testing/word-marks.ts";
 
@@ -27,6 +27,13 @@ describe("a section's page", () => {
   it("stands on the line where the section ends", async () => {
     const lines = await all(sectioned(p("Plan.") + ends("", "", LANDSCAPE) + p("List."), "", {}));
     expect(lines).toEqual(["Plan.", `[A4 landscape · margins 72 pt] ${BREAK}`, "List.", "[A4 portrait · margins 72 pt] ⟦end of the document⟧"]);
+  });
+  it("ended by an empty item of a list takes no number, and by an item with words the item's own", async () => {
+    const numbers = async (words: string): Promise<(string | undefined)[]> => {
+      const last = p(words, `${itemOf(7)}<w:sectPr>${PAGE}</w:sectPr>`);
+      return (await all(listed(file(p("Oars.", itemOf(7)), last, p("Keys.", itemOf(7))), { 7: [["decimal", "%1."]] }))).flatMap((l) => /⟨(\d+)\.⟩/u.exec(l)?.[1] ?? []);
+    };
+    expect([await numbers(""), await numbers("Skiffs.")]).toEqual([["1", "2"], ["1", "2", "3"]]);
   });
   it("turned to landscape swaps its sides and turns its margins with the paper", async () => {
     const sides = PAGE.replace('w:top="1440" w:right="1440"', 'w:top="1000" w:right="1200"');

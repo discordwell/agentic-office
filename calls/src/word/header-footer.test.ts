@@ -1,5 +1,6 @@
 // A line of header-footer.md is a paragraph of the header or footer that the sections named in its [ ] show: a new one
 // makes the header, own header or own footer on a section's line copies the one shown, and words take the text back.
+import { DEFAULT_LIMITS, offStops, openPackage, readDocument } from "@agentic-office/service/core";
 import { describe, expect, it } from "vitest";
 import { each } from "../testing/each.ts";
 import { bare, cell, file, grid, laidOut, p, saved, type WordSaved } from "../testing/word-folder.ts";
@@ -130,5 +131,18 @@ describe("the lines of a header", () => {
     const s = await saved(f, { [hf]: ([a = "", held = "", ...rest]) => [a, ...rest, held] });
     expect((await stories(s.file)).map((l) => l.replace(/^\[[^\]]*\] /u, "").slice(0, 5))).toEqual(["Hall", "Boats", "Dry", "Seen "]);
     expect(partOf(s.file, "/word/H1.xml")).toContain('DATE \\@ "d MMMM"');
+  });
+});
+
+describe("a header or footer line that ends at a right tab stop", () => {
+  it("is told on the section whose text it falls short of, with the stops that fit there", () => {
+    const line = para(run("Kiln log") + "<w:r><w:tab/></w:r>" + run("1904") + "<w:r><w:tab/></w:r>" + run("Page"), {
+      props: '<w:tabs><w:tab w:val="center" w:pos="4513"/><w:tab w:val="right" w:pos="9026"/></w:tabs>',
+    });
+    const wide = PAGE.replace('w:w="11906" w:h="16838"', 'w:w="16838" w:h="11906" w:orient="landscape"');
+    const opened = openPackage(sectioned(p("Plan.") + ends("", refers("footer", "F1")) + p("Chart."), "", { F1: line }, { more: wide }), DEFAULT_LIMITS);
+    expect(opened.ok && offStops(readDocument(opened.doc))).toMatchObject([
+      { which: "footer", section: 2, fitsElsewhere: true, stop: 451.3, text: 697.9, fit: [{ pos: 349, align: "center" }, { pos: 697.9, align: "right" }] },
+    ]);
   });
 });

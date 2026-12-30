@@ -1,4 +1,3 @@
-// A rule on each of its cases in one test: every case that breaks it is told, not the first alone.
 type Of<T extends readonly unknown[]> = readonly (readonly [...T])[];
 type Holds<T extends readonly unknown[]> = (...c: T) => unknown;
 
