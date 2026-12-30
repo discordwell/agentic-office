@@ -61,6 +61,9 @@ it("a column added takes the look of its rows, and the table stays as wide as it
   ]);
   const widths = /widths ([\d.]+) pt, ([\d.]+) pt, ([\d.]+) pt/u.exec(tableLines(s.lines)[0] ?? "")?.slice(1).map(Number) ?? [];
   expect(widths.reduce((a, b) => a + b, 0)).toBeCloseTo(300, -1);
+  // Under a header row, figures stand as the table's own column of figures does.
+  const headed = file(grid(LINES, "<w:trPr><w:tblHeader/></w:trPr>" + cell("Item") + cell("Fee", { props: RIGHT }), cell("Oak") + cell("12", { props: RIGHT })), p("End."));
+  expect(rows((await saved(headed, wider(["Paid", "4.50"]))).lines)).toEqual(["| Item | [right-aligned] Fee | [right-aligned] Paid |", "| Oak | [right-aligned] 12 | [right-aligned] 4.50 |"]);
 });
 
 it("rows and columns that come and go in one save leave the file's own table, with its lines", async () => {
@@ -158,6 +161,8 @@ it("where a table's colours go with its words a cell takes the colour and the lo
   const white = file(grid(LINES, cell("Work") + cell("State"), cell("Dig") + state("Open", "C6EFCE"), cell("Cut") + late, cell("Sow") + state("Open", "C6EFCE"), cell("Mow") + late), p("End."));
   const over = await saved(white, written(["Dig | [shaded C6EFCE] Open", "Dig | [shaded C6EFCE] Late"], [`Cut | ${LATE}`, `Cut | ${LATE.replace("Late", "Open")}`]));
   expect(rows(over.lines).slice(1, 3)).toEqual([`| Dig | ${LATE} |`, "| Cut | [shaded C6EFCE] Open |"]);
+  const again = await saved(white, (all) => under("Sow", "| Cut | Late |")(all.filter((l) => !l.includes("| Cut |"))));
+  expect(rows(again.lines).slice(2, 4)).toEqual(["| Sow | [shaded C6EFCE] Open |", `| Cut | ${LATE} |`]);
   const striped = file(grid(LINES, cell("A", { tc: shade("DDDDDD") }), cell("B"), cell("C", { tc: shade("DDDDDD") }), cell("D")), p("End."));
   expect(rows((await saved(striped, written(["| B |", "| A |"]))).lines)[1]).toBe("| A |");
 });
