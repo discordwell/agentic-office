@@ -18,21 +18,7 @@ const Boat = z.strictObject({
   covered: z.boolean(),
   ropes: z.record(z.string(), z.number()),
 });
-const RIGHT = {
-  berths: ["A"],
-  crew: ["Ada", "Lin"],
-  name: "Wren",
-  mooringFee: 12,
-  draught: 2,
-  tide: "low",
-  kind: "ketch",
-  length: 10,
-  mark: "B7",
-  mail: "quay@example.org",
-  dock: "north",
-  covered: true,
-  ropes: {},
-};
+const RIGHT = { berths: ["A"], crew: ["Ada", "Lin"], name: "Wren", mooringFee: 12, draught: 2, tide: "low", kind: "ketch", length: 10, mark: "B7", mail: "quay@example.org", dock: "north", covered: true, ropes: {} };
 const RAW = /Too (?:small|big)|Invalid|Unrecognized|expected|received|[<>]=?/u;
 
 function said(wrong: Readonly<Record<string, unknown>>): string {
@@ -65,11 +51,8 @@ const CASES: readonly (readonly [wrong: Readonly<Record<string, unknown>>, words
   [{ name: undefined }, "name is missing"],
   [{ sail: "red" }, "there is no field sail"],
 ];
-it("each fault is said of the field by its name, with what it takes", () => {
+it("each fault is said of the field by its name, with what it takes, and a schema's own words stay as they are", () => {
   expect(CASES.map(([wrong]) => said(wrong))).toEqual(CASES.map(([, words]) => words));
-});
-
-it("leaves a schema's own words as they are", () => {
   const own = "a chart item takes exactly one of add, edit and delete";
   expect(issueWords(own, "charts[0]")).toBe(own);
 });

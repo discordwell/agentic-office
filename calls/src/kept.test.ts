@@ -6,6 +6,7 @@ import { expect, test } from "vitest";
 import { change, make, read } from "./index.ts";
 import { book } from "./testing/books.ts";
 import { harbour } from "./testing/deck.ts";
+import { each } from "./testing/each.ts";
 import { HEADING, para, run, word } from "./testing/word.ts";
 import type { Changed, Edit, Reading } from "./types.ts";
 
@@ -58,17 +59,18 @@ const swept = (r: Reading): Edit => ({ line: r.lines[1]?.line ?? "", text: "The 
 const fee = (): Edit => ({ cell: "Hires!B2", value: 31 });
 const stays = (r: Reading): Edit => ({ line: r.lines.find((l) => l.text.includes("What changes"))?.line ?? "", words: "What stays" });
 
-test.each<[string, Uint8Array, string, boolean, (r: Reading) => Edit, readonly string[]]>([
-  [".docm", rules, "application/vnd.ms-word.document.macroEnabled.main+xml", true, swept, ["/word/document.xml"]],
-  [".dotx", rules, `${OFFICE}wordprocessingml.template.main+xml`, false, swept, ["/word/document.xml"]],
-  [".dotm", rules, "application/vnd.ms-word.template.macroEnabledTemplate.main+xml", true, swept, ["/word/document.xml"]],
-  [".xlsm", hires, "application/vnd.ms-excel.sheet.macroEnabled.main+xml", true, fee, ["/xl/worksheets/sheet1.xml"]],
-  [".xltx", hires, `${OFFICE}spreadsheetml.template.main+xml`, false, fee, ["/xl/worksheets/sheet1.xml"]],
-  [".xltm", hires, "application/vnd.ms-excel.template.macroEnabled.main+xml", true, fee, ["/xl/worksheets/sheet1.xml"]],
-  [".pptm", harbour(), "application/vnd.ms-powerpoint.presentation.macroEnabled.main+xml", true, stays, ["/ppt/slides/slide1.xml"]],
-  [".potx", harbour(), `${OFFICE}presentationml.template.main+xml`, false, stays, ["/ppt/slides/slide1.xml"]],
-  [".ppsx", harbour(), `${OFFICE}presentationml.slideshow.main+xml`, false, stays, ["/ppt/slides/slide1.xml"]],
-])("a %s stays one, with its macros as they were", async (_, plain, type, macros, edit, touched) => {
+const KINDS: readonly (readonly [string, Uint8Array, readonly [type: string, macros: boolean], (r: Reading) => Edit, touched: string])[] = [
+  [".docm", rules, ["application/vnd.ms-word.document.macroEnabled.main+xml", true], swept, "/word/document.xml"],
+  [".dotx", rules, [`${OFFICE}wordprocessingml.template.main+xml`, false], swept, "/word/document.xml"],
+  [".dotm", rules, ["application/vnd.ms-word.template.macroEnabledTemplate.main+xml", true], swept, "/word/document.xml"],
+  [".xlsm", hires, ["application/vnd.ms-excel.sheet.macroEnabled.main+xml", true], fee, "/xl/worksheets/sheet1.xml"],
+  [".xltx", hires, [`${OFFICE}spreadsheetml.template.main+xml`, false], fee, "/xl/worksheets/sheet1.xml"],
+  [".xltm", hires, ["application/vnd.ms-excel.template.macroEnabled.main+xml", true], fee, "/xl/worksheets/sheet1.xml"],
+  [".pptm", harbour(), ["application/vnd.ms-powerpoint.presentation.macroEnabled.main+xml", true], stays, "/ppt/slides/slide1.xml"],
+  [".potx", harbour(), [`${OFFICE}presentationml.template.main+xml`, false], stays, "/ppt/slides/slide1.xml"],
+  [".ppsx", harbour(), [`${OFFICE}presentationml.slideshow.main+xml`, false], stays, "/ppt/slides/slide1.xml"],
+];
+test("a file with macros, a template and a show each stay one, with the macros as they were", () => each(KINDS, async (_, plain, [type, macros], edit, touched) => {
   const file = as(plain, type, macros);
   const r = await read(file);
   if (!r.ok) throw new Error(JSON.stringify(r.refused));
@@ -78,8 +80,8 @@ test.each<[string, Uint8Array, string, boolean, (r: Reading) => Edit, readonly s
   const [was, now] = [partsOf(file), partsOf(made.file)];
   expect([...now.keys()].sort()).toEqual([...was.keys()].sort());
   // The titles of a deck's slides stand in its properties too.
-  expect([...now].flatMap(([name, bytes]) => (was.get(name) === bytes || name === "/docProps/app.xml" ? [] : [name]))).toEqual(touched);
-});
+  expect([...now].flatMap(([name, bytes]) => (was.get(name) === bytes || name === "/docProps/app.xml" ? [] : [name]))).toEqual([touched]);
+}));
 
 test("a note says what a workbook's macros do not follow, and when the signature over them goes", async () => {
   const file = as(hires, "application/vnd.ms-excel.sheet.macroEnabled.main+xml", true);

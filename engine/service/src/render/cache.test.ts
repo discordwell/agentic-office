@@ -1,58 +1,26 @@
-// The host's converter cache: a second look at unchanged bytes converts nothing, changed bytes convert again,
-// and conversions run one at a time.
-import { describe, expect, test } from "vitest";
+// The host's converter cache: unchanged bytes are converted once, and conversions run one at a time.
+import { expect, test } from "vitest";
 import { cachedConverter } from "./cache.ts";
 
-const PDF = new TextEncoder().encode("%PDF-1.7\n%%EOF\n");
+const input = (...bytes: number[]): { bytes: Uint8Array; name: string } => ({ bytes: new Uint8Array(bytes), name: "a.docx" });
 
-describe("cachedConverter", () => {
-  test("converts unchanged bytes once, and changed bytes again", async () => {
-    const converted: Uint8Array[] = [];
-    const c = cachedConverter({
-      convert(input) {
-        converted.push(input.bytes);
-        return Promise.resolve({ ok: true, target: "pdf", pdf: PDF });
-      },
-    });
-    const a = new Uint8Array([1, 2, 3]);
-    await c.convert({ bytes: a, name: "a.docx" }, "pdf", 1000);
-    await c.convert({ bytes: new Uint8Array([1, 2, 3]), name: "a.docx" }, "pdf", 1000);
-    await c.convert({ bytes: new Uint8Array([1, 2, 4]), name: "a.docx" }, "pdf", 1000);
-    expect(converted.map((b) => [...b])).toEqual([
-      [1, 2, 3],
-      [1, 2, 4],
-    ]);
+test("unchanged bytes are converted once and changed ones again, one at a time, and a refusal is not kept", async () => {
+  const seen: string[] = [];
+  let [running, most, late] = [0, 0, false];
+  const c = cachedConverter({
+    async convert({ bytes }) {
+      seen.push(bytes.join());
+      most = Math.max(most, ++running);
+      await new Promise((r) => setTimeout(r, 5));
+      running--;
+      return late ? { ok: false, refusal: { code: "deadline", detail: "late" } } : { ok: true, target: "pdf", pdf: new TextEncoder().encode("%PDF-1.7\n%%EOF\n") };
+    },
   });
-
-  test("keeps no refusal, so a timed-out draft converts again", async () => {
-    let calls = 0;
-    const c = cachedConverter({
-      convert: () => {
-        calls++;
-        return Promise.resolve({ ok: false, refusal: { code: "deadline", detail: "late" } });
-      },
-    });
-    const bytes = new Uint8Array([9]);
-    await c.convert({ bytes, name: "a.docx" }, "pdf", 1);
-    await c.convert({ bytes, name: "a.docx" }, "pdf", 1);
-    expect(calls).toBe(2);
-  });
-
-  test("runs one conversion at a time", async () => {
-    let running = 0;
-    let most = 0;
-    const c = cachedConverter({
-      async convert() {
-        running++;
-        most = Math.max(most, running);
-        await new Promise((r) => setTimeout(r, 5));
-        running--;
-        return { ok: true, target: "pdf", pdf: PDF };
-      },
-    });
-    await Promise.all(
-      [1, 2, 3].map((n) => c.convert({ bytes: new Uint8Array([n]), name: "a.docx" }, "pdf", 1000)),
-    );
-    expect(most).toBe(1);
-  });
+  for (const bytes of [input(1, 2, 3), input(1, 2, 3), input(1, 2, 4)]) await c.convert(bytes, "pdf", 1000);
+  expect(seen).toEqual(["1,2,3", "1,2,4"]);
+  await Promise.all([7, 8, 9].map((n) => c.convert(input(n), "pdf", 1000)));
+  expect(most).toBe(1);
+  late = true;
+  for (let k = 0; k < 2; k++) await c.convert(input(5), "pdf", 1);
+  expect(seen.slice(-2)).toEqual(["5", "5"]);
 });

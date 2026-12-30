@@ -138,32 +138,24 @@ test("check and read count the same places", async () => {
   expect(held).toHaveLength(4);
 });
 
-test("words of a link that touches the next one change alone, and neither link is written into the other", async () => {
+test("an edit at a link's edge changes its own words in the link they are in, writes no link into another, and rejected leaves every link as it was", async () => {
   const links = { rId8: "https://a.example/", rId9: "https://b.example/" };
-  for (const inner of [link("rId8", run("DC")) + link("rId9", run("[6]")), link("rId8", run("DC")) + run(".") + link("rId9", run("[6]")) + run("and"), run("strip") + link("rId9", run("[6]"))]) {
-    const file = word(para(run("The ") + inner + run(" stands.")), { links });
-    for (const tracked of [false, true]) {
-      const r = await changed(file, [{ find: "[6]", text: "Net" }], { tracked });
-      expect(partOf(r.file).match(/<w:hyperlink [^>]*>/gu)).toEqual(partOf(file).match(/<w:hyperlink [^>]*>/gu));
-      if (tracked) expect(await texts(await decided(r.file, "reject"))).toEqual(await texts(file));
-    }
-  }
-});
-
-test("a tracked edit at a link's edge leaves every link as it was when it is rejected, and writes no link into another", async () => {
-  const links = { rId8: "https://a.example/", rId9: "https://b.example/" };
-  for (const [inner, edit] of [
-    [link("rId8", run("old")) + link("rId9", run("site")), { find: "site", text: "" }],
-    [link("rId8", run("old")) + link("rId9", run("site")), { find: "site", text: "place" }],
-    [link("rId8", run("our [Client")) + run("] x"), { place: "Client", value: "Ann" }],
-    [run("the [Cli") + link("rId8", run("ent] of ours")), { place: "Client", value: "Ann" }],
-    [link("rId8", run("[Cli")) + link("rId9", run("ent]")), { place: "Client", value: "Ann" }],
-    [run("the persons.") + field('HYPERLINK "https://c.example/"', "[5]"), { place: "[5]", value: "Ann" }],
+  const [six, client] = [{ find: "[6]", text: "Net" }, { place: "Client", value: "Ann" }];
+  for (const [inner, edit, reads] of [
+    [link("rId8", run("DC")) + link("rId9", run("[6]")), six, "[DC](https://a.example/)[Net](https://b.example/)"],
+    [link("rId8", run("DC")) + run(".") + link("rId9", run("[6]")) + run("and"), six, "[DC](https://a.example/).[Net](https://b.example/)and"],
+    [run("strip") + link("rId9", run("[6]")), six, "strip[Net](https://b.example/)"],
+    [link("rId8", run("old")) + link("rId9", run("site")), { find: "site", text: "" }, "[old](https://a.example/)"],
+    [link("rId8", run("old")) + link("rId9", run("site")), { find: "site", text: "place" }, "[old](https://a.example/)[place](https://b.example/)"],
+    [link("rId8", run("our [Client")) + run("] x"), client, "[our Ann](https://a.example/) x"],
+    [run("the [Cli") + link("rId8", run("ent] of ours")), client, "the Ann[ of ours](https://a.example/)"],
+    [link("rId8", run("[Cli")) + link("rId9", run("ent]")), client, "[Ann](https://a.example/)"],
+    [run("the persons.") + field('HYPERLINK "https://c.example/"', "[5]"), { place: "[5]", value: "Ann" }, "the persons.[Ann](https://c.example/)"],
   ] as const) {
     const file = word(para(run("See ") + inner + run(" now")), { links });
     const direct = await changed(file, [edit]);
     const tracked = await changed(file, [edit], { tracked: true });
-    expect(tracked.notes).toEqual([]);
+    expect([await texts(direct.file), tracked.notes]).toEqual([[`See ${reads} now`], []]);
     expect(partOf(tracked.file)).not.toMatch(/<w:hyperlink(?:(?!<\/w:hyperlink>).)*<w:hyperlink/su);
     expect(await texts(await decided(tracked.file, "reject"))).toEqual(await texts(file));
     expect(await texts(await decided(tracked.file, "accept"))).toEqual(await texts(direct.file));

@@ -1,6 +1,6 @@
 // Fixed heights besides a table's rows that cut off words in Word: a text box of a fixed size and a frame of an exact
 // height. Each is named only when the draft made it, and only when its words need more than the box gives.
-import { describe, expect, it } from "vitest";
+import { expect, test } from "vitest";
 import type { DocState } from "@agentic-office/contracts";
 import { mintInitialAnchors } from "../anchors/mint.ts";
 import { DEFAULT_LIMITS, openPackage } from "../opc/index.ts";
@@ -26,41 +26,18 @@ const box = (paras: string, fit = ""): string =>
 const framed = (runs: string): string =>
   `<w:p><w:pPr><w:framePr w:w="2880" w:h="300" w:hRule="exact"/></w:pPr>${runs}</w:p>`;
 
+const drawn = (was: string, now: string): string[] => drawnSince(state(was), state(now)).map((d) => d.text);
+const THREE = ["Due Friday.", "Sign here.", "Keep a copy."].map((t) => p(r(t))).join("");
+
 // With no styles part a run is Times New Roman 10 pt, whose single line Word sets at about 11.5 pt.
-describe("fixed heights that cut off words", () => {
-  it("names a text box of a fixed size whose three lines need more than its 14.4 pt", () => {
-    const base = state(box(p(r("Due Friday."))));
-    const draft = state(
-      box([p(r("Due Friday.")), p(r("Sign here.")), p(r("Keep a copy."))].join("")),
-    );
-    expect(drawnSince(base, base)).toEqual([]);
-    expect(drawnSince(base, draft).map((d) => d.text)).toEqual([
-      expect.stringMatching(/^a text box 14\.4 pt high holds words that need/u),
-    ]);
-  });
-
-  it("names nothing for a text box whose shape grows to fit its text", () => {
-    const base = state(box(p(r("Due Friday.")), "<a:spAutoFit/>"));
-    const lines = [p(r("Due Friday.")), p(r("Sign here.")), p(r("Keep a copy."))].join("");
-    expect(drawnSince(base, state(box(lines, "<a:spAutoFit/>")))).toEqual([]);
-  });
-
-  it("names no box or frame whose one line fits and only its space after runs past: the space is below its words", () => {
-    // 8 pt after one 11.5 pt line: 19.5 pt in all, past the box's 14.4 pt and the frame's 15 pt, its words within.
-    const after = (runs: string, frame = ""): string =>
-      `<w:p><w:pPr>${frame}<w:spacing w:after="160"/></w:pPr>${runs}</w:p>`;
-    const draft = state(
-      `${box(after(r("Due Friday.")))}${after(r("Draft"), '<w:framePr w:w="2880" w:h="300" w:hRule="exact"/>')}`,
-    );
-    expect(drawnSince(state(""), draft)).toEqual([]);
-  });
-
-  it("names a frame of an exact height whose two lines need more than its 15 pt, and not its one line", () => {
-    const base = state(framed(r("Draft")));
-    const draft = state(framed(`${r("Draft")}<w:r><w:br/></w:r>${r("Not for release")}`));
-    expect(drawnSince(state(""), base)).toEqual([]);
-    expect(drawnSince(base, draft).map((d) => d.text)).toEqual([
-      expect.stringMatching(/^its frame is exactly 15 pt high/u),
-    ]);
-  });
+test("a text box of a fixed size and a frame of an exact height are named where their words need more than they give, and only then", () => {
+  const one = p(r("Due Friday."));
+  expect(drawn(box(one), box(THREE))).toEqual([expect.stringMatching(/^a text box 14\.4 pt high holds words that need/u)]);
+  const two = framed(`${r("Draft")}<w:r><w:br/></w:r>${r("Not for release")}`);
+  expect(drawn(framed(r("Draft")), two)).toEqual([expect.stringMatching(/^its frame is exactly 15 pt high/u)]);
+  // One line fits, and so does whatever stands in a shape that grows to fit its text.
+  expect([drawn("", framed(r("Draft"))), drawn(box(one), box(one)), drawn(box(one, "<a:spAutoFit/>"), box(THREE, "<a:spAutoFit/>"))]).toEqual([[], [], []]);
+  // 8 pt after one 11.5 pt line: 19.5 pt in all, past the box's 14.4 pt and the frame's 15 pt, its words within.
+  const after = (runs: string, frame = ""): string => `<w:p><w:pPr>${frame}<w:spacing w:after="160"/></w:pPr>${runs}</w:p>`;
+  expect(drawn("", `${box(after(r("Due Friday.")))}${after(r("Draft"), '<w:framePr w:w="2880" w:h="300" w:hRule="exact"/>')}`)).toEqual([]);
 });

@@ -109,14 +109,17 @@ test("a value that theirs took from its style is said outright where the style s
   expect(partOf(r.file)).toMatch(/<w:sz w:val="22"\/><\/w:rPr><w:t[^>]*>The loft/u);
 });
 
-test("the paper, a style and a page head come over", async () => {
+test("the paper, a style with the names it is written with and a page head come over", async () => {
   const from = word(para(run("Loft rules"), { props: HEADING }) + para(run(LOFT)), { header: para(run("Boat club")) });
   const wide = edited(from, "/word/document.xml", (xml) => xml.replace('w:w="11906" w:h="16838"', 'w:w="16838" w:h="11906"'));
   const large = edited(wide, "/word/styles.xml", (xml) => xml.replace(/(w:styleId="Heading1"[^]*?<w:sz w:val=")\d+/u, "$190"));
-  const theirs = edited(large, "/word/header1.xml", (xml) => xml.replace("Boat club", "Rowing club"));
+  const named = edited(large, "/word/styles.xml", (xml) =>
+    xml.replace("<w:styles ", '<w:styles xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml" ').replace(/(w:styleId="Normal"[^]*?)(<\/w:style>)/u, '$1<w:rPr><w14:ligatures w14:val="standard"/></w:rPr>$2'));
+  const theirs = edited(named, "/word/header1.xml", (xml) => xml.replace("Boat club", "Rowing club"));
   const now = edited(from, "/word/document.xml", (xml) => xml.replace("weekly", "daily"));
   const r = await joined({ base: from, theirs, now });
   expect(brief((await compared(theirs, r.file)).changes)).toEqual([["text", LOFT, "The loft is swept daily."]]);
+  expect(partOf(r.file, "/word/styles.xml")).toMatch(/<w:styles [^>]*xmlns:w14=[^]*<w14:ligatures/u);
 });
 
 test("words that both put in stand once, and what one of them wrote on is kept, however often it is joined", async () => {
@@ -183,16 +186,6 @@ test("a paragraph that theirs put in to end a section brings the section", async
   const r = await joined({ base: lines(LOFT, NEEDLES), theirs, now: lines(LOFT, NEEDLES, GATE) });
   expect(partOf(r.file)).toMatch(/w:orient="landscape".*The plan is on this page\./su);
   expect(brief(r.differs)).toEqual([["added", null, GATE]]);
-});
-
-test("a style's look comes over with the names it is written with", async () => {
-  const w14 = "http://schemas.microsoft.com/office/word/2010/wordml";
-  const theirs = edited(base, "/word/styles.xml", (x) =>
-    x.replace("<w:styles ", `<w:styles xmlns:w14="${w14}" `).replace(/(w:styleId="Normal"[^]*?)(<\/w:style>)/u, '$1<w:rPr><w:sz w:val="26"/><w14:ligatures w14:val="standard"/></w:rPr>$2'),
-  );
-  const r = await joined({ base, theirs, now: lines(LOFT, NEEDLES, GATE, TAR, "The oars are oiled.") });
-  expect(brief(r.differs)).toEqual([["added", null, "The oars are oiled."]]);
-  expect(partOf(r.file, "/word/styles.xml")).toMatch(/<w:styles [^>]*xmlns:w14=[^]*<w14:ligatures/u);
 });
 
 test("a picture that theirs put another in the place of comes over, though its markup is the same", async () => {

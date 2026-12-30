@@ -4,6 +4,7 @@ import { expect, test } from "vitest";
 import { change, check, compare, cut, forget, join, make, origin, read, type CallOptions } from "./index.ts";
 import { isOpen } from "./open.ts";
 import { BY } from "./testing/calls.ts";
+import { each } from "./testing/each.ts";
 import { ITEM, para, run, word } from "./testing/word.ts";
 
 const file = word(para(run("The loft is swept weekly.")) + para(run("The gate is shut at dusk.")));
@@ -31,7 +32,7 @@ test("every call is refused where its signal was aborted before, and where what 
   }
 });
 
-test.each(["change", "join"])("%s stops while it works, keeps nothing of the file, and answers when it is asked again", async (name) => {
+test("a change and a join stop while they work, keep nothing of the file, and answer when they are asked again", () => each([["change"], ["join"]], async (name) => {
   const [call, long, stop] = [CALLS[name] ?? read, longOf(name), new AbortController()];
   setTimeout(() => stop.abort());
   expect(await call(long, { signal: stop.signal })).toMatchObject(STOPPED);
@@ -42,7 +43,7 @@ test.each(["change", "join"])("%s stops while it works, keeps nothing of the fil
   expect(answer.ok).toBe(true);
   forget();
   expect(await call(long, {})).toEqual(answer);
-});
+}));
 
 test("a call that is stopped takes no other with it that reads the same file", async () => {
   const [long, stop] = [longOf("Tern"), new AbortController()];

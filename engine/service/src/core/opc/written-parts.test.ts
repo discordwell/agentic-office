@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+// The parts that a save wrote parse, and bind each prefix that they name: a fault that a part came with may stay, and no other comes in.
+import { expect, test } from "vitest";
 import { zip } from "./packages.fixture.ts";
 import { unreadPart } from "./written-parts.ts";
 
@@ -7,64 +8,39 @@ const PLAIN = '<a xmlns:v="urn:v"><v:b n="1"/></a>';
 const UNBOUND = '<a><v:b n="1"/></a>';
 /** As Office writes the drawing of a control: an attribute with no quotes. */
 const LOOSE = '<a xmlns:v="urn:v"><v:b n=1/></a>';
-const PARTS = ["xl/sheet1.xml", "xl/_rels/sheet1.xml.rels", "xl/drawings/vmlDrawing1.vml"];
+const [SHEET, RELS, DRAWING] = ["xl/sheet1.xml", "xl/_rels/sheet1.xml.rels", "xl/drawings/vmlDrawing1.vml"] as const;
 
-const holding = (parts: Readonly<Record<string, string>>): Uint8Array => zip({ "a.xml": "<a/>", ...parts });
-const unread = (was: Record<string, string>, now: Record<string, string>): string | null =>
-  unreadPart(holding(was), holding(now))?.part ?? null;
+const fault = (was: Record<string, string>, now: Record<string, string>): ReturnType<typeof unreadPart> => unreadPart(zip({ "a.xml": "<a/>", ...was }), zip({ "a.xml": "<a/>", ...now }));
+const unread = (was: Record<string, string>, now: Record<string, string>): string | null => fault(was, now)?.part ?? null;
 
-describe("the parts a save wrote", () => {
-  it("are named when one no longer parses", () => {
-    for (const part of PARTS) {
-      expect(unread({ [part]: PLAIN }, { [part]: UNBOUND })).toBe(`/${part}`);
-      expect(unread({}, { [part]: UNBOUND })).toBe(`/${part}`);
-      expect(unread({ [part]: PLAIN }, { [part]: PLAIN.replace("1", "2") })).toBeNull();
-    }
-  });
+test("a part that a save wrote and that no longer parses is named, and one that it left as it came is not", () => {
+  for (const part of [SHEET, RELS, DRAWING]) expect([unread({ [part]: PLAIN }, { [part]: UNBOUND }), unread({}, { [part]: UNBOUND }), unread({ [part]: PLAIN }, { [part]: PLAIN.replace("1", "2") })]).toEqual([`/${part}`, `/${part}`, null]);
+  expect(unread({ [DRAWING]: LOOSE, [SHEET]: PLAIN }, { [DRAWING]: LOOSE, [SHEET]: "<a/>" })).toBeNull();
+  expect(unread({ "xl/media/note.txt": "a" }, { "xl/media/note.txt": "<a" })).toBeNull();
+});
 
-  it("are the only ones judged", () => {
-    const [sheet, , drawing] = PARTS as [string, string, string];
-    expect(unread({ [drawing]: LOOSE, [sheet]: PLAIN }, { [drawing]: LOOSE, [sheet]: "<a/>" })).toBeNull();
-    expect(unread({ "xl/media/note.txt": "a" }, { "xl/media/note.txt": "<a" })).toBeNull();
-  });
+test("a part that is written, or copied, may keep the fault that it came with, and takes no other", () => {
+  expect(unread({ [DRAWING]: LOOSE }, { [DRAWING]: LOOSE.replace("<v:b", "\n  <v:c/><v:b") })).toBeNull();
+  expect(unread({ [DRAWING]: LOOSE }, { [DRAWING]: LOOSE.replace("<v:b", "<x:c/><v:b") })).toBe(`/${DRAWING}`);
+  const [old, copy] = [{ [DRAWING]: LOOSE }, "xl/drawings/vmlDrawing2.vml"];
+  expect(unread(old, { ...old, [copy]: LOOSE.replace("<a", "<a id='2'") })).toBeNull();
+  expect(unread(old, { ...old, [copy]: UNBOUND })).toBe(`/${copy}`);
+});
 
-  it("may keep the fault they came with, and take no other", () => {
-    const [, , drawing] = PARTS as [string, string, string];
-    expect(unread({ [drawing]: LOOSE }, { [drawing]: LOOSE.replace("<v:b", "\n  <v:c/><v:b") })).toBeNull();
-    expect(unread({ [drawing]: LOOSE }, { [drawing]: LOOSE.replace("<v:b", "<x:c/><v:b") })).toBe(`/${drawing}`);
-  });
+test("each prefix that a value names is bound, and words may say such a name", () => {
+  const naming: readonly ((p: string) => string)[] = [
+    (p) => `<a xmlns:v="urn:v" xmlns:mc="${MC}" mc:Ignorable="v ${p}"/>`,
+    (p) => `<a xmlns:v="urn:v" xmlns:mc="${MC}"><mc:AlternateContent><mc:Choice Requires="${p}"/></mc:AlternateContent></a>`,
+  ];
+  for (const xml of naming)
+    expect([unread({ [SHEET]: PLAIN }, { [SHEET]: xml("x14") }), unread({ [SHEET]: PLAIN }, { [SHEET]: xml("v") }), unread({ [SHEET]: xml("x14") }, { [SHEET]: xml("x14").replace("<a", '<a n="2"') })]).toEqual([`/${SHEET}`, null, null]);
+  expect(unread({ [SHEET]: PLAIN }, { [SHEET]: '<a Requires="x14">Ignorable="x15"</a>' })).toBeNull();
+});
 
-  it("may be copies of a part with that fault", () => {
-    const old = { "ppt/drawings/vmlDrawing1.vml": LOOSE };
-    expect(unread(old, { ...old, "ppt/drawings/vmlDrawing2.vml": LOOSE.replace("<a", "<a id='2'") })).toBeNull();
-    expect(unread(old, { ...old, "ppt/drawings/vmlDrawing2.vml": UNBOUND })).toBe("/ppt/drawings/vmlDrawing2.vml");
-  });
-
-  const NAMING = [
-    ["mc:Ignorable", (p: string) => `<a xmlns:v="urn:v" xmlns:mc="${MC}" mc:Ignorable="v ${p}"/>`],
-    [
-      "mc:Choice",
-      (p: string) => `<a xmlns:v="urn:v" xmlns:mc="${MC}"><mc:AlternateContent><mc:Choice Requires="${p}"/></mc:AlternateContent></a>`,
-    ],
-  ] as const;
-  it("bind each prefix that a value names, and may say such a name in their words", () => {
-    const [sheet] = PARTS as [string, string, string];
-    for (const [what, xml] of NAMING) {
-      expect(unread({ [sheet]: PLAIN }, { [sheet]: xml("x14") }), what).toBe(`/${sheet}`);
-      expect(unread({ [sheet]: PLAIN }, { [sheet]: xml("v") }), what).toBeNull();
-      expect(unread({ [sheet]: xml("x14") }, { [sheet]: xml("x14").replace("<a", '<a n="2"') }), what).toBeNull();
-    }
-    expect(unread({ [sheet]: PLAIN }, { [sheet]: '<a Requires="x14">Ignorable="x15"</a>' })).toBeNull();
-  });
-
-  it("lose no relationship and no content type to another namespace than their list's", () => {
-    const rels = (entry: string): string => `<n:Relationships xmlns:n="urn:rels"><n:Relationship Id="rId1"/>${entry}</n:Relationships>`;
-    const at = "ppt/slides/_rels/slide1.xml.rels";
-    expect(unread({ [at]: rels("") }, { [at]: rels('<n:Relationship Id="rId2"/>') })).toBeNull();
-    const lost = unreadPart(holding({ [at]: rels("") }), holding({ [at]: rels('<Relationship Id="rId2"/>') }));
-    expect(lost?.detail).toBe(`/${at}: the Relationship "rId2" is not of the list's namespace`);
-    const types = '<Types xmlns="urn:types"><Override xmlns="" PartName="/a.xml"/></Types>';
-    expect(unread({}, { "[Content_Types].xml": types })).toBe("/[Content_Types].xml");
-    expect(unread({ [at]: rels('<Relationship Id="rId2"/>') }, { [at]: rels('<Relationship Id="rId3"/>') })).toBeNull();
-  });
+test("no relationship and no content type is lost to another namespace than its list's", () => {
+  const rels = (entry: string): Record<string, string> => ({ [RELS]: `<n:Relationships xmlns:n="urn:rels"><n:Relationship Id="rId1"/>${entry}</n:Relationships>` });
+  expect(unread(rels(""), rels('<n:Relationship Id="rId2"/>'))).toBeNull();
+  expect(fault(rels(""), rels('<Relationship Id="rId2"/>'))?.detail).toBe(`/${RELS}: the Relationship "rId2" is not of the list's namespace`);
+  expect(unread(rels('<Relationship Id="rId2"/>'), rels('<Relationship Id="rId3"/>'))).toBeNull();
+  expect(unread({}, { "[Content_Types].xml": '<Types xmlns="urn:types"><Override xmlns="" PartName="/a.xml"/></Types>' })).toBe("/[Content_Types].xml");
 });

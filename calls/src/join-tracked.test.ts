@@ -2,6 +2,7 @@
 import { expect, test } from "vitest";
 import { join, type Edit, type JoinOptions, type WordJoined } from "./index.ts";
 import { changed, decided, linesOf, named, NOW, texts } from "./testing/calls.ts";
+import { each } from "./testing/each.ts";
 import { para, partOf, run, table, word } from "./testing/word.ts";
 
 const base = word(
@@ -19,7 +20,7 @@ async function joined(theirs: Uint8Array, tracked: boolean): Promise<WordJoined>
 }
 const authorsIn = (file: Uint8Array): string[] => [...new Set([...partOf(file).matchAll(/<w:\w+ [^>]*w:author="([^"]*)"/gu)].map((m) => m[1] ?? ""))];
 
-test.each([
+test("a row, a column, a line or words that somebody changed as tracked changes wait once and under that name, read as in theirs, and go when they are rejected", () => each([
   ["a row taken out", async (): Promise<Edit[]> => [{ remove: await named(base, "| A2") }]],
   ["a row moved", async (): Promise<Edit[]> => [{ move: await named(base, "| B7"), after: await named(base, "| Left") }]],
   ["a line moved", async (): Promise<Edit[]> => [{ move: await named(base, "Half is"), after: await named(base, "Yours") }]],
@@ -27,7 +28,7 @@ test.each([
   ["a column put in", async (): Promise<Edit[]> => [{ columnAfter: await named(base, "| A2"), column: 2, values: ["Paid", "yes", "no", "no"] }]],
   ["a line cut in two", async (): Promise<Edit[]> => [{ line: await named(base, "The bill"), text: "The bill is due on Friday," }, { after: await named(base, "The bill"), text: "the rest in May." }]],
   ["two words of a line", async (): Promise<Edit[]> => [{ line: await named(base, "The bill"), text: "The bill is due on Monday, the rest in June." }]],
-] as const)("%s waits once and under one name, reads as in theirs, and goes when it is rejected", async (_, edits) => {
+], async (_, edits) => {
   const theirs = (await changed(base, await edits(), LORNA)).file;
   for (const tracked of [true, false]) {
     const r = await joined(theirs, tracked);
@@ -37,7 +38,7 @@ test.each([
     expect(await texts(await decided(r.file, "accept"))).toEqual(await texts(await decided(theirs, "accept")));
     expect(await texts(await decided(r.file, "reject"))).toEqual(await texts(base));
   }
-});
+}));
 
 const lined = (...runs: readonly string[]): Uint8Array => word(para(runs.join("")) + para(run("Yours, Dana")));
 const by = (kind: "ins" | "del", words: string): string =>

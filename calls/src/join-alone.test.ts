@@ -4,6 +4,7 @@ import { expect, test } from "vitest";
 import { cut, join, type CutFile, type WordJoined } from "./index.ts";
 import { decided, named, NOW } from "./testing/calls.ts";
 import { cutOf, joined as joinedCut } from "./testing/cuts.ts";
+import { each } from "./testing/each.ts";
 import { commented, field, HEADING, ITEM, marked, para, partOf, replaced, run, word } from "./testing/word.ts";
 
 const [LOFT, TAR, GATE, KEYS] = ["The loft is swept weekly.", "The tar is kept outside.", "The gate is shut at dusk.", "Bring the keys."] as const;
@@ -51,7 +52,7 @@ const STEPS: Readonly<Record<string, readonly string[]>> = {
   "Enter behind the space that follows a comment": [first + line(2, commented(1, run("The tar")) + run(" stays.")) + last, first + line(2, commented(1, run("The tar")) + run(" ")) + line(4, run("stays.")) + last],
   "Enter, and a comment on the second half, and taken back": [first + line(2, run(TAR)) + last, first + line(2, run("The tar ")) + line(4, commented(1, run("is kept outside."))) + last, first + line(2, run(TAR)) + last],
 };
-test.each(Object.entries(STEPS))("%s", async (_, bodies) => {
+test("Enter, Backspace and Undo of theirs leave each line with its look, its number, its section and its marks, and no name twice", () => each(Object.entries(STEPS), async (_, bodies) => {
   const files = bodies.map((body) => word(body, body.includes("w:commentReference") ? ASKED : {}));
   let now = files[0] as Uint8Array;
   for (const theirs of files.slice(1)) {
@@ -61,7 +62,7 @@ test.each(Object.entries(STEPS))("%s", async (_, bodies) => {
     expect(new Set(ids).size).toBe(ids.length);
     now = r.file;
   }
-});
+}));
 
 test("a line that theirs left as it was keeps its markup, though the lines round it were changed as one and an editor dropped what it does not know", async () => {
   const own = line(3, run(GATE), '<w:widowControl w:val="0"/><w:snapToGrid w:val="0"/>');

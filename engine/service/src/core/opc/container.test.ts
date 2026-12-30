@@ -1,15 +1,24 @@
-import { describe, expect, test } from "vitest";
+import { expect, test } from "vitest";
+import type { OpenDocument } from "@agentic-office/contracts";
 import type { PartName } from "@agentic-office/types";
 import { DEFAULT_LIMITS } from "./limits.ts";
-import { openPackage, savePackage } from "./package.ts";
+import { openPackage, type PartEdit, savePackage } from "./package.ts";
 import { compoundFile, reversedRecords, sheetXml, workbook } from "./packages.fixture.ts";
 import { replaceParts } from "./replace.ts";
 
 const SHEET1 = "/xl/worksheets/sheet1.xml" as PartName;
 
-function saved(bytes: Uint8Array): Uint8Array {
+function opened(bytes: Uint8Array): OpenDocument {
   const r = openPackage(bytes, DEFAULT_LIMITS, ["spreadsheet"]);
   if (!r.ok) throw new Error(`${r.refusal.reason}: ${r.refusal.detail}`);
+  return r.doc;
+}
+
+const saved = (bytes: Uint8Array): Uint8Array => savePackage(opened(bytes));
+
+function edited(bytes: Uint8Array, edit: PartEdit): Uint8Array {
+  const r = replaceParts(opened(bytes), [edit]);
+  if (!r.ok) throw new Error(r.refusal.detail);
   return savePackage(r.doc);
 }
 
@@ -37,88 +46,45 @@ function wide(archive: Uint8Array, how: "empty" | "deferred" | "after"): Uint8Ar
 /** Each local record's bytes, in the order they lie in the archive. */
 function localsInOrder(archive: Uint8Array): string[] {
   const v = new DataView(archive.buffer, archive.byteOffset, archive.byteLength);
-  const end = archive.length - 22 - v.getUint16(archive.length - 2, true);
   const out: { at: number; bytes: string }[] = [];
-  for (let k = 0, p = v.getUint32(end + 16, true); k < v.getUint16(end + 10, true); k++) {
+  for (let k = v.getUint16(archive.length - 12, true), p = v.getUint32(archive.length - 6, true); k > 0; k--) {
     const at = v.getUint32(p + 42, true);
-    const size =
-      30 + v.getUint16(at + 26, true) + v.getUint16(at + 28, true) + v.getUint32(p + 20, true);
-    out.push({ at, bytes: archive.subarray(at, at + size).join() });
+    out.push({ at, bytes: archive.subarray(at, at + 30 + v.getUint16(at + 26, true) + v.getUint16(at + 28, true) + v.getUint32(p + 20, true)).join() });
     p += 46 + v.getUint16(p + 28, true) + v.getUint16(p + 30, true) + v.getUint16(p + 32, true);
   }
   return out.sort((a, b) => a.at - b.at).map((r) => r.bytes);
 }
 
-describe("the source's record order", () => {
-  test("an archive whose local records lie in another order than its directory saves byte-identical", () => {
-    const bytes = reversedRecords(workbook());
-    expect(bytes).not.toEqual(workbook());
+test("an archive whose records lie in another order than its directory keeps them there, and a new part goes after them all", () => {
+  const bytes = reversedRecords(workbook({ sheets: 3 }));
+  expect(bytes).not.toEqual(workbook({ sheets: 3 }));
+  expect(saved(bytes)).toEqual(bytes);
+  const before = localsInOrder(bytes);
+  const after = localsInOrder(edited(bytes, { part: SHEET1, text: sheetXml(7) }));
+  expect([after.length, after.filter((x, k) => x !== before[k]).length]).toEqual([before.length, 1]);
+  expect(localsInOrder(edited(bytes, { part: "/xl/extra.bin" as PartName, bytes: Uint8Array.of(1, 2) })).slice(0, -1)).toEqual(before);
+});
+
+test("a workbook with room for ZIP64 sizes, empty or not, saves as it was, and a part written anew gives up the old one's", () => {
+  for (const how of ["empty", "deferred", "after"] as const) expect(saved(wide(workbook(), how)), how).toEqual(wide(workbook(), how));
+  const was = wide(workbook(), "deferred");
+  const now = edited(was, { part: SHEET1, text: sheetXml(7) });
+  expect(saved(now)).toEqual(now);
+  expect(localsInOrder(now).filter((x) => x.includes(",1,0,16,0,"))).toHaveLength(localsInOrder(was).length - 1);
+});
+
+test("bytes after the end record are given back, also where they hold the sign of an end record", () => {
+  for (const tail of [[0x0d, 0x0a], Array.from({ length: 300 }, (_, k) => k % 256), [0x50, 0x4b, 0x05, 0x06, 1, 2, 3]]) {
+    const bytes = new Uint8Array([...workbook(), ...tail]);
     expect(saved(bytes)).toEqual(bytes);
-  });
-
-  test("an edit keeps every other local record where the source held it", () => {
-    const bytes = reversedRecords(workbook({ sheets: 3 }));
-    const r = openPackage(bytes, DEFAULT_LIMITS, ["spreadsheet"]);
-    if (!r.ok) throw new Error(r.refusal.detail);
-    const e = replaceParts(r.doc, [{ part: SHEET1, text: sheetXml(7) }]);
-    if (!e.ok) throw new Error(e.refusal.detail);
-    const before = localsInOrder(bytes);
-    const after = localsInOrder(savePackage(e.doc));
-    expect(after).toHaveLength(before.length);
-    expect(after.filter((x, k) => x !== before[k])).toHaveLength(1);
-  });
-
-  test("a new part goes after every record the source held", () => {
-    const bytes = reversedRecords(workbook());
-    const r = openPackage(bytes, DEFAULT_LIMITS, ["spreadsheet"]);
-    if (!r.ok) throw new Error(r.refusal.detail);
-    const e = replaceParts(r.doc, [
-      { part: "/xl/extra.bin" as PartName, bytes: Uint8Array.of(1, 2) },
-    ]);
-    if (!e.ok) throw new Error(e.refusal.detail);
-    const after = localsInOrder(savePackage(e.doc));
-    expect(after.slice(0, -1)).toEqual(localsInOrder(bytes));
-  });
+  }
 });
 
-describe("room for ZIP64 sizes in an archive that needs none", () => {
-  test("a workbook whose local headers have it, empty or not, opens and saves byte-identical", () => {
-    for (const how of ["empty", "deferred", "after"] as const) expect(saved(wide(workbook(), how)), how).toEqual(wide(workbook(), how));
-  });
-
-  test("a part written anew gives up the sizes of the old one", () => {
-    const r = openPackage(wide(workbook(), "deferred"), DEFAULT_LIMITS, ["spreadsheet"]);
-    if (!r.ok) throw new Error(r.refusal.detail);
-    const e = replaceParts(r.doc, [{ part: SHEET1, text: sheetXml(7) }]);
-    if (!e.ok) throw new Error(e.refusal.detail);
-    const [now, was] = [savePackage(e.doc), wide(workbook(), "deferred")];
-    expect(saved(now)).toEqual(now);
-    expect(localsInOrder(now).filter((x) => x.includes(",1,0,16,0,"))).toHaveLength(localsInOrder(was).length - 1);
-  });
-});
-
-describe("bytes after the end record", () => {
-  test("they are given back, also where they hold the sign of an end record", () => {
-    for (const tail of [[0x0d, 0x0a], Array.from({ length: 300 }, (_, k) => k % 256), [0x50, 0x4b, 0x05, 0x06, 1, 2, 3]]) {
-      const bytes = new Uint8Array([...workbook(), ...tail]);
-      expect(saved(bytes)).toEqual(bytes);
-    }
-  });
-});
-
-describe("OLE2 files", () => {
-  const encrypted = compoundFile(["EncryptionInfo", "EncryptedPackage"]);
-  const xls = compoundFile(["Workbook"]);
-
-  const why = (bytes: Uint8Array, ...accept: ("spreadsheet" | "wordprocessing")[]): string => ((r) => (r.ok ? "opened" : r.refusal.reason))(openPackage(bytes, DEFAULT_LIMITS, accept));
-  test("an encrypted file is refused as that, an old binary workbook as that, and to Word it is no archive", () => {
-    expect([why(encrypted, "spreadsheet"), why(encrypted, "wordprocessing"), why(xls, "spreadsheet"), why(xls, "wordprocessing")]).toEqual(["encrypted", "encrypted", "binary_workbook", "zip_malformed"]);
-  });
-
-  test("a directory chain that loops or runs past the file ends, and names no encryption", () => {
-    const looped = new Uint8Array(xls);
-    new DataView(looped.buffer).setUint32(512 + 4, 1, true);
-    const cut = encrypted.subarray(0, 1024 + 64);
-    expect([why(looped, "spreadsheet"), why(cut, "spreadsheet")]).toEqual(["binary_workbook", "binary_workbook"]);
-  });
+test("an encrypted file is refused as that and an old binary workbook as that, also where its directory loops or is cut", () => {
+  const [encrypted, xls] = [compoundFile(["EncryptionInfo", "EncryptedPackage"]), compoundFile(["Workbook"])];
+  const looped = new Uint8Array(xls);
+  new DataView(looped.buffer).setUint32(512 + 4, 1, true);
+  const why = (bytes: Uint8Array, kind: "spreadsheet" | "wordprocessing"): string => ((r) => (r.ok ? "opened" : r.refusal.reason))(openPackage(bytes, DEFAULT_LIMITS, [kind]));
+  expect([why(encrypted, "spreadsheet"), why(encrypted, "wordprocessing"), why(xls, "spreadsheet"), why(xls, "wordprocessing")]).toEqual(["encrypted", "encrypted", "binary_workbook", "zip_malformed"]);
+  expect([why(looped, "spreadsheet"), why(encrypted.subarray(0, 1024 + 64), "spreadsheet")]).toEqual(["binary_workbook", "binary_workbook"]);
 });

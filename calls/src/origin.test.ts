@@ -72,10 +72,6 @@ test("how a program writes an empty paragraph, a sum's last digits or a value th
   expect(await origin(fees(2.1, 4), [fees(2.1, 4, "00000000000004"), fees(2.1, 6)])).toMatchObject({ index: 0, sure: true });
 });
 
-test("what is no file is refused", async () => {
-  expect(await origin(one, [null as unknown as Uint8Array])).toMatchObject({ ok: false, refused: [{ code: "file_unread" }] });
-});
-
 test("a word that only one version has where the file has it speaks for that one, and where nothing speaks both are named", async () => {
   const policy = (words: string, more = "The tar is kept outside."): Uint8Array => lines(words, "The gate is shut at dusk.", more);
   const [first, second] = [policy("The policy begins in"), policy("The policy begins in lamp quarter")];

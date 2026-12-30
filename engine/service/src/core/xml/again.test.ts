@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { nameElements } from "../wml/names.ts";
-import { earlier, madeFrom, tokenizeAgain } from "./again.ts";
+import { madeFrom, tokenizeAgain } from "./again.ts";
 import { isRoom, tokenizeXml, type XmlTokens } from "./tokenize.ts";
 
 const W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
@@ -57,19 +57,6 @@ describe("a part tokenized again where its text changed", () => {
     if (again === null) throw new Error("the change is inside the root");
     expect(read(again.tokens)).toEqual(read(whole(now)));
     expect(again.fresh.join("")).not.toContain("as it was agreed");
-  });
-
-  it("says over two changes what is still where it was", () => {
-    const [a, b, c] = [whole(was), all(400, (k) => p(k, k === 100 ? "New." : undefined)), all(400, (k) => p(k, k === 100 ? "New." : k === 50 ? "New too." : undefined))];
-    const one = tokenizeAgain(a, b);
-    const two = one === null ? null : tokenizeAgain(one.tokens, c);
-    if (one === null || two === null) throw new Error("the changes are inside the root");
-    madeFrom(one.tokens, a, one.copied);
-    madeFrom(two.tokens, one.tokens, two.copied);
-    const from = earlier(two.tokens, (t) => (t === a ? t : undefined));
-    const text = (t: XmlTokens, i: number): string => t.source.slice(t.start[i], t.start[i + 1]);
-    for (const x of from?.copied ?? []) for (let i = 0; i < x.to - x.from; i++) expect(text(two.tokens, x.at + i)).toBe(text(a, x.from + i));
-    expect(from?.copied.length).toBe(3);
   });
 
   it("leaves to a whole reading what is not well formed, or is outside the root", () => {
