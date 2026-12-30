@@ -350,9 +350,9 @@ async function onStore(
     noteRead(p);
     said =
       verb === "save"
-        ? await marked(abs, verb, () => savedWhole(abs, run))
+        ? await marked(abs, verb, limitOf(env), () => savedWhole(abs, run))
         : verb === "undo" || verb === "bring"
-          ? await marked(abs, verb, run)
+          ? await marked(abs, verb, limitOf(env), run)
           : await (anew ? withoutDamage(state, run) : run());
   } catch (error) {
     if (!isAnswer(error)) throw error;

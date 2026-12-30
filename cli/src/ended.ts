@@ -5,13 +5,14 @@
 // stale: the next call on the file clears it and says whether the ended call wrote the file (it is written by a
 // rename, so it is whole either way).
 import { randomBytes } from "node:crypto";
-import { existsSync, renameSync, rmSync } from "node:fs";
+import { existsSync, linkSync, renameSync, rmSync } from "node:fs";
 import { connect, createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { z } from "zod";
 import { versionAt } from "@agentic-office/host/door";
 import { pathsOf, readJson, writeJson } from "@agentic-office/host/state";
+import type { Limit } from "./limit.ts";
 
 // A mark written before marks named a socket has no lock: no call can prove it lives, so it is stale.
 const MarkSchema = z.strictObject({
@@ -85,16 +86,60 @@ const still = (mark: string, m: Mark): boolean => {
   return again !== null && again.pid === m.pid && again.lock === m.lock;
 };
 
-/** `work`, marked as the call `call` on `file` while it runs; unmarked when the file has no state folder yet. */
-export async function marked<T>(file: string, call: string, work: () => Promise<T>): Promise<T> {
+/** Another call still writes the file at this one's limit: its message is the command's whole answer. */
+export class StillWritten extends Error {}
+
+/** How often a call looks whether the one before it on its file has ended. */
+const LOOK_MS = 50;
+
+/**
+ * This call's mark on the file, left once no other call holds one. Two saves of one file at once would each read the
+ * file and its folder as the other leaves them half written, and the next save would then write the old words back. The
+ * mark is made whole beside its place and linked there, which fails where one stands.
+ */
+async function claimed(file: string, call: Omit<Mark, "version">, limit: Limit): Promise<void> {
+  const mark = markOf(file);
+  const mine = `${mark}.${call.pid}-${randomBytes(4).toString("hex")}`;
+  try {
+    for (;;) {
+      const other = await writingNow(file);
+      if (other === null) {
+        const m: Mark = { ...call, version: versionAt(pathsOf(file).file) };
+        writeJson(mine, m);
+        try {
+          return linkSync(mine, mark);
+        } catch (error) {
+          // A file system without links, or a mark that cannot be cleared: this call's is written over it.
+          if ((error as NodeJS.ErrnoException).code !== "EEXIST" || limit.left() === 0) return writeJson(mark, m);
+        }
+      } else if (limit.left() === 0)
+        throw new StillWritten(
+          `Nothing done: an ao ${other.call} of ${pathsOf(file).name} runs in process ${other.pid} and has not ended within ${limit.seconds} s. Give the command again once it has.`,
+        );
+      await new Promise((r) => setTimeout(r, LOOK_MS));
+    }
+  } finally {
+    rmSync(mine, { force: true });
+  }
+}
+
+/**
+ * `work`, marked as the call `call` on `file` while it runs, once no other call writes the file; unmarked when the file
+ * has no state folder yet.
+ */
+export async function marked<T>(file: string, call: string, limit: Limit, work: () => Promise<T>): Promise<T> {
   const p = pathsOf(file);
   if (!existsSync(p.state) || !existsSync(p.file)) return work();
   const mark = markOf(file);
-  const version = versionAt(p.file);
   // A socket that cannot be made (a sandbox may refuse one) leaves a mark no call can prove: it holds no stop.
   const lock = await listening().catch(() => null);
   const proof = lock === null ? {} : { lock: lock.path };
-  writeJson(mark, { pid: process.pid, call, version, ...proof });
+  try {
+    await claimed(file, { pid: process.pid, call, ...proof }, limit);
+  } catch (error) {
+    lock?.close();
+    throw error;
+  }
   try {
     return await work();
   } finally {

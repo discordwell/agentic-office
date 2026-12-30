@@ -3,6 +3,7 @@
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { deck, bullets, title } from "../../../calls/src/testing/decks.ts";
+import { each } from "../../../calls/src/testing/each.ts";
 import { pdf } from "../../../calls/src/testing/pdf.ts";
 import { made } from "../../../calls/src/testing/sheets.ts";
 import { file, p } from "../../../calls/src/testing/word-folder.ts";
@@ -19,6 +20,8 @@ export const KINDS: Readonly<Record<Kind, { readonly name: string; readonly byte
   "a deck": { name: "Slips.pptx", bytes: deck([{ id: 256, shapes: title("Slips") + bullets(LET, "Slips are let by the month.") }]) },
   "a PDF": { name: "Slips.pdf", bytes: pdf([[[LET, 72, 700], ["Slips are let by the month, and the board keeps the book of them.", 72, 660]]]) },
 };
+/** One rule on a file of each kind: every kind that breaks it is told by name. */
+export const onEachKind = (holds: (kind: Kind) => Promise<void>): Promise<void> => each(EACH_KIND.map((kind) => [kind] as const), holds);
 
 /** The command in this process, with no program to draw pages. */
 export const ao = (...args: string[]): ReturnType<typeof runAo> => runAo(args, { PATH: "" });
