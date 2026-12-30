@@ -15,13 +15,15 @@ cache=${XDG_CACHE_HOME:-${HOME:+$HOME/.cache}}
 own=${AO_DATA:-${CLAUDE_PLUGIN_DATA:-${cache:+$cache/agentic-office}}}
 [ -n "$own" ] || own=${TMPDIR:-/tmp}/agentic-office-$(id -u)
 copies=$own/copies/$session
+# What stood there as the last turn ended: the folder, each document's path, and a line of cksum for the first 300.
+left=$own/left/$session
 
-# The Word files, workbooks and decks up to 10 MB in the folder $1 and two under it, a path a line; the other words are
-# more tests of find's. Of the home folder and the disk's top only those that lie in it itself.
+# The Word files, workbooks and decks in the folder $1 and two under it, a path a line; the other words are more tests
+# of find's. Of the home folder and the disk's top only those that lie in it itself.
 documents() {
   in=$1
   shift
   case $in in / | "${HOME:-/}") deep=1 ;; *) deep=3 ;; esac
   find "$in" -maxdepth $deep -mindepth 1 \( -name '.*' -o -name node_modules -o -name '*.ao' \) -prune \
-    -o -type f \( -iname '*.docx' -o -iname '*.xls[xm]' -o -iname '*.pptx' \) ! -name '~$*' -size -20480 "$@" -print 2> /dev/null
+    -o -type f \( -iname '*.docx' -o -iname '*.xls[xm]' -o -iname '*.pptx' \) ! -name '~$*' "$@" -print 2> /dev/null
 }

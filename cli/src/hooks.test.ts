@@ -30,10 +30,14 @@ afterEach(() => {
 });
 
 const ENDED = { exit: 0, err: "" };
-function hook(name: "start" | "stop", { active = false, id = "s", env = {} }: { active?: boolean; id?: string; env?: NodeJS.ProcessEnv } = {}): { exit: number | null; err: string } {
+function run(name: "start" | "stop", { active = false, id = "s", env = {} }: { active?: boolean; id?: string; env?: NodeJS.ProcessEnv } = {}): { exit: number | null; err: string; out: string } {
   const input = JSON.stringify({ session_id: id, cwd: join(root, "work"), stop_hook_active: active });
   const r = spawnSync("sh", [join(root, `hooks/${name}.sh`)], { input, encoding: "utf8", env: { PATH: process.env["PATH"] ?? "", HOME: root, TMPDIR: root, CLAUDE_PLUGIN_DATA: join(root, "data"), ...env } });
-  return { exit: r.status, err: r.stderr.trim() };
+  return { exit: r.status, err: r.stderr.trim(), out: r.stdout };
+}
+function hook(...how: Parameters<typeof run>): { exit: number | null; err: string } {
+  const { exit, err } = run(...how);
+  return { exit, err };
 }
 const asked = (): string => (existsSync(join(root, "asked")) ? readFileSync(join(root, "asked"), "utf8") : "");
 const NOTES = 'echo "$@" >> "$(dirname "$0")/../../../asked"';
@@ -132,4 +136,28 @@ test("a turn that wrote no document, or left one as wrong as it was, ends, and w
   later();
   lay("Fees.xlsx", "wrong");
   expect([copies(), hook("stop"), asked()]).toEqual([false, ENDED, was]);
+});
+
+test("a request is told which documents somebody changed, put there or took away since the last turn ended, and not what a turn wrote itself", () => {
+  program("exit 0");
+  const told = (env = {}): string[] => run("start", { env }).out.split("\n").filter((line) => line.startsWith('"')).toSorted();
+  for (const name of ["Fees.xlsx", "plans/Dues.docx", "Old.pptx", "Same.docx"]) lay(name, "one");
+  expect(told()).toEqual([]);
+  later();
+  lay("Fees.xlsx", "Claude's");
+  hook("stop");
+  later();
+  lay("Same.docx", "one");
+  expect(told()).toEqual([]);
+  hook("stop");
+  later();
+  lay("Fees.xlsx", "the person's");
+  lay("plans/Dues.docx", "the person's");
+  lay("Fees FINAL.xlsx", "the person's");
+  rmSync(join(root, "work/Old.pptx"));
+  expect(told({ AO_COPIES: "no" })).toEqual(['"Fees FINAL.xlsx" is new', '"Fees.xlsx" was changed', '"Old.pptx" is gone', '"plans/Dues.docx" was changed']);
+  // Broken off: no stop. What it wrote is its own.
+  later();
+  lay("Fees.xlsx", "Claude's again");
+  expect(told()).toEqual([]);
 });

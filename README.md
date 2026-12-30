@@ -93,7 +93,9 @@ save took, or while a document that was written in the turn shows something `ao 
 To know what was so before, a hook copies the documents of the folder Claude works in at each request, 100 at most, up
 to 10 MB each and three folders deep, into `ao`'s own folder on your machine, readable by you alone. The copies go as
 the turn ends; those of a turn broken off go at a request a day later. `AO_COPIES=no` makes none, and then the hook does
-not check. The hooks download nothing: where `ao` is not there yet, the turn ends.
+not check. As a turn ends, a hook notes the paths and checksums of the folder's documents, and at the next request Claude
+is told which of them were changed, are new or are gone since, so that it does not write over what you did by hand. The
+hooks download nothing: where `ao` is not there yet, the turn ends.
 
 The first time it runs, the plugin's launcher (`plugin/skills/office/scripts/ao`) downloads the executable for the
 machine from this repository's release of the plugin's version, about 50 MB, and unpacks it with `gzip`. It checks the

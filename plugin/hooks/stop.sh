@@ -21,7 +21,7 @@ for d in "${AO_DATA:-}" "${CLAUDE_PLUGIN_DATA:-}" "${cache:+$cache/agentic-offic
 done
 
 if [ -z "$only" ] && [ -O "$copies" ] && [ -e "$copies/at" ] && IFS= read -r in < "$copies/in"; then
-  wrong=$(documents "$in" -cnewer "$copies/at" | head -n 20 | while IFS= read -r file; do
+  wrong=$(documents "$in" -size -20480 -cnewer "$copies/at" | head -n 20 | while IFS= read -r file; do
     # Of one whose folder is open, ao's own saves have told.
     if cmp -s "$file" "$copies/was$file" || [ -d "$file.ao" ]; then continue; fi
     set -- check "$file"
@@ -38,6 +38,15 @@ EOF
 Mend what is not meant to be so, or say in your reply that it stays."
 fi
 if [ -z "$unsaved$wrong" ]; then
+  # What stands there now is noted, so that the next request is told what somebody changed since (start.sh).
+  field cwd
+  in=$value
+  [ ! -O "$copies/in" ] || IFS= read -r in < "$copies/in"
+  if [ -d "$in" ] && (umask 077 && mkdir -p "$own/left") 2> /dev/null && [ -O "$own/left" ]; then
+    find "$own/left" -type f -mtime +30 -exec rm -f {} + 2> /dev/null
+    all=$(documents "$in" -size -102400)
+    { printf '%s\n' "$in" "$all" && printf '%s\n' "$all" | head -n 300 | tr '\n' '\0' | xargs -0 cksum; } > "$left" 2> /dev/null
+  fi
   # The copies go with the turn.
   rm -rf "$copies"
   exit 0

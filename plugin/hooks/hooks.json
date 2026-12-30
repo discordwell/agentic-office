@@ -1,5 +1,5 @@
 {
-  "description": "Has a turn wait for an ao save that runs, and go on once where a document's folder holds unsaved edits, or a document shows something wrong that it did not before.",
+  "description": "Tells at a request which documents somebody changed since the last turn ended. Has a turn wait for an ao save that runs, and go on once where a document's folder holds unsaved edits, or a document shows something wrong that it did not before.",
   "hooks": {
     "UserPromptSubmit": [
       {
