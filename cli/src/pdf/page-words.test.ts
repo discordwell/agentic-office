@@ -3,6 +3,7 @@ import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { everything, reading, texts } from "@agentic-office/calls/pdf/testing/calls";
 import { pdfiumEngine, pdfiumHere } from "@agentic-office/runtime/pdf";
+import { Bytes, tablesOf } from "@agentic-office/service/core/pdf/face";
 import { arrayOf, dictOf, nameOf, numOf, refOf, type PdfValue } from "@agentic-office/service/core/pdf/objects";
 import { at, catalogOf, openPdf, resolve } from "@agentic-office/service/core/pdf/read";
 import { afterEach, expect, test } from "vitest";
@@ -80,11 +81,18 @@ test("a new line between two of a contents list, a table or a list is one as the
 
 test("a page put in has the lines that run at the head and foot of the others with its own number, theirs are counted on, and its words are in their look", async () => {
   const body = (title: string): string[] => [words(72, 120, title, "B 18"), words(72, 150, "The yard opened early in April and closed late in September, and all", "F 11"), words(72, 166, "the machines but two came back on the day they were due.", "F 11")];
-  const running = (n: number): string[] => [words(72, 40, "Tandem yard", "I 9"), words(496, 760, `Page ${n} of 3`, "F 9")];
-  const file = written("Report.pdf", drawnPdf(["Machines", "Repairs", "Money"].map((t, k) => [...body(t), ...running(k + 1)])));
-  const save = await linesMade(file, (l) => l.flatMap((x) => (/^\{\w+\} page 1 /u.test(x) ? [x, "new page"] : [x])), "page-order.md");
-  const margins = async (page: number): Promise<string> => (await printedWords(file, page)).filter((w) => w.y < 60 || w.y > 740).map((w) => w.text).join(" ");
-  expect([save.exit, await Promise.all([1, 2, 3, 4].map(margins))]).toEqual([0, [1, 2, 3, 4].map((n) => `Tandem yard Page ${n} of 4`)]);
+  // Drawn as any words, and marked as a word processor marks what runs in the margins.
+  const marked = (ops: string, edge: string): string => `/Artifact <</Type /Pagination /Subtype /${edge}>> BDC ${ops} EMC`;
+  const report = async (mark: typeof marked): Promise<string> => {
+    const running = (n: number): string[] => [mark(words(72, 40, "Tandem yard", "I 9"), "Header"), mark(words(496, 760, `Page ${n} of 3`, "F 9"), "Footer")];
+    const file = written("Report.pdf", drawnPdf(["Machines", "Repairs", "Money"].map((t, k) => [...body(t), ...running(k + 1)])));
+    const save = await linesMade(file, (l) => l.flatMap((x) => (/^\{\w+\} page 1 /u.test(x) ? [x, "new page"] : [x])), "page-order.md");
+    const margins = async (page: number): Promise<string> => (await printedWords(file, page)).filter((w) => w.y < 60 || w.y > 740).map((w) => w.text).join(" ");
+    expect([save.exit, await Promise.all([1, 2, 3, 4].map(margins))]).toEqual([0, [1, 2, 3, 4].map((n) => `Tandem yard Page ${n} of 4`)]);
+    return file;
+  };
+  await report(marked);
+  const file = await report((ops) => ops);
   await linesMade(file, (l) => [...l, "# A letter", "Dear members, come to the yard."], "pages/02.md");
   expect([await wordAt(file, "letter", 2), await wordAt(file, "Dear", 2)]).toMatchObject([{ y: 120, font: "Helvetica-Bold", size: 18 }, { font: "Helvetica", size: 11, y: 150 }]);
 });
@@ -184,6 +192,11 @@ test("a word with a letter that the page's typeface lacks is set whole in the sa
   // The file holds the letters of this line alone.
   await linesMade(file, (l) => [...l, '{"Stall Gothic", 12 pt} The yard closes on 27 September']);
   const now = new Uint8Array(readFileSync(file));
+  // The part of the typeface in it has each table under its tag, at its place: no reader draws a letter otherwise.
+  const font = new Bytes(Uint8Array.from(/\0\u0001\0\0\0\u0006[^]*/u.exec(everything(now))?.[0] ?? "", (c) => c.charCodeAt(0)));
+  const tables = tablesOf(font, 0);
+  const [at, glyphs] = [(tag: string): number => tables.get(tag)?.at ?? NaN, new Set("The yard closes on 27 September").size + 1];
+  expect([[...tables.keys()], font.u32(at("head") + 12), font.u16(at("maxp") + 4), font.u32(at("loca") + 4 * glyphs)]).toEqual([["glyf", "head", "hhea", "hmtx", "loca", "maxp"], 0x5f0f3cf5, glyphs, tables.get("glyf")?.length]);
   const same = await linesMade(file, change("27 September", "4 October"));
   expect([same.exit, await printedText(file), (await wordAt(file, "October")).font.slice(7), same.text.includes("Helvetica")]).toEqual([0, "Tandem yard The yard closes on 4 October", (await wordAt(file, "closes")).font.slice(7), false]);
   writeFileSync(file, now);

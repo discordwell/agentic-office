@@ -69,6 +69,14 @@ test("text in columns is read down each in turn, a paragraph that the end of a c
     "== goes on",
   ]);
   expect([m.blocks.flatMap((b) => (b.k === "section" ? [b.setup.columns ?? 1] : [])), m.said.join("\n")]).toEqual([[1, 2], expect.stringContaining("set in two columns on page 1")]);
+  // A narrow list close beside a few lines of text.
+  const list = column(90, 100, "1. gloves to keep the wet", "out, and a coat to wash", "2. a good spade, its edge", "clean, and a pair of boots", "3. bread, as the shop by", "the bridge is closed now", "4. the key to the shed, if", "you were last to lock it up");
+  const beside = column(214, 100, "The lower path was under", "water for nine days, and", "the boards are gone.");
+  expect((await wordOf([[...list, ...beside]])).lines).toEqual([
+    ...["gloves to keep the wet out, and a coat to wash", "a good spade, its edge clean, and a pair of boots", "bread, as the shop by the bridge is closed now", "the key to the shed, if you were last to lock it up"].map((item, k) => `(1) ${k + 1}. ${item}`),
+    "The lower path was under water for nine days, and the boards are gone.",
+    "== goes on",
+  ]);
 });
 
 test("a page's paper and margins are the PDF's: the right margin where lines wrap, or the left one's where all are short, the bottom one not wider for a page that ends early; a turned page and one that starts a part are so", async () => {

@@ -103,13 +103,16 @@ test("a table over the end of a page is one sheet, its heading row once and the 
   expect((await made(taggedPdf({ rows: 3, cols: 3, head: 1 }, [cells(tagged.slice(0, 2), 0, 600), cells(tagged.slice(2), 2, 80)]))).sheets.map((s) => s.rows)).toEqual([whole(tagged)]);
 });
 
-test("two tables are two sheets, under each other or with columns of their own, and words beside or over a table are not its; a date that reads two ways is left as typed and named", async () => {
+test("two tables are two sheets, under each other or with columns of their own, and words beside, over or round a table are not its; a date that reads two ways is left as typed and named", async () => {
   const nights: Rows = [["Month", "Nights", "Lowest"], ["March", "11", "-4.2"], ["April", "6", "-2.5"], ["May", "2", "0.8"]];
   const lent: Rows = [["Keeper", "Boxes", "From", "Paid"], ["Heath Farm", "12", "03/04/2026", "yes"], ["Beck House", "7", "05/06/2026", "no"], ["Quarry End", "3", "07/08/2026", "no"]];
   const two = await made([[...rowsAt([72, 210, 380], 100, nights, 16), ...rowsAt([72, 170, 290, 450], 188, lent, 16)]]);
   expect([two.sheets.map((s) => s.rows), two.sheets[1]?.held[1]?.[2], two.said]).toEqual([[nights, lent], "03/04/2026", expect.stringContaining('C2: "03/04/2026" is day 3 of month 4 or day 4 of month 3')]);
   const beside = Array.from({ length: 14 }, (_, k) => words(60, 80 + 12 * k, "We walked the rows and wrote down each", "F 10"));
   expect((await made([[...beside, ...rowsAt([330, 420, 490], 100, nights, 16)]])).sheets.map((s) => s.rows)).toEqual([nights]);
+  // The page's text is in two columns, over the table and under it.
+  const halves = (down: number): string[] => [72, 320].flatMap((x, c) => Array.from({ length: 7 }, (_, k) => words(x, down + 5 * c + 13 * k, `${k === 0 ? "The" : "days, and the"} ${["slipway was closed for", "winch was off its bed"][c]} ${["nine", "seven", "eleven"][k % 3]}`)));
+  expect((await made([[...halves(100), ...rowsAt([72, 280, 460], 240, nights, 14), ...halves(330)]])).sheets.map((s) => s.rows)).toEqual([nights]);
   expect((await made([[words(72, 100, "The prices below are those the chandler gave us at the door on the day, and hold until the end of"), words(72, 113, "June, less 5.00 on orders over 250.00."), ...rowsAt([72, 172, 232], 128, nights, 14)]])).sheets.map((s) => s.rows)).toEqual([nights]);
 });
 

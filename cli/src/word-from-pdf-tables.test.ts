@@ -62,12 +62,15 @@ test("a table's rows and cells are the page's however it is ruled: a full grid, 
 
 test("a cell left empty stays empty, words set apart in a cell of a grid are one cell, a box round one column is one column", async () => {
   const sparse: Rows = [["What was asked", "By"], ["Who had the ladder last and where it was left", ""], ["", "the smith"], ["Ladder", ""]];
+  const shed: Rows = [["Tool", "Kept in", "State"], ["Spade", "Left wall", "sound"], ["Oil can", "Shelf", "empty"], ["Ladder", "", ""]];
   // Each cell with four edges of its own, as a browser prints them.
-  const edges = sparse.flatMap((r, k) => r.flatMap((_, j) => {
-    const [x0 = 0, x1 = 0, y0, y1] = [[72, 372][j], [372, 472][j], 120 + 18 * k, 138 + 18 * k];
-    return [rule(x0, y0, x1, y0), rule(x0, y1, x1, y1), rule(x0, y0, x0, y1), rule(x1, y0, x1, y1)];
-  }));
-  expect(plain(await wordOf([paged([...edges, ...table(sparse, { xs: [72, 372, 472] })])]))).toEqual([OVER, ...said(sparse), UNDER]);
+  for (const [rows, xs] of [[sparse, [72, 372, 472]], [shed, [72, 172, 302, 402]]] as const) {
+    const edges = rows.flatMap((r, k) => r.flatMap((_, j) => {
+      const [x0 = 0, x1 = 0, y0, y1] = [xs[j], xs[j + 1], 120 + 18 * k, 138 + 18 * k];
+      return [rule(x0, y0, x1, y0), rule(x0, y1, x1, y1), rule(x0, y0, x0, y1), rule(x1, y0, x1, y1)];
+    }));
+    expect(plain(await wordOf([paged([...edges, ...table(rows, { xs })])]))).toEqual([OVER, ...said(rows), UNDER]);
+  }
   const [asked, notes]: [Rows, Rows] = [[["Tool", "Back", "Sound"], ["Spade", "Yes", "Yes          No"], ["Long rake", "No", "Yes          No"]], [["Read this before you take a tool"], ["Sign the book by the door before you take anything out,|and write the hour beside your name."], ["Say what is broken."]]];
   expect(plain(await wordOf([paged(table(asked, { xs: [72, 200, 320, 460], across: all, down: [72, 200, 320, 460] }))]))).toEqual([OVER, ...said(asked).map((l) => l.replace(/ {2,}/u, " ")), UNDER]);
   expect(plain(await wordOf([paged(table(notes, { xs: [80, 520], across: all, down: [80, 520] }))]))).toEqual([OVER, ...said(notes), UNDER]);
