@@ -154,6 +154,17 @@ test("a blank line that Enter makes behind a line of the cut stands there, thoug
   expect((await texts(typed.file)).filter((t) => t !== "")).toEqual(["One.", "New.", "Two.", "Three.", "Four."]);
 });
 
+test("a line that comes back beside one with a blank line in front stands where it stood", async () => {
+  const at = (k: number): { id: string } => ({ id: `1111000${k}` });
+  const file = word(["One.", "Two boats.", "Three men.", "Four ropes.", "Five."].map((t, k) => para(run(t), at(k))).join(""));
+  const base = await cut(file, [{ at: 1 }, { at: 3 }, { at: 4 }]);
+  if (!base.ok) throw new Error("no cut");
+  const one = await joined({ base, theirs: swap(base.file, para(run("Two boats."), at(1)) + para(run("Four ropes."), at(3)), para(run("Two boats.") + run("Four ropes."), at(1))), now: file });
+  const line = parasOf(one.cut.file).find((p) => p.includes("Four")) ?? "";
+  const two = await joined({ base: asKept(one.cut), theirs: swap(swap(one.cut.file, line, para(run("Two boats."), at(1)) + para(run("Four ropes."))), para(run("Five."), at(4)), para("", at(4)) + para(run("Five."))), now: one.file });
+  expect(parasOf(two.file).map((p) => p.replace(/<[^>]*>/gu, ""))).toEqual(["One.", "Two boats.", "Three men.", "Four ropes.", "", "Five."]);
+});
+
 test("where one of two lines that read alike is taken out of a cut, the other stays where it is in the file", async () => {
   const [asks, sends] = ["The yard also asks for a copy of the list in writing.", "The yard asks for a copy of the list at its own cost."];
   const [fee, keys] = ["Each side pays the fee within six years.", "The keys are sent back in writing."];

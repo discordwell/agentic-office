@@ -90,6 +90,15 @@ test("a new picture has its own bytes, though the whole file has another under i
   expect(ledTo(r.file)).toEqual(["<svg>mine</svg>", "<svg>the map</svg>"]);
 });
 
+test("the small file that a join gives back has the style that a line names which came into it", async () => {
+  const title = { props: '<w:pStyle w:val="Title"/>' };
+  const file = word(para(run("Boats for hire."), title) + para(run("Two oars each.")), { styles: '<w:style w:type="paragraph" w:styleId="Title"><w:name w:val="Title"/></w:style>' });
+  const base = await cutOf(file, "Two oars");
+  const r = await joined({ base, theirs: swap(base.file, "<w:body>", `<w:body>${para(run("Boats."), title)}`), now: file });
+  expect([partOf(r.file), partOf(r.cut.file)]).toEqual([expect.stringContaining(para(run("Boats."), title)), expect.stringContaining('<w:pStyle w:val="Title"/>')]);
+  expect(partOf(r.cut.file, "/word/styles.xml")).toContain('w:styleId="Title"');
+});
+
 test("a new row stands beside the one it was put in at, and a new column in every row", async () => {
   const file = word(para(run("Top.")) + table([["Berth", "Length"], ["Tern", "9 m"], ["Heron", "7 m"]]));
   const base = await cutOf(file, "Heron");
