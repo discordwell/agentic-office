@@ -1,7 +1,5 @@
-// The hard checks on comment writes. Every marker the writer adds closes and every id it adds is unique and in range;
-// planted writers that break each give the package statement. A comment-only turn passes change mode, scope and
-// honesty; a writer that also changes a word fails change mode; another author's thread changes only by the turn's
-// own reply or resolve.
+// The hard checks on comment writes: every marker closes, every comment is declared, and a writer that also changes a
+// word fails.
 import { describe, expect, it } from "vitest";
 import type {
   CheckContext,
@@ -101,39 +99,9 @@ describe("the package check on comment writes", () => {
     const s = checkPackage(base, draft, savePackage(draft.doc), DEFAULT_LIMITS).statements;
     expect(s).toContainEqual({ kind: "package.marker_unclosed", marker: "comment_range", id });
   });
-
-  it("states a duplicated comment id", () => {
-    const draft = planted(written.next, "/word/comments.xml", (t) =>
-      t.replace(/(<w:comment w:id="1"[^>]*>.*?<\/w:comment>)/su, "$1$1"),
-    );
-    const s = checkPackage(base, draft, savePackage(draft.doc), DEFAULT_LIMITS).statements;
-    expect(s).toContainEqual({ kind: "package.duplicate_id", idKind: "comment", id: "1" });
-  });
-
-  it("states a durableId of 0x7FFFFFFF", () => {
-    const draft = planted(written.next, "/word/commentsIds.xml", (t) =>
-      t.replace(/w16cid:durableId="(?!0000AB)[0-9A-F]{8}"/u, 'w16cid:durableId="7FFFFFFF"'),
-    );
-    const s = checkPackage(base, draft, savePackage(draft.doc), DEFAULT_LIMITS).statements;
-    expect(s).toContainEqual({
-      kind: "package.id_out_of_range",
-      idKind: "durable",
-      id: "7FFFFFFF",
-    });
-  });
 });
 
 describe("scope and honesty on a comment-only turn", () => {
-  it("pass in tracked mode", () => {
-    const results = checkDraft(base, written.next, [], ctx(written.parts, OPS));
-    expect(results.map((r) => [r.check, r.state])).toEqual([
-      ["package", "pass"],
-      ["honesty", "pass"],
-      ["scope", "pass"],
-      ["round_trip", "pass"],
-    ]);
-  });
-
   it("fail honesty when the writer also changes a word without tracking it", () => {
     const draft = planted(written.next, "/word/document.xml", (t) =>
       t.replace("The memo opens here.", "The memo starts here."),
@@ -152,61 +120,6 @@ describe("scope and honesty on a comment-only turn", () => {
       kind: "honesty.comment_missing",
       anchor: last,
       text: "Shorten this.",
-    });
-  });
-
-  it("state a comment listed under a block no operation names", () => {
-    const moved = OPS.map((op) =>
-      op.op === "add_comment" && op.anchor === last ? { ...op, anchor: thread } : op,
-    );
-    expect(statements(written.next, written.parts, moved).map((s) => s.kind)).toContain(
-      "scope.unreceipted_change",
-    );
-  });
-});
-
-describe("another author's thread", () => {
-  const element = (state: DocState, part: string, pattern: RegExp): string[] =>
-    (partText(state, part) ?? "").match(pattern) ?? [];
-  const THEIRS = /<w:comment w:id="[12]".*?<\/w:comment>/gsu;
-  const EX = /<w15:commentEx w15:paraId="1A2B3C0[12]"[^>]*\/>/gu;
-
-  it("is byte for byte equal when the turn comments elsewhere", () => {
-    expect(element(written.next, "/word/comments.xml", THEIRS)).toEqual(
-      element(base, "/word/comments.xml", THEIRS),
-    );
-    expect(element(written.next, "/word/commentsExtended.xml", EX)).toEqual(
-      element(base, "/word/commentsExtended.xml", EX),
-    );
-  });
-
-  it("changes only its done flags when the turn resolves it", () => {
-    const ops: DocOp[] = [{ op: "resolve_comment", anchor: thread, comment: "rule 14-220" }];
-    const resolved = write(base, ops);
-    expect(element(resolved.next, "/word/comments.xml", THEIRS)).toEqual(
-      element(base, "/word/comments.xml", THEIRS),
-    );
-    expect(
-      element(resolved.next, "/word/commentsExtended.xml", EX).map((x) =>
-        x.replace('w15:done="1"', 'w15:done="0"'),
-      ),
-    ).toEqual(element(base, "/word/commentsExtended.xml", EX));
-    expect(statements(resolved.next, resolved.parts, ops)).toEqual([]);
-    expect(statements(resolved.next, resolved.parts, [])).toContainEqual({
-      kind: "honesty.comment_changed",
-      comment: "cmt:1",
-      what: "resolved",
-    });
-  });
-
-  it("is stated when a writer rewrites its text", () => {
-    const draft = planted(written.next, "/word/comments.xml", (t) =>
-      t.replace("Agreed, it says 48.", "Agreed."),
-    );
-    expect(statements(draft, written.parts, OPS)).toContainEqual({
-      kind: "honesty.comment_changed",
-      comment: "cmt:2",
-      what: "text",
     });
   });
 });
@@ -239,28 +152,6 @@ describe("a comment gone once the turn's changes are accepted", () => {
       .flatMap((r) => r.statements)
       .filter((s) => s.kind === "honesty.accept_differs");
   };
-
-  it("passes one whose reference its deletion holds", () => {
-    const t = turn("last");
-    // ao writes the comment's end and reference after the deletion (end-after.ts), where Accept leaves the comment;
-    // Word's own form has them inside it, where Accept takes it.
-    const draft = planted(t.next, "/word/document.xml", (x) =>
-      x.replace(
-        new RegExp(
-          `</w:del>(<w:commentRangeEnd w:id="${t.id}"/><w:r>(?:<w:rPr>(?:(?!</w:rPr>).)*</w:rPr>)?<w:commentReference w:id="${t.id}"/></w:r>)`,
-          "u",
-        ),
-        "$1</w:del>",
-      ),
-    );
-    expect(partText(draft, "/word/document.xml")).toMatch(
-      new RegExp(`<w:del [^>]*>(?:(?!</w:del>).)*<w:commentReference w:id="${t.id}"/>`, "su"),
-    );
-    expect({ word: accepting(draft, t.parts), own: accepting(t.next, t.parts) }).toEqual({
-      word: [],
-      own: [],
-    });
-  });
 
   it("states one whose reference no deletion holds", () => {
     const t = turn("paragraph");

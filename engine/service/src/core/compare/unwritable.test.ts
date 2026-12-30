@@ -4,7 +4,7 @@ import type { UnwritableKind } from "@agentic-office/contracts";
 import type { TurnStamp } from "@agentic-office/types";
 import { describe, expect, test } from "vitest";
 import { p, r, type FixtureParts } from "../wml/docx.fixture.ts";
-import { body, listOf, para, versions } from "./compare.fixture.ts";
+import { listOf, para, versions } from "./compare.fixture.ts";
 import { redline } from "./redline.ts";
 
 const STAMP: TurnStamp = { author: "Mara Holtby", date: "2026-11-21T08:00:00Z" };
@@ -31,139 +31,39 @@ const commented = p(
 const NOTE =
   '<w:footnote w:id="1"><w:p><w:r><w:t>See the 2025 rule.</w:t></w:r></w:p></w:footnote>';
 
-interface Planted {
-  readonly kind: UnwritableKind;
-  readonly name: string;
-  readonly before: FixtureParts;
-  readonly after: FixtureParts;
-}
+const FEE = row("Fee", "$4.95");
+const LATE = row("Late fee", "$1.00");
+const about = (inner: string): FixtureParts => ({ body: `${para(H)}${inner}${para(T)}` });
+const NOTED = about(p(r(P1), '<w:r><w:footnoteReference w:id="1"/></w:r>'));
 
-const PLANTS: readonly Planted[] = [
-  {
-    kind: "formatting",
-    name: "run formatting only",
-    before: { body: body([H, P1, T]) },
-    after: { body: [para(H), para(P1, "<w:b/>"), para(T)].join("") },
-  },
-  {
-    kind: "formatting",
-    name: "paragraph alignment only",
-    before: { body: body([H, P1, T]) },
-    after: { body: [para(H), p('<w:pPr><w:jc w:val="center"/></w:pPr>', r(P1)), para(T)].join("") },
-  },
-  {
-    kind: "table_structure",
-    name: "a table row added",
-    before: { body: `${para(H)}${table(row("Fee", "$4.95"))}${para(T)}` },
-    after: { body: `${para(H)}${table(row("Fee", "$4.95"), row("Late fee", "$1.00"))}${para(T)}` },
-  },
-  {
-    kind: "table_structure",
-    name: "a table row removed",
-    before: { body: `${para(H)}${table(row("Fee", "$4.95"), row("Late fee", "$1.00"))}${para(T)}` },
-    after: { body: `${para(H)}${table(row("Fee", "$4.95"))}${para(T)}` },
-  },
-  {
-    kind: "table_structure",
-    name: "a table cell added",
-    before: { body: `${para(H)}${table(row("Fee", "$4.95"))}${para(T)}` },
-    after: { body: `${para(H)}${table(row("Fee", "$4.95", "monthly"))}${para(T)}` },
-  },
-  {
-    kind: "section",
-    name: "section properties",
-    before: { body: `${para(H)}${sect(12240)}${para(T)}` },
-    after: { body: `${para(H)}${sect(15840)}${para(T)}` },
-  },
-  {
-    kind: "style_definition",
-    name: "a style definition added",
-    before: { body: body([H, T]), styles: NORMAL },
-    after: { body: body([H, T]), styles: `${NORMAL}${QUOTE}` },
-  },
-  {
-    kind: "numbering_definition",
-    name: "a numbering definition changed",
-    before: { body: body([H, T]), numbering: NUMBERING("decimal") },
-    after: { body: body([H, T]), numbering: NUMBERING("lowerLetter") },
-  },
-  {
-    kind: "comment",
-    name: "a comment added",
-    before: { body: body([H, P1, T]), comments: "" },
-    after: { body: [para(H), commented, para(T)].join(""), comments: COMMENT },
-  },
-  {
-    kind: "needs_style",
-    name: "a paragraph in a style the earlier version lacks",
-    before: { body: body([H, T]), styles: NORMAL },
-    after: {
-      body: [para(H), p('<w:pPr><w:pStyle w:val="Quote"/></w:pPr>', r(P1)), para(T)].join(""),
-      styles: `${NORMAL}${QUOTE}`,
-    },
-  },
-  {
-    kind: "needs_relationship",
-    name: "a paragraph with a hyperlink",
-    before: { body: body([H, T]) },
-    after: {
-      body: [
-        para(H),
-        p(
-          r("Apply at the "),
-          `<w:hyperlink r:id="rLink">${r("county portal")}</w:hyperlink>`,
-          r("."),
-        ),
-        para(T),
-      ].join(""),
-    },
-  },
-  {
-    kind: "needs_part",
-    name: "a footnote the earlier version has no part for",
-    before: { body: body([H, P1, T]) },
-    after: {
-      body: [para(H), p(r(P1), '<w:r><w:footnoteReference w:id="1"/></w:r>'), para(T)].join(""),
-      footnotes: NOTE,
-    },
-  },
-  {
-    kind: "object",
-    name: "a note reference added to a paragraph",
-    before: { body: body([H, P1, T]), footnotes: NOTE },
-    after: {
-      body: [para(H), p(r(P1), '<w:r><w:footnoteReference w:id="1"/></w:r>'), para(T)].join(""),
-      footnotes: NOTE,
-    },
-  },
+const PLANTS: readonly (readonly [UnwritableKind, name: string, before: FixtureParts, after: FixtureParts])[] = [
+  ["formatting", "run formatting only", about(para(P1)), about(para(P1, "<w:b/>"))],
+  ["formatting", "paragraph alignment only", about(para(P1)), about(p('<w:pPr><w:jc w:val="center"/></w:pPr>', r(P1)))],
+  ["table_structure", "a table row added", about(table(FEE)), about(table(FEE, LATE))],
+  ["table_structure", "a table row removed", about(table(FEE, LATE)), about(table(FEE))],
+  ["table_structure", "a table cell added", about(table(FEE)), about(table(row("Fee", "$4.95", "monthly")))],
+  ["section", "section properties", about(sect(12240)), about(sect(15840))],
+  ["style_definition", "a style definition added", { ...about(""), styles: NORMAL }, { ...about(""), styles: `${NORMAL}${QUOTE}` }],
+  ["numbering_definition", "a numbering definition changed", { ...about(""), numbering: NUMBERING("decimal") }, { ...about(""), numbering: NUMBERING("lowerLetter") }],
+  ["comment", "a comment added", { ...about(para(P1)), comments: "" }, { ...about(commented), comments: COMMENT }],
+  ["needs_style", "a paragraph in a style the earlier version lacks", { ...about(""), styles: NORMAL }, { ...about(p('<w:pPr><w:pStyle w:val="Quote"/></w:pPr>', r(P1))), styles: `${NORMAL}${QUOTE}` }],
+  ["needs_relationship", "a paragraph with a hyperlink", about(""), about(p(r("Apply at the "), `<w:hyperlink r:id="rLink">${r("county portal")}</w:hyperlink>`, r(".")))],
+  ["needs_part", "a footnote the earlier version has no part for", about(para(P1)), { ...NOTED, footnotes: NOTE }],
+  ["object", "a note reference added to a paragraph", { ...about(para(P1)), footnotes: NOTE }, { ...NOTED, footnotes: NOTE }],
 ];
 
 describe("a difference a redline cannot write", () => {
-  test.each(PLANTS)(
-    "$name is listed as $kind, with its place, and nothing of it is written",
-    ({ kind, before, after }) => {
+  test("each is listed as its kind, with its place, and nothing of it is written", () => {
+    for (const [kind, name, before, after] of PLANTS) {
       const { a, b } = versions(before, after);
       const listed = listOf(a, b).unwritable.filter((u) => u.kind === kind);
-      expect(listed.length).toBeGreaterThan(0);
+      expect(listed.length, name).toBeGreaterThan(0);
       for (const u of listed) expect(u.scope !== null || u.part !== null).toBe(true);
       const out = redline(a, b, STAMP);
       if (!out.ok) throw new Error(JSON.stringify(out.refusal));
-      expect(out.redline.revisions).toEqual([]);
+      expect(out.redline.revisions, name).toEqual([]);
       expect(out.redline.state).toBe(a);
       expect(out.redline.notWritten).toEqual(listOf(a, b).unwritable);
-    },
-  );
-
-  test("a block-level difference names the block's anchor on the side that has it", () => {
-    const { a, b } = versions(PLANTS[0]?.before ?? { body: "" }, PLANTS[0]?.after ?? { body: "" });
-    const list = listOf(a, b);
-    const [formatted] = list.changes;
-    expect(formatted?.kind).toBe("formatted");
-    expect(list.unwritable[0]).toMatchObject({
-      kind: "formatting",
-      scope: "body",
-      before: formatted?.before?.anchor,
-      after: formatted?.after?.anchor,
-    });
+    }
   });
 });

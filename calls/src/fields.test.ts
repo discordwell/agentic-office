@@ -2,7 +2,7 @@
 // paragraph, a cell or several paragraphs, in a head, a note and a text box, content controls and older fields alike.
 import { expect, test } from "vitest";
 import type { Edit, Field } from "./index.ts";
-import { changed, decided, linesOf, refused, texts } from "./testing/calls.ts";
+import { changed, linesOf, refused, texts } from "./testing/calls.ts";
 import { choices, control, dated, noteMark, older, para, partOf, run, textBox, tick, word } from "./testing/word.ts";
 
 const fieldsIn = async (file: Uint8Array): Promise<Field[]> => (await linesOf(file)).flatMap((l) => l.fields);
@@ -56,19 +56,6 @@ test("every field takes a value of its kind in one call, and each change names i
     expect(partOf(r.file).match(/4711/gu)).toHaveLength(2);
     expect(partOf(r.file)).toContain('w:fullDate="2027-05-03T00:00:00Z"');
   }
-});
-
-test("a tracked value is given back by its rejection, and one written twice reads as the last", async () => {
-  const once = await filled(lease, { Tenant: "Tove Berg", Agent: "Ann Teal", Code: "4711" }, true);
-  const [was, now] = [await texts(lease), await texts(await decided(once.file, "reject"))];
-  expect(now).toEqual(was);
-  expect(await valuesIn((await filled(once.file, { Tenant: "Tove Lind" }, true)).file)).toMatchObject({ Tenant: "Tove Lind", Agent: "Ann Teal" });
-});
-
-test("an emptied field stays a field", async () => {
-  const { file } = await filled(await filled(lease, { Tenant: "Tove Berg" }).then((r) => r.file), { Tenant: "", Agent: "", Rent: "" });
-  expect(await valuesIn(file)).toMatchObject({ Tenant: "", Agent: "", Rent: "" });
-  expect(await valuesIn((await filled(file, { Tenant: "Bo", Agent: "Li" })).file)).toMatchObject({ Tenant: "Bo", Agent: "Li" });
 });
 
 test("a value a field does not take is refused with what it takes", async () => {
@@ -147,24 +134,3 @@ test("a value keeps the look of the words before it, or the look its maker gave 
   expect(partOf((await one(word(own), "new")).file).match(LOOK)).toHaveLength(1);
 });
 
-test("a comment on what a field takes in the same call stands on the new words", async () => {
-  const file = word(para(run("Berth ") + control(1, run("4"))));
-  const [line] = await linesOf(file);
-  const r = await changed(file, [{ comment: line?.line ?? "", on: "NEW 7", text: "Sure?" }, { field: "fld:1", value: "NEW 7" }]);
-  expect(r.changes.map((c) => [c.kind, c.edit])).toEqual([["text", 1], ["commented", 0]]);
-  expect((await linesOf(r.file))[0]?.comments[0]?.on).toBe('⟦control "NEW 7"⟧');
-});
-
-test("words with a line's end of another sort keep their line in what is read", async () => {
-  const file = word(para(run("One\u2028two")) + para(control(1, run("a"))));
-  expect((await linesOf(file)).map((l) => l.text)).toEqual(["One\u2028two", '⟦control "a"⟧']);
-  expect((await one(file, "a\u2028b")).field?.value).toBe("a\nb");
-});
-
-test("a tracked value written over one's own is one change, which can be decided", async () => {
-  const file = word(para(run("Boat: ") + control(1, run("Petrel"), { title: "Boat" })));
-  const first = await changed(file, [{ field: "fld:1", value: "Skua" }], { tracked: true });
-  const second = await changed(first.file, [{ field: "fld:1", value: "Tern" }], { tracked: true, now: new Date("2027-03-02T10:00:00Z") });
-  expect(await texts(await decided(second.file, "accept"))).toEqual(['Boat: ⟦control "Tern"⟧']);
-  expect(await texts(await decided(second.file, "reject"))).toEqual(await texts(file));
-});

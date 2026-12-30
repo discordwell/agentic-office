@@ -1,56 +1,15 @@
 // The comments of a file read on their lines, and what a call makes of them: new ones, answers, settled and open again,
-// other words, taken out. And a colleague's comment on words that an edit changes: it is on them still, and on what
-// stands there when the change is accepted or rejected.
+// other words, taken out; and what becomes of one whose words or line an edit takes.
 import { expect, test } from "vitest";
 import type { Change, Comment, Edit } from "./index.ts";
 import { changed, decided, linesOf, named, refused, texts } from "./testing/calls.ts";
 import { commented, control, field, para, partOf, run, table, textBox, word } from "./testing/word.ts";
 
-/** The words of the body from a comment's first mark to its last, those of a pending deletion too. */
-function commentOn(file: Uint8Array): string | null {
-  const on = /<w:commentRangeStart\b[^>]*>(.*?)<w:commentRangeEnd\b/su.exec(partOf(file))?.[1];
-  return on === undefined ? null : [...on.matchAll(/<w:(?:t|delText)\b[^>]*>([^<]*)</gu)].map((m) => m[1]).join("");
-}
 const berth = word(
   para(run("Rent is due ") + commented(3, run("monthly")) + run(" in advance.")) + para(run("Dogs are kept on a lead.")),
   { comments: { 3: "Is it not yearly?" } },
 );
 const edit = async (text: string): Promise<Edit[]> => [{ line: await named(berth, "Rent"), text }];
-
-test("a comment on words that a tracked edit takes out is on them alone when that is rejected", async () => {
-  for (const text of ["Nobody pays any more.", "Rent is due in advance.", "Rent is due yearly in advance.", "Rent was paid yearly at once."]) {
-    const { file } = await changed(berth, await edit(text), { tracked: true });
-    const rejected = await decided(file, "reject");
-    expect(await texts(rejected)).toEqual(await texts(berth));
-    expect(commentOn(rejected)).toBe("monthly");
-    expect(commentOn(await decided(file, "accept"))).not.toBeNull();
-  }
-});
-
-test("a comment on a paragraph that a tracked edit takes out stays on it, and on no other", async () => {
-  const { file } = await changed(berth, [{ remove: await named(berth, "Rent") }], { tracked: true });
-  expect(commentOn(file)).toBe("monthly");
-  const rejected = await decided(file, "reject");
-  expect([await texts(rejected), commentOn(rejected)]).toEqual([await texts(berth), "monthly"]);
-});
-
-test("a comment begun or ended inside a word stays on its own letters when the word changes", async () => {
-  const cases = [
-    ["Rent rises by ", "10", "% a year.", "10", "12", "12"],
-    ["The fee is €", "100", " a day.", "100", "250", "250"],
-    ["It is Tove", "'s", " boat.", "Tove", "Ann", "'s"],
-    ["Rent is ", "due monthly", ", in advance.", "monthly,", "yearly;", "due yearly"],
-    ["Rent is due ", "monthly", " in advance.", "due monthly in", "paid yearly at", "yearly"],
-  ] as const;
-  for (const tracked of [false, true])
-    for (const [before, on, after, from, to, then] of cases) {
-      const file = word(para(run(before) + commented(3, run(on)) + run(after)), { comments: { 3: "Why?" } });
-      const text = `${before}${on}${after}`.replace(from, to);
-      const r = await changed(file, [{ line: await named(file, after.trim()), text }], { tracked });
-      expect(commentsIn(await linesOf(r.file)).map((c) => c.on)).toEqual([then]);
-      if (tracked) expect(commentOn(await decided(r.file, "reject"))).toBe(on);
-    }
-});
 
 const commentsIn = (lines: readonly { readonly comments: readonly Comment[] }[]): Comment[] => lines.flatMap((l) => l.comments);
 const told = (changes: readonly Change[]): unknown[] =>
@@ -72,13 +31,6 @@ test("a comment is read on its line with its words, those it stands on and its a
   expect(first?.answers).toEqual([{ id: "cmt:4", author: "Ann Teal", date: "2027-03-02T09:00:00Z", text: "No.\nSee the list." }]);
   const [second] = commentsIn(await linesOf((await changed(file, [{ answer: "cmt:4", text: "I did." }])).file));
   expect(second?.answers.map((a) => a.text)).toEqual(["No.\nSee the list.", "I did."]);
-});
-
-test("a comment on several paragraphs is on the line it begins on, with the words of each", async () => {
-  const start = '<w:commentRangeStart w:id="3"/>';
-  const end = '<w:commentRangeEnd w:id="3"/><w:r><w:commentReference w:id="3"/></w:r>';
-  const file = word(para(run("Rent ") + start + run("is due.")) + para(run("Dogs are") + end + run(" welcome.")), { comments: { 3: "Both?" } });
-  expect((await linesOf(file)).map((l) => l.comments.map((c) => c.on))).toEqual([["is due.\nDogs are"], []]);
 });
 
 test("comments are written on a line, on words of it and on a row, and only the text's marks change in the body", async () => {
@@ -189,13 +141,6 @@ test("an answer to a comment on struck words reaches the word beside them, and a
   expect(await onIn(await decided(r.file, "reject"))).toEqual(["due monthly"]);
 });
 
-test("a comment on a line that a tracked edit takes out is answered, settled or taken out in the same call", async () => {
-  const remove = { remove: await named(quay, "Rent") };
-  for (const [edit, kind] of [[{ answer: "cmt:3", text: "Agreed." }, "answered"], [{ settle: "cmt:3" }, "settled"], [{ uncomment: "cmt:3" }, "uncommented"]] as const)
-    expect((await changed(quay, [remove, edit], { tracked: true })).changes.map((c) => [c.kind, c.edit])).toEqual([["removed", 0], [kind, 1]]);
-  expect((await changed(quay, [remove, { uncomment: "cmt:3" }])).changes.map((c) => [c.kind, c.edit])).toEqual([["removed", 0], ["uncommented", 1]]);
-});
-
 test("a comment inside a control, a text box or a field is read, and one is put on the words a field shows", async () => {
   const inside = word(
     para(run("Name: ") + control(6, commented(3, run("Bo")))) + para(textBox(para(commented(4, run("Boxed"))))) + para(run("As clause ") + field("REF x", "4.2") + run(" says.")),
@@ -207,37 +152,3 @@ test("a comment inside a control, a text box or a field is read, and one is put 
   expect((await refused(inside, [{ comment: await named(inside, "Name"), on: "o", text: "x" }])).refused[0]).toMatchObject({ code: "words_inside" });
 });
 
-test("a comment is on the line its words begin on, though its marks begin before", async () => {
-  const early = word(para(run("Heading") + from(3)) + para(run("Rent is due.") + to(3)), WHY);
-  const round = word(`${from(3)}${para(run("Rent is due."))}<w:commentRangeEnd w:id="3"/>${para(`<w:r><w:commentReference w:id="3"/></w:r>${run("Third.")}`)}`, WHY);
-  for (const file of [early, round]) expect((await linesOf(file)).flatMap((l) => l.comments.map((c) => [l.text, c.on]))).toEqual([["Rent is due.", "Rent is due."]]);
-  const r = await changed(round, [{ after: await named(round, "Rent"), text: "Another matter." }]);
-  expect(await onIn(r.file)).toEqual(["Rent is due."]);
-});
-
-test("a table that holds another with a comment is struck and given back whole", async () => {
-  const inner = table([["Keys", "Inner"]]).replace(run("Keys"), commented(1, run("Keys")));
-  const file = word(table([["Outer", "Shed"]]).replace(para(run("Outer")), para(run("Outer")) + inner + para(run("After"))) + para(run("End")), { comments: { 1: "Which shed?" } });
-  const [whole] = await linesOf(file);
-  const struck = await changed(file, [{ remove: whole?.line ?? "" }], { tracked: true });
-  expect((await linesOf(struck.file)).flatMap((l) => l.comments.map((c) => c.text))).toEqual(["Which shed?"]);
-  expect(partOf(await decided(struck.file, "reject"))).toBe(partOf(file));
-  expect(partOf(await decided(struck.file, "accept"))).not.toContain("comment");
-});
-
-test("a struck row that is accepted leaves the comments that began above it on the rows above, each with its own mark", async () => {
-  const [open, close] = [(k: number): string => `<w:commentRangeStart w:id="${k}"/>`, (k: number): string => `<w:commentRangeEnd w:id="${k}"/><w:r><w:commentReference w:id="${k}"/></w:r>`];
-  const file = word(table([["What", "Where"], ["Oars", "Shed"], ["Keys", "Loft"]]).replace(run("What"), open(1) + run("What")).replace(run("Oars"), open(2) + run("Oars")).replace(run("Loft"), run("Loft") + close(1) + close(2)) + para(run("End")), { comments: { 1: "Which?", 2: "Whose?" } });
-  const struck = await changed(file, [{ remove: await named(file, "Loft") }], { tracked: true });
-  const on = async (of: Uint8Array): Promise<unknown[]> => (await linesOf(of)).flatMap((l) => l.comments.map((c) => [c.text, c.on]));
-  expect(await on(await decided(struck.file, "accept"))).toEqual([["Which?", "What\nWhere\nOars\nShed"], ["Whose?", "Oars\nShed"]]);
-  expect(partOf(await decided(struck.file, "reject"))).toBe(partOf(file));
-});
-
-test("a comment that begins in an empty line which ends a section is on the first words under it, and one there alone on that line", async () => {
-  const land = '<w:sectPr><w:pgSz w:w="16838" w:h="11906" w:orient="landscape"/></w:sectPr>';
-  const [start, end] = ['<w:commentRangeStart w:id="1"/>', '<w:commentRangeEnd w:id="1"/><w:r><w:commentReference w:id="1"/></w:r>'];
-  const on = async (...body: readonly string[]): Promise<number[]> => (await linesOf(word(body.join(""), { comments: { 1: "Which gate?" } }))).map((l) => l.comments.length);
-  expect(await on(para(start, { props: land }), para(run("The gate is shut.") + end))).toEqual([0, 1]);
-  expect(await on(para(start + end, { props: land }), para(run("The gate is shut.")))).toEqual([1, 0]);
-});

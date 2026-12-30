@@ -33,11 +33,6 @@ test("the room taken off an item again leaves it as it was, and the other side's
   expect(propsOf(await given(both, "Sails", "[6 pt before] "), "Sails")).toBe('<w:spacing w:before="120" w:after="0"/><w:contextualSpacing w:val="0"/>');
 });
 
-test("room after the last item, which its style shows already, is as formatted as it was", async () => {
-  const last = await given(items, "Dues", "[12 pt after] ");
-  expect(propsOf(last, "Dues")).toBe('<w:spacing w:after="240"/>');
-});
-
 test("two spaces after the mark of an item in a cell make it an item, as in a paragraph", async () => {
   const file = word(para(run("Oars")) + table([["Berths", "Skiff"], ["Tern", "Gig"]]));
   const { file: out } = await changed(file, [

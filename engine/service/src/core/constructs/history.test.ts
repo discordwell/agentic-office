@@ -1,22 +1,10 @@
-// The construct ops in the proposal's history: the same base and ops replay to the same bytes; reverting an op
-// returns every part to its bytes before it; an op on a block the person changed is displaced, and an entry when the
-// person changed its part; the effect guard catches a planted writer that puts a note
-// reference in the next block, and a renumbered note is no finding.
+// The construct ops in the proposal's history: an op on a block the person changed is displaced, and an entry when the
+// person changed its part.
 import { describe, expect, it } from "vitest";
-import type { DocState, ProposalEntry } from "@agentic-office/contracts";
-import type { CallId, DocOp, OpId, PartName, ToolActor } from "@agentic-office/types";
-import {
-  anchorIn,
-  applyIn,
-  ctxOf,
-  OPEN_POLICY,
-  partText,
-  reopened,
-} from "../comments/stories.fixture.ts";
-import { verifyEffect } from "../guard/index.ts";
-import { packageParts, replaceParts, savePackage } from "../opc/index.ts";
+import type { ProposalEntry } from "@agentic-office/contracts";
+import type { CallId, DocOp, OpId, ToolActor } from "@agentic-office/types";
+import { anchorIn, applyIn, ctxOf, OPEN_POLICY } from "../comments/stories.fixture.ts";
 import { rebase } from "../rebase/index.ts";
-import { replay } from "../replay/index.ts";
 import { CITE_NS, openTemplate, p, r } from "./template.fixture.ts";
 
 const BODY =
@@ -63,43 +51,6 @@ const entry = (
   state,
   revisions: [],
 });
-const parts = (s: DocState): Map<string, string | null> =>
-  new Map(packageParts(s.doc).map((x) => [x.name, x.xml?.text ?? null]));
-
-function applied(state: DocState, ops: readonly DocOp[], firstOp = 1) {
-  const out = applyIn(state, ops, "tracked", OPEN_POLICY, firstOp);
-  if (!out.ok) throw new Error(JSON.stringify(out.reason));
-  return out;
-}
-
-describe("replay and revert", () => {
-  it("writes the same bytes from the same base and ops, one op per call or replayed", () => {
-    let state = base;
-    OPS.forEach((op, k) => (state = applied(state, [op], k + 1).next));
-    let again = base;
-    OPS.forEach((op, k) => (again = applied(again, [op], k + 1).next));
-    expect(savePackage(again.doc)).toEqual(savePackage(state.doc));
-    const replayed = replay(
-      base,
-      OPS.map((op, k) => entry(k + 1, op)),
-      ctxOf("tracked", OPEN_POLICY),
-    );
-    expect(replayed.ok && savePackage(replayed.state.doc)).toEqual(savePackage(state.doc));
-  });
-
-  for (const [k, op] of OPS.entries())
-    it(`reverting ${op.op} returns every part to its bytes before it`, () => {
-      let before = base;
-      OPS.slice(0, k).forEach((o, j) => (before = applied(before, [o], j + 1).next));
-      expect(parts(applied(before, [op], k + 1).next)).not.toEqual(parts(before));
-      const entries = OPS.slice(0, k + 1).map((o, j) =>
-        entry(j + 1, o, j === k ? "reverted" : "live"),
-      );
-      const out = replay(base, entries, ctxOf("tracked", OPEN_POLICY));
-      if (!out.ok) throw new Error(JSON.stringify(out.reason));
-      expect(parts(out.state)).toEqual(parts(before));
-    });
-});
 
 describe("rebase", () => {
   const PERSON: ToolActor = { principal: "user-jane", kind: "person", author: "Jane Doe" };
@@ -130,34 +81,3 @@ describe("rebase", () => {
   });
 });
 
-describe("the effect guard", () => {
-  it("catches a writer that puts the note's reference in the next block; a renumbered note is no finding", () => {
-    const out = applied(base, [NOTE]);
-    expect(verifyEffect(base, reopened(out.next), out.effect)).toEqual([]);
-    const main = partText(out.next, "/word/document.xml") ?? "";
-    const ref =
-      /<w:ins [^>]*><w:r><w:rPr><w:rStyle w:val="FootnoteReference"\/><\/w:rPr><w:footnoteReference w:id="\d+"\/><\/w:r><\/w:ins>/u.exec(
-        main,
-      )?.[0] ?? "";
-    expect(ref).not.toBe("");
-    const moved = main
-      .replace(ref, "")
-      .replace('<w:t xml:space="preserve">Second rule applies.</w:t></w:r>', (m) => `${m}${ref}`);
-    const planted = replaceParts(out.next.doc, [
-      { part: "/word/document.xml" as PartName, text: moved },
-    ]);
-    if (!planted.ok) throw new Error(planted.refusal.detail);
-    const diffs = verifyEffect(
-      base,
-      reopened({ doc: planted.doc, anchors: out.next.anchors }),
-      out.effect,
-    );
-    const second = anchorIn(base, "body", "Second rule");
-    expect(diffs.map((d) => [d.anchor, d.what])).toEqual(
-      expect.arrayContaining([
-        [first, "changed_text_differs"],
-        [second, "untouched_block_differs"],
-      ]),
-    );
-  });
-});

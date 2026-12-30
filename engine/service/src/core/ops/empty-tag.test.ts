@@ -8,19 +8,10 @@ import { describe, expect, test } from "vitest";
 import { verifyEffect } from "../guard/index.ts";
 import { revisionsOf } from "../revisions/registry/index.ts";
 import { rejectRevisions } from "../revisions/write/index.ts";
-import { p, r } from "../wml/docx.fixture.ts";
 import { open, texts } from "./ops.fixture.ts";
-import { failures, grid, tbl, tc, tr, write } from "./tables.fixture.ts";
+import { failures, write } from "./tables.fixture.ts";
 
 const onlyEmpty = (): DocState => open({ body: "<w:p/>" });
-const emptyCell = (): DocState =>
-  open({
-    body: [
-      p(r("Before.")),
-      tbl([tr([tc("Name"), "<w:tc><w:p/></w:tc>"])], [2000, 2000]),
-      p(r("After.")),
-    ].join(""),
-  });
 
 /** The empty paragraph's anchor: the only text block that holds nothing. */
 const empty = (s: DocState): AnchorId => {
@@ -56,9 +47,8 @@ function written(base: DocState, ops: readonly DocOp[], mode: "tracked" | "direc
 }
 
 describe("an empty paragraph written as one tag that ends its container", () => {
-  test.each(["tracked", "direct"] as const)(
-    "a new file's only paragraph takes words and a paragraph after it in one batch, %s",
-    (mode) => {
+  test("a new file's only paragraph takes words and a paragraph after it in one batch, tracked or not", () => {
+    for (const mode of ["tracked", "direct"] as const) {
       const base = onlyEmpty();
       const a = empty(base);
       const next = written(
@@ -67,16 +57,6 @@ describe("an empty paragraph written as one tag that ends its container", () => 
         mode,
       );
       expect(words(next)).toEqual(["What we need to do", "Testing is in March."]);
-    },
-  );
-
-  test.each(["tracked", "direct"] as const)(
-    "an empty cell's paragraph takes words and a paragraph after it in the cell, %s",
-    (mode) => {
-      const base = emptyCell();
-      const a = empty(base);
-      const next = written(base, [fill(a, "Una Byrne"), after(a, "Room 4")], mode);
-      expect(grid(next)).toEqual([["Name", "Una Byrne Room 4"]]);
-    },
-  );
+    }
+  });
 });

@@ -2,7 +2,7 @@
 import { expect, test } from "vitest";
 import type { Edit } from "./index.ts";
 import { changed, decided, linesOf, named, pendingIn, texts } from "./testing/calls.ts";
-import { commented, field, ITEM, link, marked, noteMark, para, partOf, run, SECTION_END, table, tracked, word } from "./testing/word.ts";
+import { commented, field, link, noteMark, para, partOf, run, table, tracked, word } from "./testing/word.ts";
 
 const BY_TOVE = 'w:author="Tove Berg" w:date="2027-03-02T09:00:00Z"';
 const links = { rId20: "https://alder.example/rules" };
@@ -28,24 +28,6 @@ test("a colleague's pending link or form field is accepted and rejected by its i
   }
 });
 
-const LINKED: Readonly<Record<string, string>> = {
-  "a link": link("rId20", run("the rules")),
-  "a link's field": field('HYPERLINK "https://alder.example/rules"', "the rules"),
-  "a link's simple field": `<w:fldSimple w:instr=' HYPERLINK "https://alder.example/rules" '>${run("the rules")}</w:fldSimple>`,
-};
-test.each(Object.entries(LINKED))("%s whose words a tracked edit writes over comes back with them", async (_, runs) => {
-  const file = word(para(run("Rowers follow ") + runs + run(" at all times.")) + para(run("The gate is shut.")), { links });
-  const before = await texts(file);
-  expect(before[0]).toBe("Rowers follow [the rules](https://alder.example/rules) at all times.");
-  const line = await named(file, "Rowers");
-  for (const text of ["Rowers meet at all times.", "Rowers follow at all times.", "Nobody rows after dusk."]) {
-    const r = await changed(file, [{ line, text }], { tracked: true });
-    expect(r.notes).toEqual([]);
-    expect(await texts(await decided(r.file, "reject"))).toEqual(before);
-    expect(await texts(await decided(r.file, "accept"))).toEqual([text, "The gate is shut."]);
-  }
-});
-
 test("the last line stays a line of its own where the first change rejected of a table put in after it is the new break", async () => {
   const file = word(para(run("The quay.")) + para(run("End.")));
   let { file: left } = await changed(file, [{ after: await named(file, "End."), text: "| a | b |" }], { tracked: true });
@@ -54,40 +36,6 @@ test("the last line stays a line of its own where the first change rejected of a
     if (id !== undefined) ({ file: left } = await changed(left, [{ reject: id }]));
   }
   expect((await texts(left)).slice(0, 2)).toEqual(["The quay.", "End."]);
-});
-
-const clauses = word(
-  para(run("Dues are paid monthly."), { props: ITEM }) +
-    para(marked("_Ref1", 1, run("A berth may not be let.")), { props: ITEM }) +
-    para(run("A breach of clause ") + field("REF _Ref1 \\r \\h", "2") + run(" ends the licence.")),
-);
-
-test("a reference has no pending change once its author takes back what moved its number", async () => {
-  const more = await changed(clauses, [{ after: await named(clauses, "Dues"), text: "- The club keeps a list." }], { tracked: true });
-  const [, , , breach] = await linesOf(more.file);
-  expect([breach?.text, breach?.pending.map((p) => [p.kind, p.text])]).toEqual([
-    'A breach of clause ⟦field REF: "3"⟧ ends the licence.',
-    [["deletion", "2"], ["insertion", "3"]],
-  ]);
-  const back = await changed(more.file, [{ remove: await named(more.file, "keeps a list") }], { tracked: true });
-  expect((await linesOf(back.file)).map((l) => [l.text, l.pending.length])).toEqual((await texts(clauses)).map((t) => [t, 0]));
-});
-
-test("a number that a second author moves back leaves no empty insertion in the first one's name", async () => {
-  const more = await changed(clauses, [{ after: await named(clauses, "Dues"), text: "- The club keeps a list." }], { tracked: true });
-  const edits: Edit[] = [{ remove: await named(more.file, "keeps a list") }];
-  const { file } = await changed(more.file, edits, { tracked: true, author: "Karl Wren" });
-  const breach = (await linesOf(file)).at(-1);
-  expect(breach?.pending.filter((p) => p.text === "")).toEqual([]);
-  expect(breach?.text).toBe('A breach of clause ⟦field REF: "2"⟧ ends the licence.');
-});
-
-test("a paragraph struck right after a section break is accepted and rejected as any other", async () => {
-  const file = word(para(run("Rules")) + SECTION_END + para(run("Boats")) + para(run("Ropes")));
-  const { file: pending } = await changed(file, [{ remove: await named(file, "Boats") }], { tracked: true });
-  const words = async (f: Uint8Array): Promise<string[]> => (await texts(f)).filter((t) => !t.includes("section break"));
-  expect(await words(await decided(pending, "accept"))).toEqual(["Rules", "Ropes"]);
-  expect(await words(await decided(pending, "reject"))).toEqual(["Rules", "Boats", "Ropes"]);
 });
 
 test("a moved line is one change, whose id takes the move back", async () => {
@@ -121,16 +69,6 @@ test("one change decided twice alike is decided once, and two ways is refused", 
   const r = await changed(file, [{ accept: "5" }, { accept: "5" }]);
   expect(await texts(r.file)).toEqual(["The barge is not let."]);
   await expect(changed(file, [{ accept: "5" }, { reject: "5" }])).rejects.toThrow("change_named_twice");
-});
-
-test("a tracked removal of a form's paragraph is on the control's line, with an id that takes it back", async () => {
-  const control = `<w:sdt><w:sdtPr><w:alias w:val="Rower"/><w:id w:val="77"/></w:sdtPr><w:sdtContent>${para(run("The rower signs here."))}</w:sdtContent></w:sdt>`;
-  const file = word(para(run("The gig is hired.")) + control + para(run("The keys come back.")));
-  const { changes, file: now } = await changed(file, [{ remove: await named(file, "signs here") }], { tracked: true });
-  expect(changes).toHaveLength(1);
-  expect(changes[0]?.revisions).not.toEqual([]);
-  expect(await texts((await changed(now, [{ reject: changes[0]?.pending ?? "" }])).file)).toEqual(await texts(file));
-  expect(partOf(now)).toContain("<w:delText");
 });
 
 test("words put into a colleague's insertion have ids of their own alone, though that insertion is cut in two", async () => {

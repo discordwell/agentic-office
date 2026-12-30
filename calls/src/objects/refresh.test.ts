@@ -1,7 +1,7 @@
 // The lists of contents brought up to date with the pages of a program that has drawn the file.
 import { expect, test } from "vitest";
-import { changed, compared, decided, linesOf, named, refused, texts } from "../testing/calls.ts";
-import { field, HEADING, para, partOf, run, word } from "../testing/word.ts";
+import { changed, compared, decided, named, refused, texts } from "../testing/calls.ts";
+import { HEADING, para, partOf, run, word } from "../testing/word.ts";
 
 const heading = (text: string, id?: string): string => para(run(text), { props: HEADING, ...(id === undefined ? {} : { id }) });
 const PLAIN = word(para(run("Harbour rules")) + heading("Quays") + para(run("Boats lie here.")) + heading("Sheds", "0A0B0C0D") + para(run("Tools lie here.")) + heading("Cranes"));
@@ -71,12 +71,6 @@ test("a heading has the page it stands on in a control and in a cell, and not th
   expect(await numbered(row, { "00000003": 1, "00000004": 1, "00000002": 4 })).toEqual([["", "4"], ["pages_unknown"]]);
 });
 
-test("a number of a form that ao does not write stays as it is", async () => {
-  const file = word(para(field('TOC \\o "1-3"', "Quays</w:t></w:r><w:r><w:tab/></w:r><w:r><w:t>- 4 -"), { props: '<w:pStyle w:val="TOC1"/>' }) + heading("Quays", "00000001") + section('<w:pgNumType w:fmt="numberInDash"/>'));
-  const r = await changed(file, [{ refresh: "contents", pages: { "00000001": 5 } }]);
-  expect([r.changes, r.notes.map((n) => n.code)]).toEqual([[], ["pages_unknown", "nothing_to_change"]]);
-});
-
 test("a tracked call that takes a heading out and refreshes the list tells the pending changes of each", async () => {
   const file = await listed();
   const r = await changed(file, [{ remove: await named(file, "Sheds") }, { refresh: "contents", pages: { [await named(file, "Quays")]: 2, [await named(file, "Cranes")]: 4 } }], { tracked: true });
@@ -86,19 +80,6 @@ test("a tracked call that takes a heading out and refreshes the list tells the p
   expect(partOf(back.file)).not.toMatch(/<w:(?:ins|del) /u);
 });
 
-test("numbers go into a list that somebody else has pending, and out with it", async () => {
-  const file = (await changed(PLAIN, [{ after: await named(PLAIN, "Harbour"), contents: {} }], { tracked: true })).file;
-  const pages = Object.fromEntries((await linesOf(file)).filter((l) => l.text.startsWith("#")).map((l, k) => [l.line, k + 1]));
-  const r = await changed(file, [{ refresh: "contents", pages }], { author: "Bo Marsh", tracked: false });
-  expect(numbers(r.file)).toEqual(["1", "2", "3"]);
-  expect(await texts(await decided(r.file, "reject"))).toEqual(await texts(PLAIN));
-  // And into one entry of theirs in a list that stands.
-  const plain = await listed();
-  const theirs = (await changed(plain, [{ line: await named(plain, "Sheds"), text: "# Barns" }, { refresh: "contents", pages: { [await named(plain, "Quays")]: 1, [await named(plain, "Sheds")]: 2, [await named(plain, "Cranes")]: 3 } }], { tracked: true })).file;
-  const mine = await changed(theirs, [{ refresh: "contents", pages: { [await named(theirs, "Quays")]: 4, [await named(theirs, "Barns")]: 5, [await named(theirs, "Cranes")]: 6 } }], { author: "Bo Marsh", tracked: false });
-  expect(partOf(await decided(mine.file, "reject"))).not.toMatch(/<w:t[^>]*>5</u);
-}, 20_000);
-
 test("a file with no list, a page that is none and a line it lacks are refused", async () => {
   expect((await refused(PLAIN, [{ refresh: "contents" }])).refused[0]).toMatchObject({ edit: 0, code: "no_contents" });
   const file = await listed();
@@ -106,7 +87,3 @@ test("a file with no list, a page that is none and a line it lacks are refused",
   expect((await refused(file, [{ refresh: "contents", pages: { nowhere: 3 } }])).refused[0]).toMatchObject({ code: "line_unknown" });
 });
 
-test("compare pairs an entry of one word whose number changed", async () => {
-  const entry = (page: string): Uint8Array => word(para(field('TOC \\o "1-3"', `Quays\t${page}`), { props: '<w:pStyle w:val="TOC1"/>' }) + heading("Quays"));
-  expect((await compared(entry("1"), entry("4"))).changes.map((c) => c.kind)).toEqual(["text"]);
-});

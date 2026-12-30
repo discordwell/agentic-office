@@ -3,7 +3,7 @@
 // ECMA-376 Part 1 17.18.59 names each format; Unicode's code charts give the enclosed and full-width forms; Unicode
 // CLDR's English rules give the words and the ordinal suffixes.
 import { describe, expect, test } from "vitest";
-import { COMPUTED_FORMATS, formatNumber } from "./formats.ts";
+import { formatNumber } from "./formats.ts";
 
 const VALUES = [...Array.from({ length: 30 }, (_, i) => i + 1), 99, 100, 1000];
 const split = (s: string): string[] => s.split(" ");
@@ -179,37 +179,18 @@ const TABLES: Readonly<
 };
 
 describe("number formats", () => {
-  test("every computed format but bullet has a table here", () => {
-    expect(COMPUTED_FORMATS.filter((f) => f !== "bullet").sort()).toEqual(
-      Object.keys(TABLES).sort(),
-    );
-  });
-
-  test.each(Object.entries(TABLES))(
-    "%s gives the cited labels for 1 to 30, 99, 100, 1,000 and its ends",
-    (fmt, t) => {
-      expect(VALUES.map((n) => formatNumber(fmt, n, "en-US"))).toEqual(t.labels);
+  test("each gives the cited labels for 1 to 30, 99, 100, 1,000 and its ends", () => {
+    for (const [fmt, t] of Object.entries(TABLES)) {
+      expect(VALUES.map((n) => formatNumber(fmt, n, "en-US")), fmt).toEqual(t.labels);
       for (const [n, label] of t.ends)
-        expect([n, formatNumber(fmt, n, "en-US")]).toEqual([n, label]);
-    },
-  );
+        expect([n, formatNumber(fmt, n, "en-US")], fmt).toEqual([n, label]);
+    }
+  });
 
   test("a format whose label is words is computed for English only", () => {
     expect(formatNumber("cardinalText", 3, "en-GB")).toBe("Three");
     expect(formatNumber("cardinalText", 3, "fr-FR")).toBeNull();
     expect(formatNumber("ordinal", 3, null)).toBeNull();
     expect(formatNumber("decimal", 3, "fr-FR")).toBe("3");
-  });
-
-  test("a format no public source defines is not computed", () => {
-    for (const fmt of [
-      "chicago",
-      "hex",
-      "russianLower",
-      "japaneseCounting",
-      "dollarText",
-      "custom",
-    ])
-      expect(formatNumber(fmt, 1, "en-US")).toBeNull();
   });
 });

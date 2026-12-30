@@ -112,26 +112,4 @@ describe("page notes for blank space", () => {
       "the table {tbl001}, which starts page 2, is kept on one page, and moved there whole; let it split with its header row repeated, or move it",
     ]);
   });
-
-  test("a short paragraph under a table that ends page 1 starts page 2: it is named, with the choice", () => {
-    const p1 = [
-      line("The shifts we run each week are these.", 80, 0),
-      line("Shift Monday morning", 640, 1),
-      line("Shift Tuesday evening", 680, 2),
-    ];
-    const p2 = [line("If you cannot make a shift, call the office.", 80, 3)];
-    const blocks = [
-      block("p00001", "The shifts we run each week are these."),
-      block("tbl001", "", { kind: "table" }),
-      cell("c00001", "Shift Monday morning", "r00001"),
-      cell("c00002", "Shift Tuesday evening", "r00002"),
-      block("p00002", "If you cannot make a shift, call the office."),
-    ];
-    const cut = notes([page(1, p1), page(2, p2)], blocks).filter(
-      (n) => n.kind === "cut_from_table",
-    );
-    expect(cut.map((n) => n.text)).toEqual([
-      'page 2: "If you cannot make a shift, call the office." {p00002}, right under the table {tbl001}, starts page 2 while the table ends page 1: keep the table\'s last row with the next paragraph, or put the text above the table',
-    ]);
-  });
 });

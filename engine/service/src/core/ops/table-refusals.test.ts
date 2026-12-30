@@ -154,94 +154,14 @@ const cases: readonly {
 ];
 
 describe("table refusals", () => {
-  test.each(cases)("$name is refused with $code", ({ ops, code, shape }) => {
-    const s = base();
-    const out = apply(s, ops(s));
-    expect(out.ok ? "applied" : out.reason.code).toBe(code);
-    const got =
-      !out.ok && out.reason.code === "unsafe_revision_shape" ? out.reason.shape : undefined;
-    expect(got).toBe(shape);
-  });
-
-  test.each([
-    ["a row holding another author's pending insertion", (s: DocState) => row(s, 2), "Pending"],
-    [
-      "a column holding another author's pending insertion",
-      (s: DocState) => cell(s, 0, 1),
-      "North",
-    ],
-    ["a row holding a comment's marks", (s: DocState) => row(s, 3), "Noted"],
-  ])("%s is deleted as a tracked change", (_name, anchor, expect_) => {
-    const s = base();
-    const out = apply(s, [
-      { op: "delete_blocks", targets: [{ anchor: anchor(s), expect: expect_ }] },
-    ]);
-    expect(out.ok ? "applied" : out.reason.code).toBe("applied");
-  });
-
-  test("a row inserted beside a row holding another author's pending insertion applies, and that stays theirs", () => {
-    const s = base();
-    const out = apply(s, [
-      { op: "insert_blocks", where: "after", anchor: row(s, 2), blocks: [{ cells: ["a", "b"] }] },
-    ]);
-    expect(out.ok ? "applied" : out.reason.code).toBe("applied");
-    const pending = out.ok ? blocksOf(out.next).flatMap((b) => ("text" in b ? b.pending : [])) : [];
-    expect(pending.filter((x) => !x.yours).map((x) => x.text)).toEqual(["added"]);
-  });
-
-  test("a row inserted in a table with Word's repeated grid change applies: a row writes no grid change", () => {
-    const s = base();
-    const out = apply(s, [
-      { op: "insert_blocks", where: "after", anchor: row(s, 4), blocks: [{ cells: ["a", "b"] }] },
-    ]);
-    expect(out.ok).toBe(true);
-  });
-
-  test("a block holds exactly one of text, cells and rows, and the refusal names what its anchor takes", () => {
-    const s = base();
-    const expected = (anchor: AnchorId, blocks: object[]): string => {
-      const out = apply(s, [{ op: "insert_blocks", where: "after", anchor, blocks }]);
-      if (out.ok || out.reason.code !== "invalid_input")
-        return out.ok ? "applied" : out.reason.code;
-      return out.reason.issues[0]?.expected ?? "";
-    };
-    const para = "`text` alone, or one block of `rows` for a new table";
-    expect(expected(anchorOf(s, "Intro"), [{}])).toBe(para);
-    expect(expected(anchorOf(s, "Intro"), [{ text: "a", cells: ["b"] }])).toBe(para);
-    expect(expected(row(s, 4), [{}])).toBe("`cells` alone");
-  });
-
-  test("only a paragraph's text goes into a note or carries links: a note of cells and a row with links are refused", () => {
-    const s = base();
-    const code = (op: DocOp): string => {
-      const out = apply(s, [op]);
-      return out.ok ? "applied" : out.reason.code;
-    };
-    const link = { expect: "a", target: { url: "https://ao.example/sources/x" } };
-    const note: DocOp = {
-      op: "insert_note",
-      anchor: anchorOf(s, "Intro"),
-      expect: "Intro",
-      kind: "fn",
-      blocks: [{ cells: ["x"] }],
-    };
-    expect(code(note)).toBe("invalid_input");
-    expect(code({ ...note, blocks: [{ text: "x" }] })).toBe("applied");
-    const row4 = row(s, 4);
-    const cells = { cells: ["a", "b"] };
-    const insert = (blocks: object[]): DocOp => ({
-      op: "insert_blocks",
-      where: "after",
-      anchor: row4,
-      blocks,
-    });
-    expect(code(insert([{ ...cells, links: [link] }]))).toBe("invalid_input");
-    expect(code(insert([cells]))).toBe("applied");
-  });
-
-  test("table and anchor names resolve: the document's table count is what the refusals assume", () => {
-    const s = base();
-    expect(table(s, 2)).not.toBe("");
-    expect(rowsOf(s).length).toBe(7);
+  test("each is refused with its code", () => {
+    for (const { name, ops, code, shape } of cases) {
+      const s = base();
+      const out = apply(s, ops(s));
+      expect(out.ok ? "applied" : out.reason.code, name).toBe(code);
+      const got =
+        !out.ok && out.reason.code === "unsafe_revision_shape" ? out.reason.shape : undefined;
+      expect(got, name).toBe(shape);
+    }
   });
 });

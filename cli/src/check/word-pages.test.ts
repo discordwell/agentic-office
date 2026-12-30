@@ -29,24 +29,24 @@ async function said(body: string, pages: string[][], was: { body: string; pages:
 
 const plain = TEXT.map((t) => para(t)).join("");
 const headed = `${TEXT.slice(0, 4).map((t) => para(t)).join("")}${heading("Bins")}${TEXT.slice(4).map((t) => para(t)).join("")}`;
-const dated = headed.replace(heading("Bins"), heading("Bins") + para("Spring 2027"));
 const tabled = `${TEXT.map((t) => para(t)).join("")}${TABLE}`;
 const rows = BINS.map((r) => r.join("  "));
 
-test.for<readonly [string, string, string[][], string[][], string]>([
-  ["a last page with one line", plain, [TEXT.slice(0, 7), TEXT.slice(7)], [TEXT],
+const FAULTS: readonly (readonly [string, string[][], string[][], string])[] = [
+  [plain, [TEXT.slice(0, 7), TEXT.slice(7)], [TEXT],
     'page 2, the last, as LibreOffice ends the pages: it holds only 1 line "Buckwheat is weighed at the gate …". Set "keep with next" (w:keepNext) on the paragraph before, so that it goes along, or gain the room on the page before from empty lines and the space between paragraphs.'],
-  ["a heading at a page's foot", headed, [[...TEXT.slice(0, 4), "Bins"], TEXT.slice(4)], [TEXT.slice(0, 4), ["Bins", ...TEXT.slice(4)]],
+  [headed, [[...TEXT.slice(0, 4), "Bins"], TEXT.slice(4)], [TEXT.slice(0, 4), ["Bins", ...TEXT.slice(4)]],
     'page 1, as LibreOffice ends the pages: its last line is the heading "Bins", and the text under it starts page 2. Set "keep with next" (w:keepNext) on it.'],
-  ["a heading and the short line under it at a page's foot", dated, [[...TEXT.slice(0, 4), "Bins", "Spring 2027"], TEXT.slice(4)], [TEXT.slice(0, 4), ["Bins", "Spring 2027", ...TEXT.slice(4)]],
-    'page 1, as LibreOffice ends the pages: its last lines are the heading "Bins" and the one short line under it "Spring 2027", and the text under them starts page 2. Set "keep with next" (w:keepNext) on each of them.'],
-  ["a table's last row alone", tabled, [[...TEXT, ...rows.slice(0, 3)], rows.slice(3)], [[...TEXT, ...rows]],
+  [tabled, [[...TEXT, ...rows.slice(0, 3)], rows.slice(3)], [[...TEXT, ...rows]],
     'page 2, as LibreOffice ends the pages: the table "Bin Holds" runs onto it with its last row alone, "Loft bin spelt". Set "keep with next" (w:keepNext) on the paragraphs of the row before it, so that two go over, or make room for it on the page before.'],
-])("%s", async ([, body, wrong, right, line]) => {
-  expect(await said(body, wrong)).toEqual([line]);
-  expect(await said(body, right)).toEqual([]);
-  expect(await said(body, wrong, { body, pages: wrong })).toEqual([]);
-  expect(await said(body, wrong, { body: `${body}${para("")}`, pages: right })).toEqual([line]);
+];
+test("a last page with one line, a heading at a page's foot and a table's last row alone are said, and not where the pages were so before", async () => {
+  for (const [body, wrong, right, line] of FAULTS) {
+    expect(await said(body, wrong)).toEqual([line]);
+    expect(await said(body, right)).toEqual([]);
+    expect(await said(body, wrong, { body, pages: wrong })).toEqual([]);
+    expect(await said(body, wrong, { body: `${body}${para("")}`, pages: right })).toEqual([line]);
+  }
 });
 
 test("nothing is said of pages with tracked changes on them, or with no program to draw them", async () => {

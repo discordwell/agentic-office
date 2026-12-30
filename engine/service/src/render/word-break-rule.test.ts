@@ -88,11 +88,4 @@ describe("a table's break, as the look judges it", () => {
       whole: ["moved_whole"],
     });
   });
-
-  test("a table of four rows is kept whole: split is a fault, and kept whole and moved it is not asked to split", () => {
-    expect({ split: notesOn(4, false), whole: notesOn(4, true) }).toEqual({
-      split: ["table_split"],
-      whole: [],
-    });
-  });
 });

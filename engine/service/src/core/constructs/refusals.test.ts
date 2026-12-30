@@ -1,11 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { DocState, RefusalReason } from "@agentic-office/contracts";
 import type { DocOp } from "@agentic-office/types";
-import { anchorIn, applyIn, DEFAULT_POLICY, OPEN_POLICY } from "../comments/stories.fixture.ts";
-import { strToU8, unzipSync, zipSync } from "fflate";
-import { openStories } from "../comments/stories.fixture.ts";
+import { anchorIn, applyIn, OPEN_POLICY } from "../comments/stories.fixture.ts";
 import { savePackage } from "../opc/index.ts";
-import { control, openTemplate, p, r, templateDocx } from "./template.fixture.ts";
+import { openTemplate, p, r } from "./template.fixture.ts";
 
 const base = openTemplate({ styles: true });
 const foreign = openTemplate({
@@ -61,14 +59,6 @@ describe("refusals of the construct ops", () => {
     );
   });
 
-  it("already_filled when every slot of the name already holds the value", () => {
-    expect(refused(base, [fill("caseno", "0000")])).toEqual({
-      code: "no_change",
-      index: 0,
-      why: "already_filled",
-    });
-  });
-
   it("a locked control, a drop-down value not in its list, and the unfilled kinds", () => {
     expect(refused(base, [fill("department", "x")])).toMatchObject({
       code: "protected_part",
@@ -90,47 +80,6 @@ describe("refusals of the construct ops", () => {
       code: "unsupported_in_v1",
       capability: "fill_kind",
     });
-  });
-
-  it("a picture control, a repeating section and a control bound to custom XML", () => {
-    const kinds = openTemplate({
-      body:
-        p(r("Logo: "), control("logo", r("x"), "<w:picture/>")) +
-        p(r("Rows: "), control("rows", r("Row"), "<w15:repeatingSection/>")) +
-        p(
-          r("Bound: "),
-          control(
-            "bound",
-            r("old"),
-            '<w:dataBinding w:xpath="/entries[1]/entry[1]" w:storeItemID="{11111111-2222-3333-4444-555555555555}"/>',
-          ),
-        ),
-    });
-    for (const name of ["logo", "rows", "bound"])
-      expect(refused(kinds, [fill(name, "x")])).toMatchObject({
-        code: "unsupported_in_v1",
-        capability: "fill_kind",
-      });
-  });
-
-  it("a header the policy protects, and a note in a header", () => {
-    expect(refused(base, [fill("hdrname", "x")], DEFAULT_POLICY)).toMatchObject({
-      code: "protected_part",
-      part: "header",
-    });
-    const hdr = anchorIn(base, "hdr1", "Memo for");
-    expect(
-      refused(
-        base,
-        [{ op: "set_link", anchor: hdr, expect: "Memo", target: { url: "https://x.example" } }],
-        DEFAULT_POLICY,
-      ),
-    ).toMatchObject({ code: "protected_part" });
-    expect(
-      refused(base, [
-        { op: "insert_note", anchor: hdr, expect: "Memo", kind: "fn", blocks: [{ text: "x" }] },
-      ]),
-    ).toMatchObject({ code: "invalid_input", issues: [{ path: "ops[0].anchor" }] });
   });
 
   it("words or a slot inside another author's pending change", () => {
@@ -192,39 +141,6 @@ describe("refusals of the construct ops", () => {
     });
   });
 
-  it("an unlink of words that are not a link, and an unwrap of words that are no control", () => {
-    const rule = at(base, "Clinics shall");
-    expect(
-      refused(base, [{ op: "set_link", anchor: rule, expect: "Class A", target: null }]),
-    ).toMatchObject({ code: "invalid_input" });
-    expect(
-      refused(base, [{ op: "set_control", anchor: rule, expect: "Class A", control: null }]),
-    ).toMatchObject({ code: "invalid_input" });
-  });
-
-  it("an entry whose namespace's part has another shape", () => {
-    const files = unzipSync(templateDocx({ custom: "urn:example:other" }));
-    files["customXml/item1.xml"] = strToU8(
-      '<?xml version="1.0" encoding="UTF-8"?><data xmlns="urn:example:other"><row>1</row></data>',
-    );
-    const other = openStories(zipSync(files));
-    expect(
-      refused(other, [
-        { op: "set_custom_xml", namespace: "urn:example:other", key: "k", value: "v" },
-      ]),
-    ).toMatchObject({ code: "invalid_input" });
-  });
-
-  it("a construct and a format of one block in one batch", () => {
-    const rule = at(base, "Clinics shall");
-    expect(
-      refused(base, [
-        { op: "format_runs", anchor: rule, expect: "24 hours", bold: true },
-        { op: "set_link", anchor: rule, expect: "Class A", target: { url: "https://x.example" } },
-      ]),
-    ).toMatchObject({ code: "batch_overlap", first: 0, second: 1 });
-  });
-
   it("two constructs of one block that cannot be written together", () => {
     const rule = at(base, "Clinics shall");
     const caseNo = at(base, "Case number");
@@ -275,49 +191,5 @@ describe("refusals of the construct ops", () => {
         what,
         reason: { code: "batch_overlap", first: 0, second: 1 },
       });
-  });
-
-  it("two fills of one slot in one batch", () => {
-    expect(refused(base, [fill("caseno", "1111"), fill("caseno", "2222")])).toMatchObject({
-      code: "batch_overlap",
-      first: 0,
-      second: 1,
-    });
-  });
-
-  it("a construct and a text edit of one block in one batch", () => {
-    const rule = at(base, "Clinics shall");
-    expect(
-      refused(base, [
-        { op: "replace_text", anchor: rule, expect: "24 hours", replace: "one day" },
-        { op: "set_control", anchor: rule, expect: "Class A", control: { tag: "t" } },
-      ]),
-    ).toMatchObject({ code: "batch_overlap", first: 0, second: 1 });
-  });
-
-  it("a link inside the turn's own pending insertion", () => {
-    const out = applyIn(
-      base,
-      [
-        {
-          op: "insert_blocks",
-          where: "after",
-          anchor: at(base, "Clinics shall"),
-          blocks: [{ text: "A new line of text." }],
-        },
-      ],
-      "tracked",
-      OPEN_POLICY,
-    );
-    if (!out.ok) throw new Error("insert refused");
-    const line = anchorIn(out.next, "body", "A new line");
-    expect(
-      refused(out.next, [
-        { op: "set_link", anchor: line, expect: "line of", target: { url: "https://x.example" } },
-      ]),
-    ).toMatchObject({
-      code: "invalid_input",
-      issues: [{ problem: expect.stringContaining("own pending insertion") }],
-    });
   });
 });

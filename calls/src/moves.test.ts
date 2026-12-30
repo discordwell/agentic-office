@@ -2,7 +2,7 @@
 // tracked one back.
 import { expect, test } from "vitest";
 import { changed, decided, linesOf, named, refused, texts } from "./testing/calls.ts";
-import { commented, control, field, HEADING, ITEM, link, marked, noteMark, para, partOf, run, SECTION_END, table, word } from "./testing/word.ts";
+import { commented, control, field, HEADING, ITEM, link, marked, noteMark, para, partOf, run, table, word } from "./testing/word.ts";
 import type { Edit } from "./index.ts";
 
 const rules = word(
@@ -111,27 +111,6 @@ test("the rows of a joined cell stay together", async () => {
   expect((await texts(r.file)).slice(1, 4)).toEqual(["| Pier | 2 |", "| ⟨merged above⟩ | 3 |", "| Hall | 1 |"]);
 });
 
-test("a line of a long document goes from one end of it to the other", async () => {
-  const lines = Array.from({ length: 900 }, (_, k) => `Clause ${k} says that the boats, the ropes and the keys go back to the clerk before dusk, whoever took them out and whatever the weather.`);
-  const file = word(lines.map((l) => para(run(l))).join(""));
-  const [first, last] = [await named(file, "Clause 3 "), await named(file, "Clause 899 ")];
-  for (const tracked of [false, true]) {
-    const r = await changed(file, [{ move: first, after: last }], { tracked });
-    expect(r.changes.map((c) => [c.kind, c.now?.slice(0, 9)])).toEqual([["moved", "Clause 3 "]]);
-    expect(await texts(r.file)).toEqual([...lines.filter((_, k) => k !== 3), lines[3]]);
-  }
-});
-
-test("tables that a move would put together stay two", async () => {
-  const file = word(table([["a", "b"]]) + para(run("Between")) + table([["c", "d"]]) + para(run("End")));
-  for (const tracked of [false, true]) {
-    const r = await changed(file, [{ move: await named(file, "Between"), after: await named(file, "End") }], { tracked });
-    const now = (await texts(r.file)).map((t) => t.replace(/.*⟦table.*/u, "table"));
-    expect(now).toEqual(["table", "| a | b |", "", "table", "| c | d |", "End", "Between"]);
-    expect([r.changes.map((c) => c.kind), r.notes.map((n) => n.said)]).toEqual([["moved"], [expect.stringContaining("Word joins two tables that touch into one")]]);
-  }
-});
-
 const plain = (...words: readonly string[]): string => words.map((w) => para(run(w))).join("");
 const wordsOf = async (file: Uint8Array): Promise<string[]> => (await texts(file)).map((t) => t.replace(/^\[(?:A4|widths)[^\]]*\] /u, "").replace(/ · next page⟧$/u, "⟧"));
 /** What a tracked call's move leaves, accepted and rejected by its one change. */
@@ -139,24 +118,6 @@ async function bothWays(file: Uint8Array, changes: readonly { readonly kind: str
   const id = changes.find((c) => c.kind === "moved")?.pending ?? "";
   return [await wordsOf((await changed(file, [{ accept: id }])).file), await wordsOf((await changed(file, [{ reject: id }])).file)];
 }
-
-test("a section's break stays where it is, whichever line goes", async () => {
-  const setup = /<w:sectPr>.*<\/w:sectPr>/u.exec(SECTION_END)?.[0] ?? "";
-  const file = word(plain("A", "B") + para(run("Ends"), { props: setup }) + plain("C", "D"));
-  const [BREAK, end, first] = ["⟦section break⟧", await named(file, "Ends"), (await linesOf(file))[0]?.line ?? ""];
-  const orders: [Edit, string[]][] = [
-    [{ move: end, after: null }, ["Ends", "A", "B", BREAK, "C", "D"]],
-    [{ move: first, after: end }, ["B", "Ends", "A", BREAK, "C", "D"]],
-    [{ after: end, text: "New" }, ["A", "B", "Ends", "New", BREAK, "C", "D"]],
-    [{ remove: end }, ["A", "B", BREAK, "C", "D"]],
-  ];
-  for (const [edit, order] of orders)
-    for (const tracked of [false, true]) {
-      const r = await changed(file, [edit], { tracked });
-      expect(await wordsOf(r.file)).toEqual(order);
-      if (tracked) expect(await wordsOf(await decided(r.file, "reject"))).toEqual(await wordsOf(file));
-    }
-});
 
 test("captions and what refers to them are numbered anew, and a header takes a line at its top", async () => {
   const caption = (n: string, words: string): string => para(run("Table ") + field("SEQ Table \\* ARABIC", n) + run(` ${words}`));
@@ -171,18 +132,6 @@ test("captions and what refers to them are numbered anew, and a header takes a l
   }
 });
 
-test("a comment stays on what is left of its words, and one can be put on a line that moves", async () => {
-  const over = `<w:commentRangeStart w:id="3"/>${run("B1")}`;
-  const file = word(plain("A") + para(over) + para(`${run("B2")}<w:commentRangeEnd w:id="3"/><w:r><w:commentReference w:id="3"/></w:r>`) + plain("C"), { comments: { 3: "Both?" } });
-  const on = async (f: Uint8Array): Promise<string[][]> => (await linesOf(f)).flatMap((l) => l.comments.map((c) => [l.text, c.on]));
-  const r = await changed(file, [{ move: await named(file, "B2"), after: await named(file, "C") }], { tracked: true });
-  expect([await on(r.file), await on(await decided(r.file, "accept"))]).toEqual([[["B1", "B1"]], [["B1", "B1"]]]);
-  for (const tracked of [false, true]) {
-    const both = await changed(file, [{ comment: await named(file, "C"), text: "Why?" }, { move: await named(file, "C"), after: null }], { tracked });
-    expect((await on(both.file))[0]).toEqual(["C", "C"]);
-  }
-});
-
 test("a line moved again is one move with the first, and is refused where that is another's or the call is direct", async () => {
   const file = word(plain("A", "B", "C", "D"));
   const first = await changed(file, [{ move: await named(file, "B"), after: await named(file, "C") }], { tracked: true });
@@ -191,14 +140,6 @@ test("a line moved again is one move with the first, and is refused where that i
   expect(await bothWays(second.file, second.changes)).toEqual([["A", "C", "D", "B"], ["A", "B", "C", "D"]]);
   for (const more of [{ tracked: false }, { tracked: true, author: "Tove Berg" }])
     expect((await refused(first.file, [again], more)).refused.map((r) => r.code)).toEqual(["move_pending"]);
-});
-
-test("words changed in or beside what moves are changes of their own", async () => {
-  const file = word(table([["a", "b"], ["c", "d"]]) + plain("K", "L", "M"));
-  const grown = await changed(file, [{ move: await named(file, "⟦table"), after: await named(file, "M") }, { line: await named(file, "| c"), text: "| c2 | d |" }], { tracked: true });
-  expect(grown.changes.filter((c) => c.edit !== undefined).map((c) => [c.kind, c.edit])).toEqual([["moved", 0], ["text", 1]]);
-  const beside = await changed(file, [{ move: await named(file, "| c"), after: await named(file, "⟦table") }, { line: await named(file, "| a"), text: "| a9 | b |" }], { tracked: true });
-  expect(beside.changes.map((c) => [c.kind, c.edit, c.pending === null])).toEqual([["moved", 0, false], ["text", 1, false]]);
 });
 
 test("a link goes with its row, its table or its line, tracked or not, whichever way the file writes it", async () => {

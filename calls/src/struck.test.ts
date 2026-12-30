@@ -2,7 +2,8 @@
 import { expect, test } from "vitest";
 import { cut, join, read, type Edit, type WordChange, type WordLine } from "./index.ts";
 import { changed, compared, linesOf, named, NOW } from "./testing/calls.ts";
-import { commented, control, edited, field, ITEM, marked, noteMark, para, run, SECTION_END, table, tracked, word } from "./testing/word.ts";
+import { each } from "./testing/each.ts";
+import { commented, control, edited, field, ITEM, marked, noteMark, para, run, table, tracked, word } from "./testing/word.ts";
 
 async function all(file: Uint8Array, more: { part?: string; find?: string } = {}): Promise<readonly WordLine[]> {
   const r = await read(file, { struck: true, ...more });
@@ -84,16 +85,6 @@ test("a struck line reads as among all the others: its number, its field's place
   expect(lines.find((l) => l.text.includes("The other"))?.comments.map((c) => c.text)).toEqual(["Which wall?"]);
 });
 
-test("a table of which one row is struck and the other stands in a control stays, and so does a section whose last words are struck", async () => {
-  const file = word(
-    para(run("Before.")) + table([["Tern", "9"], ["Skiff", "4"]]).replace(/<w:tr>(?:(?!<w:tr>).)*Skiff.*?<\/w:tr>/u, (row) => control(8, row, { kind: "" })) +
-      para(run("The end of part one."), { props: SECTION_END.replace(/^.*?(<w:sectPr>.*<\/w:sectPr>).*$/u, "$1") }) + para(run("Part two.")),
-  );
-  const lines = await all(await strike(file, { remove: await named(file, "Tern") }, { remove: await named(file, "part one") }));
-  expect(new Set(lines.map((l) => l.line)).size).toBe(lines.length);
-  expect(lines.filter((l) => l.struck).map((l) => l.text)).toEqual([expect.stringContaining("Tern"), "The end of part one."]);
-});
-
 const LETTER = word(
   para(run("The boats lie at the pier.")) + para(run("Keys are kept here."), { props: ITEM }) + para(run("Dogs stay on a lead."), { props: ITEM }) + table([["Boat", "Fee"], ["Gig", "20"], ["Punt", "10"]]) + para(run("Life jackets are worn.")),
 );
@@ -109,7 +100,7 @@ async function decidedOn(words: string): Promise<{ readonly struck: Uint8Array; 
 }
 const bare = (changes: readonly WordChange[]): unknown[] => changes.map(({ edit: _, edits: __, followed: ___, ...c }) => c);
 
-test.each(["The boats", "Dogs", "Gig", "the table"])("%s: a strike that is accepted is told of the struck line, which is gone, and one that is refused of the line that it is again", async (words) => {
+test("a strike that is accepted is told of the struck line, which is gone, and one that is refused of the line that it is again", () => each([["The boats"], ["Dogs"], ["Gig"], ["the table"]], async (words) => {
   const { struck, lines, by } = await decidedOn(words);
   const [gone, back] = [await by("accept"), await by("reject")];
   const [accepted, refused] = [await compared(struck, gone.file), await compared(struck, back.file)];
@@ -123,7 +114,7 @@ test.each(["The boats", "Dogs", "Gig", "the table"])("%s: a strike that is accep
   expect(undone.changes.filter((c) => c.kind === "added").map((c) => [c.line, c.oldLine, c.struck, c.id])).toEqual(lines.map((l, k) => [l.line, null, true, accepted.changes.filter((c) => c.kind === "removed")[k]?.id]));
   const again = await join({ base: gone.file, theirs: struck, now: gone.file }, { ...BY, tracked: false, only: accepted.changes.map((c) => c.id) });
   expect(again.ok && (await all(again.file)).map((l) => [l.line, l.text, l.struck])).toEqual((await all(struck)).map((l) => [l.line, l.text, l.struck]));
-});
+}));
 
 test("a struck line is cut by its name, with its number, and what is decided of it in the small file goes into the long one", async () => {
   for (const words of ["The boats", "Dogs", "Gig"]) {

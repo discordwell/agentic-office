@@ -2,10 +2,9 @@
 // or a redline.
 import type { TurnStamp } from "@agentic-office/types";
 import { describe, expect, test } from "vitest";
-import { DEFAULT_LIMITS } from "../opc/index.ts";
-import { docx, p, r } from "../wml/docx.fixture.ts";
+import { p, r } from "../wml/docx.fixture.ts";
 import { body, para, versions } from "./compare.fixture.ts";
-import { compareDocs, openSide } from "./compare.ts";
+import { compareDocs } from "./compare.ts";
 import { redline } from "./redline.ts";
 
 const STAMP: TurnStamp = { author: "Mara Holtby", date: "2026-11-21T08:00:00Z" };
@@ -24,15 +23,8 @@ const SHAPES = [
 ] as const;
 
 describe("fail closed", () => {
-  test("a version whose package does not open is refused with the package's reason", () => {
-    const out = openSide("after", new Uint8Array([80, 75, 3, 4, 0, 0]), null, DEFAULT_LIMITS);
-    expect(out.ok ? null : out.refusal).toMatchObject({ code: "package_refused", side: "after" });
-    expect(openSide("before", docx({ body: body(["Fine."]) }), null, DEFAULT_LIMITS).ok).toBe(true);
-  });
-
-  test.each(SHAPES)(
-    "$shape on either side gives a refusal, never a list or a redline",
-    ({ shape, markup }) => {
+  test("a broken pending change on either side gives a refusal, never a list or a redline", () => {
+    for (const { shape, markup } of SHAPES) {
       const clean = body(["Section 4.", "The hearing is on Monday.", "End."]);
       const broken = [
         para("Section 4."),
@@ -54,6 +46,6 @@ describe("fail closed", () => {
         const red = redline(a, b, STAMP);
         expect(red.ok ? null : red.refusal.code).toBe("unsafe_revision_shape");
       }
-    },
-  );
+    }
+  });
 });

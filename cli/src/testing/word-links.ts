@@ -30,12 +30,6 @@ export const par = (...runs: string[]): string => `<w:p>${runs.join("")}</w:p>`;
 /** A link by a relationship's id, or with "#" and a name to a bookmark. */
 export const link = (to: string, text: string): string =>
   `<w:hyperlink ${to.startsWith("#") ? `w:anchor="${to.slice(1)}"` : `r:id="${to}"`} w:history="1">${run(text, STYLED)}</w:hyperlink>`;
-/** The same as a complex HYPERLINK field with this code. */
-export const linkField = (code: string, text: string): string =>
-  `<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> ${code} </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>${run(text, STYLED)}<w:r><w:fldChar w:fldCharType="end"/></w:r>`;
-/** The same as a simple field, its code escaped for an attribute. */
-export const simpleLink = (code: string, text: string): string =>
-  `<w:fldSimple w:instr=" ${code} ">${run(text, STYLED)}</w:fldSimple>`;
 export const bookmark = (id: number, name: string, inner: string): string =>
   `<w:bookmarkStart w:id="${id}" w:name="${name}"/>${inner}<w:bookmarkEnd w:id="${id}"/>`;
 

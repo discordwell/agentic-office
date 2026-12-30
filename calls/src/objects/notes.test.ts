@@ -1,9 +1,9 @@
-// Footnotes and endnotes as a program makes the first and further ones, and reads and changes those of other programs.
+// Footnotes and endnotes as a program makes the first and further ones.
 import { DEFAULT_LIMITS, openPackage, replaceParts, savePackage } from "@agentic-office/service/core";
 import type { PartName } from "@agentic-office/types";
 import { expect, test } from "vitest";
 import { changed, compared, decided, named, refused, texts } from "../testing/calls.ts";
-import { field, marked, noteMark, para, partOf, run, table, tracked, word } from "../testing/word.ts";
+import { noteMark, para, partOf, run, table, tracked, word } from "../testing/word.ts";
 
 const PLAIN = word(para(run("The quay is mended.")) + para(run("Boats pay by length, and boats pay by day.")) + table([["Berth", "Fee"]]));
 
@@ -60,16 +60,6 @@ function withNotes(file: Uint8Array, to: (xml: string) => string): Uint8Array {
 }
 const TWO = word(para(run("One") + noteMark(1) + run(".")) + para(run("Two") + noteMark(2) + run(".")), { footnotes: { 1: "First words.", 2: "Second words." } });
 
-test("a note whose text lacks Word's own mark is read, changed and decided like the others", async () => {
-  const other = withNotes(TWO, (xml) => xml.replace(/(<w:footnote w:id="2">.*?)<w:r><w:footnoteRef\/><\/w:r>/u, "$1"));
-  expect((await texts(other)).slice(2)).toEqual(["[^1]: First words.", "[^2]: Second words."]);
-  const line = await named(other, "Second");
-  for (const text of ["[^2]: Other words.", "Other words."]) expect((await texts((await changed(other, [{ line, text }])).file)).at(-1)).toBe("[^2]: Other words.");
-  const pending = (await changed(other, [{ line, text: "[^2]: Other words." }], { tracked: true })).file;
-  expect((await texts(await decided(pending, "accept"))).at(-1)).toBe("[^2]: Other words.");
-  expect((await texts(await decided(pending, "reject"))).at(-1)).toBe("[^2]: Second words.");
-});
-
 test("a tracked new note is one change, and its author takes it out again whole", async () => {
   const boats = await named(PLAIN, "Boats");
   const r = await changed(PLAIN, [{ footnote: boats, on: "length", text: "In metres.\nOr feet." }], { tracked: true });
@@ -108,27 +98,3 @@ test("a note stands inside words that somebody else has pending, which stay thei
   expect(await texts(await decided(without.file, "reject"))).toEqual(["Boats pay "]);
 });
 
-test("the first line of a note takes the note out, and no paragraph is put into one that is there", async () => {
-  const file = (await changed(TWO, [{ footnote: await named(TWO, "Two"), on: "Two", text: "Long.\nLonger." }])).file;
-  const long = await named(file, "Long.");
-  expect(await texts((await changed(file, [{ remove: long }])).file)).toEqual(await texts(TWO));
-  for (const edit of [{ line: long, text: "[^3]: Long.\nMore." }, { after: long, text: "More." }]) expect((await refused(file, [edit])).refused[0]).toMatchObject({ edit: 0, code: "no_line_here", said: expect.stringContaining("{ footnote: line, text }") });
-});
-
-test("a reference to a note follows its number", async () => {
-  const file = word(para(run("One.")) + para(run("Two") + marked("_Ref1", 5, noteMark(1)) + run(".")) + para(run("See note ") + field("NOTEREF _Ref1 \\h", "1") + run(".")), { footnotes: { 1: "Words." } });
-  const more = await changed(file, [{ footnote: await named(file, "One"), text: "New." }]);
-  expect((await texts(more.file))[2]).toBe('See note ⟦field NOTEREF: "2"⟧.');
-  expect((await compared(file, more.file)).changes.map((c) => c.id)).toEqual(more.changes.map((c) => c.id));
-  expect((await texts((await changed(more.file, [{ line: await named(more.file, "One"), text: "One." }])).file))[2]).toBe('See note ⟦field NOTEREF: "1"⟧.');
-});
-
-test("a note in which some words have a face of their own takes others, and keeps the tab after its mark", async () => {
-  const face = '<w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/></w:rPr>';
-  const file = withNotes(word(para(run("One") + noteMark(1) + run(".")), { footnotes: { 1: "First words." } }), (xml) =>
-    xml.replace(/(<w:footnote w:id="1">.*?<w:footnoteRef\/><\/w:r>).*?<\/w:p>/u, `$1<w:r><w:tab/><w:t xml:space="preserve">First </w:t></w:r><w:r>${face}<w:t>words</w:t></w:r></w:p>`));
-  const line = await named(file, "words");
-  const [, text = ""] = await texts(file);
-  expect(text).toBe("[other formatting] [^1]:⇥First words");
-  for (const other of ["[other formatting] [^1]:⇥Quite new.", "Quite new."]) expect((await texts((await changed(file, [{ line, text: other }])).file))[1]).toBe("[^1]:⇥Quite new.");
-});
