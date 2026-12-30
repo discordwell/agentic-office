@@ -1,8 +1,7 @@
 // ao mcp: a stdio MCP server over the files a client names, in one process. new, open, save, undo, look and close
 // serve a Word file's, a workbook's, a deck's and a PDF's folder as the command line does, with its switches, find
-// searches a deck, bring brings other copies' changes into a Word file, and check compares a file with the file as it
-// was, in a process of its own; look and a deck's save answer with their drawings as images (carried.ts). mcp-serve.ts
-// lists the tools and hands each call here. A workbook's save runs in a process of its own, as on the command line
+// searches a deck, and bring brings other copies' changes into a Word file; look and a deck's save answer with their
+// drawings as images (carried.ts). mcp-serve.ts lists the tools and hands each call here. A workbook's save runs in a process of its own, as on the command line
 // (going.ts): a call answers by its limit, the save goes on, and the next call on the workbook waits for it and gives
 // its receipt first.
 import { heard } from "@agentic-office/service/ao";
