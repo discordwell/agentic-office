@@ -1,7 +1,6 @@
 // ao look, with a stand-in for LibreOffice: what it says of the pages it drew and of those it did not, what stays of
 // the drawings before where its time runs out, and what it answers where there is nothing to draw.
-import { chmodSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { chmodSync, existsSync, readdirSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { afterEach, expect, test } from "vitest";
 import { para, run, tracked, word } from "../../calls/src/testing/word.ts";
@@ -16,11 +15,9 @@ import { ao, KINDS, put } from "./testing/kinds.ts";
 import { heavyPdf } from "./testing/pdf-bytes.ts";
 import { textPdf } from "./testing/toc.ts";
 
-const made: string[] = [];
 afterEach(() => {
   removeCopies();
   removeCanned();
-  for (const d of made.splice(0)) rmSync(d, { recursive: true, force: true });
 });
 
 const CREELS = ["Creels are mended on the slip.", "Floats are painted red.", "Bait is salted overnight."];
@@ -54,23 +51,12 @@ test("a typeface that is not here is named with what drew it, once a session, an
   expect(await looks("Calibri", "Carlito")).toEqual([[], [], []]);
 });
 
-/** A stand-in that draws six blank pages, at once or later than any limit here, and counts its calls. */
+/** A stand-in that draws six blank pages, and ao with one that draws nothing before its time is out. */
 function slow(): { readonly env: NodeJS.ProcessEnv; readonly late: (...args: string[]) => ReturnType<typeof runAo>; readonly count: () => number } {
-  const dir = mkdtempSync(join(tmpdir(), "ao-late-"));
-  made.push(dir);
-  writeFileSync(join(dir, "pages.pdf"), heavyPdf(6, 2));
-  writeFileSync(join(dir, "count"), "");
-  const script = ["#!/bin/sh", 'for a in "$@"; do [ "$prev" = "--outdir" ] && out="$a"; prev="$a"; last="$a"; done', `echo one >> "${dir}/count"`, `[ -f "${dir}/slow" ] && sleep 30`, 'b=$(basename "$last")', `mkdir -p "$out" && cp "${dir}/pages.pdf" "$out/\${b%.*}.pdf"`, ""];
-  writeFileSync(join(dir, "soffice"), script.join("\n"));
-  chmodSync(join(dir, "soffice"), 0o755);
-  const env = { PATH: process.env["PATH"] ?? "", SOFFICE: join(dir, "soffice") };
-  const late = async (...args: string[]): ReturnType<typeof runAo> => {
-    writeFileSync(join(dir, "slow"), "");
-    const said = await runAo(args, { ...env, AO_LIMIT_S: "2" });
-    rmSync(join(dir, "slow"));
-    return said;
-  };
-  return { env, late, count: () => readFileSync(join(dir, "count"), "utf8").split("\n").length - 1 };
+  const { env, sent } = cannedSoffice([heavyPdf(6, 2)]);
+  const asleep = written("soffice", new TextEncoder().encode("#!/bin/sh\nsleep 30\n"));
+  chmodSync(asleep, 0o755);
+  return { env, late: (...args) => runAo(args, { ...env, SOFFICE: asleep, AO_LIMIT_S: "2" }), count: () => sent().length };
 }
 const pictures = (path: string): string[] => (existsSync(`${path}.pages`) ? readdirSync(`${path}.pages`).sort().map((name) => join(`${path}.pages`, name)) : []);
 const named = (text: string): string[] => [...text.matchAll(/^(\/\S.*?\.png) · /gmu)].map((m) => m[1] ?? "").sort();

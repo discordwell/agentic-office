@@ -10,12 +10,10 @@ import { foldersTold } from "./shell-folder.ts";
 import { builtAo } from "./testing/built.ts";
 import { removeCopies } from "./testing/files.ts";
 import { ao, bytesAt, folderOf, KINDS, LET, put, typed } from "./testing/kinds.ts";
-import { removeScratch } from "./testing/scratch.ts";
 
 const shells: ChildProcess[] = [];
 afterEach(() => {
   for (const s of shells.splice(0)) s.kill();
-  removeScratch();
   removeCopies();
 });
 

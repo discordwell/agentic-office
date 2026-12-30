@@ -3,7 +3,7 @@ import type { OpenDocument } from "@agentic-office/contracts";
 import type { PartName } from "@agentic-office/types";
 import { DEFAULT_LIMITS } from "./limits.ts";
 import { openPackage, type PartEdit, savePackage } from "./package.ts";
-import { compoundFile, reversedRecords, sheetXml, workbook } from "./packages.fixture.ts";
+import { compoundFile, recordsOf, reversedRecords, sheetXml, workbook } from "./packages.fixture.ts";
 import { replaceParts } from "./replace.ts";
 
 const SHEET1 = "/xl/worksheets/sheet1.xml" as PartName;
@@ -26,8 +26,7 @@ function edited(bytes: Uint8Array, edit: PartEdit): Uint8Array {
 function wide(archive: Uint8Array, how: "empty" | "deferred" | "after"): Uint8Array {
   const v = new DataView(archive.buffer, archive.byteOffset, archive.byteLength);
   const end = archive.length - 22;
-  const out: number[] = [];
-  const directory: number[] = [];
+  const [out, directory]: [number[], number[]] = [[], []];
   const little = (n: number, bytes: number): number[] => Array.from({ length: bytes }, (_, k) => (k < 4 ? (n >>> (8 * k)) & 0xff : 0));
   for (let k = 0, p = v.getUint32(end + 16, true); k < v.getUint16(end + 10, true); k++) {
     const [at, crc, packed, size, name] = [v.getUint32(p + 42, true), v.getUint32(p + 16, true), v.getUint32(p + 20, true), v.getUint32(p + 24, true), v.getUint16(p + 28, true)];
@@ -44,16 +43,7 @@ function wide(archive: Uint8Array, how: "empty" | "deferred" | "after"): Uint8Ar
 }
 
 /** Each local record's bytes, in the order they lie in the archive. */
-function localsInOrder(archive: Uint8Array): string[] {
-  const v = new DataView(archive.buffer, archive.byteOffset, archive.byteLength);
-  const out: { at: number; bytes: string }[] = [];
-  for (let k = v.getUint16(archive.length - 12, true), p = v.getUint32(archive.length - 6, true); k > 0; k--) {
-    const at = v.getUint32(p + 42, true);
-    out.push({ at, bytes: archive.subarray(at, at + 30 + v.getUint16(at + 26, true) + v.getUint16(at + 28, true) + v.getUint32(p + 20, true)).join() });
-    p += 46 + v.getUint16(p + 28, true) + v.getUint16(p + 30, true) + v.getUint16(p + 32, true);
-  }
-  return out.sort((a, b) => a.at - b.at).map((r) => r.bytes);
-}
+const localsInOrder = (zip: Uint8Array): string[] => recordsOf(zip).sort((a, b) => a.at - b.at).map((r) => r.bytes);
 
 test("an archive whose records lie in another order than its directory keeps them there, and a new part goes after them all", () => {
   const bytes = reversedRecords(workbook({ sheets: 3 }));

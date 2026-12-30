@@ -9,14 +9,12 @@ import { each } from "../../calls/src/testing/each.ts";
 import { pdf } from "../../calls/src/testing/pdf.ts";
 import { made } from "../../calls/src/testing/sheets.ts";
 import { cell, file, grid, p } from "../../calls/src/testing/word-folder.ts";
-import { removeCopies, written } from "./testing/files.ts";
+import { removeCopies, scratchNamed, written } from "./testing/files.ts";
 import { ao, LET, put, typed } from "./testing/kinds.ts";
-import { removeScratch, scratchNamed } from "./testing/scratch.ts";
 
 const SESSION = "close-test";
 afterEach(() => {
   vi.unstubAllEnvs();
-  removeScratch();
   removeCopies();
 });
 

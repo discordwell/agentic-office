@@ -19,6 +19,11 @@ const CALLS: Readonly<Record<string, (o: object, f?: Uint8Array) => Promise<unkn
 };
 const why = (r: unknown): readonly Refusal[] => (r as { readonly refused?: readonly Refusal[] }).refused ?? [];
 
+test("every call is refused where its signal was aborted before, and where what is given is no signal", async () => {
+  for (const [name, call] of Object.entries(CALLS))
+    for (const [signal, code] of [[AbortSignal.abort(), "stopped"], ["soon", "signal_unread"]]) expect(why(await call({ signal })), name).toMatchObject([{ edit: null, code }]);
+});
+
 test("each call names the option that it does not have with those it has, takes an undefined one for none, and refuses what is no file's bytes", async () => {
   for (const [name, call] of Object.entries(CALLS)) {
     const [r] = why(await call({ colour: "red" }));

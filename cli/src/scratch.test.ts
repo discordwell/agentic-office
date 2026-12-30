@@ -5,14 +5,12 @@ import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSyn
 import { dirname, join } from "node:path";
 import { afterEach, expect, test, vi } from "vitest";
 import { runAo } from "./cli.ts";
-import { removeCopies } from "./testing/files.ts";
+import { removeCopies, scratchNamed } from "./testing/files.ts";
 import { ao, folderOf, KINDS, LET, onEachKind, put, typed } from "./testing/kinds.ts";
-import { removeScratch, scratchNamed } from "./testing/scratch.ts";
 import { drawing } from "./testing/toc.ts";
 
 afterEach(() => {
   vi.unstubAllEnvs();
-  removeScratch();
   removeCopies();
 });
 
@@ -76,8 +74,8 @@ test("the state of a folder written by another program names no folder to be tak
 });
 
 test("of work/ inside its folder a save keeps all and says where it belongs, and a close moves out what is no script", () => onEachKind(async (kind) => {
-  const path = put(kind);
   for (const how of [["close"], ["close", "--discard"], ["save", "--close"]] as const) {
+    const path = put(kind);
     const place = await placeOf(path);
     lay(join(folderOf(path), "work"), { "check.py": "print()\n", "rates.csv": "shade,3\n" });
     if (how[1] === "--close") {
@@ -87,7 +85,7 @@ test("of work/ inside its folder a save keeps all and says where it belongs, and
     }
     expect(await ao(how[0], path, ...how.slice(1))).toMatchObject({ exit: 0, text: expect.stringContaining(`rates.csv in ${place}/`) });
     expect([existsSync(folderOf(path)), readdirSync(place), readFileSync(join(place, "rates.csv"), "utf8"), readdirSync(dirname(path))]).toEqual([false, ["rates.csv"], "shade,3\n", [KINDS[kind].name]]);
-    removeScratch();
+    removeCopies();
   }
 }));
 

@@ -1,26 +1,22 @@
 // A LibreOffice that is started and does nothing, from the first or in the middle of its work, is given up within
 // seconds and nothing of it is left running; a save has written its file all the same. One that is slow but works is
 // waited for.
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { groupInPs } from "@agentic-office/host/at-work";
 import { sofficeOf } from "@agentic-office/host/soffice";
 import { each } from "../../calls/src/testing/each.ts";
 import { runAo } from "./cli.ts";
-import { removeCopies } from "./testing/files.ts";
+import { removeCopies, written } from "./testing/files.ts";
 import { ao, folderText, LET, put, typed, type Kind } from "./testing/kinds.ts";
 import { textPdf } from "./testing/toc.ts";
 
 let dir = "";
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), "ao-silent-"));
+  dir = dirname(written("none", new Uint8Array()));
 });
-afterEach(() => {
-  rmSync(dir, { recursive: true, force: true });
-  removeCopies();
-});
+afterEach(removeCopies);
 
 const NEVER = "sleep 300";
 const MIDDLE = 'mkdir -p "$out"; printf "%%PDF-1.7 half" > "$out/half.pdf"; i=0; while [ $i -lt 200000 ]; do i=$((i+1)); done; sleep 300';

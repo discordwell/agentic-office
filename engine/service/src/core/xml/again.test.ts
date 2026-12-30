@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { expect, test } from "vitest";
 import { nameElements } from "../wml/names.ts";
 import { madeFrom, tokenizeAgain } from "./again.ts";
 import { isRoom, tokenizeXml, type XmlTokens } from "./tokenize.ts";
@@ -23,47 +23,45 @@ function read(t: XmlTokens): unknown {
   return said.map((i) => [t.kind[i], t.start[i], t.nameEnd[i], of(t.pair[i]), of(t.parent[i]), n.name[i], n.scope[i]]);
 }
 
-describe("a part tokenized again where its text changed", () => {
-  const was = all(400);
-  const cases: readonly (readonly [string, string])[] = [
-    ["a word", all(400, (k) => (k === 7 ? p(k, "Clause 7 is new.") : p(k)))],
-    ["two far apart", all(400, (k) => (k === 3 || k === 390 ? p(k, "New.") : p(k)))],
-    ["one gone, one put in", all(400, (k) => (k === 5 ? "" : k === 200 ? p(k) + p(999) : p(k)))],
-    ["the first and the last", all(400, (k) => (k === 0 || k === 399 ? p(k, "") : p(k)))],
-    ["a word struck in its run", was.replace("Clause 7 stands", "Clause 7 </w:t></w:r><w:del><w:r><w:delText>stands</w:delText></w:r></w:del><w:r><w:t>")],
-    ["text beside the first", was.replace("<w:body>", "<w:body>  ")],
-    ["an element round one", all(400, (k) => (k === 9 ? `<w:x xmlns:v="urn:v" v:a="1">${p(k)}</w:x>` : p(k)))],
-    ["none left", part("")],
-  ];
-  const readsAsWhole = (before: string, now: string): void => {
-    const old = whole(before);
-    nameElements(old);
-    const again = tokenizeAgain(old, now);
-    if (again === null) throw new Error("the change is inside the root");
-    madeFrom(again.tokens, old, again.copied);
-    expect(read(again.tokens)).toEqual(read(whole(now)));
-    expect(again.tokens.start.at(-1)).toBe(now.length);
-  };
-  it("gives the tokens and the names a whole reading gives, whatever changed and also beside elements that read alike", () => {
-    for (const [, now] of cases) readsAsWhole(was, now);
-    readsAsWhole(all(401, (k) => p(k > 300 ? k - 1 : k)), all(400, (k) => (k === 3 ? p(k, "New.") : p(k))));
-    readsAsWhole(all(400, (k) => (k === 300 ? p(k).repeat(3) : p(k))), all(400, (k) => (k === 3 ? p(k, "New.") : k === 300 ? p(k).repeat(2) : p(k))));
-  });
+const was = all(400);
+const cases: readonly (readonly [string, string])[] = [
+  ["a word", all(400, (k) => (k === 7 ? p(k, "Clause 7 is new.") : p(k)))],
+  ["two far apart", all(400, (k) => (k === 3 || k === 390 ? p(k, "New.") : p(k)))],
+  ["one gone, one put in", all(400, (k) => (k === 5 ? "" : k === 200 ? p(k) + p(999) : p(k)))],
+  ["the first and the last", all(400, (k) => (k === 0 || k === 399 ? p(k, "") : p(k)))],
+  ["a word struck in its run", was.replace("Clause 7 stands", "Clause 7 </w:t></w:r><w:del><w:r><w:delText>stands</w:delText></w:r></w:del><w:r><w:t>")],
+  ["text beside the first", was.replace("<w:body>", "<w:body>  ")],
+  ["an element round one", all(400, (k) => (k === 9 ? `<w:x xmlns:v="urn:v" v:a="1">${p(k)}</w:x>` : p(k)))],
+  ["none left", part("")],
+];
+const readsAsWhole = (before: string, now: string): void => {
+  const old = whole(before);
+  nameElements(old);
+  const again = tokenizeAgain(old, now);
+  if (again === null) throw new Error("the change is inside the root");
+  madeFrom(again.tokens, old, again.copied);
+  expect(read(again.tokens)).toEqual(read(whole(now)));
+  expect(again.tokens.start.at(-1)).toBe(now.length);
+};
+test("a part tokenized again where its text changed has the tokens and the names of a whole reading, whatever changed and also beside elements that read alike", () => {
+  for (const [, now] of cases) readsAsWhole(was, now);
+  readsAsWhole(all(401, (k) => p(k > 300 ? k - 1 : k)), all(400, (k) => (k === 3 ? p(k, "New.") : p(k))));
+  readsAsWhole(all(400, (k) => (k === 300 ? p(k).repeat(3) : p(k))), all(400, (k) => (k === 3 ? p(k, "New.") : k === 300 ? p(k).repeat(2) : p(k))));
+});
 
-  it("reads only what is new, however many of the elements changed", () => {
-    const old = whole(was);
-    const now = all(400, (k) => (k % 4 === 1 ? p(k, `New ${k}.`) : k % 40 === 2 ? "" : p(k)));
-    const again = tokenizeAgain(old, now);
-    if (again === null) throw new Error("the change is inside the root");
-    expect(read(again.tokens)).toEqual(read(whole(now)));
-    expect(again.fresh.join("")).not.toContain("as it was agreed");
-  });
+test("only what is new is read again, however many of the elements changed", () => {
+  const old = whole(was);
+  const now = all(400, (k) => (k % 4 === 1 ? p(k, `New ${k}.`) : k % 40 === 2 ? "" : p(k)));
+  const again = tokenizeAgain(old, now);
+  if (again === null) throw new Error("the change is inside the root");
+  expect(read(again.tokens)).toEqual(read(whole(now)));
+  expect(again.fresh.join("")).not.toContain("as it was agreed");
+});
 
-  it("leaves to a whole reading what is not well formed, or is outside the root", () => {
-    const old = whole(was);
-    expect(tokenizeAgain(old, was.replace("Clause 7 ", "Clause <w:b> "))).toBeNull();
-    expect(tokenizeAgain(old, was.replace("Clause 7 ", "Clause & "))).toBeNull();
-    expect(tokenizeAgain(old, was.replace("Clause 7 ", '<?xml version="1.0"?>'))).toBeNull();
-    expect(tokenizeAgain(old, `${was}<!-- end -->`)).toBeNull();
-  });
+test("what is not well formed, or is outside the root, is left to a whole reading", () => {
+  const old = whole(was);
+  expect(tokenizeAgain(old, was.replace("Clause 7 ", "Clause <w:b> "))).toBeNull();
+  expect(tokenizeAgain(old, was.replace("Clause 7 ", "Clause & "))).toBeNull();
+  expect(tokenizeAgain(old, was.replace("Clause 7 ", '<?xml version="1.0"?>'))).toBeNull();
+  expect(tokenizeAgain(old, `${was}<!-- end -->`)).toBeNull();
 });

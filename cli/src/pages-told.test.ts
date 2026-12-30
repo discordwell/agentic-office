@@ -2,25 +2,21 @@
 // text over the page, a row cut in two, the lines to sign alone, a page of a few lines, each with its place, its words and
 // what puts it right, and only where the file did not have it as it was opened.
 import { diskHost, useHost } from "@agentic-office/host/host";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname } from "node:path";
 import { afterEach, expect, test } from "vitest";
 import { each } from "../../calls/src/testing/each.ts";
 import { para, run } from "../../calls/src/testing/word.ts";
 import { cell, file, grid, p, under } from "../../calls/src/testing/word-folder.ts";
 import { runAo } from "./cli.ts";
 import { cannedSoffice, removeCanned } from "./testing/canned-soffice.ts";
-import { bodyLines, editBody, removeCopies } from "./testing/files.ts";
+import { bodyLines, editBody, removeCopies, written } from "./testing/files.ts";
 import { textPdf } from "./testing/toc.ts";
 import { openedOn } from "./testing/word-saved.ts";
 
-const made: string[] = [];
 afterEach(() => {
   removeCopies();
   removeCanned();
   useHost(diskHost);
-  for (const d of made.splice(0)) rmSync(d, { recursive: true, force: true });
 });
 
 const A = ["The sluice opens an hour after high water.", "Barley is weighed before it reaches the hopper.", "Stones are dressed twice in a dry winter.", "Sacks are tied with tarred twine.", "The wheel is stopped by hand at dusk.", "Grease for the pinion hangs by the stair."];
@@ -87,9 +83,7 @@ test("a page that is sound, or that the file had so as it was opened, is not nam
 });
 
 test("a fault of the pages that stands is handed over once more before the work ends, and says where the pages are drawn with its changes accepted", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "ao-pages-"));
-  made.push(dir);
-  const env = { CLAUDE_CODE_SESSION_ID: "mill", AO_DATA: dir };
+  const env = { CLAUDE_CODE_SESSION_ID: "mill", AO_DATA: dirname(written("none", new Uint8Array())) };
   const s = await told(REPORT, LEFT, SOUND, env, "--track");
   expect(s.text).toContain("New on its pages since ao open, as LibreOffice lays the pages out with its tracked changes accepted");
   const ask = (): ReturnType<typeof runAo> => runAo(["pending", "--session", "mill"], { PATH: "", ...env });

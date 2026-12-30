@@ -28,6 +28,14 @@ export function removeCopies(): void {
   }
 }
 
+/** The scratch folder that an answer names, by its full path; `removeCopies` removes it too. */
+export function scratchNamed(text: string): string {
+  const [, place] = /(\/\S*\/ao-work-[0-9a-f]+)\//u.exec(text) ?? [];
+  if (place === undefined) throw new Error(`no scratch folder of ao's is named in:\n${text}`);
+  made.push(place);
+  return place;
+}
+
 /** `bytes` written as `name` into a folder of its own. */
 export function written(name: string, bytes: Uint8Array): string {
   const dir = mkdtempSync(join(tmpdir(), "ao-test-"));

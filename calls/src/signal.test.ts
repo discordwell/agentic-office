@@ -1,7 +1,7 @@
 // A signal stops any call: at once, with nothing of it kept, and without a trace in what other calls answer. While a call
 // works, the program's event loop turns.
 import { expect, test } from "vitest";
-import { change, check, compare, cut, forget, join, make, origin, read, type CallOptions } from "./index.ts";
+import { change, forget, join, read, type CallOptions } from "./index.ts";
 import { isOpen } from "./open.ts";
 import { BY } from "./testing/calls.ts";
 import { each } from "./testing/each.ts";
@@ -11,26 +11,12 @@ const file = word(para(run("The loft is swept weekly.")) + para(run("The gate is
 /** Long enough that every call on it works in many steps, and another file for each name, of which nothing is known yet. */
 const longOf = (name: string): Uint8Array =>
   word(Array.from({ length: 1500 }, (_, k) => para(run(`Berth ${k} is let to one boat of ${name}, and its keys hang by the door.`), k % 3 === 0 ? { props: ITEM } : {})).join(""));
-const by = { author: "Ann Teal" };
 
 const CALLS: Readonly<Record<string, (f: Uint8Array, o: CallOptions) => Promise<{ readonly ok: boolean }>>> = {
-  read: (f, o) => read(f, o),
   change: (f, o) => change(f, [{ find: "Berth 7 is", text: "Berth 7 was" }], { ...BY, ...o }),
-  compare: (f, o) => compare(f, file, o),
-  join: (f, o) => join({ base: f, theirs: file, now: f }, { ...by, ...o }),
-  cut: (f, o) => cut(f, [{ at: 0 }], o),
-  check: (f, o) => check(f, o),
-  make: (f, o) => make({ as: "copy", of: f, changes: "keep" }, o),
-  origin: (f, o) => origin(f, [file], o),
+  join: (f, o) => join({ base: f, theirs: file, now: f }, { ...BY, ...o }),
 };
 const STOPPED = { ok: false, refused: [{ edit: null, code: "stopped" }] };
-
-test("every call is refused where its signal was aborted before, and where what is given is no signal", async () => {
-  for (const call of Object.values(CALLS)) {
-    expect(await call(file, { signal: AbortSignal.abort() })).toMatchObject(STOPPED);
-    expect(await call(file, { signal: "soon" as unknown as AbortSignal })).toMatchObject({ ok: false, refused: [{ code: "signal_unread" }] });
-  }
-});
 
 test("a change and a join stop while they work, keep nothing of the file, and answer when they are asked again", () => each([["change"], ["join"]], async (name) => {
   const [call, long, stop] = [CALLS[name] ?? read, longOf(name), new AbortController()];
@@ -57,8 +43,7 @@ test("a call that is stopped takes no other with it that reads the same file", a
 
 test("the program's event loop turns many times while a call works", async () => {
   const long = longOf("Heron");
-  let turns = 0;
-  let on = true;
+  let [turns, on] = [0, true];
   const count = (): void => {
     turns++;
     if (on) setImmediate(count);
@@ -72,7 +57,7 @@ test("the program's event loop turns many times while a call works", async () =>
 test("a call works on the bytes as they were when it was made, and gives back the caller's own where nothing changed", async () => {
   const long = longOf("Gull");
   const mine = new Uint8Array(long);
-  const [reading, joining] = [read(mine), join({ base: long, theirs: mine, now: long }, by)];
+  const [reading, joining] = [read(mine), join({ base: long, theirs: mine, now: long }, BY)];
   mine.fill(0);
   expect(await reading).toEqual(await read(long));
   const joined = await joining;

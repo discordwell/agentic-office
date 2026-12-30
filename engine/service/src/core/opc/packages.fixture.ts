@@ -111,3 +111,16 @@ export function compoundFile(streams: readonly string[]): Uint8Array {
   });
   return out;
 }
+
+/** Each entry's local record as it lies in the archive, in the order of the directory. */
+export function recordsOf(zip: Uint8Array): { readonly name: string; readonly at: number; readonly bytes: string }[] {
+  const v = new DataView(zip.buffer, zip.byteOffset, zip.byteLength);
+  let p = v.getUint32(zip.length - 6, true);
+  return Array.from({ length: v.getUint16(zip.length - 12, true) }, () => {
+    const [name, at] = [v.getUint16(p + 28, true), v.getUint32(p + 42, true)];
+    const length = 30 + v.getUint16(at + 26, true) + v.getUint16(at + 28, true) + v.getUint32(p + 20, true);
+    const record = { name: String.fromCharCode(...zip.subarray(p + 46, p + 46 + name)), at, bytes: zip.subarray(at, at + length).join() };
+    p += 46 + name + v.getUint16(p + 30, true) + v.getUint16(p + 32, true);
+    return record;
+  });
+}

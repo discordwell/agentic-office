@@ -4,6 +4,7 @@ import type { OpenDocument, OpenLimits } from "@agentic-office/contracts";
 import type { PartName } from "@agentic-office/types";
 import { DEFAULT_LIMITS } from "./limits.ts";
 import { mainDocumentPart, openPackage, packagePart, packageParts, partBytes, type PartEdit, relationshipsOf, savePackage } from "./package.ts";
+import { recordsOf } from "./packages.fixture.ts";
 import { partKey, resolveTarget } from "./part-name.ts";
 import { replaceParts } from "./replace.ts";
 
@@ -55,19 +56,6 @@ function saved(doc: OpenDocument, ...edits: PartEdit[]): Uint8Array {
 
 const bytesOf = (doc: OpenDocument, part: string): Uint8Array | null => ((r) => (r?.ok === true ? r.bytes : null))(partBytes(doc, part as PartName));
 
-/** Each entry's raw local record, by name, read straight from the central directory. */
-function records(zip: Uint8Array): Map<string, string> {
-  const v = new DataView(zip.buffer, zip.byteOffset, zip.byteLength);
-  const out = new Map<string, string>();
-  for (let k = v.getUint16(zip.length - 12, true), p = v.getUint32(zip.length - 6, true); k > 0; k--) {
-    const [name, at] = [v.getUint16(p + 28, true), v.getUint32(p + 42, true)];
-    const length = 30 + v.getUint16(at + 26, true) + v.getUint16(at + 28, true) + v.getUint32(p + 20, true);
-    out.set(String.fromCharCode(...zip.subarray(p + 46, p + 46 + name)), zip.subarray(at, at + length).join());
-    p += 46 + name + v.getUint16(p + 30, true) + v.getUint16(p + 32, true);
-  }
-  return out;
-}
-
 test("a package saved with no edit is the same bytes, and an edit of one part leaves every other entry's as they were, an empty folder's too", () => {
   const bytes = docx({ "word/": new Uint8Array(0) });
   const doc = open(bytes);
@@ -75,7 +63,7 @@ test("a package saved with no edit is the same bytes, and an edit of one part le
   expect([packageParts(doc).some((p) => p.name === "/word/"), packagePart(doc, "/word/")]).toEqual([false, undefined]);
   const text = DOC.replace("Hello </w:t>", "Hello </w:t></w:r><w:r><w:t>world</w:t>");
   const now = saved(doc, { part: DOC_PART, text });
-  const [before, after] = [records(bytes), records(now)];
+  const [before, after] = [bytes, now].map((zip) => new Map(recordsOf(zip).map((r) => [r.name, r.bytes]))) as [Map<string, string>, Map<string, string>];
   expect([...after.keys()]).toEqual([...before.keys()]);
   expect([...before].flatMap(([name, record]) => (after.get(name) === record ? [] : [name]))).toEqual(["word/document.xml"]);
   expect(packagePart(open(now), DOC_PART)?.xml?.text).toBe(text);

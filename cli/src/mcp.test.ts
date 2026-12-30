@@ -1,22 +1,22 @@
 // ao mcp: the same commands over MCP on a file of each kind, the names it gives their arguments, the drawings that an
 // answer carries as pictures, and that it lists its tools before it has read any of the code for documents.
 import { spawn } from "node:child_process";
-import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { afterEach, expect, test } from "vitest";
 import { partOf } from "../../calls/src/testing/word.ts";
 import { aoServer, type AoServer } from "./mcp.ts";
+import { cannedSoffice, removeCanned } from "./testing/canned-soffice.ts";
 import { edit, slidePath } from "./testing/deck-folder.ts";
 import { generatedDeck } from "./testing/decks.ts";
 import { removeCopies, written } from "./testing/files.ts";
 import { ao, bytesAt, KINDS, LET, onEachKind, put, typed } from "./testing/kinds.ts";
 import { heavyPdf } from "./testing/pdf-bytes.ts";
 
-const servers: AoServer[] = [], dirs: string[] = [];
+const servers: AoServer[] = [];
 afterEach(async () => {
   for (const s of servers.splice(0)) await s.close();
-  for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
+  removeCanned();
   removeCopies();
 });
 /** A server with no program to draw pages, but the one that `env` names. */
@@ -77,13 +77,8 @@ test("a file's path is taken under three names in every tool, and a name that a 
 });
 
 test("a look and a deck's save carry their first drawings as pictures, and name the files of the rest to read", async () => {
-  const SLIDES = 12, dir = mkdtempSync(join(tmpdir(), "ao-mcp-"));
-  dirs.push(dir);
-  writeFileSync(join(dir, "pages.pdf"), heavyPdf(SLIDES, 4));
-  const soffice = join(dir, "soffice");
-  writeFileSync(soffice, `#!/bin/sh\nfor a in "$@"; do [ "$prev" = "--outdir" ] && out="$a"; prev="$a"; last="$a"; done\nb=$(basename "$last")\nmkdir -p "$out" && cp "${dir}/pages.pdf" "$out/\${b%.*}.pdf"\n`);
-  chmodSync(soffice, 0o755);
-  const { service } = server({ PATH: process.env["PATH"] ?? "", SOFFICE: soffice });
+  const SLIDES = 12;
+  const { service } = server(cannedSoffice([heavyPdf(SLIDES, 4)]).env);
   const png = (path: string): string => readFileSync(path).toString("base64");
   const toRead = (text: string): string[] => text.split("\n").filter((l) => /\bread\b/iu.test(l)).flatMap((l) => l.split(" ").filter((w) => w.endsWith(".png")));
   const deck = written("Deck.pptx", generatedDeck(`briefing.${SLIDES}`));
@@ -103,9 +98,7 @@ test("a look and a deck's save carry their first drawings as pictures, and name 
 });
 
 test("the server lists its tools before the code of any format is loaded, and a call after waits for that code", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "ao-first-"));
-  dirs.push(dir);
-  const LOADS = join(dir, "loads.txt");
+  const LOADS = written("loads.txt", new Uint8Array());
   const logged = `import { appendFileSync } from "node:fs"; import { registerHooks } from "node:module";
 const log = (line) => appendFileSync(process.env.LOADS, line + "\\n");
 registerHooks({ load(url, context, next) { log(url); return next(url, context); } });
