@@ -20,7 +20,6 @@ import {
   mapped,
   newLine,
   newLinesOf,
-  noteKey,
   nowNamed,
   origin,
   parseSheet,

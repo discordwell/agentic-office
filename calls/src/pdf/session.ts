@@ -18,11 +18,9 @@ import { packageFaces } from "@agentic-office/runtime/faces";
 import { DEFAULT_LIMITS } from "@agentic-office/service/core";
 import { openPdfSession } from "@agentic-office/service/engine";
 import type { PdfHeld } from "@agentic-office/service/session/pdf";
-import { regexRunner } from "@agentic-office/tools/regex";
 import type { CallId, DraftRev, PdfOp, TurnId } from "@agentic-office/types";
 import { MemoryDoor } from "../door.ts";
 import { ENTROPY } from "../file.ts";
-import { openFile } from "../open.ts";
 import { readOf, type Read } from "./open.ts";
 
 export interface PdfTurn {
@@ -52,7 +50,6 @@ export function openTurn(read: Read, by: By, beside: PdfHeld["beside"] = {}, att
       clock,
       policy: policyOf("direct", [], null, false, by.author),
       limits: DEFAULT_LIMITS,
-      regex: regexRunner,
       calculator: NO_CALCULATOR,
       fonts: NO_FONTS,
       renderer: NO_RENDERER,

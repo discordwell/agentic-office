@@ -10,7 +10,6 @@ import type {
   PrintSetup,
   RangeAt,
   SheetKey,
-  XfIndex,
 } from "@agentic-office/types";
 import { newPaper } from "../printing/index.ts";
 import { isFilled, valueOf } from "../regions/grid.ts";

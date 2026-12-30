@@ -5,14 +5,6 @@ import type { Schema } from "@agentic-office/tools";
 import type { StoryScope } from "@agentic-office/types";
 import { opt, StoryScopeSchema } from "../schemas.ts";
 
-/** `doc` is the file name or the file id. With one document in the session it may be left out. */
-export interface OutlineInput {
-  readonly doc?: string;
-  /** Heading levels listed, default 2. */
-  readonly depth?: number;
-  /** List onward from this heading. */
-  readonly from?: string;
-}
 export interface ReadInput {
   readonly doc?: string;
   /** A heading anchor: read that heading's section. */
@@ -82,11 +74,6 @@ export interface FinishInput {
 const doc = opt(z.string());
 const base = z.number().int().min(0);
 
-export const OutlineInputSchema: Schema<OutlineInput> = z.strictObject({
-  doc,
-  depth: opt(z.number().int().min(1)),
-  from: opt(z.string()),
-});
 export const ReadInputSchema: Schema<ReadInput> = z.strictObject({
   doc,
   section: opt(z.string()),

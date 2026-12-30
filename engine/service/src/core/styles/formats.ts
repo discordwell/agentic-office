@@ -66,9 +66,6 @@ export function isEnglish(lang: string | null): boolean {
 const capital = (s: string | null): string | null =>
   s === null ? null : s.charAt(0).toUpperCase() + s.slice(1);
 
-/** The formats whose words need the run's language, computed only for English. */
-export const WORD_FORMATS: readonly string[] = ["ordinal", "cardinalText", "ordinalText"];
-
 const DIGITS: Readonly<Record<string, (n: number) => string | null>> = {
   decimal: (n) => (n >= 0 ? String(n) : null),
   // 17.18.59: "single-byte Arabic numbering".
@@ -105,9 +102,3 @@ export function formatNumber(fmt: string, n: number, lang: string | null): strin
   return words !== undefined && isEnglish(lang) ? words(n) : null;
 }
 
-/** The formats the core computes, bullet included. */
-export const COMPUTED_FORMATS: readonly string[] = [
-  ...Object.keys(DIGITS),
-  ...Object.keys(WORDS),
-  "bullet",
-];

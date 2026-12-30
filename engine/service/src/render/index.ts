@@ -6,13 +6,6 @@ export { officeConverter, ROUTE, type ConvertInput, type OfficeConverter } from 
 export { drawnDeck } from "./deck-copy.ts";
 export { linesOfPages, openDrawing, renderPages, type DrawAsk, type DrawDeps, type LinedFile } from "./draw.ts";
 export { ooxmlConverter, ooxmlWhenFree, type OoxmlConverter, type OoxmlResult } from "./ooxml.ts";
-export {
-  comparePages,
-  firstEditedPage,
-  type EditedBlocks,
-  type PlacedBlock,
-  type Renders,
-} from "./pages.ts";
 export type { ConvertRequest, ConvertTransport, FormField, TransportAnswer } from "./ports.ts";
 export { printColours, printedPart, printWords, type PrintColours } from "../core/pdf/pictures/index.ts";
 export { screenConverter, screenCopy, screenPictures, type TurnedPictures } from "./screen-colours.ts";

@@ -7,9 +7,8 @@ import type { ClaimMismatch, TurnStatement } from "../checks.ts";
 import type { FinishResult, HeldText } from "../claim.ts";
 import type { ClaimedGap } from "../tools/inputs.ts";
 import { plural } from "../view/lines.ts";
-import { isWordNotChecked, mismatchText, statementText } from "./check.ts";
-import { noteText } from "./notes.ts";
-import { fit, keep, type Line } from "./text.ts";
+import { mismatchText, statementText } from "./check.ts";
+import { keep, type Line } from "./text.ts";
 
 /** The changes a record lists before it counts the rest. */
 const LISTED = 40;
@@ -113,25 +112,6 @@ export function recordedAs(b: BuiltRecord, s: TurnStatement): string | null {
   if (s.outcome === "no_change") return "recorded as no_change: no change was written";
   return `recorded as ${s.outcome}`;
 }
-const recordedText = (b: BuiltRecord, s: TurnStatement): string => {
-  const said = recordedAs(b, s);
-  return said === null ? "" : ` · ${said}`;
-};
-
-/**
- * The statement's lines as a reply is written from them: no claim line, which a built closing call does not make; no
- * "checks pass" and no version name, which a reply can never use; no Word line of what no check covers on any turn;
- * no "not confirmed" line, which the body names.
- */
-const statementLines = (s: TurnStatement): Line[] =>
-  s.text
-    .split("\n")
-    .filter(
-      (l) =>
-        !l.startsWith("claim: first ") && !l.startsWith("not confirmed: ") && !isWordNotChecked(l),
-    )
-    .map((l) => l.replace(/ · checks pass$/u, "").replace(/: saved as version \S+$/u, ": saved"))
-    .map(keep);
 
 type Judged = Exclude<
   FinishResult,
@@ -186,44 +166,3 @@ export const differLine = (b: BuiltRecord): Line[] =>
 /** The reply line of a built call that closed the turn. `naming`: how the model names things to the user. */
 export const replyText = (naming: string): string =>
   `write your reply from this record, in plain words ${naming}: what changed, then what you left undone and why; the reply is about the document, never about the tools' checks`;
-
-/**
- * A built closing call's result. A result with no statement left the turn open for one correction; one with a
- * statement closed it.
- */
-export function renderBuiltResult(
-  f: Judged,
-  b: BuiltRecord,
-  budgetChars: number,
-  names: (text: string) => string,
-  naming: string,
-): string {
-  const notes = (f.notes ?? []).map((n) => keep(noteText(n)));
-  const statement = f.statement;
-  if (statement === undefined)
-    return fit(
-      [
-        keep(`NOT CLOSED doc.finish · ${openText(f)}`),
-        ...builtBody(f, b, names),
-        ...notes,
-        keep("END finish · not closed · 1 correction left"),
-      ],
-      budgetChars,
-    );
-  const failed = f.accepted ? 0 : f.mismatches.length;
-  const yours =
-    failed === 0
-      ? ""
-      : ` · ${plural(failed, "assertion")} of yours the document does not bear out, on record as yours`;
-  return fit(
-    [
-      keep(`CLOSED doc.finish · the turn is closed${recordedText(b, statement)}${yours}`),
-      ...differLine(b),
-      ...statementLines(statement),
-      ...builtBody(f, b, names),
-      ...notes,
-      keep(`END finish · closed · ${replyText(naming)}`),
-    ],
-    budgetChars,
-  );
-}

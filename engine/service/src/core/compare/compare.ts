@@ -7,12 +7,9 @@ import type {
   CompareRefusal,
   CompareSide,
   DocChange,
-  OpenLimits,
   Unwritable,
 } from "@agentic-office/contracts";
 import { atOnce, type Steps } from "@agentic-office/contracts/turns";
-import type { AnchorMap } from "@agentic-office/types";
-import { openPackage } from "../opc/index.ts";
 import { viewSteps } from "../projection/view.ts";
 import { readSide, type Side } from "./sides.ts";
 import { compareStories, type StoryCompare } from "./steps.ts";
@@ -104,17 +101,3 @@ export function compareDocs(a: CompareSide, b: CompareSide): CompareOutcome {
   return r.ok ? { ok: true, list: r.compared.list } : r;
 }
 
-/** A version given as bytes, opened for the compare: its package and its anchors, or the package's refusal. */
-export function openSide(
-  name: "before" | "after",
-  bytes: Uint8Array,
-  anchors: AnchorMap | null,
-  limits: OpenLimits,
-):
-  | { readonly ok: true; readonly side: CompareSide }
-  | { readonly ok: false; readonly refusal: CompareRefusal } {
-  const opened = openPackage(bytes, limits);
-  return opened.ok
-    ? { ok: true, side: { doc: opened.doc, anchors } }
-    : { ok: false, refusal: { code: "package_refused", side: name, refusal: opened.refusal } };
-}

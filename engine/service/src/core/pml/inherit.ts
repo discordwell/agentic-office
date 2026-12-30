@@ -3,7 +3,7 @@
 // font resolves through the slide's master's theme; a colour keeps its reference as written and is drawn through the
 // slide's colour map.
 import type { ColorRef, ColorValue, FontRef } from "@agentic-office/contracts";
-import type { Box, Emu } from "@agentic-office/types";
+import type { Emu } from "@agentic-office/types";
 import { NO_FONT_LANG, resolveThemeFont } from "../styles/theme.ts";
 import { onceForSlide } from "./by-slide.ts";
 import { drawColor } from "./color.ts";
@@ -320,15 +320,6 @@ export function declaredPara(
   });
   if (r === null) throw new RangeError(`no paragraph ${paragraph} at ${JSON.stringify(at)}`);
   return r;
-}
-
-/** The piece's box on the slide and where it came from; computed once, when the deck was read. */
-export function effectiveBox(
-  _deck: DeckModel,
-  _slide: SlideModel,
-  piece: PieceModel,
-): { readonly box: Box; readonly from: "slide" | "layout" | "master" | "none" } {
-  return { box: piece.box, from: piece.boxFrom };
 }
 
 const INSETS = { l: 91_440, t: 45_720, r: 91_440, b: 45_720 } as const;

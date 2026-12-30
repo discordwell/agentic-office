@@ -4,9 +4,6 @@
 import { z } from "zod";
 import type { Schema } from "@agentic-office/tools";
 import type { AnchorId, SigKey } from "@agentic-office/types";
-import { AnchorIdSchema } from "../schemas.ts";
-import { SigKeySchema } from "./model-values.ts";
-
 export type OpFamily = "fill" | "annotate" | "pages" | "text" | "redact";
 export const OP_FAMILIES: readonly OpFamily[] = ["fill", "annotate", "pages", "text", "redact"];
 export type PermitRule =
@@ -38,17 +35,3 @@ export const PermitRuleSchema: Schema<PermitRule> = z.enum([
   "approval_policy",
   "permissions",
 ]);
-export const PermitSchema: Schema<Permit> = z.union([
-  z.strictObject({ ok: z.literal(true), notice: z.nullable(z.string()) }),
-  z.strictObject({ ok: z.literal(false), by: SigKeySchema, rule: PermitRuleSchema }),
-]);
-export const RightsSchema: Schema<Rights> = z.strictObject({
-  byFamily: z.strictObject({
-    fill: PermitSchema,
-    annotate: PermitSchema,
-    pages: PermitSchema,
-    text: PermitSchema,
-    redact: PermitSchema,
-  }),
-  lockedFields: z.array(AnchorIdSchema),
-});

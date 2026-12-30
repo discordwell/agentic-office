@@ -2,7 +2,7 @@
 // Their markup stays as it is, and so do the ids by which it names a list, a note, a comment, a picture or a link, so that
 // a block of the cut can stand for the one in the long file. The parts that serve the whole file keep what the lines reach.
 import type { OpenDocument, PackageRefusal } from "@agentic-office/contracts";
-import { atOnce, type Steps } from "@agentic-office/contracts/turns";
+import { type Steps } from "@agentic-office/contracts/turns";
 import type { PartName, StoryScope } from "@agentic-office/types";
 import { markupAt } from "../constructs/xml.ts";
 import { PartPlan } from "../deck-write/parts.ts";
@@ -60,10 +60,7 @@ const TITLES = /[:}](?:HeadingPairs|TitlesOfParts)$/u;
 const NOTES = { fn: "w:footnoteReference", en: "w:endnoteReference" } as const;
 const isNotes = (scope: StoryScope): scope is "fn" | "en" => scope === "fn" || scope === "en";
 
-/** `counts`: what the paragraphs of the body count in their lists, by their element, where `doc` has not all of them. */
-export const cutDocument = (doc: OpenDocument, asked: readonly Asked[], along?: Along, counts?: ReadonlyMap<number, CountedItem>): CutOutcome => atOnce(cutSteps(doc, asked, along, counts));
-
-/** As cutDocument, in steps. */
+/** The small file cut out of `doc` for the blocks asked for, in steps. */
 export function* cutSteps(doc: OpenDocument, asked: readonly Asked[], along: Along = {}, counts?: ReadonlyMap<number, CountedItem>): Steps<CutOutcome> {
   const view = yield* viewSteps(doc);
   const { wdoc } = view;

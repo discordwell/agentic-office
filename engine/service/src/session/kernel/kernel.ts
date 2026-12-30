@@ -55,7 +55,6 @@ export interface Kernel<X extends Parts> {
     readonly draft: DraftRev;
     readonly opened: DraftRev;
     save(): Uint8Array;
-    saveBase(): Uint8Array;
   }[];
   /** Each document as its last write left it. */
   states(): readonly X["state"][];
@@ -126,7 +125,6 @@ export function openKernel<X extends Parts>(
         draft: d.draft,
         opened: d.opened,
         save: () => d.core.save(d.state),
-        saveBase: () => d.core.save(d.base),
       })),
     states: () => [...s.docs.values()].map((d) => d.state),
     serial,

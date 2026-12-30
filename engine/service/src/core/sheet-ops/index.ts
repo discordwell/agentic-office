@@ -3,7 +3,7 @@ export { formatProblem } from "./format.ts";
 // and refused or written by its guards; then recalculation and the calculation chain. A whole save runs these with
 // the operations of core/refs and tabs/ (session/sheet/phases.ts), and the kernel calls verifySheetEffect
 // (core/sheet-write) on the reopened draft.
-export { applySheetOps, type CellFact, type SheetOpsOutcome } from "./apply.ts";
+export { type CellFact, type SheetOpsOutcome } from "./apply.ts";
 export { columnXf, startXf } from "./classes.ts";
 export { departuresAt } from "./departures.ts";
 export { circularRefusal } from "./circular.ts";
@@ -11,7 +11,7 @@ export { checkFormula, type CheckedFormula } from "./formula.ts";
 export { dateSerial, numberFromText } from "./values.ts";
 export { allFree, freeCells, isFree } from "./free-cells.ts";
 export { freeName, nameWhy, type SheetTabOp } from "./sheets.ts";
-export type { CellOp, SheetCellOp, SheetDraft, SheetOpsContext } from "./types.ts";
+export type { SheetDraft, SheetOpsContext } from "./types.ts";
 export { coveredBy, type Covered } from "./chart-room.ts";
 export { refreshCaches } from "./chart-caches.ts";
 export { lowTexts, type LowText } from "./low-rows.ts";

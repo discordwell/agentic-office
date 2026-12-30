@@ -7,7 +7,7 @@
 // the values it stores, where LibreOffice would work out its arrays anew or show #NAME? (sheet-look.ts).
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { OfficeConverter, PageImage, RenderRefusal } from "@agentic-office/contracts/render";
+import type { OfficeConverter, PageImage } from "@agentic-office/contracts/render";
 import { z } from "zod";
 import { pdfiumEngine } from "@agentic-office/runtime/pdf";
 import { holdsRevisions, reviewCount } from "@agentic-office/service/ao";

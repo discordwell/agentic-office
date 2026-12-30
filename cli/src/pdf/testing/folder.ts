@@ -13,7 +13,6 @@ import { fieldsDiff, notesDiff } from "@agentic-office/service/ao/pdf";
 import { DEFAULT_LIMITS } from "@agentic-office/service/core";
 import { openPdfSession } from "@agentic-office/service/engine";
 import { callRenderer } from "@agentic-office/tools";
-import { regexRunner } from "@agentic-office/tools/regex";
 import type { CallId, TurnId } from "@agentic-office/types";
 import type { PdfTurn } from "../engine.ts";
 import { wholeProjection } from "../engine.ts";
@@ -38,7 +37,7 @@ function turnOn(bytes: Uint8Array, { id, sidecar }: Side, author: string): PdfTu
   const door = new MemoryDoor({ id, open: { bytes, hash: createHash("sha256").update(bytes).digest("hex") as ContentHash } }, "file.pdf");
   const engines = { calculator: NO_CALCULATOR, fonts: NO_FONTS, renderer: NO_RENDERER, attachments: NO_ATTACHMENTS, pdfium, pdfjs: null };
   const s = openPdfSession(
-    { door, sidecar, entropy: ENTROPY, clock, policy: { ...policyOf("direct", [], null, false, author), wholeRead: true }, limits: DEFAULT_LIMITS, regex: regexRunner, ...engines },
+    { door, sidecar, entropy: ENTROPY, clock, policy: { ...policyOf("direct", [], null, false, author), wholeRead: true }, limits: DEFAULT_LIMITS, ...engines },
     newId<"session">(clock, ENTROPY),
     "turn-1" as TurnId,
     { principal: "local", kind: "agent", author },

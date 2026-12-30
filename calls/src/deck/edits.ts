@@ -6,7 +6,14 @@ import { kindOf } from "@agentic-office/deck/facts";
 import { matchText } from "@agentic-office/contracts/marks";
 import type { DeckBase } from "@agentic-office/deck/folder";
 import type { DeckCommentOp } from "@agentic-office/service/core/deck-comments";
-import { cellText, holdsBox, isShapeName, newKind, oneLine, pieceHeadOf, wordsAt } from "@agentic-office/service/ao/deck";
+import {
+  holdsBox,
+  isShapeName,
+  newKind,
+  oneLine,
+  pieceHeadOf,
+  wordsAt,
+} from "@agentic-office/service/ao/deck";
 import type { Box, Refusal } from "../types.ts";
 import { paired } from "./align.ts";
 import { byWords, isByWords } from "./by-words.ts";

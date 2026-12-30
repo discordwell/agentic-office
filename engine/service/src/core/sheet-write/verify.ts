@@ -362,7 +362,7 @@ function tableDiffs(after: WorkbookModel, effect: SheetEffect): SheetEffectDiff[
 
 /**
  * Every difference between what the batch declared and what the reopened draft holds, at most 20; empty when none.
- * `engine` is what the batch's recalculation wrote, as applySheetOps returns it.
+ * `engine` is what the batch's recalculation wrote.
  */
 export function verifySheetEffect(
   before: SheetState,

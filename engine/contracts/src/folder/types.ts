@@ -1,8 +1,6 @@
 // The folder's types: a document laid out as text files that the agent edits with its own file tools, and the save
 // that turns what changed into the core's operations. Values that cross a process have schemas: doc_save's result
 // over the socket (the failed edits the driver reports: failed-edit.ts).
-import { z } from "zod";
-import type { Schema } from "@agentic-office/tools";
 import type {
   AnchorId,
   DocOp,
@@ -18,25 +16,13 @@ import type {
 } from "@agentic-office/types";
 import type { EquationPart } from "../marks/equation.ts";
 import type { Script } from "../marks/scripts.ts";
-import { FinishResultSchema, type FinishResult } from "../claim.ts";
-import { FoldKindSchema, type FoldKind } from "../ops.ts";
-import {
-  MarkSchema,
-  type InlineToken,
-  type Mark,
-  type ProjectedBlock,
-  type RunLook,
-} from "../projection.ts";
+import type { FinishResult } from "../claim.ts";
+import type { FoldKind } from "../ops.ts";
+import type { InlineToken, Mark, ProjectedBlock, RunLook } from "../projection.ts";
 import type { PendingChange } from "../pending.ts";
-import { AppliedSchema, type Applied } from "../receipt.ts";
-import {
-  CapabilitySchema,
-  RefusalReasonSchema,
-  type Capability,
-  type RefusalReason,
-} from "../refusal.ts";
-import { AnchorIdSchema, OpIdSchema, opt } from "../schemas.ts";
-import { POINTING_KINDS, type FieldSpan, type Pointing } from "./pointing.ts";
+import type { Applied } from "../receipt.ts";
+import type { Capability, RefusalReason } from "../refusal.ts";
+import type { FieldSpan, Pointing } from "./pointing.ts";
 
 /** person: the document as a person reads it. parts: the package's own XML parts, as a control. */
 export type FolderShape = "person" | "parts";
@@ -572,174 +558,4 @@ export type SaveResult =
       readonly problems: readonly FolderProblem[];
       readonly attemptUsed: false;
     };
-export const LineAtSchema: Schema<LineAt> = z.strictObject({
-  file: z.string(),
-  line: z.number().int().min(1),
-});
-export const FolderProblemCodeSchema: Schema<FolderProblemCode> = z.enum(FOLDER_PROBLEM_CODES);
-export const FolderProblemSchema: Schema<FolderProblem> = z.strictObject({
-  code: FolderProblemCodeSchema,
-  at: z.nullable(LineAtSchema),
-  reason: z.nullable(RefusalReasonSchema),
-  capability: z.nullable(CapabilitySchema),
-  said: z.string(),
-  wrote: z.nullable(z.string()),
-  instead: z.nullable(z.string()),
-});
-const change = z.number().int().min(0);
-export const ChangeOutcomeSchema: Schema<ChangeOutcome> = z.union([
-  z.strictObject({ change, state: z.literal("applied"), ops: z.array(OpIdSchema) }),
-  z.strictObject({ change, state: z.literal("refused"), problem: z.number().int().min(0) }),
-  z.strictObject({ change, state: z.literal("held") }),
-]);
-const StateLeftSchema: Schema<StateLeft> = z.strictObject({
-  row: z.string(),
-  words: z.string(),
-  look: z.string(),
-  seen: z.string(),
-  fix: z.string(),
-});
 
-export const FolderNoteSchema: Schema<FolderNote> = z.union([
-  z.strictObject({
-    note: z.literal("folded"),
-    at: LineAtSchema,
-    count: z.number().int().min(1),
-    kinds: z.array(FoldKindSchema),
-    tabs: opt(z.literal(true)),
-  }),
-  z.strictObject({
-    note: z.literal("attach_restored"),
-    at: LineAtSchema,
-    was: z.nullable(z.string()),
-    wrote: opt(z.string()),
-    gone: opt(AnchorIdSchema),
-  }),
-  z.strictObject({
-    note: z.enum([
-      "anchor_restored",
-      "anchor_twice_repaired",
-      "label_dropped",
-      "label_left_out",
-      "list_tag_read",
-      "anchor_braces",
-      "line_apart",
-      "past_object",
-      "contents_typed",
-      "moved_as_delete_insert",
-      "row_from_line",
-      "read_only_restored",
-      "last_kept",
-      "end_kept",
-      "by_hand_kept",
-      "own_line_kept",
-      "table_line_kept",
-      "properties_back",
-      "link_reads_other",
-      "guidance_colour",
-      "table_replaced",
-      "table_look_unset",
-      "caption_kept",
-      "table_face_kept",
-      "header_row_gone",
-      "quotes_typed",
-      "quotes_word",
-      "table_apart",
-      "table_last",
-      "table_spaced",
-      "apart_kept",
-      "table_line_back",
-    ]),
-    at: LineAtSchema,
-  }),
-  z.strictObject({
-    note: z.literal("marks_given"),
-    at: LineAtSchema,
-    words: z.string(),
-    marks: z.array(MarkSchema),
-  }),
-  z.strictObject({
-    note: z.literal("left_pointing"),
-    at: LineAtSchema,
-    anchor: AnchorIdSchema,
-    what: z.enum(POINTING_KINDS),
-    count: z.number().int().min(1),
-    of: z.number().int().min(1),
-    to: z.exactOptional(z.array(z.string())),
-  }),
-  z.strictObject({ note: z.literal("style_line_back"), at: LineAtSchema, style: z.string() }),
-  z.strictObject({
-    note: z.literal("margin_style"),
-    at: LineAtSchema,
-    which: z.enum(["header", "footer"]),
-  }),
-  z.strictObject({ note: z.literal("part_left"), at: LineAtSchema, said: z.string() }),
-  z.strictObject({
-    note: z.literal("state_look"),
-    at: LineAtSchema,
-    said: z.string(),
-    left: z.optional(StateLeftSchema),
-  }),
-  z.strictObject({ note: z.literal("table_counted"), at: LineAtSchema, words: z.string() }),
-  z.strictObject({
-    note: z.literal("label_computed"),
-    at: LineAtSchema,
-    typed: z.string(),
-    now: z.nullable(z.string()),
-  }),
-  z.strictObject({
-    note: z.literal("renumbered"),
-    at: LineAtSchema,
-    captions: z.optional(z.literal(true)),
-    items: z.array(
-      z.strictObject({
-        anchor: AnchorIdSchema,
-        at: LineAtSchema,
-        was: z.string(),
-        now: z.string(),
-      }),
-    ),
-  }),
-  z.strictObject({
-    note: z.literal("passage_language"),
-    at: LineAtSchema,
-    language: z.string(),
-    document: z.string(),
-  }),
-  z.strictObject({
-    note: z.literal("look_taken"),
-    at: LineAtSchema,
-    words: z.array(z.string()),
-    wrote: opt(LineAtSchema),
-    like: opt(LineAtSchema),
-  }),
-]);
-export const SaveResultSchema: Schema<SaveResult> = z.union([
-  z.strictObject({
-    outcome: z.literal("applied"),
-    replayed: z.boolean(),
-    receipts: z.array(AppliedSchema),
-    lines: z.array(z.strictObject({ op: OpIdSchema, at: LineAtSchema })),
-    finish: FinishResultSchema,
-    notes: z.array(FolderNoteSchema),
-    rewritten: z.array(LineAtSchema),
-  }),
-  z.strictObject({
-    outcome: z.literal("partial"),
-    receipts: z.array(AppliedSchema),
-    lines: z.array(z.strictObject({ op: OpIdSchema, at: LineAtSchema })),
-    changes: z.array(ChangeOutcomeSchema),
-    problems: z.array(FolderProblemSchema),
-    notes: z.array(FolderNoteSchema),
-    rewritten: z.array(LineAtSchema),
-    attemptUsed: z.literal(false),
-    pages: opt(z.array(z.string())),
-  }),
-  z.strictObject({
-    outcome: z.literal("refused"),
-    written: z.literal(false),
-    changes: z.array(ChangeOutcomeSchema),
-    problems: z.array(FolderProblemSchema),
-    attemptUsed: z.literal(false),
-  }),
-]);

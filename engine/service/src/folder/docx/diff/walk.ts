@@ -1,12 +1,11 @@
 import type { AnchorId, DocOp, NewBlock } from "@agentic-office/types";
-import type { InlineToken } from "@agentic-office/contracts";
 import type { FolderSwitches } from "@agentic-office/contracts/folder";
 import { tokensMatchText } from "@agentic-office/contracts/marks";
 import { carried } from "./attach.ts";
 import { deletions } from "./deletions.ts";
 import { cellsLook, likeFaces, lookChange, newLookOps } from "./looks.ts";
 import type { BaseEntry, BaseView } from "./base.ts";
-import { diffBlock, styleTaken, tagOf, type BlockContext, type ListFields } from "./block.ts";
+import { diffBlock, styleTaken, tagOf, type BlockContext } from "./block.ts";
 import { copied, LIKE } from "./faces.ts";
 import type { Collect } from "./collect.ts";
 import type { HeldAtoms } from "./held-atoms.ts";

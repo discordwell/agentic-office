@@ -111,35 +111,13 @@ export const ERROR_VALUES = [
 
 const line = z.number().int().min(1);
 export const SheetKeySchema: Schema<SheetKey> = brandedInt<SheetKey>(1);
-export const XfIndexSchema: Schema<XfIndex> = brandedInt<XfIndex>(0);
 export const StyleClassIdSchema: Schema<StyleClassId> = brandedString<StyleClassId>(/^S\d+$/);
 export const CellAtSchema: Schema<CellAt> = z.strictObject({
   sheet: SheetKeySchema,
   row: line,
   col: line,
 });
-export const RangeAtSchema: Schema<RangeAt> = z.strictObject({
-  sheet: SheetKeySchema,
-  top: line,
-  left: line,
-  bottom: line,
-  right: line,
-});
 export const ErrorValueSchema: Schema<ErrorValue> = z.enum(ERROR_VALUES);
-export const CellValueSchema: Schema<CellValue> = z.discriminatedUnion("kind", [
-  z.strictObject({ kind: z.literal("number"), n: z.number() }),
-  z.strictObject({ kind: z.literal("text"), s: z.string() }),
-  z.strictObject({ kind: z.literal("bool"), b: z.boolean() }),
-  z.strictObject({ kind: z.literal("error"), e: ErrorValueSchema }),
-]);
-export const CellInputSchema: Schema<CellInput> = z.discriminatedUnion("kind", [
-  z.strictObject({ kind: z.literal("empty") }),
-  z.strictObject({ kind: z.literal("number"), n: z.number() }),
-  z.strictObject({ kind: z.literal("text"), s: z.string() }),
-  z.strictObject({ kind: z.literal("bool"), b: z.boolean() }),
-  z.strictObject({ kind: z.literal("error"), e: ErrorValueSchema }),
-  z.strictObject({ kind: z.literal("formula"), text: z.string().startsWith("=") }),
-]);
 export const RegionSourceSchema: Schema<RegionSource> = z.enum(["excel_table", "detected", "form"]);
 export const ColumnRoleSchema: Schema<ColumnRole> = z.enum(["label", "input", "formula"]);
 export const ColumnTypeSchema: Schema<ColumnType> = z.enum([

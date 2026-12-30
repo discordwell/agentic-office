@@ -1,6 +1,6 @@
 // What a chart is given beside its data, as a line says it, in the same words in a workbook's charts.md and on a slide:
 // `legend: none`, `gridlines: none`, `data labels`, `value axis: 0 to 120`, `first at top`, each a part of the chart's line
-// or a line of its own under it. CHART_FORMS holds them all, so what one of the two reads the other does. A colon after
+// or a line of its own under it. They all stand here, so what one of the two reads the other does. A colon after
 // the key or none, `no legend` for `legend: none`, and the ways people write a range are read as the folder's own form.
 import type { ChartKind } from "@agentic-office/types";
 import type { SeriesAsks } from "./chart-series-asks.ts";
@@ -26,25 +26,6 @@ export interface Setting {
   readonly key: ChartSetting;
   readonly value: string;
 }
-
-/** Each setting as a line writes it. */
-export const CHART_FORMS: Readonly<Record<ChartSetting, string>> = {
-  title: 'title "Tins by month"',
-  axes: 'axes "Month" / "Tins"',
-  "category axis title": 'category axis title "Month"',
-  "value axis title": 'value axis title "Tins"',
-  "second value axis title": 'second value axis title "Share"',
-  "value axis": "value axis 0 to 120",
-  "second value axis": "second value axis 0 to 1",
-  "number format": "values as #,##0.0",
-  "data labels": "data labels",
-  gridlines: "gridlines none",
-  legend: "legend top",
-  labels: "labels low",
-  stacked: "stacked",
-  "first at": "first at bottom",
-  alt: 'alt "Tins rose in May"',
-};
 
 const OFF = /^(?:none|no|off|hidden|hide|false|removed?)$/iu;
 const ON = /^(?:|on|yes|true|shown?|values?|all)$/iu;

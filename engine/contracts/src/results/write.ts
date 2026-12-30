@@ -1,13 +1,11 @@
 // A refusal and a PDF's receipt as their reader has them: the outcome on the first line and again on the last, and under
 // a tight budget never without the reason, an anchor, a displaced operation or the ledger line. Beside them the words a
 // receipt shares: how a write is recorded, and one decision of a review.
-import { TIMEOUTS, type CallRenderer, type ToolName, type Unknown } from "@agentic-office/tools";
+import type { CallRenderer, ToolName } from "@agentic-office/tools";
 import { COMMENT_OPS, type ChangeMode } from "@agentic-office/types";
 import type { AskedChange, Refused } from "../receipt.ts";
 import type { ReviewDecision } from "../ops.ts";
 import type { PdfViewSwitches } from "../pdf/projection.ts";
-import type { PdfApplied } from "../pdf/receipt.ts";
-import { pdfAppliedLines } from "../pdf-view/receipt.ts";
 import { FB_VIEW } from "../pdf-view/words.ts";
 import { changedSinceLines, KIND_WORDS, turnLine } from "../view/lines.ts";
 import { namedReasonLines } from "./reason.ts";
@@ -100,21 +98,6 @@ function refusedLines(
   ];
 }
 
-function unknownLines(u: Unknown, tool: ToolName): Line[] {
-  const seconds = Math.round(TIMEOUTS.socketCall.ms / 1000);
-  const cause =
-    u.cause === "host_unreachable"
-      ? "the tool host could not be reached"
-      : `the tool host did not answer in ${seconds} seconds`;
-  return [
-    keep(`UNKNOWN ${tool} · ${cause} · this call may or may not have been applied`),
-    keep(
-      "to find out: send exactly the same call again. It cannot apply twice. If it had landed, the result says replayed.",
-    ),
-    keep("END unknown · send the same call again"),
-  ];
-}
-
 /** `arm`: the session's PDF switches, for a PDF result; a caller that renders no PDF result omits it. */
 export function renderRefusal(
   refused: Refused,
@@ -124,22 +107,4 @@ export function renderRefusal(
   arm: PdfViewSwitches = FB_VIEW,
 ): string {
   return fit(refusedLines(refused, tool, r, arm), budgetChars);
-}
-
-/** A PDF write's result. */
-export function renderWriteResult(
-  result: PdfApplied | Refused | Unknown,
-  tool: ToolName,
-  budgetChars: number,
-  r: CallRenderer,
-  arm: PdfViewSwitches = FB_VIEW,
-): string {
-  switch (result.outcome) {
-    case "applied":
-      return fit(pdfAppliedLines(result, tool, arm), budgetChars);
-    case "refused":
-      return renderRefusal(result, tool, budgetChars, r, arm);
-    case "unknown":
-      return fit(unknownLines(result, tool), budgetChars);
-  }
 }

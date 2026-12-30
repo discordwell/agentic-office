@@ -25,7 +25,7 @@ import { partOfBook } from "./part-of-book.ts";
 import { evaluateBook, type BookEvaluation } from "./readings.ts";
 import type { Whose } from "./region.ts";
 import { calcFlagEdit, valueEdits } from "./splice.ts";
-import { learnMadeReads, readOtherwise, type Moved } from "./made-reads.ts";
+import { readOtherwise, type Moved } from "./made-reads.ts";
 import { membersOf, trustOfCell, type TrustAsk, type Trusted } from "./trust.ts";
 
 export interface BatchInput {

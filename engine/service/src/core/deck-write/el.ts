@@ -49,12 +49,6 @@ export function writeEl(el: El): string {
   return `<${el.qname}${attrs}>${el.kids.map((k) => k.xml).join("")}</${el.qname}>`;
 }
 
-/** The prefix of the element's own name, "" when unprefixed. */
-export function prefixOfEl(el: El): string {
-  const c = el.qname.indexOf(":");
-  return c === -1 ? "" : el.qname.slice(0, c);
-}
-
 export function attrOf(el: El, name: string): string | undefined {
   return el.attrs.find(([n]) => n === name)?.[1];
 }

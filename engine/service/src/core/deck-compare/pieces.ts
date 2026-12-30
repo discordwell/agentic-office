@@ -3,7 +3,7 @@
 import type { PartName } from "@agentic-office/types";
 import { packagePart, relationshipsOf } from "../opc/index.ts";
 import type { PieceModel, SlideModel } from "../pml/index.ts";
-import { A, attr, descendants, kid, nsAttr, P, R } from "../pml/xml.ts";
+import { A, attr, descendants, kid, nsAttr, R } from "../pml/xml.ts";
 import { childElements, localName, tagName, textContent } from "../xml/access.ts";
 import { canon, seenKids } from "./canon.ts";
 import { compareCharts, type ChartDiff } from "./chart.ts";

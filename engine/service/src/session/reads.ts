@@ -2,12 +2,8 @@
 // the draft, and every fact sent with a source naming the file, the version and the anchor.
 import {
   CheckInputSchema,
-  OutlineInputSchema,
   ReadInputSchema,
   type CheckReport,
-  type DocSummary,
-  type OpenDocument,
-  type OutlineOutput,
   type Projection,
   type ReadOutput,
   type RefusalReason,
@@ -18,9 +14,8 @@ import type { AnchorId, CallId, FileId } from "@agentic-office/types";
 import { bindAnchors } from "../core/anchors/index.ts";
 import { claimsResult } from "../core/checks/index.ts";
 import { showsMarks } from "../core/marks/index.ts";
-import { openPackage, Unopened } from "../core/opc/index.ts";
 import { keptSteps } from "../core/kept.ts";
-import { DEFAULT_LIMIT, outlineSteps, project, projectSteps, RESULT_CHARS, viewOf, viewSteps } from "../core/projection/index.ts";
+import { DEFAULT_LIMIT, project, projectSteps, RESULT_CHARS, viewSteps } from "../core/projection/index.ts";
 import { viewParts } from "../core/projection/policy.ts";
 import { headerOf } from "../core/projection/project.ts";
 import { liveAnchor } from "./docx/anchors.ts";
@@ -84,58 +79,6 @@ async function openFor<T extends { readonly doc?: string }>(
 }
 
 const isRefused = <T>(x: Opened<T> | Refused): x is Refused => "outcome" in x;
-
-/** The head the door holds, opened with no draft, stamp, proposal or anchors. */
-async function headPackage(s: WordKernel, file: FileId): Promise<OpenDocument> {
-  const { version } = await s.deps.door.head(file);
-  const { bytes } = await s.deps.door.read(file, version);
-  const opened = openPackage(bytes, s.deps.limits);
-  if (!opened.ok) throw new Unopened(`${file} ${version}`, opened.refusal);
-  return opened.doc;
-}
-
-/** One line per document. A document no call has named is read at its head, and no draft is opened for it. */
-async function summaries(s: WordKernel): Promise<DocSummary[]> {
-  const out: DocSummary[] = [];
-  for (const d of await documents(s)) {
-    const open = s.docs.get(d.file);
-    const pkg = open?.state.doc.doc ?? (await headPackage(s, d.file));
-    const body = viewOf(pkg).stories.find((x) => x.scope === "body");
-    out.push({
-      doc: d.name,
-      file: d.file,
-      blocks: body?.total ?? 0,
-      mode: open?.mode ?? s.deps.policy.modeOf(d.file),
-      draftOpen: open !== undefined,
-    });
-  }
-  return out;
-}
-
-export async function outlineOf(
-  s: WordKernel,
-  raw: unknown,
-  call: CallId,
-): Promise<OutlineOutput | Refused> {
-  const docless = typeof raw === "object" && raw !== null && !("doc" in raw);
-  if (docless && (await documents(s)).length > 1) return { documents: await summaries(s) };
-  const o = await openFor(s, "doc.outline", OutlineInputSchema, raw, call);
-  if (isRefused(o)) return o;
-  const from = anchorAt(o.doc, o.value.from);
-  if (!from.ok) return refuse(s, o.doc, call, "doc.outline", from.reason, o.input);
-  const opts = {
-    ...(o.value.depth === undefined ? {} : { depth: o.value.depth }),
-    ...(from.anchor === undefined ? {} : { from: from.anchor }),
-  };
-  const out = await inTurns(outlineSteps(o.doc.state.doc, viewContext(o.doc, s.deps.policy), ledgerOf(s, o.doc), opts));
-  return {
-    ...out,
-    sources: sources(
-      o.doc,
-      out.headings.map((h) => h.anchor),
-    ),
-  };
-}
 
 export async function readOf(
   s: WordKernel,

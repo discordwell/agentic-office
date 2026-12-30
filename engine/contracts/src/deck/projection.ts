@@ -171,11 +171,6 @@ export interface DeckFooter {
   /** The read that prints the next slides, as deck.read's input, flagged when this read was; null when complete. */
   readonly next: { readonly slides: string; readonly flagged?: true } | null;
 }
-export const DeckViewSwitchesSchema: Schema<DeckViewSwitches> = z.strictObject({
-  view: z.enum(["p_a", "plain"]),
-  classes: z.boolean(),
-  geometry: z.enum(["flags", "boxes", "coarse"]),
-});
 const n = z.number().int().min(0);
 const slideNumber = z.number().int().min(1);
 export const DeckFlagSchema: Schema<DeckFlag> = z.union([

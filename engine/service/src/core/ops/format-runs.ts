@@ -19,7 +19,7 @@ import {
 } from "../styles/index.ts";
 import { builtinShown, builtinStyle, builtinXml, type BuiltinStyle } from "../styles/builtins.ts";
 import { runText, type RunFormat } from "../revisions/write/index.ts";
-import { attr, child, type Named, type Revision, type WPara } from "../wml/index.ts";
+import { attr, child, type Named, type WPara } from "../wml/index.ts";
 import { TOKEN } from "../xml/index.ts";
 import { formatPlan, type FormatPlan, type RunsPlan } from "./format-plan.ts";
 import { layoutOf, type AtomSeg, type CharSeg, type Layout, type TextSeg } from "./layout.ts";
@@ -66,10 +66,6 @@ function shows(props: RunProps, marks: Partial<Record<Mark, boolean>>): boolean 
   };
   return (Object.entries(marks) as [Mark, boolean][]).every(([m, on]) => has[m] === on);
 }
-
-const FACE_FIELDS = ["color", "highlight", "font", "fonts", "size", "language"] as const;
-/** The format sets a face field. */
-const setsFace = (f: RunFormat): boolean => FACE_FIELDS.some((k) => f[k] !== undefined);
 
 /**
  * Whether a run's own properties already hold the face the format asks: a value, or none where it asks null. `text`:

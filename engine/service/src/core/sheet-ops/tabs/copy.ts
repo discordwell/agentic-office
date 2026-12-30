@@ -3,7 +3,7 @@
 // formula, a rule, a drop-down list, a link, a chart's series and a print area read the copy's cells; a reference to
 // any other sheet stays. `empty`: the copy's figures are emptied (figures.ts). The first sheet, and what reads it, stay.
 import type { RefusalReason, SheetEffect, StructureFact } from "@agentic-office/contracts";
-import { columnLetters, formatA1, type CellAt, type OpId, type PartName, type SheetKey } from "@agentic-office/types";
+import { columnLetters, formatA1, type CellAt, type OpId, type SheetKey } from "@agentic-office/types";
 import { packagePart, registryEdits, replaceParts, type PartEdit } from "../../opc/index.ts";
 import { askHolders } from "../../refs/holders.ts";
 import { partSource } from "../../refs/parts/xml.ts";

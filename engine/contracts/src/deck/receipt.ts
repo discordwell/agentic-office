@@ -34,7 +34,6 @@ import {
   BoxSchema,
   ClassIdSchema,
   EmuSchema,
-  ClassLookSchema,
   DeckDepartureSchema,
   type ClassLook,
   type DeckDeparture,
@@ -363,11 +362,3 @@ export const DeckWriteResultSchema: Schema<DeckWriteResult> = z.union([
   RefusedSchema,
   UnknownSchema,
 ]);
-export const DeclaredDeckUnitSchema: Schema<DeclaredDeckUnit> = z.strictObject({
-  op: OpIdSchema,
-  anchor: AnchorIdSchema,
-  kind: DeckNodeKindSchema,
-  text: z.nullable(z.string()),
-  box: z.nullable(BoxSchema),
-  look: z.nullable(ClassLookSchema),
-});

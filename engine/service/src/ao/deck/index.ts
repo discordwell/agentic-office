@@ -9,7 +9,7 @@ export { anchoredAsked, anchoredFacts, anchoredMeant, isAnchored } from "./ancho
 export { isOutline, outlineAsked, outlineFact } from "./outline.ts";
 export { isLines, linesAsked, linesFact, linesText, type LinesAsked } from "./cell-lines.ts";
 export { asksWords, placesAsked, type SeriesAsks } from "../chart-series-asks.ts";
-export { CHART_FORMS, endsOf, GRIDLINES, isGridlines, labelsAsked, settingWhy } from "../chart-settings.ts";
+export { endsOf, GRIDLINES, isGridlines, labelsAsked, settingWhy } from "../chart-settings.ts";
 export { folderLists } from "./chart-lists.ts";
 export { chartLookOf, chartWords, type ChartLook, type ChartWords } from "./chart-look.ts";
 export { chartFigures, chartTable, chartView } from "../../core/pieces/chart.ts";

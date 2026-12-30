@@ -604,9 +604,3 @@ export function packageConformance(doc: OpenDocument): Conformance {
   return model(doc).conformance;
 }
 
-/** The parts that savePackage writes anew rather than copying their raw entries. */
-export function changedParts(doc: OpenDocument): readonly PartName[] {
-  return model(doc)
-    .slots.filter((s) => s.data !== null)
-    .map((s) => s.part.name);
-}

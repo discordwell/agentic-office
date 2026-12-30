@@ -1,4 +1,4 @@
-// parseFolderFile: a file of the folder as FolderLines, with the problems a line alone shows (line_unparsed,
+// A file of the folder as FolderLines, with the problems a line alone shows (line_unparsed,
 // markup_unclosed, a malformed anchor) and the repairs with one reading (braces left off or {+}, a typed
 // tab). Comparing a line with its base is the diff's, so a changed marker, tag, level, link or ↳ line is read as
 // what it says, and is no problem here.
@@ -10,7 +10,7 @@ import type {
   FolderProblem,
   LineAt,
 } from "@agentic-office/contracts/folder";
-import { atOnce, type Steps } from "@agentic-office/contracts/turns";
+import { type Steps } from "@agentic-office/contracts/turns";
 import type { AnchorId } from "@agentic-office/types";
 import { breaksOf, heightOf, parseInline } from "@agentic-office/contracts/marks";
 import { unread } from "./cell.ts";
@@ -364,9 +364,7 @@ function tableHead(line: FolderLine, next: FolderLine | undefined): FolderLine {
   return { kind: "fixed", at: line.at, anchor: "new", raw: "⟦table⟧", meta: line.meta };
 }
 
-export const parseFolderFile = (file: FolderFile, text: string): FolderParse => atOnce(parseSteps(file, text));
-
-/** As parseFolderFile, in steps. README.md and styles.md hold no block. */
+/** The lines of a folder's file, in steps. README.md and styles.md hold no block. */
 export function* parseSteps(file: FolderFile, text: string): Steps<FolderParse> {
   if (DESCRIPTIONS.has(file.path)) return { lines: [], problems: [], notes: [] };
   if (file.path === HEADER_FOOTER_FILE && !file.editable) return readProtected(file, text);

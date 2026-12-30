@@ -2,20 +2,18 @@
 // rule check a fixture or a conformance suite runs on a value that claims to be an anchor.
 import type { SessionId } from "@agentic-office/ids";
 import { z } from "zod";
-import {
-  ANCHOR_KINDS,
-  type AnchorDisplay,
-  type AnchorKind,
-  type BlobRef,
-  type ChatAnchor,
-  type ConnectorItemAnchor,
-  type CorpusAnchor,
-  type DocumentAnchor,
-  type FileAnchor,
-  type SourceAnchor,
-  type TableAnchor,
-  type ToolOutputAnchor,
-  type WebAnchor,
+import type {
+  AnchorDisplay,
+  BlobRef,
+  ChatAnchor,
+  ConnectorItemAnchor,
+  CorpusAnchor,
+  DocumentAnchor,
+  FileAnchor,
+  SourceAnchor,
+  TableAnchor,
+  ToolOutputAnchor,
+  WebAnchor,
 } from "./anchor.ts";
 import type { Schema } from "./manifest.ts";
 
@@ -190,17 +188,6 @@ export const DocumentAnchorSchema: Schema<DocumentAnchor> = z.strictObject({
   anchor: z.string(),
 });
 
-const MEMBER_SCHEMAS: Readonly<Record<AnchorKind, Schema<SourceAnchor>>> = {
-  document: DocumentAnchorSchema,
-  file: FileAnchorSchema,
-  table: TableAnchorSchema,
-  web: WebAnchorSchema,
-  connector_item: ConnectorItemAnchorSchema,
-  tool_output: ToolOutputAnchorSchema,
-  chat: ChatAnchorSchema,
-  corpus: CorpusAnchorSchema,
-};
-
 export const SourceAnchorSchema: Schema<SourceAnchor> = z.union([
   DocumentAnchorSchema,
   FileAnchorSchema,
@@ -211,33 +198,3 @@ export const SourceAnchorSchema: Schema<SourceAnchor> = z.union([
   ChatAnchorSchema,
   CorpusAnchorSchema,
 ]);
-
-/** The kind an anchor-shaped value claims, by its `sourceType` or, for a document anchor, its `type`. */
-export function claimedKind(value: unknown): AnchorKind | null {
-  if (typeof value !== "object" || value === null) return null;
-  const record = value as Record<string, unknown>;
-  const kind =
-    "sourceType" in record
-      ? record["sourceType"]
-      : record["type"] === "document"
-        ? "document"
-        : null;
-  return ANCHOR_KINDS.find((k) => k === kind) ?? null;
-}
-
-/**
- * What is wrong with a value that claims to be an anchor, in words, or nothing. A corpus anchor without `ref`,
- * `asOf`, and both ends of its version interval is wrong: `validFrom: null` states an unknown, and a missing
- * `validFrom` states nothing.
- */
-export function anchorFindings(value: unknown): readonly string[] {
-  const kind = claimedKind(value);
-  if (kind === null) return ["not an anchor: no sourceType of a known kind"];
-  const parsed = z.safeParse(MEMBER_SCHEMAS[kind], value);
-  if (parsed.success) return [];
-  return parsed.error.issues.map((issue) => {
-    const where =
-      issue.path.length === 0 ? kind : `${kind} anchor ${issue.path.map(String).join(".")}`;
-    return `${where}: ${issue.message}`;
-  });
-}

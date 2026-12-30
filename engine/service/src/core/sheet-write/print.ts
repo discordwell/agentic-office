@@ -11,7 +11,6 @@ import {
   attributesOf,
   elementRange,
   escapeText,
-  lastChild,
   spliceXml,
   TOKEN,
   type XmlSplice,

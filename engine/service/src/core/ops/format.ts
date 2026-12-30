@@ -11,7 +11,7 @@ import { outlineLevels, typedNumbers } from "../styles/typed-numbers.ts";
 import { listIndent } from "../projection/describe.ts";
 import { unsafeShape } from "../revisions/read/refusal.ts";
 import { readRevision } from "../revisions/read/shape.ts";
-import { child, children, type Named, type Revision, type WPara } from "../wml/index.ts";
+import { child, type Named, type Revision, type WPara } from "../wml/index.ts";
 import { toggleOn } from "../wml/names.ts";
 import { itemStyle, joinStyle, newItemStyle, turnedFrom } from "./item-style.ts";
 import { levelShown, likeList, listBeside, listsShown, styleList } from "./list-beside.ts";

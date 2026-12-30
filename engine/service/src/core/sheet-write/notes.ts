@@ -16,7 +16,7 @@ import type { Note, NoteHead, SheetModel } from "../sml/index.ts";
 import { relOfType } from "../sml/book-parts.ts";
 import { nameOf } from "../sml/notes.ts";
 import { decodeXstring } from "../sml/strings.ts";
-import { attributesOf, elementRange, escapeText, TOKEN, type XmlSplice } from "../xml/index.ts";
+import { attributesOf, elementRange, escapeText, TOKEN } from "../xml/index.ts";
 import { textContent } from "../xml/access.ts";
 import type { XmlTokens } from "../xml/tokenize.ts";
 import { furtherDown, heightOf, noteBox } from "./note-box.ts";

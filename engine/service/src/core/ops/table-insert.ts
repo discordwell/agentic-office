@@ -5,9 +5,9 @@ import type { AnchorId, InsertBlocks, MarkSpan, NewBlock, OpId, PartName } from 
 import type { TableLook } from "../revisions/write/index.ts";
 import { cellWidth, gridWidths, type WDoc } from "../wml/index.ts";
 import { found, locateTarget, refuse, type Context, type Found, type Target } from "./targets.ts";
-import { anchorAtPath, placeBefore, type Place } from "./place.ts";
+import { anchorAtPath, type Place } from "./place.ts";
 import { columnProblem, columnTexts, coveredProblem } from "./table-column.ts";
-import { amongColumns, shownRows, tableTarget, type GridRow, type TableTarget } from "./table-grid.ts";
+import { amongColumns, tableTarget, type GridRow, type TableTarget } from "./table-grid.ts";
 import { COLUMN_INSERT_LEAVES, pendingIn, ROW_COPY_LEAVES, shapesIn, spanOf } from "./table-guard.ts";
 import type { Definition } from "../styles/define.ts";
 import { lookOf } from "./table-look.ts";

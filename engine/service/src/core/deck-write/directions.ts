@@ -6,23 +6,15 @@
 import type { PartName } from "@agentic-office/types";
 import { partXml, replaceParts } from "../opc/index.ts";
 import type { DeckState } from "../pieces/state.ts";
-import {
-  effectivePara,
-  readDeck,
-  type DeckModel,
-  type PieceModel,
-  type SlideModel,
-  type TextAt,
-} from "../pml/index.ts";
-import type { ParagraphModel, TextBody } from "../pml/model-text.ts";
+import { effectivePara, readDeck, type DeckModel, type PieceModel } from "../pml/index.ts";
 import { A, attr, isEl, kid } from "../pml/xml.ts";
 import { leftLanguage, runsToLeft, tableTurns } from "../styles/direction.ts";
 import { backSplices, ownLanguage, paraSplice, runsBack } from "./directions-back.ts";
 import { bodiesOf, lineBefore, linesIn, wordsOf, type Body } from "./directions-lines.ts";
-import { childElements, elementRange, tagName } from "../xml/access.ts";
+import { childElements, elementRange } from "../xml/access.ts";
 import { spliceXml, type XmlSplice } from "../xml/patch.ts";
 import type { XmlTokens } from "../xml/tokenize.ts";
-import { newEl, PPR_ATTRS, readEl, RPR_ATTRS, withAttr, writeEl } from "./el.ts";
+import { PPR_ATTRS, readEl, RPR_ATTRS, withAttr, writeEl } from "./el.ts";
 
 /** The deck's paragraphs whose words run left, and whether any of them says so. */
 function standing(deck: DeckModel): { readonly words: ReadonlySet<string>; readonly said: boolean } {

@@ -2,7 +2,6 @@
 // not change is replayed on the person's version; each whose target the person changed, or that no longer applies
 // there, becomes displaced, and the person's version wins.
 import { slotsOf } from "../constructs/slots.ts";
-import { customXmlPartIn } from "../wml/index.ts";
 import type {
   ApplyContext,
   DisplacedOp,
@@ -72,9 +71,7 @@ const TARGETS: Targets = {
   repeat_item: one,
   insert_note: withLikes,
   set_link: one,
-  set_control: one,
   add_bookmark: one,
-  set_custom_xml: none,
   set_check: one,
   set_alt: one,
   set_picture: one,
@@ -131,14 +128,6 @@ function slotTargets(state: DocState, op: FillSlot): AnchorId[] {
   return [...new Set(picked.map((x) => x.anchor))];
 }
 
-/** A custom XML part the person changed: the text of the part in the op's namespace differs. */
-function entryPartChanged(oldBase: DocState, newBase: DocState, op: DocOp): boolean {
-  if (op.op !== "set_custom_xml") return false;
-  const text = (s: DocState): string | null =>
-    customXmlPartIn(s.doc, op.namespace)?.tokens.source ?? null;
-  return text(oldBase) !== text(newBase);
-}
-
 /** The blocks an operation names in a draft: a review's are the blocks that show the revisions it selects. */
 function targetsIn(state: DocState, op: DocOp): AnchorId[] {
   if (op.op === "insert_blocks" || op.op === "delete_blocks")
@@ -166,7 +155,6 @@ function yoursOf(op: DocOp): string {
   if (op.op === "insert_blocks" || op.op === "insert_note")
     return op.blocks.map(newText).join("\n");
   if (op.op === "fill_slot") return op.text ?? (op.blocks ?? []).map(newText).join("\n");
-  if (op.op === "set_custom_xml") return op.value ?? "";
   if (op.op === "add_comment" || op.op === "reply_comment" || op.op === "fill_place") return op.text;
   if (op.op === "set_style") return `style "${op.style}"`;
   if (op.op === "set_list")
@@ -215,7 +203,6 @@ export function rebase(
     const kept = group.filter((e) => {
       const hit = targetsIn(oldBase, e.source).find(changed);
       if (hit !== undefined) displace(e, hit);
-      else if (entryPartChanged(oldBase, newBase, e.source)) displace(e, "" as AnchorId);
       return hit === undefined && !outcome.has(e.op);
     });
     if (kept.length === 0) continue;

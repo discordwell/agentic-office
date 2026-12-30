@@ -3,7 +3,6 @@
 import { readInline } from "@agentic-office/contracts/marks";
 import type { ChartStack } from "@agentic-office/types";
 import { arrowLead, isArrowLine } from "./arrow-line.ts";
-import { chartNumber } from "./chart-number.ts";
 import type { CellNode, InchBox, NewKind, SlideSize } from "./tree.ts";
 
 /**

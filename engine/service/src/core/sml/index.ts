@@ -13,7 +13,25 @@ export { FORMULA, HOLDS, HOLDS_BITS, type Columns } from "./columns.ts";
 export { cellRowsApart, earlierSheets, rowPropsApart } from "./earlier.ts";
 export { rowsMoved, type Through } from "./moved.ts";
 export { madeOnce, once } from "./once.ts";
-export { cellsOfRows, cellsShown, colsHeld, eachPart, firstTyped, formsDown, formulasDown, formulasOfKind, holdsFormula, isWith, mayHold, rowOf, type FormDown, rowsApart, type Apart, rowsNotIn, sameFormulaCells, xfsIn } from "./store.ts";
+export {
+  cellsOfRows,
+  cellsShown,
+  colsHeld,
+  eachPart,
+  firstTyped,
+  formsDown,
+  formulasOfKind,
+  holdsFormula,
+  isWith,
+  mayHold,
+  rowOf,
+  type FormDown,
+  rowsApart,
+  type Apart,
+  rowsNotIn,
+  sameFormulaCells,
+  xfsIn,
+} from "./store.ts";
 export { remarksIn } from "./notes.ts";
 export { NORMAL_EDGE, NORMAL_MARGINS } from "./page-settings.ts";
 export { fitsPages, NO_PRINT } from "./print.ts";

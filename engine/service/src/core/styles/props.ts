@@ -205,15 +205,3 @@ export function otherSignature(p: RunProps): string {
   return parts.join(";");
 }
 
-/** True when the direct properties carry a mark (b, i, u, strike, super- or subscript). */
-export function hasDirectMark(p: RunProps): boolean {
-  return (
-    p.b === true ||
-    p.i === true ||
-    p.u === true ||
-    p.s === true ||
-    p.dstrike === true ||
-    p.vert === "sup" ||
-    p.vert === "sub"
-  );
-}

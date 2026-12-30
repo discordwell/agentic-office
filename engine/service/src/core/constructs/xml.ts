@@ -58,23 +58,6 @@ export function linkClose(m: Markup): string {
   return `</${m.w.el("hyperlink")}>`;
 }
 
-/** The w:sdtPr children a control's tag and title take, alias first (ECMA-376 17.5.2.38's order). */
-export function controlNames(m: Markup, tag: string, title: string | null): string {
-  const alias = title === null ? "" : m.tag("alias", [["w:val", title]], true);
-  return `${alias}${m.tag("tag", [["w:val", tag]], true)}`;
-}
-
-/** A rich-text inline control's start: its properties, then its content's start tag. */
-export function controlOpen(m: Markup, tag: string, title: string | null, id: number): string {
-  const el = (local: string): string => m.w.el(local);
-  const pr = `${controlNames(m, tag, title)}${m.tag("id", [["w:val", String(id)]], true)}`;
-  return `<${el("sdt")}><${el("sdtPr")}>${pr}</${el("sdtPr")}><${el("sdtContent")}>`;
-}
-
-export function controlClose(m: Markup): string {
-  return `</${m.w.el("sdtContent")}></${m.w.el("sdt")}>`;
-}
-
 /** A run's properties naming a character style, or superscript when the sheet has no such style. */
 export function styledProps(
   m: Markup,

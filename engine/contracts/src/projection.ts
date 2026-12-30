@@ -12,24 +12,15 @@ import type {
   VersionId,
 } from "@agentic-office/types";
 import { ConstructIdSchema, type ConstructId } from "./coverage.ts";
-import {
-  AnchorIdSchema,
-  AnyTargetSchema,
-  ChangeModeSchema,
-  DraftRevSchema,
-  FileIdSchema,
-  StoryScopeSchema,
-  opt,
-  VersionIdSchema,
-} from "./schemas.ts";
+import { AnchorIdSchema, AnyTargetSchema, StoryScopeSchema, opt, VersionIdSchema } from "./schemas.ts";
 import {
   PendingChangeSchema,
   ProjectedCommentSchema,
   type PendingChange,
   type ProjectedComment,
 } from "./pending.ts";
-import { StoryPlaceSchema, type StoryPlace } from "./placement.ts";
-import { ReadInputSchema, type ReadInput } from "./tools/inputs.ts";
+import { type StoryPlace } from "./placement.ts";
+import { type ReadInput } from "./tools/inputs.ts";
 
 export interface Projection {
   readonly header: ProjectionHeader;
@@ -262,25 +253,7 @@ export const PersonChangeNoteSchema: Schema<PersonChangeNote> = z.strictObject({
     }),
   ),
 });
-export const ProjectionHeaderSchema: Schema<ProjectionHeader> = z.strictObject({
-  doc: z.string(),
-  file: FileIdSchema,
-  draft: DraftRevSchema,
-  mode: ChangeModeSchema,
-  editAuthor: z.string(),
-  changedSinceBase: z.array(PersonChangeNoteSchema),
-});
 const count = z.number().int().min(0);
-export const ProjectionFooterSchema: Schema<ProjectionFooter> = z.union([
-  z.strictObject({ complete: z.literal(true), first: count, last: count, total: count }),
-  z.strictObject({
-    complete: z.literal(false),
-    first: count,
-    last: count,
-    total: count,
-    next: ReadInputSchema,
-  }),
-]);
 export const PlaceSchema: Schema<Place> = z.strictObject({
   under: z.string().nullable(),
   nth: z.number().int().min(1),
@@ -439,11 +412,3 @@ export const ProjectedBlockSchema: Schema<ProjectedBlock> = z.union([
   OpaqueBlockSchema,
   SectionMarkSchema,
 ]);
-export const ProjectionSchema: Schema<Projection> = z.strictObject({
-  header: ProjectionHeaderSchema,
-  blocks: z.array(ProjectedBlockSchema),
-  footer: ProjectionFooterSchema,
-  grid: opt(z.boolean()),
-  context: opt(z.array(ProjectedBlockSchema)),
-  shows: opt(z.array(StoryPlaceSchema)),
-});

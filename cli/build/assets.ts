@@ -2,7 +2,7 @@
 // worker or a WebAssembly file to aoAsset). Beside the bundle they are files next to ao.mjs. Inside the single
 // executable they are its assets, written once to ao's folder under the build's name, since a worker starts from a
 // file and the worker host reads its files from disk. The bundle, its test and sessions.ts (ao's folder) import it.
-import { existsSync, mkdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { createRequire, enableCompileCache } from "node:module";
 import { join } from "node:path";
 import { getAsset, getAssetKeys, getRawAsset, isSea } from "node:sea";

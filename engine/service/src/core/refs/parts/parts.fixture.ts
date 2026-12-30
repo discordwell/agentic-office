@@ -1,12 +1,8 @@
 // Workbooks for the part holders' tests, written part by part: "Data", a list with a header row (Item, B, C, D, E),
 // labels r2 to r10 in column A and numbers in B to E, and "Other", a second sheet; and whatever a case hangs on Data:
 // a drawing with a chart, notes and their VML, threaded comments, an extLst, a pivot table, or a table.
-import type { SheetKey } from "@agentic-office/types";
 import { book, row, sheetData, type Book } from "../refs.fixture.ts";
 import type { BookSpec, PartSpec, RelSpec } from "../../sml/fixtures/book.fixture.ts";
-
-export const DATA = 1 as SheetKey;
-export const OTHER = 2 as SheetKey;
 
 export const NS = {
   sml: "http://schemas.openxmlformats.org/spreadsheetml/2006/main",

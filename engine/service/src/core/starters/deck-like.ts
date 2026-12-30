@@ -31,7 +31,7 @@ import { readableFeet } from "../forms/foot-ink.ts";
 import { makeForms, readLike, type FormsMade } from "../forms/index.ts";
 import { footersOn } from "../pieces/footers-on.ts";
 import { readDeck, type DeckModel, type MasterModel } from "../pml/index.ts";
-import { A, attr, descendants, kid, kids, P, R, relId } from "../pml/xml.ts";
+import { A, attr, descendants, kid, kids, P, relId } from "../pml/xml.ts";
 import { lastSegment } from "../sml/kept-kinds.ts";
 import { childElements, elementRange, localName, namespaceOf, tagName } from "../xml/access.ts";
 import { spliceXml, type XmlSplice } from "../xml/patch.ts";

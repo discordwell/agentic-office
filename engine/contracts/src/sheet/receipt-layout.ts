@@ -4,8 +4,6 @@ import { z } from "zod";
 import type { Schema } from "@agentic-office/tools";
 import type { ChartKind, OpId, PageSettings, SheetKey } from "@agentic-office/types";
 import { opt, OpIdSchema } from "../schemas.ts";
-import { SheetKeySchema } from "./model-values.ts";
-import { PageSettingsSchema } from "./page-settings.ts";
 import { PrintPagesSchema, type PrintPages } from "./print-pages.ts";
 
 /**
@@ -244,27 +242,3 @@ export interface NoteEffect {
   readonly text: string | null;
 }
 const line = z.number().int().min(1);
-export const LayoutEffectSchema: Schema<LayoutEffect> = z.strictObject({
-  sheet: SheetKeySchema,
-  widths: z.array(z.strictObject({ col: line, width: z.number().min(0) })),
-  heights: opt(z.array(z.strictObject({ row: line, height: z.number().min(0) }))),
-  hidden: opt(z.array(z.strictObject({ axis: z.enum(["rows", "cols"]), line, hidden: z.boolean() }))),
-  frozen: opt(
-    z.nullable(z.strictObject({ rows: z.number().int().min(0), cols: z.number().int().min(0) })),
-  ),
-  print: opt(
-    z.strictObject({
-      titleRows: z.nullable(z.strictObject({ first: line, last: line })),
-      titleCols: opt(z.nullable(z.strictObject({ first: line, last: line }))),
-      fitWidth: z.boolean(),
-      landscape: z.boolean(),
-      page: opt(PageSettingsSchema),
-    }),
-  ),
-});
-export const NoteEffectSchema: Schema<NoteEffect> = z.strictObject({
-  sheet: SheetKeySchema,
-  row: line,
-  col: line,
-  text: z.nullable(text),
-});

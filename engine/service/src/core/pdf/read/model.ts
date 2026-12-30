@@ -1,5 +1,4 @@
-// The PDF model: what core/pdf/read makes of a file at open. Internal to the service; outside the core it is the
-// opaque OpenPdf. Value types a contracts file names live in contracts/src/pdf/model-*.ts.
+// The PDF model: what core/pdf/read makes of a file at open. Internal to the service. Value types a contracts file names live in contracts/src/pdf/model-*.ts.
 import type {
   Attachment,
   EngineDoc,

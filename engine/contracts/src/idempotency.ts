@@ -163,12 +163,7 @@ const NORMALIZE: { readonly [K in DocOp["op"]]: (op: Of<K>) => unknown[] } = {
     op.target === null ? null : target(op.target),
     ...(op.split === true ? ["split"] : []),
   ],
-  set_control: (op) => [
-    ...span(op),
-    op.control === null ? null : [op.control.tag, op.control.title ?? null],
-  ],
   add_bookmark: (op) => [...span(op), op.name],
-  set_custom_xml: (op) => [op.op, op.namespace, op.key, op.value],
   set_check: (op) => [op.op, op.anchor, op.box, op.checked],
   set_alt: (op) => [op.op, op.anchor, op.picture, op.text],
   make_style: (op) => [op.op, op.name, op.like],

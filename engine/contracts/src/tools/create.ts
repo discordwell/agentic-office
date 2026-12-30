@@ -25,9 +25,6 @@ export const CreateInputSchema: Schema<CreateInput> = z.strictObject({
 
 /** A new Word file's page size: DocPolicy.newPage, Letter when it names none. */
 export type NewPage = "letter" | "a4";
-/** The formats the workbook session makes. */
-export const WORKBOOK_CREATES: readonly CreateFormat[] = ["xlsx"];
-
 /**
  * A new workbook and its first read. `sheets`: each sheet in tab order with its used range, "" when it holds no
  * cell; the starter's is one empty Sheet1. `draft` is the base of the first write. Its writes are kept at once.
@@ -55,9 +52,6 @@ export const WORKBOOK_CREATE: ToolManifest = engineTool({
   risk: "write",
   returnsFacts: true,
 });
-
-/** The formats the deck session makes. */
-export const DECK_CREATES: readonly CreateFormat[] = ["pptx"];
 
 /** The starter themes a new deck is made in, the default first. */
 export const DECK_THEMES = ["slate", "harbor", "ember", "ink"] as const;

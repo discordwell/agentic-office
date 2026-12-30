@@ -5,7 +5,7 @@
 // than the next (a title that gives no weight is bold in one and plain in another), and only the same silence draws the
 // two alike in each.
 import { attr, bool, int, kid, kids } from "../sml/xml.ts";
-import { childElements, elementRange, localName, tagName } from "../xml/access.ts";
+import { childElements, elementRange } from "../xml/access.ts";
 import type { XmlTokens } from "../xml/tokenize.ts";
 import { accents, ownColour, type Palette } from "./colours.ts";
 import type { ChartAxis, ChartRead, ChartSeries } from "./model.ts";
@@ -175,8 +175,6 @@ function axesOf(t: XmlTokens, read: ChartRead): { readonly across: ChartAxis | u
   };
   return { across: values.find(flat), up: values.find((a) => !flat(a)) };
 }
-
-const localOf = (t: XmlTokens, el: number): string => localName(tagName(t, el));
 
 /** A series' colour as the chart draws it; a scatter's is its markers'. */
 function drawnColour(t: XmlTokens, read: ChartRead, s: ChartSeries, at: number, palette: Palette): string | null {

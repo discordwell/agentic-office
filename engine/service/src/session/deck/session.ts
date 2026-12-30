@@ -21,15 +21,12 @@ import { renderOf } from "../render.ts";
 import { deckCore } from "./core.ts";
 import { DECK_FIELDS } from "./fields.ts";
 import { DECK_LOOK } from "./render.ts";
-import { createDeckOf, type DeckCreated } from "./create.ts";
 import { deckClaimFix } from "./fix.ts";
 import {
   deckCheckOf,
   deckReadOf,
   deckRenderOf,
-  deckSearchOf,
   type CallRenderer,
-  type DeckFound,
   type DeckIconsRead,
   type DeckRead,
 } from "./reads.ts";
@@ -46,7 +43,6 @@ export interface DeckSession {
     call: CallId,
     render: CallRenderer,
   ): Promise<DeckRead | DeckIconsRead | Refused>;
-  search(input: unknown, call: CallId, render: CallRenderer): Promise<DeckFound | Refused>;
   render(input: unknown, call: CallId): Promise<DeckRenderOutput | Refused>;
   /** doc.render: the deck's slides drawn by the host's converter, with their layout notes. */
   docRender(input: unknown, call: CallId, o: RenderAsk): Promise<RenderDrawn | Refused>;
@@ -58,8 +54,6 @@ export interface DeckSession {
     call: CallId,
   ): Promise<{ readonly result: DeckApplied | Refused; readonly draft: number }>;
   check(input: unknown, call: CallId): Promise<DeckCheckReport | Refused>;
-  /** doc.create: a new deck from the core's starter, its draft opened, with its first read and the text of both. */
-  create(input: unknown, call: CallId, render: CallRenderer): Promise<DeckCreated | Refused>;
   /** The kernel's finish, and for a claim not accepted, the claim the drafts support, as a call to send back. */
   finish(
     input: unknown,
@@ -125,7 +119,6 @@ function deckDoors(
     turn,
     actor,
     read: (input, call, render) => k.serial((s) => deckReadOf(s, input, call, render)),
-    search: (input, call, render) => k.serial((s) => deckSearchOf(s, input, call, render)),
     render: (input, call) => k.serial((s) => deckRenderOf(s, input, call)),
     docRender: (input, call, o) =>
       k.serial((s) => renderOf(s, input, call, o, DECK_LOOK, DECK_FIELDS)),
@@ -133,7 +126,6 @@ function deckDoors(
     apply: (doc, batch, call) =>
       k.apply(doc, { tool: toolOfOps(batch), batch, revert: null, input: {} }, call),
     check: (input, call) => k.serial((s) => deckCheckOf(s, input, call)),
-    create: (input, call, render) => k.serial((s) => createDeckOf(s, input, call, render)),
     async finish(input, call) {
       const result = await k.finish(input, call);
       const judged = !result.accepted && !("notJudged" in result) && !("invalid" in result);

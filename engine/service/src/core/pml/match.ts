@@ -99,21 +99,3 @@ export function placeholderName(
   const m = matchPlaceholder(layoutOf(deck, slide), masterOf(deck, slide), piece.placeholder);
   return (m.layout ?? m.master)?.name ?? null;
 }
-
-/** Every slide placeholder that matches nothing on its layout or master. */
-export function unmatchedPlaceholders(
-  deck: DeckModel,
-): { readonly slide: SlideModel; readonly piece: PieceModel }[] {
-  const out: { slide: SlideModel; piece: PieceModel }[] = [];
-  const walk = (slide: SlideModel, pieces: readonly PieceModel[]): void => {
-    for (const p of pieces) {
-      if (p.placeholder !== null) {
-        const m = matchPlaceholder(layoutOf(deck, slide), masterOf(deck, slide), p.placeholder);
-        if (m.layout === null && m.master === null) out.push({ slide, piece: p });
-      }
-      walk(slide, p.children);
-    }
-  };
-  for (const s of deck.slides) walk(s, s.pieces);
-  return out;
-}

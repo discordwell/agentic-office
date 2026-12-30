@@ -427,18 +427,6 @@ export const formulasOfKind = (p: CellRows, kind: keyof typeof KINDS): readonly 
     return [...columns.formulas].flatMap(([n, f]) => (f.t === kind ? [n] : [])).sort((a, b) => a - b).map((n) => p.cell?.(n) as CellModel);
   });
 
-/** The formula cells of a column from one row to another, from the top. */
-export function formulasDown(cells: CellStore, col: number, first: number, last: number): CellModel[] {
-  return cells.parts.flatMap((p) => {
-    const c = p.columns;
-    if (c === undefined || p.cell === undefined)
-      return p.rowNumbers().flatMap((r) => (r < first || r > last ? [] : p.row(r).filter((x) => x.at.col === col && x.formula !== null)));
-    if (c.bottom < first || c.top > last) return [];
-    const own = (formulaPlaces(p, c).get(col) ?? []).map((n) => p.cell?.(n) as CellModel);
-    return c.top >= first && c.bottom <= last ? own : own.filter((x) => x.at.row >= first && x.at.row <= last);
-  });
-}
-
 /** A formula cell of a column, told by its form alone. */
 export interface FormDown {
   readonly row: number;

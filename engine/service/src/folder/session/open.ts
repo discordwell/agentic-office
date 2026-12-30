@@ -1,14 +1,8 @@
 // openFolderSession: a folder session composed over a DocSession's public doors. It renders every document of the
 // session from its draft, writes each folder through the store and keeps the rendering as the base. It lays out Word
 // files only: ao lays out workbooks, decks and PDFs with folders of its own.
+import type { DocSession, PendingChange, ProjectionHeader, RowBlock } from "@agentic-office/contracts";
 import type {
-  DocSession,
-  PendingChange,
-  ProjectionHeader,
-  RowBlock,
-} from "@agentic-office/contracts";
-import type {
-  EditSeen,
   FolderBaseBlock,
   FolderSession,
   FolderStore,
@@ -89,12 +83,6 @@ function docFolder(
   };
 }
 
-/** An edit notice's file inside its document's folder: "Stormwater fee notice/body.md" is body.md there. */
-function inFolder(st: SessionState, path: string): string {
-  const d = st.docs.find((x) => path.startsWith(`${x.folder}/`));
-  return d === undefined ? path : path.slice(d.folder.length + 1);
-}
-
 /**
  * `laidOut`: a document's body files from an earlier turn of the same session, kept by this turn's first rendering so
  * its base is the folder the agent edits and an undo renames no file it works in (after a save, see split.ts
@@ -152,7 +140,6 @@ export async function openFolderSession(
   return {
     save: (input, call) => serial(() => save(st, input, call)),
     sync: () => serial(() => syncAll(st)),
-    editSeen: (e: EditSeen) => st.ledger.seen(e, inFolder(st, e.file)),
     turnCheck: () => serial(() => folderCheck(st)),
     // A save that was refused, or carried only a claim, changed nothing: like a read, its lost answer leaves nothing
     // for the core to resolve, and forwarding it would leave the kernel an UNKNOWN no later call can resolve.

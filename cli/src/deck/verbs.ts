@@ -5,9 +5,8 @@
 // not hold when it holds others: outcome.ts), prints the receipt of what the file holds and lays the folder out from
 // it, with each line it did not write kept as the agent wrote it, then draws the slides it changed until the call's
 // limit; it refuses when the file changed since the layout. What a copied slide or shape still asks, a next pass writes.
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { join } from "node:path";
-import type { VersionId } from "@agentic-office/files";
 import { DiskVersionDoor } from "@agentic-office/host/door";
 import { fileNamed, foldersOf } from "../named-file.ts";
 import { faultsTakenUp } from "../kept-undo.ts";

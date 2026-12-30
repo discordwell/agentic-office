@@ -2,7 +2,7 @@
 // word made the folder's own (look-words.ts), and the words that are of whole rows or columns, a height or a hiding, or of
 // merged cells and filter buttons, set apart (line-words.ts, merge-line.ts, filter-line.ts).
 import { parseA1 } from "@agentic-office/types";
-import type { Collected, Problem } from "./edits.ts";
+import type { Collected } from "./edits.ts";
 import { FILTER_WORD, filterEdit } from "./filter-line.ts";
 import { lineName, spanOf } from "./line-spans.ts";
 import { isLineWord, lineWordEdit } from "./line-words.ts";

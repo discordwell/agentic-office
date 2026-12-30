@@ -1,11 +1,5 @@
 // The core's compare and redline types. core/compare's two entry points take and return these.
-import type {
-  AnchorId,
-  AnchorMap,
-  RevisionKey,
-  StoryScope,
-  TurnStamp,
-} from "@agentic-office/types";
+import type { AnchorId, AnchorMap, RevisionKey, StoryScope } from "@agentic-office/types";
 import type { ChangeList, SideName, Unwritable } from "./compare.ts";
 import type { DocState, OpenDocument, PackageRefusal } from "./core.ts";
 import type { PendingChange } from "./pending.ts";
@@ -51,7 +45,3 @@ export interface Redline {
 export type RedlineOutcome =
   | { readonly ok: true; readonly redline: Redline }
   | { readonly ok: false; readonly refusal: CompareRefusal };
-
-/** core/compare's two entry points, as @agentic-office/service/core exports them. */
-export type CompareDocs = (a: CompareSide, b: CompareSide) => CompareOutcome;
-export type RedlineDocs = (a: DocState, b: CompareSide, stamp: TurnStamp) => RedlineOutcome;

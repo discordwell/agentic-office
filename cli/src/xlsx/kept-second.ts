@@ -13,7 +13,6 @@ import {
   lineKey,
   mapped,
   parseSheet,
-  rowKey,
   type Headed,
   type Keyed,
   type Parsed,

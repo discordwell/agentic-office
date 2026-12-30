@@ -26,15 +26,6 @@ export interface Clock {
   now(): Date;
 }
 
-declare const opaque: unique symbol;
-/**
- * A value a caller holds and passes on but cannot construct, read, or pass as Json. Its owning module gives it a shape.
- * An interface, so it takes no implicit index signature and is not a Json object.
- */
-export interface Opaque<B extends string> {
-  readonly [opaque]: B;
-}
-
 declare const idKind: unique symbol;
 /**
  * A uuidv7 in canonical text form. A string from outside is parsed into one by idSchema at the boundary, never
@@ -42,12 +33,7 @@ declare const idKind: unique symbol;
  */
 export type Id<K extends string> = string & { readonly [idKind]: K };
 
-export type TenantId = Id<"tenant">;
-export type RunId = Id<"run">;
 export type SessionId = Id<"session">;
-export type EventId = Id<"event">;
-export type DecisionId = Id<"decision">;
-export type ScheduleId = Id<"schedule">;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 

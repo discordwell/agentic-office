@@ -1,7 +1,6 @@
 // The types of the core's surface and of the session. The functions are @agentic-office/service's; the types live
 // here so every package builds against one definition. None crosses a process.
 import type { CorrectedCall, Unknown } from "@agentic-office/tools";
-import type { RegexRunner } from "@agentic-office/tools/regex";
 import type {
   ToolActor,
   AnchorId,
@@ -20,7 +19,7 @@ import type {
   TurnId,
   TurnStamp,
 } from "@agentic-office/types";
-import type { FileVersionDoor, VersionId, WriteProvenance } from "@agentic-office/files";
+import type { FileVersionDoor } from "@agentic-office/files";
 import type { DocArmSwitches } from "./arms.ts";
 import type { ClosingMode } from "./built.ts";
 import { CONTROL_DECK_TABLE, deckSwitchesOf, type DeckArmSwitches } from "./deck/arms.ts";
@@ -43,23 +42,15 @@ import type { DisplacedOp } from "./ledger.ts";
 import type { OpBatch, ProposalEntry, ReviewDecision } from "./ops.ts";
 import type { PersonChangeNote, Projection } from "./projection.ts";
 import type { Applied, Refused, WriteResult } from "./receipt.ts";
-import type { ProtectedPart, RefusalReason } from "./refusal.ts";
+import type { ProtectedPart } from "./refusal.ts";
 import type { DocSidecarStore } from "./sidecar.ts";
 import type { NewPage } from "./tools/create.ts";
-import type { OutlineOutput, ReadOutput } from "./tools/outputs.ts";
+import type { ReadOutput } from "./tools/outputs.ts";
 
 declare const opaque: unique symbol;
 /** The core's model. No field is public; only @agentic-office/service makes one. */
 export interface OpenDocument {
   readonly [opaque]: "OpenDocument";
-}
-/** A deck's model. No field is public; only @agentic-office/service makes one. */
-export interface OpenDeck {
-  readonly [opaque]: "OpenDeck";
-}
-/** A PDF's model. No field is public; only @agentic-office/service makes one. */
-export interface OpenPdf {
-  readonly [opaque]: "OpenPdf";
 }
 export interface OpenLimits {
   readonly maxEntries: number;
@@ -142,13 +133,6 @@ export interface DeclaredConstruct {
   readonly on: AnchorId | null;
   readonly key: string;
 }
-/** A later live op no longer applies: revert_blocked. */
-export type ReplayOutcome<State = DocState> =
-  | { readonly ok: true; readonly state: State }
-  | {
-      readonly ok: false;
-      readonly reason: Extract<RefusalReason, { readonly code: "revert_blocked" }>;
-    };
 export interface RebaseOutcome {
   readonly draft: DocState;
   readonly entries: readonly ProposalEntry[];
@@ -302,15 +286,6 @@ export interface OwnList {
   readonly abstract: string;
   readonly style: string | null;
 }
-/** A session with none makes no file. */
-export interface FileCreateDoor {
-  create(input: {
-    readonly name: string;
-    readonly bytes: Uint8Array;
-    readonly actor: ToolActor;
-    readonly provenance: WriteProvenance;
-  }): Promise<{ readonly file: FileId; readonly version: VersionId }>;
-}
 export interface DraftAdvance {
   readonly result: WriteResult;
   readonly draft: DraftRev;
@@ -368,7 +343,6 @@ export interface DocSession {
   readonly actor: ToolActor;
   /** The session's documents, each by its id and its file name. */
   documents(): Promise<readonly { readonly file: FileId; readonly name: string }[]>;
-  outline(input: unknown, call: CallId): Promise<OutlineOutput | Refused>;
   /** The parts of a document that the policy keeps from changes, as its outline lists them. */
   protectedParts(file: FileId): readonly ProtectedPart[];
   read(input: unknown, call: CallId): Promise<ReadOutput | Refused>;
@@ -408,7 +382,6 @@ export interface DocSession {
     readonly draft: DraftRev;
     readonly opened: DraftRev;
     save(): Uint8Array;
-    saveBase(): Uint8Array;
   }[];
   /** Each opened document's draft as it stands, with the names of its blocks, in the order of `drafts`. */
   states(): readonly DocState[];
@@ -420,13 +393,6 @@ export interface DocSessionDeps {
   readonly clock: Clock;
   readonly policy: DocPolicy;
   readonly limits: OpenLimits;
-  /**
-   * Runs a search's regex first in a short-lived worker ended at its deadline: @agentic-office/tools/regex's
-   * regexRunner. Required: a model's catastrophic pattern on the host's own thread would stall every call.
-   */
-  readonly regex: RegexRunner;
-  /** Where doc.create puts a new file. Absent: doc.create is refused with format_not_served, serving none. */
-  readonly create?: FileCreateDoor;
   /** Recalculates a workbook after every write. A host that serves no workbook gives NO_CALCULATOR. */
   readonly calculator: Calculator;
   /** What draws a deck's text, for fit after every write. A host that serves no deck gives NO_FONTS. */

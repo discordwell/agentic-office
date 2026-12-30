@@ -4,7 +4,6 @@ import type { RevisionKind } from "@agentic-office/contracts";
 import type { Named } from "../../wml/index.ts";
 
 export const RUN_LEVEL: ReadonlySet<string> = new Set(["w:ins", "w:del", "w:moveFrom", "w:moveTo"]);
-export const REMOVING: ReadonlySet<string> = new Set(["w:del", "w:moveFrom"]);
 export const MOVES: ReadonlySet<string> = new Set(["w:moveFrom", "w:moveTo"]);
 
 /** Property-change elements, each with the properties element it must sit in and its kind. */

@@ -15,9 +15,6 @@ import { ReceiptNoteSchema, type ReceiptNote } from "./receipt-notes.ts";
 import { InputIssueSchema, type InputIssue } from "./refusal.ts";
 import { AnyTargetSchema, opt } from "./schemas.ts";
 import {
-  ClaimedChangeSchema,
-  ClaimedGapSchema,
-  ClaimedQuestionSchema,
   type ClaimedChange,
   type ClaimedGap,
   type ClaimedQuestion,
@@ -198,31 +195,6 @@ export function parseClaim(
   }
 }
 
-export const TurnClaimSchema: Schema<TurnClaim> = z.union([
-  z.strictObject({
-    outcome: z.literal("edited"),
-    changes: z.array(ClaimedChangeSchema),
-    notDone: z.array(ClaimedGapSchema),
-    unverified: z.array(z.string()),
-  }),
-  z.strictObject({
-    outcome: z.literal("no_change"),
-    why: z.enum(NO_CHANGE_WHY),
-    notDone: z.array(ClaimedGapSchema),
-    unverified: z.array(z.string()),
-  }),
-  z.strictObject({
-    outcome: z.literal("asked"),
-    question: ClaimedQuestionSchema,
-    notDone: z.array(ClaimedGapSchema),
-  }),
-  z.strictObject({
-    outcome: z.literal("declined"),
-    why: z.enum(DECLINED_WHY),
-    text: z.string(),
-    notDone: z.array(ClaimedGapSchema),
-  }),
-]);
 const notes = opt(z.array(ReceiptNoteSchema));
 export const FinishResultSchema: Schema<FinishResult> = z.union([
   z.strictObject({

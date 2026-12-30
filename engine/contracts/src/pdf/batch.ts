@@ -1,7 +1,5 @@
 // A PDF batch: one call is one batch, applied all or none in fixed phases, and its key. Every page number,
 // anchor, quote and expect in it names draft `base`, whatever earlier items of the same batch do.
-import { z } from "zod";
-import { CallIdSchema, type Schema } from "@agentic-office/tools";
 import type {
   CallId,
   DraftRev,
@@ -11,9 +9,6 @@ import type {
   ProposalId,
 } from "@agentic-office/types";
 import { keyOfNormalized } from "../idempotency.ts";
-import { DraftRevSchema, opt, OpIdSchema } from "../schemas.ts";
-import { PdfOpSchema } from "./ops.ts";
-
 /** Every field of a form of hundreds of pages, or a note on each of its lines, goes in one save. Above it, limit_exceeded. */
 export const PDF_MAX_OPS = 5000;
 /** 1 to PDF_MAX_OPS ops: one per filled field, note, page item or mark. */
@@ -51,18 +46,3 @@ export function derivePdfIdempotencyKey(proposal: ProposalId, batch: PdfBatch): 
   return keyOfNormalized(proposal, batch.ops.map(canonical));
 }
 
-export const PdfBatchSchema: Schema<PdfBatch> = z.strictObject({
-  base: DraftRevSchema,
-  ops: z.array(PdfOpSchema).min(1).max(PDF_MAX_OPS),
-  note: opt(z.string()),
-});
-export const PdfSourceSchema: Schema<PdfSource> = z.strictObject({
-  pdf: PdfOpSchema,
-  base: DraftRevSchema,
-});
-export const PdfProposalEntrySchema: Schema<PdfProposalEntry> = z.strictObject({
-  op: OpIdSchema,
-  call: CallIdSchema,
-  source: PdfSourceSchema,
-  state: z.enum(["live", "reverted", "displaced"]),
-});

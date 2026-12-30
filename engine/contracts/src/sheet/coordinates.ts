@@ -1,7 +1,5 @@
 // The coordinate history of a workbook proposal: what each draft moved, so an address named in draft `base` maps to
 // the current draft. mapForward and mapRangeForward are the service's (core/refs/map.ts).
-import { z } from "zod";
-import { ToolActorSchema, type Schema } from "@agentic-office/tools";
 import type {
   CellAt,
   DraftRev,
@@ -10,9 +8,6 @@ import type {
   SheetKey,
   ToolActor,
 } from "@agentic-office/types";
-import { DraftRevSchema, OpIdSchema, opt } from "../schemas.ts";
-import { SheetKeySchema } from "./model-values.ts";
-
 /** delta > 0: delta lines inserted before line `at`. delta < 0: -delta lines deleted from line `at` onward. */
 export interface LineShift {
   readonly sheet: SheetKey;
@@ -61,24 +56,3 @@ export type MappedRange =
   | { readonly ok: true; readonly range: RangeAt }
   | Extract<Mapped, { readonly ok: false }>;
 
-export const LineShiftSchema: Schema<LineShift> = z.strictObject({
-  sheet: SheetKeySchema,
-  axis: z.enum(["row", "col"]),
-  at: z.number().int().min(1),
-  delta: z
-    .number()
-    .int()
-    .refine((d) => d !== 0, "a shift moves at least one line"),
-  op: OpIdSchema,
-  restores: opt(z.strictObject({ draft: DraftRevSchema, index: z.number().int().min(0) })),
-});
-export const DraftCoordinatesSchema: Schema<DraftCoordinates> = z.strictObject({
-  draft: DraftRevSchema,
-  shifts: z.array(LineShiftSchema),
-  renames: z.array(
-    z.strictObject({ sheet: SheetKeySchema, from: z.string(), to: z.string(), op: OpIdSchema }),
-  ),
-  added: z.array(SheetKeySchema),
-  removed: z.array(z.strictObject({ sheet: SheetKeySchema, op: OpIdSchema })),
-  by: ToolActorSchema,
-});

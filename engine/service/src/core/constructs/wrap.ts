@@ -1,10 +1,9 @@
-// set_link and set_control resolved: wrap the words, give the link or control whose text they are a new target or
-// tag, or unwrap it. Links and controls are declared writes, not revisions: a w:hyperlink cannot
-// sit inside a w:ins, and a wrapper around words the base holds has no revision form (inference).
+// set_link resolved: wrap the words, give the link whose text they are a new target, or unwrap it. A link is a
+// declared write, not a revision: a w:hyperlink cannot sit inside a w:ins, and a wrapper around words the base holds
+// has no revision form (inference).
 import type { ReceiptNote, RefusalReason } from "@agentic-office/contracts";
-import type { LinkTarget, OpId, SetControl, SetLink } from "@agentic-office/types";
+import type { LinkTarget, OpId, SetLink } from "@agentic-office/types";
 import { ownBy, refuse, found, type Context, type Found } from "../ops/targets.ts";
-import type { ControlProps } from "../wml/index.ts";
 import { edgesOf, rangeOf, wrapperOf, wrappersIn, type Edge } from "./edges.ts";
 import { bookmarkNames, nearest } from "./bookmarks.ts";
 import {
@@ -25,13 +24,6 @@ export type WrapAction =
       readonly target: LinkTarget;
     }
   | {
-      readonly do: "wrap_control";
-      readonly open: Edge;
-      readonly close: Edge;
-      readonly tag: string;
-      readonly title: string | null;
-    }
-  | {
       /** The words linked, or with null unlinked, whatever links `over` they stand in or hold (SetLink.split). */
       readonly do: "link_words";
       readonly open: LinkTag;
@@ -40,15 +32,7 @@ export type WrapAction =
       readonly over: readonly LinkPiece[];
     }
   | { readonly do: "retarget"; readonly link: LinkPiece; readonly target: LinkTarget }
-  | { readonly do: "unlink"; readonly link: LinkPiece }
-  | {
-      readonly do: "retag";
-      readonly el: number;
-      readonly props: ControlProps;
-      readonly tag: string;
-      readonly title: string | null;
-    }
-  | { readonly do: "unwrap_control"; readonly el: number; readonly props: ControlProps };
+  | { readonly do: "unlink"; readonly link: LinkPiece };
 
 export interface WrapPlan {
   readonly k: "wrap";
@@ -57,7 +41,7 @@ export interface WrapPlan {
   readonly notes: readonly ReceiptNote[];
   readonly words: Words;
   readonly action: WrapAction;
-  /** What the effect declares: the link's target or the control's tag, before and after; null where none. */
+  /** What the effect declares: the link's target, before and after; null where none. */
   readonly before: string | null;
   readonly after: string | null;
 }
@@ -160,55 +144,9 @@ function resolveLink(
   return found({ do: "wrap_link", ...edges, target: op.target, before: null });
 }
 
-function resolveControl(
-  c: Context,
-  op: SetControl,
-  w: Words,
-  index: number,
-): Found<WrapAction & { before: string | null }> {
-  const path = `ops[${index}]`;
-  const existing = wrapperOf(w, "control");
-  if (existing?.k === "control") {
-    const props = existing.props;
-    // Word's lock against deletion blocks Remove Content Control only; its Properties still retag it.
-    if (op.control === null && (props.lock === "sdt" || props.lock === "both"))
-      return refuse({ code: "protected_part", anchor: w.target.anchor, part: "locked_control" });
-    if (op.control === null)
-      return found({ do: "unwrap_control", el: existing.at, props, before: props.tag ?? "" });
-    const title = op.control.title ?? props.title;
-    if (props.tag === op.control.tag && title === props.title)
-      return refuse({ code: "no_change", index, why: "same_text" });
-    return found({
-      do: "retag",
-      el: existing.at,
-      props,
-      tag: op.control.tag,
-      title,
-      before: props.tag ?? "",
-    });
-  }
-  if (op.control === null)
-    return refuse(
-      issue(
-        `${path}.expect`,
-        "the words are not a content control",
-        'the control\'s ⟦control "…"⟧ token, copied from a read',
-      ),
-    );
-  const edges = edgesOf({ words: w, own: ownBy(c.stamp), path });
-  if (!("open" in edges)) return refuse(edges);
-  return found({
-    do: "wrap_control",
-    ...edges,
-    tag: op.control.tag,
-    title: op.control.title ?? null,
-    before: null,
-  });
-}
-
 export function resolveWrap(
   c: Context,
-  op: SetLink | SetControl,
+  op: SetLink,
   index: number,
   id: OpId,
 ): Found<WrapPlan> {
@@ -216,16 +154,9 @@ export function resolveWrap(
   const words = resolveWords(c, op, index, path);
   if (!words.ok) return words;
   const w = words.value;
-  const r = op.op === "set_link" ? resolveLink(c, op, w, index) : resolveControl(c, op, w, index);
+  const r = resolveLink(c, op, w, index);
   if (!r.ok) return r;
   const { before, ...action } = r.value;
-  const after =
-    op.op === "set_link"
-      ? op.target === null
-        ? null
-        : targetText(op.target)
-      : op.control === null
-        ? null
-        : op.control.tag;
+  const after = op.target === null ? null : targetText(op.target);
   return found({ k: "wrap", index, op: id, notes: w.notes, words: w, action, before, after });
 }

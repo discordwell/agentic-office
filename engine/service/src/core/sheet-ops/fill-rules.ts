@@ -35,7 +35,6 @@ import {
   localName,
   spliceXml,
   tagName,
-  TOKEN,
   type XmlSplice,
   type XmlTokens,
 } from "../xml/index.ts";

@@ -5,16 +5,10 @@
 // middle (aside.ts), a wide column of short text (columns.ts), a box its words leave half empty (sparse.ts) and a
 // chart's value axis that draws bare numbers (chart.ts), and composed pieces packed so tight their words are small
 // (dense.ts). Flags only, never a refusal, and a read carries at most LOOK_CAP.
-import type { DeckFlag, FontMetricsSource } from "@agentic-office/contracts";
-import { wholeEmu, type Box, type Emu } from "@agentic-office/types";
-import { layoutBody, type BodyFit } from "../fit/index.ts";
-import {
-  masterOf,
-  type DeckModel,
-  type PieceModel,
-  type SlideModel,
-  type TextBody,
-} from "../pml/index.ts";
+import type { DeckFlag } from "@agentic-office/contracts";
+import { wholeEmu, type Box } from "@agentic-office/types";
+import { type BodyFit } from "../fit/index.ts";
+import { masterOf, type DeckModel, type PieceModel, type SlideModel } from "../pml/index.ts";
 import { plainText } from "./text.ts";
 import { underBlock } from "./under-table.ts";
 

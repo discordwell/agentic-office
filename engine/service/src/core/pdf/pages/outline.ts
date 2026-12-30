@@ -5,7 +5,6 @@ import type { ActingBookmark } from "@agentic-office/contracts";
 import type { ObjRef } from "@agentic-office/types";
 import {
   dictOf,
-  nameOf,
   PDF_NULL,
   pdfArray,
   pdfDict,

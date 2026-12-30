@@ -19,7 +19,6 @@ import {
 } from "../revisions/write/index.ts";
 import type { MarkedPieces } from "../revisions/write/blocks.ts";
 import { wAt } from "../revisions/write/xml.ts";
-import type { StyleSheet } from "../styles/index.ts";
 import { gridWidths, type Named, type WDoc } from "../wml/index.ts";
 import { escapeAttribute, type XmlSplice } from "../xml/index.ts";
 import { alignOf, columnAligns } from "./table-follow.ts";

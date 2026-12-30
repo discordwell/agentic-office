@@ -1,7 +1,7 @@
 // How a table of a PDF's page looks, once its words are in their rows and columns: each cell's words and fill, how its
 // lines stand in their column, its first row its header row where it is set apart, its rules down the table dark, light
 // or none, and its columns' widths and the room beside their words (widths.ts).
-import type { Drawn, PageModel, TextLine, TextSpan } from "../../core/pdf/read/index.ts";
+import type { Drawn, PageModel, TextSpan } from "../../core/pdf/read/index.ts";
 import type { RawTable } from "../book-from-pdf/raw.ts";
 import { acrossOf, lineRowHeight, type Row, type Word } from "./rows.ts";
 import { mainFace, partsOf, partTokens } from "./text.ts";

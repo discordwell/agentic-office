@@ -65,28 +65,3 @@ export interface RenderedPages {
   readonly engine: RenderEngine;
 }
 
-/** A text line that differs on a page, by its index there: null on the side that has no line at that index. */
-export interface LineChange {
-  readonly base: string | null;
-  readonly draft: string | null;
-}
-
-export interface ChangedPage {
-  readonly page: number;
-  readonly lines: readonly LineChange[];
-}
-
-/** What comparePages found between a base's pages and a draft's. */
-export interface PageDiff {
-  /** Both counts, when they differ in every render compared; else null. */
-  readonly pageCount: { readonly base: number; readonly draft: number } | null;
-  /** The pages compared: those before the first edited page, or every page both sides drew. */
-  readonly compared: readonly number[];
-  /** The compared pages whose images differ in every render compared, less those the page-count rule explains. */
-  readonly changed: readonly ChangedPage[];
-  /**
-   * False when one render of each side found a difference: the caller draws both sides again and compares the two
-   * renders, and only what both show is kept.
-   */
-  readonly confirmed: boolean;
-}

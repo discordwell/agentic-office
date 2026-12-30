@@ -5,7 +5,6 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Paths } from "@agentic-office/host/state";
 import { bodyUnder } from "@agentic-office/host/store";
-import { textsNow } from "./layout.ts";
 import { numbered, openedSaid, readOn, size, within, type Shown } from "./open-print.ts";
 import { marksSaid } from "./page-marks.ts";
 import type { Said } from "./verbs.ts";

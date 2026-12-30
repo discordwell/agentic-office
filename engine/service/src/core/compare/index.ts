@@ -1,6 +1,6 @@
 // The compare engine: block alignment, the word diff inside paired blocks, change lists and redlines.
 export { increasing } from "./align.ts";
-export { compareDocs, compareSides, openSide, type Compared } from "./compare.ts";
+export { compareDocs, compareSides, type Compared } from "./compare.ts";
 export { redline } from "./redline.ts";
 export { trackedSince, type Since, type SinceOutcome, type Untracked } from "./since.ts";
 export { REWRITE_KEEPS } from "./words.ts";

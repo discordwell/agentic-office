@@ -4,7 +4,7 @@
 // reader's region decides.
 import { headingsText, mergeText, pivotsText, totalsText, type SheetApplied } from "@agentic-office/contracts";
 import type { WorkbookModel } from "../../core/sml/index.ts";
-import { columnLetters, columnNumber, formatA1, parseA1 } from "@agentic-office/types";
+import { columnLetters, columnNumber, parseA1 } from "@agentic-office/types";
 import type { NewName } from "../stale/index.ts";
 import { besideLine } from "./beside-line.ts";
 import { departedLines, type Asked } from "./departs.ts";

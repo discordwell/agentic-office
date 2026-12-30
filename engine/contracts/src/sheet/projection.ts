@@ -224,10 +224,6 @@ export interface SheetProjection {
   readonly footer: SheetFooter;
 }
 
-export const SheetViewSwitchesSchema: Schema<SheetViewSwitches> = z.strictObject({
-  view: z.enum(["x_a", "x_b"]),
-  classes: z.boolean(),
-});
 const count = z.number().int().min(0);
 export const ShownCellSchema: Schema<ShownCell> = z.strictObject({
   at: z.string(),

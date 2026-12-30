@@ -44,8 +44,6 @@ type Engines = Pick<
 export interface Ports {
   /** The engines a session of this format is given. */
   of(format: TypedFormat): Engines;
-  /** Starts the workbooks' engine before there is anything to work out: to get ready takes it half a second. */
-  startCalc(): void;
   /** Ends every worker started. */
   close(): Promise<void>;
 }
@@ -133,7 +131,6 @@ export function aoPorts(
       const attachments = places === null ? NO_ATTACHMENTS : filesFrom(places, "image");
       return { ...base, fonts, renderer, attachments };
     },
-    startCalc: () => calculator().start(),
     async close() {
       await calc?.close();
       await pdfium?.close();

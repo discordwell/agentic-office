@@ -1,5 +1,5 @@
 // What names a line of the folder's files across two layouts of it: the key of a sheet's line, the cells of a look's.
-import { cellKey, noteKey, rowKey, type Parsed } from "../../ao/xlsx/index.ts";
+import { noteKey, rowKey, type Parsed } from "../../ao/xlsx/index.ts";
 
 export const keyOf = (p: Parsed): string | null =>
   p.kind === "cell" || p.kind === "range"

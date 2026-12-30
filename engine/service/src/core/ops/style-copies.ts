@@ -3,7 +3,7 @@
 // slot of w:rFonts by itself, the reading set over words (w:ruby's w:rt) and the text of a box included, so that a new
 // typeface of a style is the one all of its words are drawn in. What differs from the style's old look is the author's
 // own: it stays, and the change names the lines that keep it.
-import type { AnchorId, DocOp, PartName, SetParagraph, TurnStamp } from "@agentic-office/types";
+import type { AnchorId, DocOp, PartName, SetParagraph } from "@agentic-office/types";
 import { scriptsTold } from "@agentic-office/contracts/marks";
 import type { KeptLook } from "@agentic-office/contracts";
 import { markProps, rewrittenIn, runProps, underAnother, type Rewritten } from "../constructs/marked.ts";

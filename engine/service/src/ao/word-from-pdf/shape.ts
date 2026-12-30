@@ -2,7 +2,7 @@
 // headings.ts's, an item's list and level lists.ts's. A paragraph or an item a page's or a column's end cuts goes on into
 // the next page's or column's first; a text unit's lines ended short by hand part into paragraphs of their own (breaks.ts).
 import type { InlineToken } from "@agentic-office/contracts";
-import type { PdfModel, TextLine, TextSpan } from "../../core/pdf/read/index.ts";
+import type { PdfModel, TextLine } from "../../core/pdf/read/index.ts";
 import { displaySize } from "../../core/pdf/read/pages.ts";
 import type { RawTable } from "../book-from-pdf/raw.ts";
 import { cellsOf, columnEdge, endsBefore, linesApart, tabbed, turned, type Cell } from "./breaks.ts";

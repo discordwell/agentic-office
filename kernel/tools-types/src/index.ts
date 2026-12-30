@@ -6,13 +6,6 @@ import type { JsonSchema } from "@agentic-office/ids";
 import { z } from "zod";
 
 /**
- * The open registry of tools. A package adds its tools by augmenting this module: `declare
- * module "@agentic-office/tools-types" { interface Tools { "doc.edit": typeof docEdit } }`.
- */
-export interface Tools {}
-export type RegisteredTool = Extract<keyof Tools, string>;
-
-/**
  * The open registry of job programs: work that runs as a `job` Run, keyed by name, with the input it takes and the
  * output it returns. A package adds one the same way:
  * `declare module "@agentic-office/tools-types" { interface JobPrograms { ... } }`.

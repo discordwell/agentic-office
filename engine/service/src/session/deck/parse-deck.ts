@@ -9,12 +9,11 @@ import type {
   DeckPlaceInput,
   PictureBox,
   PictureCrop,
-  RefusalReason,
 } from "@agentic-office/contracts";
-import type { AnchorId, Box, DeckOp, FileId, ImageCrop, PlaceOp } from "@agentic-office/types";
+import type { AnchorId, Box, DeckOp, ImageCrop, PlaceOp } from "@agentic-office/types";
 import { bindDeckAnchors } from "../../core/anchors/deck-bind.ts";
 import { unitAt } from "../../core/deck-write/units.ts";
-import { anchorOf, imageOf, issue, lengthAt, need, Refusal, type ParseKit } from "./parse-kit.ts";
+import { anchorOf, imageOf, issue, lengthAt, need, type ParseKit } from "./parse-kit.ts";
 
 type BulletsItem = DeckBulletsInput["ops"][number];
 

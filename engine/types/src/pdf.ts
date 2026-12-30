@@ -75,18 +75,6 @@ export function parsePages(text: string, count: number): ParsedPages {
   return { ok: true, spans: found, normalized: found.map(printed).join(",") };
 }
 
-/**
- * Words named by quoting them: `page` and `quote`, with `occurrence` when the quote occurs there more than once, or
- * `every`; `block` narrows it. With no page the whole file is searched and the quote must match once.
- */
-export interface QuoteRef {
-  readonly page: number | null;
-  readonly block: AnchorId | null;
-  readonly quote: string;
-  readonly occurrence: number | null;
-  readonly every: boolean;
-}
-
 export type FillValue =
   | { readonly t: "text"; readonly text: string }
   /** A number by its value, whatever marks the field writes one with. */
@@ -324,6 +312,4 @@ export type PdfOp =
         | { readonly rename: AnchorId; readonly to: string; readonly expect: string }
         | { readonly remove: AnchorId; readonly expect: string };
     }
-  | { readonly op: "mark"; readonly target: MarkTarget; readonly reason: string | null }
-  | { readonly op: "withdraw_mark"; readonly mark: AnchorId }
-  | { readonly op: "fix_text"; readonly at: CharRun; readonly to: string };
+  | { readonly op: "mark"; readonly target: MarkTarget; readonly reason: string | null };

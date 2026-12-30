@@ -219,8 +219,6 @@ export function templateDocx(parts: TemplateParts = {}): Uint8Array {
   return zipSync(files, { level: 6, mtime: new Date("2026-01-01T00:00:00Z") });
 }
 
-export const CITE_NS = "urn:ao:citations:1";
-
 export function openTemplate(parts: TemplateParts = {}): DocState {
   return openStories(templateDocx(parts));
 }

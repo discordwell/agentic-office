@@ -8,7 +8,7 @@ import type { PieceNode } from "@agentic-office/service/ao/deck";
 import { IS_WAY } from "./arrow-points.ts";
 import { isConnector } from "./arrows.ts";
 import { q, type At, type Problem } from "./change.ts";
-import { coloursGone, coloursStay, fillNamed } from "./diff-colours.ts";
+import { coloursGone, coloursStay } from "./diff-colours.ts";
 import { CROP } from "./diff-crop.ts";
 import { PARA_LOOKS } from "./para-looks.ts";
 

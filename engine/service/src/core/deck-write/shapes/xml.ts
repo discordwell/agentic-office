@@ -6,7 +6,7 @@
 import type { Box, MarkSpan, ShapeWords } from "@agentic-office/types";
 import { escapeAttribute, escapeText } from "../../xml/escape.ts";
 import { eastAsianXml } from "../east-asian-face.ts";
-import { LIGHTER, type Drawn, type Paint } from "./paint.ts";
+import { LIGHTER, type Drawn } from "./paint.ts";
 
 /** The slide's prefixes with their colons, and the language its text is in. */
 export interface Px {

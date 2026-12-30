@@ -5,7 +5,7 @@ import { plural } from "@agentic-office/contracts/view";
 import { linesDown } from "./lines-down.ts";
 import type { PageEnd } from "./page-ends.ts";
 import type { BodyLine } from "./page-lines.ts";
-import { asked, empties, isShort, nameOf, quoted, type Laid, type PageNote } from "./page-note.ts";
+import { asked, isShort, nameOf, quoted, type Laid, type PageNote } from "./page-note.ts";
 import { isClosing, namesSigning } from "@agentic-office/service/ao/found";
 import { typedFeet } from "./typed-foot.ts";
 

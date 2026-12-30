@@ -14,7 +14,6 @@ import {
   allPieces,
   attr,
   cellWidth,
-  child,
   gridWidths,
   type Named,
   type WBlock,

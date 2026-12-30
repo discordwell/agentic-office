@@ -1,7 +1,6 @@
 // The view of an open document, built once per document: a document is a value, and so is its view.
 import type { OpenDocument } from "@agentic-office/contracts";
 import { atOnce, type Steps } from "@agentic-office/contracts/turns";
-import type { StoryScope } from "@agentic-office/types";
 import { documentSteps, readApart, readDocument, type WDoc } from "../wml/index.ts";
 import { flatSteps } from "./flatten.ts";
 import type { DocView, StoryView, ViewBlock, ViewBody } from "./model.ts";
@@ -60,8 +59,4 @@ function atOther(body: ViewBody, less: number): ViewBody {
     default:
       return body;
   }
-}
-
-export function storyView(view: DocView, scope: StoryScope): StoryView | undefined {
-  return view.stories.find((s) => s.scope === scope);
 }

@@ -1,4 +1,4 @@
-export { COMPUTED_FORMATS, formatNumber, isEnglish, WORD_FORMATS } from "./formats.ts";
+export { formatNumber, isEnglish } from "./formats.ts";
 export { documentLanguages, LANGUAGE_SLOTS, languageSlot, slotsOf } from "./language.ts";
 export { latinCopies, textSlot, type LanguageSlot } from "./slots.ts";
 export {
@@ -37,7 +37,6 @@ export {
 } from "./run-fonts.ts";
 export {
   FONT_SLOTS,
-  hasDirectMark,
   langOf,
   marksOf,
   mergeProps,

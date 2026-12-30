@@ -54,7 +54,7 @@ import { refFacts, withNewRefs } from "./new-refs.ts";
 import { inTyped, nameNotes, type NoteNames } from "./note-names.ts";
 import { readOutlines, type Outlined } from "./outline.ts";
 import { quoteKinds, typeQuotes } from "./quotes.ts";
-import { HEADER_FOOTER_FILE, NOTES_FILE } from "../parse/file.ts";
+import { NOTES_FILE } from "../parse/file.ts";
 import type { TableKeep } from "./table-keep.ts";
 import { typedAgain } from "./typed-again.ts";
 import { closeBreaks } from "./typed-breaks.ts";

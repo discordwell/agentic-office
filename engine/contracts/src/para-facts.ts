@@ -72,12 +72,3 @@ export interface ParaSetEffect {
   readonly ofStyle?: string;
 }
 
-/** "space before 0 pt · after 8 pt · line spacing 1.15 lines · keep with next · left", then a border and fill it has. */
-export function paraText(p: ParaFacts): string {
-  const keep = p.keepWithNext ? "keep with next" : "not kept with next";
-  const look = [
-    ...(p.border === undefined ? [] : [` · border ${p.border}`]),
-    ...(p.shade === undefined ? [] : [` · shaded ${p.shade}`]),
-  ].join("");
-  return `space before ${p.spaceBefore} pt · after ${p.spaceAfter} pt · line spacing ${p.lineSpacing} · ${keep} · ${p.align}${look}`;
-}

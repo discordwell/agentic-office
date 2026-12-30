@@ -9,13 +9,7 @@
 // (core/pieces/title-lines.ts), a composed piece's heading and label compose's own (compose/needs.ts).
 import { brokenWord, layoutBody, packMetrics, type BodyFit } from "@agentic-office/service/core/fit";
 import { COMPOSED, plainText } from "@agentic-office/service/core/pieces";
-import type {
-  DeckModel,
-  ParagraphModel,
-  PieceModel,
-  SlideModel,
-  TextBody,
-} from "@agentic-office/service/core/pml";
+import type { DeckModel, ParagraphModel, PieceModel, SlideModel } from "@agentic-office/service/core/pml";
 import { cellText, oneLine, plainOf, widthsFact } from "@agentic-office/service/ao/deck";
 import type { PieceView } from "@agentic-office/contracts";
 import type { Emu } from "@agentic-office/types";

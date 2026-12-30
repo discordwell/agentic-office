@@ -15,7 +15,7 @@ export {
   type DeckPlace,
   type GroupPlace,
 } from "./deck-inherit.ts";
-export { mintInitialDeckAnchors, mintSlideForOp } from "./deck-mint.ts";
+export { mintSlideForOp } from "./deck-mint.ts";
 export {
   bindPdfAnchors,
   carryPdfAnchors,

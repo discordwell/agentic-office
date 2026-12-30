@@ -1,6 +1,5 @@
-// The deck model: what readDeck builds from a presentation package. Internal to the service; outside the core a deck
-// is the opaque OpenDeck of contracts/src/core.ts, and the value types the contracts also name come from
-// contracts/src/deck/model-values.ts. Every element the writer may splice keeps its Span.
+// The deck model: what readDeck builds from a presentation package. Internal to the service; the value types
+// the contracts also name come from contracts/src/deck/model-values.ts. Every element the writer may splice keeps its Span.
 import type {
   ColorValue,
   HiddenDeckFact,

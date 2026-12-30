@@ -1,7 +1,5 @@
-// SourceAnchor: the source a claim rests on. A tool returns anchors in its output. A host that records the result
-// may give each one an anchorId and a handle, which makes it a RecordedAnchor.
+// SourceAnchor: the source a claim rests on. A tool returns anchors in its output.
 import type { IsoDate, SessionId } from "@agentic-office/ids";
-import type { SourceAnchorId } from "./contract.ts";
 
 export interface BlobRef {
   readonly hash: string;
@@ -175,35 +173,3 @@ export type SourceAnchor =
   | ToolOutputAnchor
   | ChatAnchor
   | CorpusAnchor;
-
-export type AnchorKind = SourceAnchor extends infer A
-  ? A extends { readonly sourceType: infer K }
-    ? K
-    : A extends { readonly type: infer K }
-      ? K
-      : never
-  : never;
-
-export const ANCHOR_KINDS: readonly AnchorKind[] = [
-  "document",
-  "file",
-  "table",
-  "web",
-  "connector_item",
-  "tool_output",
-  "chat",
-  "corpus",
-];
-
-export function anchorKind(anchor: SourceAnchor): AnchorKind {
-  return "type" in anchor ? anchor.type : anchor.sourceType;
-}
-
-/**
- * An anchor as a host records it: with the id and the handle the host gave it. The handle's type is
- * @agentic-office/tools-citations' Handle, written out because this package does not depend on that one.
- */
-export type RecordedAnchor = SourceAnchor & {
-  readonly anchorId: SourceAnchorId;
-  readonly handle: `S${number}`;
-};

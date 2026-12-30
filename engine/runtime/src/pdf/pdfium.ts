@@ -174,15 +174,3 @@ function engineDoc(
     },
   };
 }
-
-/** The names of the functions PDFium's build exports, read in its worker. */
-export async function pdfiumExports(
-  host: WorkerHost<PdfiumJob, PdfiumReply>,
-  deadlineMs: number,
-): Promise<readonly string[]> {
-  const r = await host.call({ kind: "exports" }, deadlineMs);
-  if (!r.ok) throw new PdfiumCallFailed("exports", r.why, deadlineMs);
-  if (r.value.kind !== "exports")
-    throw new Error(`PDFium answered ${r.value.kind} where exports was asked`);
-  return r.value.names;
-}

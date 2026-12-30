@@ -28,13 +28,6 @@ export function anchoredLines(file: string): { readonly anchor: string; readonly
     });
 }
 
-/** The anchor of the one line that holds these words. */
-export function anchorOf(file: string, words: string): string {
-  const [line, ...more] = anchoredLines(file).filter((l) => l.rest.includes(words));
-  if (line === undefined || more.length > 0) throw new Error(`${words}: not on one line`);
-  return line.anchor;
-}
-
 const temps: string[] = [];
 
 /** From here on ao runs as on a machine that never opened a file: nothing kept in the temp folder is there. */

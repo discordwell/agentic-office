@@ -1,5 +1,4 @@
 // Printing tokens back to text. A rewrite prints a reference it moved from its fields and keeps every other byte.
-// printTokens prints every reference from its fields, so a print equal to the source proves the fields lost nothing.
 import { columnLetters } from "@agentic-office/types";
 import type { CellText, Corner, Prefix, Target, Token, Tokens } from "./syntax.ts";
 
@@ -60,7 +59,3 @@ export function printWith(
   return out;
 }
 
-/** The formula with every reference printed from its fields: the source again, when the fields lost nothing. */
-export function printTokens(tokens: Tokens): string {
-  return printWith(tokens, (t) => refText(t.prefix, t.target));
-}

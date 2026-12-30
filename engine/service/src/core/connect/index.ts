@@ -9,7 +9,7 @@ export { keptAdjusts } from "./kept.ts";
 export { isBeside, labels, labelStep, offPath } from "./label.ts";
 export { drawnPath, kindOf } from "./path.ts";
 export { routed, type End, type Kind, type Route } from "./route.ts";
-export { sideOf, SIDES, siteAtSide, type Side } from "./sides.ts";
+export { sideOf, siteAtSide, type Side } from "./sides.ts";
 export { sitesOf, wayOf, type Site, type Stood, type Way } from "./sites.ts";
 export { back, groupSpace, pieceSpace, put, seenBox, type Affine, type Point, type Rect } from "./space.ts";
 export { crosses, inTheWay, shownOn, type Shown } from "./through.ts";

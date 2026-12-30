@@ -12,12 +12,12 @@
 import type { Area } from "@agentic-office/types";
 import { blockOf } from "./blocks.ts";
 import { anchored, mapped, type Moving } from "./changed.ts";
-import { movedTo, problem, same, type Ctx } from "./diff-ctx.ts";
+import { movedTo, same, type Ctx } from "./diff-ctx.ts";
 import { onNote } from "./diff-note.ts";
 import { eitherWay } from "./either-way.ts";
 import type { SheetEdit, Under } from "./edits.ts";
 import { ownRows } from "./own-rows.ts";
-import type { Insert, Parsed } from "./parse.ts";
+import type { Parsed } from "./parse.ts";
 import { columnRows } from "./past-inserts.ts";
 import { besideAt, cellKey, noteKey, rowKey, type SheetLayout } from "./sheet.ts";
 import { typed, unescaped, writtenPart } from "./text.ts";

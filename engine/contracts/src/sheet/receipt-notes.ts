@@ -202,19 +202,6 @@ export const SheetReceiptNoteSchema: Schema<SheetReceiptNote> = z.union([
   }),
 ]);
 
-const more = (at: string, cells: number, one: string, many: string): string =>
-  cells === 1 ? `${at} ${one}` : `${at} and ${cells - 1} more cells ${many}`;
-
-/** A typed value over a formula, or among formulas of one pattern: what the cell held and what is beside it. */
-function typedText(n: Extract<SheetReceiptNote, { note: "typed_among_formulas" }>): string {
-  const held = n.held === null ? "" : ` in place of ${n.held}`;
-  const beside =
-    n.beside === null
-      ? ""
-      : `, where ${n.beside.cells} hold formulas of one pattern (${n.beside.formula})`;
-  return `note: ${more(n.at, n.cells, "holds", "hold")} a typed value${held}${beside}`;
-}
-
 /** At most this many of a table's new names are said. */
 const NAMES = 4;
 
@@ -246,59 +233,4 @@ export function pivotsText(pivots: Extract<SheetReceiptNote, { note: "pivot_olde
   const who = each.length < 2 ? `the pivot table ${each.join("")}` : `the pivot tables ${each.slice(0, -1).join(", ")} and ${each.at(-1) ?? ""}`;
   const one = each.length < 2;
   return `${who} ${one ? "counts" : "count"} rows that changed, ${[...new Set(pivots.map((p) => p.counts))].join(" and ") || (first?.counts ?? "")}: ${one ? "it shows" : "they show"} the figures from before until Excel opens the file, which brings ${one ? "it" : "them"} up to date`;
-}
-
-export function sheetNoteText(n: SheetReceiptNote): string {
-  switch (n.note) {
-    case "address_normalized":
-    case "sheet_quoted":
-    case "function_case":
-    case "field_alias":
-      return `note: ${n.field} "${n.from}" was read as "${n.to}" (${n.note.replaceAll("_", " ")})`;
-    case "sheet_defaulted":
-      return `note: no sheet was named, so ${n.field} went to the only worksheet, "${n.to}"`;
-    case "merged_anchor":
-      return `note: ${n.from} is inside the merged range ${n.merge}; the write went to ${n.to}`;
-    case "number_from_text":
-      return `note: ${n.at} "${n.from}" was written as the number ${n.to}`;
-    case "format_typed":
-      return `note: ${n.at} takes the number format ${n.format}, the form its number was typed in`;
-    case "look_beside":
-      return `note: ${n.at} took the look of ${n.like} beside it`;
-    case "format_taken":
-      return `note: ${n.at} takes the number format ${n.format} of the cells its formula reads`;
-    case "address_moved":
-      return `note: ${n.sent} in draft ${n.base} is ${n.now} now`;
-    case "range_not_widened":
-      return `note: ${n.range} was not grown to the new rows; to grow it, send ${n.call.tool} ${JSON.stringify(n.call.input)}`;
-    case "calc_chain_removed":
-      return "note: the calculation chain was removed; Excel rebuilds it when it opens the file";
-    case "pivot_older":
-      return `note: ${pivotsText(n.pivots)}`;
-    case "table_reference": {
-      const who = n.cells === 1 ? `${n.at} reads` : `${n.at} and ${n.cells - 1} more read`;
-      return `note: ${who} ${n.range}, which leaves out a row added to the table; write ${n.use} in its place to count it`;
-    }
-    case "rule_extended":
-      if (n.what === "merge") return `note: ${mergeText(n)}`;
-      return n.what === "filter"
-        ? n.to === ""
-          ? `note: the filter buttons on ${n.from} are taken off`
-          : `note: ${n.from === "" ? `${n.to} has filter buttons` : `the filter buttons on ${n.from} now cover ${n.to}`}`
-        : n.from === ""
-          ? `note: a new drop-down list covers ${n.to}`
-          : `note: the ${n.what === "conditional" ? "conditional format" : "validation"} on ${n.from} now covers ${n.to}, as the fill copies it`;
-    case "heading_renamed":
-      return `note: ${headingsText(n)}`;
-    case "totals_row":
-      return `note: ${totalsText(n)}`;
-    case "merge_undone":
-      return `note: the merge ${n.merge} is undone, as its cells hold values of their own now`;
-    case "outside_validation":
-      return `note: ${more(`${n.at} "${n.sent}"`, n.cells, "is", "are")} outside the validation on ${n.range} (${n.rule})`;
-    case "text_cut":
-      return `note: ${n.at} shows about ${n.shows} of its ${n.of} characters in ${n.within} in Excel, as it does not wrap; the rest is cut off`;
-    case "typed_among_formulas":
-      return typedText(n);
-  }
 }

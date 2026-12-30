@@ -234,15 +234,6 @@ export const PdfBlockKindSchema: Schema<PdfBlockKind> = z.enum([
   "form_area",
   "other",
 ]);
-export const FieldKindSchema: Schema<FieldKind> = z.enum([
-  "text",
-  "checkbox",
-  "radio",
-  "combo",
-  "list",
-  "push_button",
-  "signature",
-]);
 export const ChoiceOptionSchema: Schema<ChoiceOption> = z.strictObject({
   export: z.string(),
   shown: z.string(),

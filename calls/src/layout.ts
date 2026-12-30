@@ -3,7 +3,20 @@
 // whatever else has no line of its own on the line round it.
 import { atomText, withoutAlt } from "@agentic-office/contracts/marks";
 import type { OpenDocument, PendingChange } from "@agentic-office/contracts";
-import { attr, bindAnchors, countBelow, placesOf, REVISION_ELEMENTS, revisionsIn, tally, viewOf, viewSteps, type BoundDoc, type DocView, type Named, type StoryView, type ViewBlock } from "@agentic-office/service/core";
+import {
+  attr,
+  bindAnchors,
+  countBelow,
+  placesOf,
+  REVISION_ELEMENTS,
+  revisionsIn,
+  tally,
+  viewOf,
+  viewSteps,
+  type BoundDoc,
+  type DocView,
+  type StoryView,
+} from "@agentic-office/service/core";
 import type { Steps } from "@agentic-office/contracts/turns";
 import type { AnchorId, AnchorMap, BlockKind, BlockPath, StoryScope } from "@agentic-office/types";
 import type { FolderBase, FolderFile } from "@agentic-office/contracts/folder";
@@ -12,7 +25,7 @@ import { commentsBy } from "./comments.ts";
 import { fieldsBy } from "./fields.ts";
 import { lineOfBlock, linesOfFile, writtenIn, type Bare, type Place } from "./file-lines.ts";
 import { newNotes } from "./note-changes.ts";
-import type { Part, Pending, WordChange, WordLine } from "./types.ts";
+import type { Pending, WordChange, WordLine } from "./types.ts";
 
 type RevisionsIn = ReturnType<typeof revisionsIn>;
 

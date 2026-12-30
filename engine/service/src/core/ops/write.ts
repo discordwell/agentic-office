@@ -9,7 +9,7 @@ import type {
   OpenDocument,
   RefusalReason,
 } from "@agentic-office/contracts";
-import type { OpId, PartName, RevisionKey } from "@agentic-office/types";
+import type { OpId, RevisionKey } from "@agentic-office/types";
 import { issuedBy, mintForOp } from "../anchors/mint.ts";
 import type { CommentPlan } from "../comments/resolve.ts";
 import { writeComments } from "../comments/write.ts";

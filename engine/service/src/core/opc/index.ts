@@ -20,7 +20,6 @@ export { DEFAULT_LIMITS } from "./limits.ts";
 export { Unopened } from "./unopened.ts";
 export { transitionalType, type Conformance, type PackageKind } from "./kind.ts";
 export {
-  changedParts,
   isXmlPart,
   keptBytes,
   kindOfBytes,

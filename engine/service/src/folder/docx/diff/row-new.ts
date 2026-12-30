@@ -1,7 +1,7 @@
 // A new row line in a table the document has: a new row at its place, each cell's paragraphs written as a new row's
 // are (cell-made.ts). A row line moved within its table is a new row like its own row (moves.ts checkSpine), whose
 // further paragraphs copy the old ones; the old row is deleted after the copies.
-import type { RowBlock, RunLook } from "@agentic-office/contracts";
+import type { RunLook } from "@agentic-office/contracts";
 import type { AnchorId } from "@agentic-office/types";
 import { rowsOfTable } from "../plan/ops.ts";
 import { rowPlaces } from "../render/lines.ts";

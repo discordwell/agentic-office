@@ -4,13 +4,22 @@ import type { OpenDocument } from "@agentic-office/contracts";
 import type { PartName } from "@agentic-office/types";
 import { usualDate } from "../constructs/usual-date.ts";
 import { PartPlan } from "../deck-write/parts.ts";
-import { fileProperties, mainDocumentPart, partXml, propertyPart, propertySplice, relationshipsOf, relationshipsPartOf, replaceParts, type PartEdit } from "../opc/index.ts";
+import {
+  fileProperties,
+  mainDocumentPart,
+  partXml,
+  propertyPart,
+  propertySplice,
+  relationshipsOf,
+  replaceParts,
+  type PartEdit,
+} from "../opc/index.ts";
 import { maxPackageId } from "../revisions/write/ids.ts";
 import { withoutLostRemarks } from "../revisions/write/notes.ts";
 import { wAt } from "../revisions/write/xml.ts";
 import { documentLanguages, type StyleSheet } from "../styles/index.ts";
 import { child, nameElements, namedPart, readDocument, related, wVal, type Named } from "../wml/index.ts";
-import { attribute, attributesOf, childElements, decodeAttribute, elementRange, escapeAttribute, spliceXml, textContent, TOKEN, tokenizeXml, type XmlSplice } from "../xml/index.ts";
+import { elementRange, spliceXml, textContent, TOKEN, tokenizeXml, type XmlSplice } from "../xml/index.ts";
 import { valueProps } from "../constructs/write-fill.ts";
 import { linesGone, type LinesGone } from "./lines-gone.ts";
 import { Links } from "./links.ts";

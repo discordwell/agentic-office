@@ -29,7 +29,6 @@ import { DEFAULT_LIMITS } from "@agentic-office/service/core";
 import { packMetrics } from "@agentic-office/service/core/fit";
 import { openDeckSession } from "@agentic-office/service/engine";
 import { callRenderer } from "@agentic-office/tools";
-import { regexRunner } from "@agentic-office/tools/regex";
 import type { CallId, TurnId } from "@agentic-office/types";
 import { MemoryDoor } from "../door.ts";
 import { openFile } from "../open.ts";
@@ -59,7 +58,7 @@ function placeOf(bytes: Uint8Array, beside: Beside, had: Held = null): Place {
     read: (f: FileId) => Promise.resolve({ name: f.slice(6), bytes: pictures[f.slice(6)] ?? new Uint8Array() }),
   };
   const deps = {
-    ...{ door, attachments, entropy: ENTROPY, clock: CLOCK, limits: DEFAULT_LIMITS, regex: regexRunner, fonts: packMetrics() },
+    ...{ door, attachments, entropy: ENTROPY, clock: CLOCK, limits: DEFAULT_LIMITS, fonts: packMetrics() },
     ...{ calculator: NO_CALCULATOR, renderer: NO_RENDERER, pdfium: NO_PDFIUM, pdfjs: NO_PDFJS },
     sidecar: new SideStore({ load: () => Promise.resolve(structuredClone(had)), save: (h) => Promise.resolve(void (held = structuredClone(h))) }, CLOCK.now()),
     policy: {

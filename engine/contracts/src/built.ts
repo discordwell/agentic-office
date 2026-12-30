@@ -14,15 +14,6 @@ import {
 } from "./tools/inputs.ts";
 
 export type ClosingMode = "built" | "stated";
-export const CLOSING_MODES: readonly ClosingMode[] = ["stated", "built"];
-/** An arm file's [domain.turn] table: `closing`. Left out, the arm's kind decides. */
-interface TurnTable {
-  readonly closing?: ClosingMode;
-}
-export const TurnTableSchema: Schema<TurnTable> = z.strictObject({
-  closing: opt(z.enum(["stated", "built"])),
-});
-
 /** What only the model's intent can state: "I moved X", "I deleted X" (now ""), "X now reads...". */
 interface ClaimedAssertion {
   readonly doc?: string;

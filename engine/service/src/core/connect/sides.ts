@@ -3,17 +3,6 @@ import { sitesOf, type Site, type Stood } from "./sites.ts";
 import { seenBox } from "./space.ts";
 
 export type Side = "top" | "right" | "bottom" | "left" | "top left" | "top right" | "bottom left" | "bottom right";
-export const SIDES: readonly Side[] = [
-  "top",
-  "right",
-  "bottom",
-  "left",
-  "top left",
-  "top right",
-  "bottom left",
-  "bottom right",
-];
-
 /** The part of a box's width or height at each end that counts as that side: an ellipse's slanted sites are corners. */
 const EDGE = 0.2;
 

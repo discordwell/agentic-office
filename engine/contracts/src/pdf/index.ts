@@ -7,7 +7,7 @@ export * from "./batch.ts";
 export * from "./coordinates.ts";
 export * from "./rights.ts";
 export type * from "./engines.ts";
-export { NO_PDF_ENGINES, NO_PDFIUM, NO_PDFJS, PDFIUM_CALLS } from "./engines.ts";
+export { NO_PDFIUM, NO_PDFJS } from "./engines.ts";
 export * from "./projection.ts";
 export * from "./place-view.ts";
 export * from "./stamp-view.ts";
@@ -25,7 +25,6 @@ export type {
   PdfEffectDiff,
   PdfFormatRow,
 } from "./format.ts";
-export * from "./coverage.ts";
 export * from "./arms.ts";
 export * from "./report.ts";
 export * from "../tools/pdf-inputs.ts";

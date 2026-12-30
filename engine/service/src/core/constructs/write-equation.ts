@@ -17,15 +17,7 @@ import { closeRevision, openRevision, reopenTags, wAt, type W } from "../revisio
 import { formOf } from "../wml/math.ts";
 import type { Named, Revision } from "../wml/index.ts";
 import { text } from "../wml/names.ts";
-import {
-  childElements,
-  elementRange,
-  escapeText,
-  tagName,
-  TOKEN,
-  tokenText,
-  type XmlSplice,
-} from "../xml/index.ts";
+import { childElements, elementRange, escapeText, tagName, TOKEN, tokenText } from "../xml/index.ts";
 import type { EquationPlan } from "./equation.ts";
 import type { ConstructState } from "./host.ts";
 

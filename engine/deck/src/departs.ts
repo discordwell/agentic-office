@@ -33,7 +33,6 @@ import {
 } from "@agentic-office/service/ao/deck";
 import { arrowsShown } from "./arrows.ts";
 import { backsOf, type OnFlag } from "./backs.ts";
-import { q } from "./change.ts";
 import { asAtOpen, ontoNothing, overNow, pastFact, withinError, type OversAtOpen } from "./onto-nothing.ts";
 import { filledOf } from "./bands.ts";
 import { coloursSuited } from "./colour-suits.ts";

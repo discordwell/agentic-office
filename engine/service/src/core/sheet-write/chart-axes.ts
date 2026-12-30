@@ -6,7 +6,7 @@ import { axisFormatSplice, axisTitleSplices, firstAtSplices, paintOf, readChart,
 import type { PartPlan } from "../deck-write/parts.ts";
 import { childNamed } from "../refs/sheet-xml.ts";
 import { CHART } from "../sml/strict.ts";
-import { attributesOf, childElements, elementRange, localName, tagName } from "../xml/access.ts";
+import { attributesOf, elementRange } from "../xml/access.ts";
 import type { XmlTokens } from "../xml/tokenize.ts";
 
 /** What an edit sets on the axes; undefined keeps it, null takes a title off. */

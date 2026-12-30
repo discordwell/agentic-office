@@ -4,7 +4,6 @@
 import type { RefusalReason } from "@agentic-office/contracts";
 import {
   formatA1,
-  type Area,
   type CellAt,
   type FormatCells,
   type FormatProps,
@@ -15,7 +14,7 @@ import {
 } from "@agentic-office/types";
 import { contrast, inkHex } from "../checks/sheet-look.ts";
 import { argbOf } from "../sheet-write/index.ts";
-import type { SheetModel, StyleClass, WorkbookModel } from "../sml/index.ts";
+import type { StyleClass, WorkbookModel } from "../sml/index.ts";
 import { startXf } from "./classes.ts";
 import { filteredOut, filterRefusal } from "./filter-check.ts";
 import type { RuleGrowth } from "./fill-rules.ts";

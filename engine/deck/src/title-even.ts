@@ -4,7 +4,6 @@
 import { evenedAt } from "@agentic-office/service/core/pieces";
 import { packMetrics } from "@agentic-office/service/core/fit";
 import type { DeckModel, PieceModel } from "@agentic-office/service/core/pml";
-import type { SlideSaid } from "./bands.ts";
 import type { SlideFit } from "./drawn.ts";
 import type { DeckBase, Layout } from "./folder.ts";
 

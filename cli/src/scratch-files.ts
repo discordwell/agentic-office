@@ -1,7 +1,7 @@
 // What of an agent's scratch files ao knows as such: scripts and what running them leaves, pictures ao drew, copies of
 // the document and unpacked ones. A close takes those away; any other file may be one a person wants (scratch.ts).
 import { closeSync, existsSync, openSync, readSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { keptVersions, versionAt } from "@agentic-office/host/door";
 import type { Paths } from "@agentic-office/host/state";
 import type { VersionId } from "@agentic-office/types";

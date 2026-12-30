@@ -1,7 +1,6 @@
 // The PDF arms: an arm file's [domain.pdf] table and the switches it gives DocPolicy.pdfView and DocPolicy.pdfArm.
 // PDF_TABLE is the engine's table.
-import { z } from "zod";
-import type { Schema, ToolManifest } from "@agentic-office/tools";
+import type { ToolManifest } from "@agentic-office/tools";
 import { PDF_CHECK, PDF_FINISH, PDF_REVERT, PDF_TOOLS } from "../tools/pdf-tools.ts";
 import type { PdfViewSwitches } from "./projection.ts";
 
@@ -30,21 +29,6 @@ export const CONTROL_PDF_TABLE: PdfArmTable = {
   finishWithWrites: false,
   batchSentence: false,
 };
-const KEYS = Object.keys(CONTROL_PDF_TABLE) as (keyof PdfArmTable)[];
-
-/** An unknown key is refused, and so is a table that differs from pdf-fb in more than one key. */
-export const PdfArmTableSchema: Schema<PdfArmTable> = z
-  .strictObject({
-    view: z.enum(["fb", "plain"]).default(CONTROL_PDF_TABLE.view),
-    images: z.enum(["on_request", "with_form"]).default(CONTROL_PDF_TABLE.images),
-    targets: z.enum(["anchor", "anchor_or_label"]).default(CONTROL_PDF_TABLE.targets),
-    finishWithWrites: z.boolean().default(CONTROL_PDF_TABLE.finishWithWrites),
-    batchSentence: z.boolean().default(CONTROL_PDF_TABLE.batchSentence),
-  })
-  .refine((t) => KEYS.filter((k) => t[k] !== CONTROL_PDF_TABLE[k]).length <= 1, {
-    message: `at most one of ${KEYS.join(", ")} differs from pdf-fb`,
-  });
-
 export function pdfSwitchesOf(t: PdfArmTable): {
   readonly view: PdfViewSwitches;
   readonly arm: PdfArmSwitches;

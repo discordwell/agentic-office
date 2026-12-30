@@ -1,6 +1,21 @@
 // What `make` is asked by a program in no typed language, looked at once at the entrance: what is no file, no list or no
 // words there, and a name that no such ask has, is said, and nothing is made of it.
-import { among, date, file, flag, isFields, isFile, isList, isWords, misfit, needed, pages, withoutNulls, words, type Fields, type Kind, type KindsOf } from "../kinds.ts";
+import {
+  among,
+  date,
+  file,
+  flag,
+  isFields,
+  isList,
+  isWords,
+  misfit,
+  needed,
+  pages,
+  withoutNulls,
+  words,
+  type Kind,
+  type KindsOf,
+} from "../kinds.ts";
 import type { PageEdge } from "../pdf/types.ts";
 import type { Refused } from "../types.ts";
 import type { BookNew, CleanCopy, DeckNew, FromOld, MakeAsk, NewColumn, NewSheet, PdfBundle, PdfPaper, WordFilled, WordNew, WordOfParts, WordPart } from "./types.ts";

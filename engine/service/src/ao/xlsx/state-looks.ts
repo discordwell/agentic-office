@@ -3,7 +3,7 @@
 // italic that word has in the block as the folder laid it out; a new row's state no row has takes none. A block whose
 // cells a colour rule fills has no fills of its own, so its cells are left to the rule. A look line of format.md over
 // the cell names its look, and stands.
-import { wordOf, type StateColumn } from "@agentic-office/contracts/states";
+import { wordOf } from "@agentic-office/contracts/states";
 import { formatA1, parseA1, type Area } from "@agentic-office/types";
 import type { WorkbookModel } from "../../core/sml/index.ts";
 import { blockOf, type Block } from "./blocks.ts";

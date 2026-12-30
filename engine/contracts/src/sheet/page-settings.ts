@@ -34,7 +34,6 @@ const S = {
   errors: z.nullable(z.enum(["blank", "dash", "NA"])),
   numberFrom: z.nullable(z.number().int()),
 };
-export const PageSettingsSchema: Schema<PageSettings> = z.strictObject(S);
 export const PageChangesSchema: Schema<Partial<PageSettings>> = z.strictObject({
   paper: opt(S.paper),
   wide: opt(S.wide),

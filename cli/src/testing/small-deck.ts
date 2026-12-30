@@ -1,6 +1,6 @@
 // A small deck for one test: its slides' pieces as the generator writes them, in one theme, with a title and text
 // boxes in one line each.
-import { box, writePptx, type GDeck, type GPiece, type GRun, type GSlide } from "@agentic-office/bench/generator/pptx";
+import { writePptx, type GDeck, type GPiece, type GRun, type GSlide } from "@agentic-office/bench/generator/pptx";
 
 const THEME = {
   name: "Office",
@@ -29,19 +29,3 @@ export const titleOf = (text: string, look: Omit<GRun, "text"> = {}): GPiece => 
   body: { paras: [{ runs: [{ text, ...look }] }] },
 });
 
-/** The slide's content placeholder, a paragraph a line. */
-export const contentOf = (lines: readonly string[], look: Omit<GRun, "text"> = {}): GPiece => ({
-  kind: "shape",
-  name: "Content 2",
-  ph: { type: "body", idx: 1 },
-  body: { paras: lines.map((text) => ({ runs: [{ text, ...look }] })) },
-});
-
-/** A text box of one line, 7 in wide, at x 1 and `y`. */
-export const boxOf = (name: string, y: number, text: string, look: Omit<GRun, "text"> = {}): GPiece => ({
-  kind: "shape",
-  name,
-  textBox: true,
-  box: box(1, y, 7, 0.6),
-  body: { paras: [{ runs: [{ text, ...look }] }] },
-});

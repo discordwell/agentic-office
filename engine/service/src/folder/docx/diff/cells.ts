@@ -4,7 +4,7 @@
 // last paragraph taken out is emptied by the core and keeps its mark, as Word keeps a cell's end, and a delete of it
 // under tracking is refused; direct, with a paragraph before it that stays, it goes whole.
 import type { InlineToken } from "@agentic-office/contracts";
-import type { CellForm, FolderLine, LineAt } from "@agentic-office/contracts/folder";
+import type { CellForm, LineAt } from "@agentic-office/contracts/folder";
 import { readFace, tokensMatchText, type FaceOf } from "@agentic-office/contracts/marks";
 import type { AnchorId, MarkSpan } from "@agentic-office/types";
 import type { BaseView } from "./base.ts";

@@ -6,7 +6,7 @@ import { wordCore } from "./docx/core.ts";
 import type { WordParts } from "./docx/types.ts";
 import { documents } from "./kernel/docs.ts";
 import { openKernel } from "./kernel/kernel.ts";
-import { checkOf, outlineOf, readOf, storiesOf } from "./reads.ts";
+import { checkOf, readOf, storiesOf } from "./reads.ts";
 import { WORD_LOOK } from "./docx/render.ts";
 import { renderOf } from "./render.ts";
 
@@ -22,7 +22,6 @@ export function openDocSession(
     turn,
     actor,
     documents: () => k.serial((s) => documents(s)),
-    outline: (input, call) => k.serial((s) => outlineOf(s, input, call)),
     protectedParts: (file) => deps.policy.protectedParts(file),
     read: (input, call) => k.serial((s) => readOf(s, input, call)),
     stories: (doc) => k.serial((s) => storiesOf(s, doc)),

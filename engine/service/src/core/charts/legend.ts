@@ -7,7 +7,7 @@ import type { XmlSplice } from "../xml/patch.ts";
 import type { XmlTokens } from "../xml/tokenize.ts";
 import { kid } from "../sml/xml.ts";
 import { drawingMl } from "./colours.ts";
-import { A, CHART } from "./read.ts";
+import { CHART } from "./read.ts";
 import { inkXml } from "./text-sizes.ts";
 
 /** Office's words for a legend's place, by the value the file holds. */

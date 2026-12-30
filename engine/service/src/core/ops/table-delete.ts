@@ -24,7 +24,7 @@ import {
   shapesIn,
   spanOf,
 } from "./table-guard.ts";
-import { found, ownBy, refuse, type Context, type Found, type Target } from "./targets.ts";
+import { found, refuse, type Context, type Found, type Target } from "./targets.ts";
 
 export type TableDrop =
   | {

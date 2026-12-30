@@ -3,7 +3,7 @@
 // as the form view prints them, a total's result as its format shows it, a script's field with the value it still
 // shows. The session adds the envelope and the read-back from verifyPdfEffect.
 import type { FieldModel, PdfApplied, PdfEffect, PdfReceiptNote } from "@agentic-office/contracts";
-import type { AnchorId, OpId } from "@agentic-office/types";
+import type { AnchorId } from "@agentic-office/types";
 import { noteLineOf, shownValue } from "../projection/index.ts";
 import type { PdfModel } from "../read/index.ts";
 import { overflowOf } from "../notes/inside.ts";

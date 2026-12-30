@@ -8,27 +8,18 @@ import {
   renderDeckIcons,
   type DeckIconsOutput,
   DeckRenderInputSchema,
-  DeckSearchInputSchema,
   type DeckCheckReport,
   type DeckProjection,
   type DeckRenderOutput,
-  type DeckSearchOutput,
   type Refused,
 } from "@agentic-office/contracts";
-import { renderDeckSearch } from "@agentic-office/contracts/deck-view";
 import type { CallId } from "@agentic-office/types";
-import {
-  pickSlides,
-  readDeckView,
-  searchDeck,
-  type DeckViewContext,
-} from "../../core/pieces/index.ts";
+import { pickSlides, readDeckView, type DeckViewContext } from "../../core/pieces/index.ts";
 import { bindDeckAnchors } from "../../core/anchors/deck-bind.ts";
 import { findIcons } from "../../core/icons/index.ts";
 import { draftOf, resolveDoc } from "../kernel/docs.ts";
 import { parseInput, type WireSchema } from "../kernel/input.ts";
 import { refuse } from "../kernel/refuse.ts";
-import { patternRefusal } from "../pattern.ts";
 import { ledgerOf, type Draft, type KernelState } from "../kernel/state.ts";
 import { DECK_COVERS } from "./checks.ts";
 import { deckChecks, deckStatement } from "./checks.ts";
@@ -55,11 +46,6 @@ export interface DeckIconsRead {
   readonly icons: DeckIconsOutput;
   readonly text: string;
 }
-export interface DeckFound {
-  readonly output: DeckSearchOutput;
-  readonly text: string;
-}
-
 const isRefused = (x: object): x is Refused => "outcome" in x && x.outcome === "refused";
 
 async function opened<T extends { readonly doc?: string }>(
@@ -116,35 +102,6 @@ export async function deckReadOf(
   const r = readDeckView(o.doc.state, o.value, viewContext(s, o.doc, render));
   if (!r.ok) return refuse(s, o.doc, call, "deck.read", r.reason, { ...o.value });
   return { projection: r.projection, text: r.text };
-}
-
-export async function deckSearchOf(
-  s: K,
-  raw: unknown,
-  call: CallId,
-  render: CallRenderer,
-): Promise<DeckFound | Refused> {
-  const o = await opened(s, "doc.search", DeckSearchInputSchema, raw, call);
-  if (isRefused(o)) return o;
-  const ctx = viewContext(s, o.doc, render);
-  const { within, limit } = o.value;
-  let r: ReturnType<typeof searchDeck>;
-  try {
-    r = searchDeck(
-      o.doc.state,
-      o.value.query,
-      { ...(within === undefined ? {} : { within }), limit: limit ?? 20 },
-      ctx,
-    );
-  } catch (error) {
-    const bad = patternRefusal(o.value.query.regex, error);
-    if (bad === null) throw error;
-    return refuse(s, o.doc, call, "doc.search", bad, { ...o.value });
-  }
-  if (!r.ok) return refuse(s, o.doc, call, "doc.search", r.reason, { ...o.value });
-  if (r.output.within === null && r.output.total === 0 && r.output.notSearched.length === 0)
-    s.searchedAbsent = true;
-  return { output: r.output, text: renderDeckSearch(r.output, ctx.switches, DECK_BUDGET, render) };
 }
 
 export async function deckRenderOf(

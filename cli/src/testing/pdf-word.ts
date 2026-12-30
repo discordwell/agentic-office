@@ -72,18 +72,6 @@ export function wordsOf(text: string): string[] {
     .filter((w) => w !== "" && !/^(?:[•◦▪‣●○■□\-–—*o§]|\(?[0-9a-zA-Z]{1,3}[.)])$/u.test(w));
 }
 
-/** A body.md text's words as a reader sees them: its tags, markers, bold marks, line breaks and cell bars left out. */
-export function typedWords(text: string): string[] {
-  return text.split("\n").flatMap((l) =>
-    wordsOf(
-      l
-        .replace(/^\s*(?:\[[^\]]*\]\s*)*(?:#+ |- |\d+\. )?/u, "")
-        .replace(/[↵|]/gu, " ")
-        .replace(/\*\*/gu, ""),
-    ),
-  );
-}
-
 /** The share of `a`'s words that `b` holds in the same order: their longest common run over `a`'s length. */
 export function inOrder(a: readonly string[], b: readonly string[]): number {
   if (a.length === 0) return 1;

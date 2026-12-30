@@ -3,7 +3,7 @@
 // that a line of the file names only what differs in it.
 import { linesMoved, type From, type SheetEdit } from "@agentic-office/service/ao/xlsx";
 import type { WorkbookModel } from "@agentic-office/service/core/sml";
-import { columnLetters, formatA1, parseA1, type Area } from "@agentic-office/types";
+import { formatA1, parseA1, type Area } from "@agentic-office/types";
 import { formulaAt, type Carried } from "./carried.ts";
 
 /** Cells of one typed word that make a range; fewer are named one by one. Two formulas alike make one. */

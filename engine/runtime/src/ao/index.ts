@@ -14,7 +14,6 @@ export type {
 export {
   aoVersionOf,
   keptOf,
-  SideKeptSchema,
   SideStore,
   type SideClosed,
   type SideHeld,

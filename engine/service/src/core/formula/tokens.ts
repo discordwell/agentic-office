@@ -1,5 +1,5 @@
 // The formula tokenizer. It reads a formula as the file holds it, with no leading "=", prefixes included. Every
-// character belongs to one token, and a reference keeps what it was written with, so printTokens gives the text
+// character belongs to one token, and a reference keeps what it was written with, so the tokens give the text
 // back byte for byte. A formula it cannot read gets no tokens: parsed: false.
 import { emptiedToo } from "@agentic-office/contracts/marks";
 import { scanNumber, scanPrefix, scanString, scanStructured, scanTarget } from "./lex.ts";

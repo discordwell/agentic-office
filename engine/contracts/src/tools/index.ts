@@ -16,13 +16,11 @@ export {
 export {
   CreateInputSchema,
   DECK_CREATE,
-  DECK_CREATES,
   DECK_THEMES,
   DeckCreateInputSchema,
   DeckCreateOutputSchema,
   SheetCreateOutputSchema,
   WORKBOOK_CREATE,
-  WORKBOOK_CREATES,
   type CreateInput,
   type DeckCreateInput,
   type DeckCreateOutput,

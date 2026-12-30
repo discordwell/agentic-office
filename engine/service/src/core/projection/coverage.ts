@@ -43,7 +43,3 @@ export function quote(text: string): string {
   return `"${text}"`;
 }
 
-/** The opaque units whose text search cannot read in v1 (SearchOutput.notSearched). */
-export const UNSEARCHED: ReadonlySet<ConstructId> = new Set(
-  COVERAGE.filter((row) => row.level === "opaque_unit").map((row) => row.construct),
-);

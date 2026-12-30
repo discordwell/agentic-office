@@ -4,13 +4,7 @@
 // added or changed chart's fact says what a reader sees of it (chart-sees.ts); a new one takes the look of the
 // workbook's chart nearest it (chart-like.ts).
 import type { SheetChartFact, SheetEffect } from "@agentic-office/contracts";
-import {
-  type Area,
-  type ChartOp,
-  type OpId,
-  type PartName,
-  type RangeAt,
-} from "@agentic-office/types";
+import { type Area, type ChartOp, type OpId, type PartName } from "@agentic-office/types";
 import { PartPlan } from "../deck-write/parts.ts";
 import { pagesAcross } from "../printing/index.ts";
 import { kindOfPlaces, themeGround, type NewCategories, type NewSeries } from "../charts/index.ts";

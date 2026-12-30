@@ -7,7 +7,7 @@ import { LEAST_PT } from "@agentic-office/contracts";
 import { widthsFact } from "@agentic-office/service/ao/deck";
 import { brokenWord, packMetrics, type BodyFit } from "@agentic-office/service/core/fit";
 import { columnWidths, plainText, smallerInTable, type Measured } from "@agentic-office/service/core/pieces";
-import type { DeckModel, PieceModel, SlideModel } from "@agentic-office/service/core/pml";
+import type { PieceModel } from "@agentic-office/service/core/pml";
 import { surelyBroken, type LaidAt } from "./broken-words.ts";
 import { roomRight } from "./one-line.ts";
 import { sizeText } from "./text-size.ts";

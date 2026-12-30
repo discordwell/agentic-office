@@ -29,13 +29,3 @@ export interface Marker {
   readonly span: TextRange;
 }
 
-/** A handle a marker names, and whether the session holds an anchor with it. A failed pointer is not text. */
-export interface Pointer {
-  readonly handle: Handle;
-  readonly resolved: boolean;
-}
-
-export interface ResolvedMarker {
-  readonly marker: Marker;
-  readonly pointers: readonly Pointer[];
-}

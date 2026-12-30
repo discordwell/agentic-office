@@ -13,7 +13,6 @@ export * from "./checks.ts";
 export * from "./card.ts";
 export * from "./report.ts";
 export type * from "./format.ts";
-export * from "./coverage.ts";
 export * from "./arms.ts";
 export * from "../tools/deck-inputs.ts";
 export * from "../tools/deck-picture-inputs.ts";

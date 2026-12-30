@@ -6,37 +6,21 @@ export {
   renderCard,
   statementText,
 } from "./check.ts";
-export {
-  assertionText,
-  builtBody,
-  differLine,
-  openText,
-  recordedAs,
-  renderBuiltResult,
-  replyText,
-} from "./built.ts";
-export { renderDeckCard, renderDeckCheckReport } from "./deck-card.ts";
-export { renderDeckCreated } from "./deck-create.ts";
+export { assertionText, builtBody, differLine, openText, recordedAs, replyText } from "./built.ts";
+export { renderDeckCard } from "./deck-card.ts";
 export { departureText } from "./deck-departure.ts";
 export { deckRetry, type LabelOf } from "./deck-retry.ts";
-export { fitWords, renderDeckWriteResult } from "./deck-write.ts";
 export {
   CLOSED_WITH_MISMATCH,
   finishFix,
   invalidClaimText,
   reopenedText,
-  renderFinishResult,
   renderStatement,
-  type FinishOptions,
 } from "./finish.ts";
-export { renderSheetCard, renderSheetCheckReport, sheetMismatchText } from "./sheet-card.ts";
-export { renderSheetCreated } from "./sheet-create.ts";
-export { renderSheetRefusal, sheetTurnLine } from "./sheet-refusal.ts";
-export { contentText, renderSheetWriteResult } from "./sheet-write.ts";
-export { sheetNoteText } from "../sheet/receipt-notes.ts";
+export { renderSheetCard } from "./sheet-card.ts";
 export { commentTakenText, pagesUncheckedText, refitText, threadMovedText } from "./notes.ts";
 export { reasonLines } from "./reason.ts";
 export { noteLines, pageLines } from "./render.ts";
 export { retryFor } from "./retry.ts";
 export { placeText, type Line } from "./text.ts";
-export { decisionLine, renderRefusal, renderWriteResult, writtenAs } from "./write.ts";
+export { decisionLine, renderRefusal, writtenAs } from "./write.ts";

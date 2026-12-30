@@ -19,7 +19,7 @@ import { emptiedNodes } from "../deck-refs/timing.ts";
 import { pieceAt, type PieceModel, type SlideModel } from "../pml/index.ts";
 import { MC, P, kid } from "../pml/xml.ts";
 import { elementRange, localName, tagName, namespaceOf } from "../xml/access.ts";
-import { spliceXml, type XmlSplice } from "../xml/patch.ts";
+import { type XmlSplice } from "../xml/patch.ts";
 import type { XmlTokens } from "../xml/tokenize.ts";
 import { writeNotes } from "./notes.ts";
 import type { Built } from "./parts.ts";

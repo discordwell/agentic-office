@@ -98,7 +98,7 @@ describe("refusals of the construct ops", () => {
     });
   });
 
-  it("a bookmark the document lacks, words that cut an atom, and words across a link's edge", () => {
+  it("a bookmark the document lacks, and words that hold a whole link", () => {
     const rule = at(base, "Clinics shall");
     expect(
       refused(base, [
@@ -107,24 +107,6 @@ describe("refusals of the construct ops", () => {
     ).toMatchObject({
       code: "invalid_input",
       issues: [{ path: "ops[0].target.bookmark", didYouMean: "Rules" }],
-    });
-    expect(
-      refused(base, [
-        {
-          op: "set_control",
-          anchor: at(base, "Case number"),
-          expect: 'number: ⟦control "00',
-          control: { tag: "t" },
-        },
-      ]),
-    ).toMatchObject({ code: "invalid_input", issues: [{ path: "ops[0].expect" }] });
-    expect(
-      refused(base, [
-        { op: "set_control", anchor: at(base, "See "), expect: "See the", control: { tag: "t" } },
-      ]),
-    ).toMatchObject({
-      code: "invalid_input",
-      issues: [{ problem: expect.stringContaining("cross the edge") }],
     });
     expect(
       refused(base, [
@@ -141,50 +123,17 @@ describe("refusals of the construct ops", () => {
     });
   });
 
-  it("two constructs of one block that cannot be written together", () => {
+  it("two links of one block that cannot be written together", () => {
     const rule = at(base, "Clinics shall");
-    const caseNo = at(base, "Case number");
     const link = (words: string, url = "https://a.example"): DocOp => ({
       op: "set_link",
       anchor: rule,
       expect: words,
       target: { url },
     });
-    const wrap = (anchor: typeof rule, words: string): DocOp => ({
-      op: "set_control",
-      anchor,
-      expect: words,
-      control: { tag: "t" },
-    });
     const pairs: [string, DocOp[]][] = [
       ["links that overlap", [link("Class A"), link("A conditions", "https://b.example")]],
-      ["a control and a link that overlap", [wrap(rule, "report Class"), link("Class A")]],
       ["a link in a link", [link("report Class A conditions"), link("Class A")]],
-      ["a control in a control", [wrap(rule, "report Class A conditions"), wrap(rule, "Class A")]],
-      [
-        "a note inside a new control",
-        [
-          wrap(rule, "report Class A conditions"),
-          {
-            op: "insert_note",
-            anchor: rule,
-            expect: "Class A",
-            kind: "fn",
-            blocks: [{ text: "x" }],
-          },
-        ],
-      ],
-      [
-        "a fill inside a new control",
-        [wrap(caseNo, 'number: ⟦control "0000"⟧'), fill("caseno", "1")],
-      ],
-      [
-        "a fill of a control the batch unwraps",
-        [
-          { op: "set_control", anchor: caseNo, expect: '⟦control "0000"⟧', control: null },
-          fill("caseno", "1"),
-        ],
-      ],
     ];
     for (const [what, ops] of pairs)
       expect({ what, reason: refused(base, ops) }).toMatchObject({

@@ -15,7 +15,6 @@ export * from "./checks.ts";
 export * from "./card.ts";
 export * from "./report.ts";
 export * from "./calc.ts";
-export * from "./coverage.ts";
 export * from "./functions.ts";
 export * from "./arms.ts";
 export * from "../tools/sheet-inputs.ts";

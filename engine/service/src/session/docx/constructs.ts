@@ -10,7 +10,7 @@ import type {
   RenumberedNote,
 } from "@agentic-office/contracts";
 import { ledElsewhere, newField } from "@agentic-office/contracts/marks";
-import type { AnchorId, FillPlace, OpId, SetField, StoryScope } from "@agentic-office/types";
+import type { AnchorId, FillPlace, OpId, StoryScope } from "@agentic-office/types";
 import { bindAnchors, matchedNotes } from "../../core/anchors/index.ts";
 import { byAnchor, shownStories } from "../../core/checks/index.ts";
 import { chartBlocks, chartNamed } from "../../core/constructs/chart.ts";
@@ -55,7 +55,7 @@ export function declaredConstructs(
       (op.op === "set_box" && op.words.some((w) => ledElsewhere(w.was, w.text)))
     )
       return [{ kind: "link", on: op.anchor, key: "" }];
-    if (op.op === "set_control" || op.op === "set_check" || op.op === "set_alt" || op.op === "set_picture")
+    if (op.op === "set_check" || op.op === "set_alt" || op.op === "set_picture")
       return [{ kind: "control", on: op.anchor, key: "" }];
     if (op.op === "set_chart") {
       const part = chartNamed(state, op);
@@ -70,8 +70,6 @@ export function declaredConstructs(
     if (op.op === "set_field") return fieldStates(state, fieldNamed(state.doc, bindAnchors(viewOf(state.doc), state.anchors), op));
     if (op.op === "add_bookmark") return [{ kind: "bookmark", on: op.anchor, key: op.name }];
     if (op.op === "set_ref") return refMarks(state);
-    if (op.op === "set_custom_xml")
-      return [{ kind: "entry", on: null, key: `${op.namespace} ${op.key}` }];
     // Languages taken off styles and runs (unmark) are a change of the language too.
     if (op.op === "set_properties")
       return [...FILE_PROPERTIES, "language" as const, "editing" as const].flatMap((key) =>

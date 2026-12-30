@@ -2,7 +2,24 @@
 // and an option that no call has, or one with a value of another kind, must not be passed over in silence. One that only
 // another call has is: a program may keep one set of options for all.
 import type { CheckOptions } from "./check/types.ts";
-import { among, date, file, flag, isFields, isFile, isList, isWords, misfit, namesOf, pages, whole, words, type Kind, type Kinds, type KindsOf, type Misfit } from "./kinds.ts";
+import {
+  among,
+  date,
+  flag,
+  isFields,
+  isFile,
+  isList,
+  isWords,
+  misfit,
+  namesOf,
+  pages,
+  whole,
+  words,
+  type Kind,
+  type Kinds,
+  type KindsOf,
+  type Misfit,
+} from "./kinds.ts";
 import type { CallOptions, ChangeOptions, CompareOptions, CutOptions, JoinOptions, ReadOptions, Refused } from "./types.ts";
 
 const country: Kind = { is: isWords, said: 'is the two letters of a country, as "DE"', code: "country_unknown" };

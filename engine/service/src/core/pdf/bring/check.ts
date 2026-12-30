@@ -7,7 +7,6 @@ import {
   checkXref,
   openObjects,
   type ObjectChange,
-  type ObjectDoc,
 } from "../objects/index.ts";
 import type { ObjRef } from "@agentic-office/types";
 import { alike } from "../read/alike.ts";

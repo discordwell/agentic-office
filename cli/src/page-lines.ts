@@ -795,7 +795,6 @@ export interface WordPages {
   /** The folder lines each page holds. */
   readonly spans: readonly (PageSpan | null)[];
 }
-export const NO_PAGES: WordPages = { anchors: [], breaks: [], spans: [] };
 
 /**
  * `body`: each drawn page's words, `pages` its number, `feet` how far down each runs and `steps` its step from one

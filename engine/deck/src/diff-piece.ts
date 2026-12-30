@@ -3,13 +3,12 @@
 import {
   plainOf,
   wordEdit,
-  type InchBox,
   type ParaNode,
   type PieceNode,
   type SlideSize,
 } from "@agentic-office/service/ao/deck";
 import { boxMove } from "./box-move.ts";
-import { afterWords, change, q, sameInch, type At, type Change, type Problem } from "./change.ts";
+import { afterWords, change, q, type At, type Change, type Problem } from "./change.ts";
 import { imageAsked, newImage, type ImageCtx } from "./new-image.ts";
 import { fillsPlace, pictureInPlace } from "./place-picture.ts";
 import { chartParas } from "./chart-strays.ts";

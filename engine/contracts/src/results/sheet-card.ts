@@ -1,17 +1,10 @@
 // The workbook's card, check report and claim problems as they are read: sheets first, then values, computed from
 // the base and the draft, never from the claim.
-import type { CallRenderer } from "@agentic-office/tools";
-import type { ClaimMismatch } from "../checks.ts";
 import type { NotDone } from "../change-card.ts";
 import type { SheetCard } from "../sheet/card.ts";
-import type { SheetCheckReport } from "../sheet/report.ts";
 import { plural } from "../view/lines.ts";
-import { mismatchText, statementText } from "./check.ts";
-import { toolOn } from "./sheet-refusal.ts";
 import { placeText } from "./sheet-write.ts";
-import { fit, keep } from "./text.ts";
 
-const AND = new Intl.ListFormat("en", { type: "conjunction" });
 const bare = (at: string): string => at.slice(at.lastIndexOf("!") + 1);
 
 function notDoneText(n: NotDone): string {
@@ -184,45 +177,4 @@ export function renderSheetCard(c: SheetCard): string {
       `Not done: ${plural(c.notDone.length, "change")} the agent tried did not land: ${c.notDone.map(notDoneText).join("; ")}.`,
     );
   return out.join("\n");
-}
-
-/** A claim problem about a workbook: cells and ranges by their addresses, not anchors. */
-export function sheetMismatchText(m: ClaimMismatch): string {
-  if (m.kind === "changed_not_claimed")
-    return `you changed ${m.anchor} and the claim does not name it`;
-  if (m.kind === "claimed_text_not_in_block") return `${m.anchor} does not hold "${m.now}"`;
-  if (m.kind === "claimed_text_of_deleted_block")
-    return `${m.anchor} was deleted, so its claim takes now "" (you sent "${m.now}")`;
-  if (m.kind === "claimed_text_not_in_change")
-    return `no cell this turn changed holds "${m.now}": give the cell's address as its anchor`;
-  if (m.kind === "claimed_text_not_unique")
-    return `"${m.now}" is in ${m.anchors.length} changes this turn made (${m.anchors.join(", ")}): give the address as its anchor`;
-  if (m.kind !== "gap_not_disclosed") return mismatchText(m);
-  return "tool" in m.gap
-    ? `call ${m.gap.call} (${toolOn(m.gap.tool, m.gap.at ?? m.gap.asked)}) was refused and is not listed in notDone`
-    : `op ${m.gap.op} on ${m.gap.anchor} was displaced by ${m.gap.actor.author} and is not listed in notDone`;
-}
-
-export function renderSheetCheckReport(
-  r: SheetCheckReport,
-  budgetChars: number,
-  render: CallRenderer,
-): string {
-  const failing = r.results.flatMap((x) => (x.state === "fail" ? x.statements : []));
-  const listed = r.results.flatMap((x) => (x.state !== "fail" ? x.statements : []));
-  return fit(
-    [
-      keep(
-        `CHECK "${r.doc}" · draft ${r.draft} · ${r.verdict === "pass" ? "PASS" : "FAIL"} · ran ${AND.format(r.ran.map((x) => x.replaceAll("_", " ")))}`,
-      ),
-      ...failing.map((s) => keep(`- ${s.kind} · ${render.names(statementText(s))}`)),
-      ...listed.map((s) => keep(`listed: ${s.kind} · ${statementText(s)}`)),
-      ...renderSheetCard(r.card).split("\n").map(keep),
-      keep(
-        `not checked: ${r.notChecked.map((n) => `${n.what.replaceAll("_", " ")} (${n.why})`).join("; ")}`,
-      ),
-      keep(`END check · ${r.verdict}`),
-    ],
-    budgetChars,
-  );
 }

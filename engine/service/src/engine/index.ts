@@ -12,7 +12,7 @@ export {
   type SheetSession,
   type SheetTool,
 } from "../session/index.ts";
-export { outline, project, search } from "../core/projection/index.ts";
+export { project } from "../core/projection/index.ts";
 export { DEFAULT_LIMITS } from "../core/opc/limits.ts";
 export * from "../render/index.ts";
 export { folderFile, openFolderSession, type OpenedFolderSession } from "../folder/index.ts";

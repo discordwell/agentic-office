@@ -61,7 +61,7 @@ function constructTouches(p: ConstructPlan): AnchorId[] {
   if (p.k === "wrap" || p.k === "note" || p.k === "bookmark") return [p.words.target.anchor];
   if (p.k === "fill") return p.items.map((i) => i.target.anchor);
   if (p.k === "field") return p.filled.flatMap((f) => f.items.map((i) => i.target.anchor));
-  return p.k === "entry" || p.k === "properties" || p.k === "style" ? [] : [p.target.anchor];
+  return p.k === "properties" || p.k === "style" ? [] : [p.target.anchor];
 }
 
 /** Every construct plan's kind: one left out would be resolved, and written by nothing. */
@@ -71,7 +71,6 @@ const CONSTRUCTS: { readonly [K in ConstructPlan["k"]]: true } = {
   note: true,
   fill: true,
   field: true,
-  entry: true,
   check: true,
   alt: true,
   picture: true,
@@ -304,9 +303,7 @@ function resolveWrite(
     case "set_field":
     case "insert_note":
     case "set_link":
-    case "set_control":
     case "add_bookmark":
-    case "set_custom_xml":
     case "set_check":
     case "set_alt":
     case "set_picture":

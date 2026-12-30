@@ -1,13 +1,10 @@
 // The deck's card and check report as they are read: slides first, each changed slide by its number and title with
 // what a person would count; then departures added and fixed, the layout defects added, the deck-wide writes, what
 // went with a change, what did not land, and a check that should have run and did not.
-import type { CallRenderer } from "@agentic-office/tools";
 import type { DeckCard } from "../deck/card.ts";
-import type { DeckCheckReport } from "../deck/report.ts";
 import { plural } from "../view/lines.ts";
-import { notDoneText, statementText } from "./check.ts";
+import { notDoneText } from "./check.ts";
 import { departureText, fixedText } from "./deck-departure.ts";
-import { fit, keep } from "./text.ts";
 
 const ORDER = ["added", "duplicated", "moved", "deleted"] as const;
 
@@ -67,26 +64,4 @@ export function renderDeckCard(c: DeckCard): string {
         ]),
     ...(c.notChecked.length === 0 ? [] : [`Not checked: ${c.notChecked.join("; ")}.`]),
   ].join("\n");
-}
-
-export function renderDeckCheckReport(
-  r: DeckCheckReport,
-  budgetChars: number,
-  render: CallRenderer,
-): string {
-  const failing = r.results.flatMap((x) => (x.state === "fail" ? x.statements : []));
-  const shown = r.results.flatMap((x) => (x.state !== "fail" ? x.statements : []));
-  return fit(
-    [
-      keep(
-        `CHECK "${r.doc}" · draft ${r.draft} · ${r.verdict === "pass" ? "PASS" : "FAIL"} · ran ${r.ran.map((x) => x.replaceAll("_", " ")).join(", ")}`,
-      ),
-      ...failing.map((s) => keep(`- ${s.kind} · ${render.names(statementText(s))}`)),
-      ...shown.map((s) => keep(`listed: ${s.kind} · ${statementText(s)}`)),
-      ...renderDeckCard(r.card).split("\n").map(keep),
-      keep(`not checked: ${r.notChecked.join("; ")}`),
-      keep(`END check · ${r.verdict}`),
-    ],
-    budgetChars,
-  );
 }

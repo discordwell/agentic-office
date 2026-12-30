@@ -339,7 +339,6 @@ export interface SharedStrings {
   // text(i): the <si>'s own <t> and the <t> of its <r> runs, joined. Phonetic runs (<rPh>) are not part of the value
   // and are skipped; they stay in the bytes (50299.xlsx in POI holds <rPh><t>ジッコウ</t></rPh> beside the cell text).
   text(i: number): string | undefined;
-  indexOf(s: string): number | undefined;
   isRich(i: number): boolean;
   /** A rich item as the file has it, whose runs say more than its text; undefined for a plain one. */
   runs(i: number): string | undefined;

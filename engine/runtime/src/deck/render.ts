@@ -11,8 +11,6 @@ import { pdfiumHost, type PdfiumJob, type PdfiumReply } from "../pdf/pdfium.ts";
 import type { WorkerHost } from "@agentic-office/tools/worker-host";
 
 export const RENDER_BOX = { width: 1_280, height: 720 } as const;
-/** Inferred: conversion and drawing together. */
-export const RENDER_DEADLINE_MS = 20_000;
 
 type RenderResult = Awaited<ReturnType<SlideRenderer["render"]>>;
 type Substitution = Extract<RenderResult, { ok: true }>["substituted"][number];

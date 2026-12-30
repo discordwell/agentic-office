@@ -2,14 +2,13 @@
 // cell line removed empties its cell, a row line removed deletes its row, a `+ |` line inserts a row below the row
 // line above it, and the lines right under an insert line fill the lines it adds (new-lines.ts). The value after a
 // formula's arrow is computed: a change there alone is no edit.
-import { columnLetters, formatA1, type Area, type ValueInput } from "@agentic-office/types";
+import { formatA1, type Area, type ValueInput } from "@agentic-office/types";
 import { arrowed, markLeftOff } from "./arrows.ts";
 import { blockOf } from "./blocks.ts";
 import {
   arrowHolds,
   arrowSame,
   beyond,
-  coverOf,
   grownFrom,
   keepsDigits,
   movedTo,

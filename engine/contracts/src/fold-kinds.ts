@@ -18,9 +18,3 @@ export const FoldKindSchema: Schema<FoldKind> = z.enum([
   "ellipsis",
   "invisible",
 ]);
-export const FoldNoteSchema: Schema<FoldNote> = z.strictObject({
-  at: z.number().int().min(0),
-  kind: FoldKindSchema,
-  documentChar: z.string(),
-  givenChar: z.string(),
-});

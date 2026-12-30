@@ -47,19 +47,6 @@ export type UnwritableKind =
   | "needs_style"
   | "needs_relationship"
   | "container_edge";
-export const UNWRITABLE_KINDS: readonly UnwritableKind[] = [
-  "formatting",
-  "table_structure",
-  "section",
-  "style_definition",
-  "numbering_definition",
-  "comment",
-  "object",
-  "needs_part",
-  "needs_style",
-  "needs_relationship",
-  "container_edge",
-];
 
 export interface Unwritable {
   readonly kind: UnwritableKind;

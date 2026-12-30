@@ -39,16 +39,6 @@ export function toc(entries: readonly Line[], instr: string = WORD_TOC, end?: st
   return `${lines.join("")}${end === undefined ? "" : `<w:p>${fld("end")}${end}</w:p>`}`;
 }
 
-/** A block content control of these paragraphs. */
-export const control = (tag: string, ...paras: readonly string[]): string =>
-  `<w:sdt><w:sdtPr><w:tag w:val="${tag}"/></w:sdtPr><w:sdtContent>${paras.join("")}</w:sdtContent></w:sdt>`;
-
-/** A table of one column, a row a cell of these paragraphs each. */
-export const table = (...cells: readonly string[]): string =>
-  `<w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/></w:tblPr><w:tblGrid><w:gridCol w:w="4000"/></w:tblGrid>${cells
-    .map((c) => `<w:tr><w:tc><w:tcPr><w:tcW w:w="4000" w:type="dxa"/></w:tcPr>${c}</w:tc></w:tr>`)
-    .join("")}</w:tbl>`;
-
 /** The file on disk given Word's "toc 1" to "toc 3" styles, and its "TOC Heading": Heading 1 as body text. */
 export function withTocStyles(file: string): string {
   withStyles(
@@ -63,13 +53,6 @@ export function withTocStyles(file: string): string {
   );
   return file;
 }
-
-/** The entries the folder shows, as each line's field reads: "Summary⇥3". */
-export const entriesOf = (lines: readonly string[]): string[] =>
-  lines.flatMap((l) => {
-    const m = /⟦field TOC: "(.*)"⟧/u.exec(l);
-    return m === null ? [] : [m[1] ?? ""];
-  });
 
 const PARA = /<w:p>(?:(?!<\/w:p>).)*<\/w:p>/gsu;
 

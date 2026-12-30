@@ -27,8 +27,6 @@ export const tbl = (rows: readonly string[], widths: readonly number[]): string 
   `<w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/></w:tblPr><w:tblGrid>${widths
     .map((w) => `<w:gridCol w:w="${w}"/>`)
     .join("")}</w:tblGrid>${rows.join("")}</w:tbl>`;
-export const HEADER = "<w:tblHeader/>";
-export const span = (n: number): string => `<w:gridSpan w:val="${n}"/>`;
 export const RESTART = '<w:vMerge w:val="restart"/>';
 export const CONTINUE = "<w:vMerge/>";
 

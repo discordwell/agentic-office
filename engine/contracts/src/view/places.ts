@@ -29,20 +29,6 @@ function sections(ns: readonly number[]): string {
   return `${sorted.length === 1 ? "section" : "sections"} ${numbers(sorted)}`;
 }
 
-/** The sections and pages a header or footer shows on, and the sections that show the previous one's. */
-export function placeWords(places: readonly StoryPlace[]): string {
-  if (places.length === 0) return "not shown";
-  const kinds = (Object.keys(PAGES) as PageKind[])
-    .map((k) => ({ k, on: places.filter((p) => p.pages === k).map((p) => p.section) }))
-    .filter((g) => g.on.length > 0)
-    .sort((a, b) => Math.min(...a.on) - Math.min(...b.on))
-    .map((g) => `${sections(g.on)}, ${PAGES[g.k]}`);
-  const linked = places.filter((p) => p.linked).map((p) => p.section);
-  return [...kinds, ...(linked.length === 0 ? [] : [`${sections(linked)} same as previous`])].join(
-    "; ",
-  );
-}
-
 /** The card's line for a header or footer the turn changed: one header shown in several sections changes once. */
 export function partChangedLine(scope: StoryScope, shows: readonly StoryPlace[]): string {
   const name = scope.startsWith("hdr") ? "Header" : "Footer";

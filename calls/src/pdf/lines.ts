@@ -6,7 +6,6 @@ import { FB_VIEW, fileLine } from "@agentic-office/contracts/pdf-view";
 import { fieldEntry, noteWhere, stampEntries } from "@agentic-office/service/ao/pdf";
 import { readText } from "@agentic-office/service/ao/word-from-pdf";
 import { unfillable } from "@agentic-office/service/core/pdf/fill";
-import { dictOf } from "@agentic-office/service/core/pdf/objects";
 import { fieldLine, formatted, formatText, isBox, noteLineOf, pageView, shownValue } from "@agentic-office/service/core/pdf/projection";
 import { displaySize, pageTree, quadsOf, sizeName, type PageModel, type PageNode } from "@agentic-office/service/core/pdf/read";
 import type { AnchorId, ObjRef, PageKey, Rect } from "@agentic-office/types";

@@ -5,7 +5,6 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { VersionIdSchema } from "@agentic-office/contracts";
-import { plural } from "@agentic-office/contracts/view";
 import { keptBytes, versionAt } from "@agentic-office/host/door";
 import { aoHost } from "@agentic-office/host/host";
 import { readHost, readJson, writeJson, type Paths } from "@agentic-office/host/state";

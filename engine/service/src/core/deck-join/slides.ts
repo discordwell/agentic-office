@@ -11,7 +11,7 @@ import { relationshipsOf } from "../opc/index.ts";
 import type { DeckModel, SlideModel } from "../pml/index.ts";
 import { slideEntries } from "../pml/presentation.ts";
 import { attr, descendants, isEl, kid, MC, P, P14, R, nsAttr } from "../pml/xml.ts";
-import { childElements, elementRange, isElement, localName, tagName } from "../xml/access.ts";
+import { childElements, elementRange, localName, tagName } from "../xml/access.ts";
 import { escapeAttribute } from "../xml/escape.ts";
 import { spliceXml } from "../xml/patch.ts";
 import { tokenizeXml, type XmlTokens } from "../xml/tokenize.ts";

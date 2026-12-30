@@ -6,7 +6,7 @@ import type { EngineValue } from "@agentic-office/contracts";
 import { functionName, type FormulaNode, type Tokens } from "../formula/index.ts";
 import { comparedWith } from "./criteria.ts";
 import { textIn, writesApart, writtenIn, type Region } from "./region.ts";
-import { inner, literalValue } from "./sources.ts";
+import { inner } from "./sources.ts";
 import { readText, type ReadContext } from "./text-reading.ts";
 
 /** format: a TEXT call. joined: a value a text is made of. criterion: one that no text of the formula says. own: a function's own writing. */

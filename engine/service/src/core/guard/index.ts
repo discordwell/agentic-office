@@ -1,2 +1,2 @@
-// The effect guard: DocSession.apply saves, reopens and calls verifyEffect before a draft moves.
-export { verifyEffect, verifySteps } from "./verify.ts";
+// The effect guard: DocSession.apply saves, reopens and runs verifySteps before a draft moves.
+export { verifySteps } from "./verify.ts";

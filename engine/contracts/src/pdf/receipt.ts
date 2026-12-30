@@ -244,8 +244,6 @@ const PDF_ASKED_KINDS = [
   "pages",
   "bookmark",
   "mark",
-  "withdraw_mark",
-  "fix_text",
   "revert_ops",
 ] as const satisfies readonly PdfAskedKind[];
 const n = z.number().int().min(0);

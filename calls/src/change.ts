@@ -15,7 +15,7 @@ import { chartWordsLeft } from "./chart-words.ts";
 import { contentsBrought, contentsLeft, linesBrought, refreshNotes } from "./contents.ts";
 import { PartNotRead } from "./door.ts";
 import { written, type Written } from "./edits.ts";
-import { openedFile, type WordFile } from "./file.ts";
+import { openedFile } from "./file.ts";
 import { signatureNotes } from "./kept.ts";
 import { placed, type Laid, type Layout } from "./layout.ts";
 import { notesOf, type Noted, type Told } from "./notes.ts";

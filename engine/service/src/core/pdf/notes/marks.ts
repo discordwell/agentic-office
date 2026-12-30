@@ -14,7 +14,7 @@ import type { FieldModel, PdfEffect } from "@agentic-office/contracts";
 import { popupsOf } from "./page-annots.ts";
 import { union } from "../answer/read.ts";
 import type { FieldsDrawn } from "../fill/build.ts";
-import { dictOf, refOf, type ObjectDoc } from "../objects/index.ts";
+import { type ObjectDoc } from "../objects/index.ts";
 import type { PageModel, PagePlace, PdfModel } from "../read/index.ts";
 import { atField, atFieldEnd, besideOther } from "./field-end.ts";
 import { insideLayout, type InsideLayout } from "./inside.ts";

@@ -2,19 +2,8 @@
 // outline, attachments, tags, hidden and kept facts, and a redaction mark.
 import { z } from "zod";
 import type { Schema } from "@agentic-office/tools";
-import type {
-  AnchorId,
-  MarkTarget,
-  NoteInk,
-  ObjRef,
-  PageKey,
-  Rect,
-  SigKey,
-} from "@agentic-office/types";
-import { AnchorIdSchema, PageKeySchema } from "../schemas.ts";
-import { RectSchema } from "./model-values.ts";
-import { MarkTargetSchema } from "./ops.ts";
-
+import type { AnchorId, NoteInk, ObjRef, PageKey, Rect, SigKey } from "@agentic-office/types";
+import { AnchorIdSchema } from "../schemas.ts";
 /**
  * Why an encrypted file stays shut: the empty password does not open it, it uses RC4, it is revision 5 or 6
  * (AES-256), its /Filter or a crypt filter's /CFM is one this build does not read, or its encryption dictionary lacks
@@ -244,16 +233,6 @@ export interface KeptObject {
   readonly ref: ObjRef;
   readonly description: string;
 }
-/** A proposed redaction, review state in the session and never file bytes. */
-export interface RedactionMark {
-  readonly anchor: AnchorId;
-  readonly target: MarkTarget;
-  readonly boxes: readonly { readonly page: PageKey; readonly rect: Rect }[];
-  readonly reason: string | null;
-  readonly propagatedFrom: AnchorId | null;
-  readonly review: "proposed" | "approved" | "rejected";
-}
-
 export const SignatureKindSchema: Schema<SignatureKind> = z.enum([
   "approval",
   "certification",
@@ -297,24 +276,3 @@ export const PdfHiddenFactSchema: Schema<PdfHiddenFact> = z.union([
   }),
   z.strictObject({ fact: z.literal("earlier_revisions"), count }),
 ]);
-export const PdfOpenRefusalSchema: Schema<PdfOpenRefusal> = z.union([
-  z.strictObject({
-    reason: z.literal("encrypted"),
-    case: z.enum(["user_password", "rc4", "revision", "handler", "damaged"]),
-    handler: z.string(),
-    revision: z.number().int(),
-    permissions: z.number().int(),
-  }),
-  z.strictObject({
-    reason: z.enum(["not_pdf", "malformed", "too_large", "engine_deadline"]),
-    detail: z.string(),
-  }),
-]);
-export const RedactionMarkSchema: Schema<RedactionMark> = z.strictObject({
-  anchor: AnchorIdSchema,
-  target: MarkTargetSchema,
-  boxes: z.array(z.strictObject({ page: PageKeySchema, rect: RectSchema })),
-  reason: z.nullable(z.string()),
-  propagatedFrom: z.nullable(AnchorIdSchema),
-  review: z.enum(["proposed", "approved", "rejected"]),
-});

@@ -15,7 +15,7 @@ import {
   type TextBody,
 } from "@agentic-office/service/core/pml";
 import type { Box } from "@agentic-office/types";
-import { inkOver, shownOf, showing, type Ground } from "./behind.ts";
+import { inkOver, showing, type Ground } from "./behind.ts";
 import type { SlideSaid } from "./bands.ts";
 import type { SlideFit } from "./drawn.ts";
 import type { DeckBase, Layout } from "./folder.ts";

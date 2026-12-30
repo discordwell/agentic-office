@@ -104,10 +104,6 @@ function newOnes(side: SideCtx, part: PartName, names: ReadonlyMap<string, strin
   });
 }
 
-/** The parts of a slide that hold its comments. */
-export const commentParts = (side: SideCtx, slide: SlideModel): PartName[] =>
-  relationshipsOf(side.s.doc, slide.part).flatMap((r) => (r.part !== null && relKind(r.type) === "comments" ? [r.part] : []));
-
 export function commentsOf(side: SideCtx, slide: SlideModel, names: ReadonlyMap<string, string>): CommentAt[] {
   return relationshipsOf(side.s.doc, slide.part).flatMap((r) => {
     if (r.part === null || relKind(r.type) !== "comments") return [];

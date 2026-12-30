@@ -144,7 +144,7 @@ export const COVERAGE: readonly CoverageRow[] = [
     construct: "control.inline",
     level: "atom",
     refusal: "would_drop_atom",
-    note: '⟦control "…"⟧. doc.edit keeps its words one atom; doc.fill fills it by its tag, and set_control wraps or unwraps words. A check box is ⟦check box ☐⟧ or ☒, its state; set_check ticks it, a form field\'s box too.',
+    note: '⟦control "…"⟧. doc.edit keeps its words one atom; doc.fill fills it by its tag. A check box is ⟦check box ☐⟧ or ☒, its state; set_check ticks it, a form field\'s box too.',
   },
   atom("symbol", "⟦symbol F0E0 Wingdings⟧"),
   text(

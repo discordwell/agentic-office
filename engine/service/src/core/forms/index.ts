@@ -7,7 +7,7 @@ import { dropUnnamed } from "../deck-write/unnamed-rels.ts";
 import { switched } from "../deck-ops/slides/footer-places.ts";
 import { nextPartName, relationshipsOf } from "../opc/index.ts";
 import { layoutOf, type ColorMap, type DeckModel, type MasterModel, type SlideModel } from "../pml/index.ts";
-import { A, attr, descendants, kid, kids, P, relId } from "../pml/xml.ts";
+import { A, descendants, kid, kids, P, relId } from "../pml/xml.ts";
 import { elementRange } from "../xml/access.ts";
 import { escapeAttribute } from "../xml/escape.ts";
 import type { XmlSplice } from "../xml/patch.ts";

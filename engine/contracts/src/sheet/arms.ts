@@ -1,7 +1,6 @@
 // The workbook arms: an arm file's [domain.sheet] table and the switches it gives DocPolicy.sheetView and
 // DocPolicy.sheetArm, which the workbook session reads. WORKBOOK_TABLE is the engine's table.
-import { z } from "zod";
-import type { Schema, ToolManifest } from "@agentic-office/tools";
+import type { ToolManifest } from "@agentic-office/tools";
 import { WORKBOOK_CREATE } from "../tools/create.ts";
 import { docFinish } from "../tools/finish.ts";
 import { SHEET_TOOLS, WORKBOOK_CHECK, WORKBOOK_REVERT } from "../tools/sheet-tools.ts";
@@ -43,23 +42,6 @@ export const CONTROL_SHEET_TABLE: SheetArmTable = {
   batchSentence: false,
   script: false,
 };
-const KEYS = Object.keys(CONTROL_SHEET_TABLE) as (keyof SheetArmTable)[];
-
-/** An unknown key is refused, and so is a table that differs from wb-xa in more than one key: an arm differs in one. */
-export const SheetArmTableSchema: Schema<SheetArmTable> = z
-  .strictObject({
-    view: z.enum(["x_a", "x_b"]).default(CONTROL_SHEET_TABLE.view),
-    classes: z.enum(["on", "off"]).default(CONTROL_SHEET_TABLE.classes),
-    targets: z.enum(["address", "address_or_label"]).default(CONTROL_SHEET_TABLE.targets),
-    expect: z.enum(["required", "optional"]).default(CONTROL_SHEET_TABLE.expect),
-    finishWithWrites: z.boolean().default(CONTROL_SHEET_TABLE.finishWithWrites),
-    batchSentence: z.boolean().default(CONTROL_SHEET_TABLE.batchSentence),
-    script: z.boolean().default(CONTROL_SHEET_TABLE.script),
-  })
-  .refine((t) => KEYS.filter((k) => t[k] !== CONTROL_SHEET_TABLE[k]).length <= 1, {
-    message: `at most one of ${KEYS.join(", ")} differs from wb-xa`,
-  });
-
 export function sheetSwitchesOf(t: SheetArmTable): {
   readonly view: SheetViewSwitches;
   readonly arm: SheetArmSwitches;

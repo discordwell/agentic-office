@@ -2,13 +2,7 @@
 // and the formulas whose span grew, each moved to its address in the next draft by the batch's own coordinates; and the
 // open check's trust of a cell at its address in this draft, read through the history back to the version the proposal
 // is applied to. A cell the turn wrote has no trust from the open check: it is new.
-import type {
-  CellInput,
-  DraftCoordinates,
-  SheetEffect,
-  Trust,
-  WorkbookHeader,
-} from "@agentic-office/contracts";
+import type { CellInput, DraftCoordinates, SheetEffect, WorkbookHeader } from "@agentic-office/contracts";
 import type { CellAt, DraftRev, SheetOp } from "@agentic-office/types";
 import { addressOf, askedAt, cellOfKey, keyOf, type TrustAsk } from "../../core/calc/index.ts";
 import { mapForward } from "../../core/refs/map.ts";

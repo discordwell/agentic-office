@@ -1,9 +1,6 @@
 // A command is one turn, so a load drops the proposals of earlier turns: only their record and the draft they carried
 // go on.
 import {
-  AnchorMapSchema,
-  DraftRevSchema,
-  VersionIdSchema,
   type Applied,
   type CarriedDraft,
   type JournalEntry,
@@ -21,9 +18,6 @@ import type {
   TurnStamp,
   VersionId,
 } from "@agentic-office/types";
-import type { Schema } from "@agentic-office/tools";
-import { z } from "zod";
-
 import type { AoSideStore } from "./ports.ts";
 
 export interface SideProposal {
@@ -51,16 +45,6 @@ export interface SideHeld extends SideKept {
   readonly proposals: SideProposal[];
   closed: SideClosed | null;
 }
-
-export const SideKeptSchema: Schema<SideKept> = z.strictObject({
-  carried: z.record(
-    z.string(),
-    z.strictObject({ draft: DraftRevSchema, version: VersionIdSchema }),
-  ),
-  anchors: z.record(z.string(), AnchorMapSchema),
-  stamps: z.record(z.string(), z.array(z.string())),
-  next: z.number().int().min(1),
-});
 
 /** Where a side store's state lives between commands. */
 export interface SideRows {

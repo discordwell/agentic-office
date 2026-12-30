@@ -5,7 +5,7 @@ import { allPieces, type PieceNode, type SlideDoc, type Stray } from "@agentic-o
 import { afterWords, change, q, unanchored, type Change, type Problem } from "./change.ts";
 import { blockLines, newBlocks } from "./blocks.ts";
 import { groupsMoved } from "./box-move.ts";
-import { boxChanges, bulletAsked, type ParaBase } from "./diff-paras.ts";
+import { boxChanges, bulletAsked } from "./diff-paras.ts";
 import { filledLooks, pieceChanges, type PieceCtx } from "./diff-piece.ts";
 import { COMES, FOOT, relaidWhy, standsWhy } from "./comes.ts";
 import { misplaced } from "./misplaced.ts";

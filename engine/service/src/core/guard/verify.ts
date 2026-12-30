@@ -5,7 +5,7 @@
 // write did what it said.
 import type { DocState, EffectDiff, FormatEffect, OpEffect } from "@agentic-office/contracts";
 import { shownFields } from "@agentic-office/contracts/marks";
-import { atOnce, type Steps } from "@agentic-office/contracts/turns";
+import { type Steps } from "@agentic-office/contracts/turns";
 import type { AnchorId } from "@agentic-office/types";
 import { AnchorMapMismatch, bindAnchors, blocksOf, inOrder, type BoundDoc } from "../anchors/bind.ts";
 import { keyedNotes } from "../anchors/note-names.ts";
@@ -228,10 +228,7 @@ function judge(
   return null;
 }
 
-/** Compares a reopened write with the draft before it and the effect the write declared. */
-export const verifyEffect = (before: DocState, reopened: DocState, effect: OpEffect): readonly EffectDiff[] => atOnce(verifySteps(before, reopened, effect));
-
-/** As verifyEffect, in steps. */
+/** Every difference between what a batch declared and what the reopened draft holds, in steps; empty when none. */
 export function* verifySteps(before: DocState, reopened: DocState, effect: OpEffect): Steps<readonly EffectDiff[]> {
   const b = bind(before);
   if (typeof b === "string")

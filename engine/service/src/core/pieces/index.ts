@@ -18,7 +18,6 @@ export { hasText, membersOf, paragraphText, roleOf, type Member } from "./member
 export { deckNodes, nodeKey, slideNodes, type DeckNode } from "./nodes.ts";
 export { placeClasses, placeOfLot, type PlaceInfo, type PlaceSet } from "./places.ts";
 export { readDeckView, type DeckReadResult } from "./project.ts";
-export { searchDeck, type DeckSearchResult } from "./search.ts";
 export { pickSlides, slidesText, type DeckReadRefusal } from "./select.ts";
 export { shapeClasses, type ShapeClass } from "./shapes.ts";
 export type { DeckState, DeckViewContext } from "./state.ts";

@@ -34,7 +34,7 @@ export {
 export { checkClaim, undisclosed, type ClaimDoc, type ClaimFacts } from "./claims.ts";
 export { checkPackage, checkRoundTrip } from "./package.ts";
 export { scan, type Scan } from "./scan.ts";
-export { canonical, storyPrints } from "./structure.ts";
+export { canonical } from "./structure.ts";
 export { checkHonesty, withDecisions } from "./honesty.ts";
 export { engineKept } from "./kept.ts";
 export { contrast } from "./sheet-look.ts";

@@ -8,7 +8,7 @@ import {
   type ChartView,
   type OpenDocument,
 } from "@agentic-office/contracts";
-import type { DeckNodeKind, PartName } from "@agentic-office/types";
+import type { PartName } from "@agentic-office/types";
 import {
   cacheDifferences,
   chartSource,
@@ -35,8 +35,6 @@ import { partXml } from "../opc/index.ts";
 import type { PieceModel, SlideModel } from "../pml/index.ts";
 import type { XmlTokens } from "../xml/tokenize.ts";
 import type { LookFlag } from "./look.ts";
-import type { DeckState } from "./state.ts";
-
 const shownPoints = (p: ChartPoints, date1904: boolean, most: number): string[] =>
   p.points.slice(0, most).map((v) => pointText(v, p.formatCode, date1904));
 
@@ -221,26 +219,6 @@ export function chartColours(doc: OpenDocument, p: PieceModel, most: number = CH
     .map((s, i) => ({ el: s.el, idx: idxOf(t, s.el, i) }));
   if (perPoint(t, plot.el, r.series.length)) return sers.map(() => "a colour per point");
   return seriesColours(t, sers, paletteOf(doc, part, t)).map((c) => c.name);
-}
-
-export interface ChartAt {
-  readonly kind: DeckNodeKind;
-  readonly path: readonly number[];
-  readonly texts: readonly { readonly place: string; readonly text: string }[];
-}
-
-/** The slide's charts whose words this reads, members of groups among them, in tree order. */
-export function chartsOfSlide(state: DeckState, slide: SlideModel): ChartAt[] {
-  const out: ChartAt[] = [];
-  const walk = (ps: readonly PieceModel[], base: readonly number[]): void =>
-    ps.forEach((p, i) => {
-      const path = [...base, i];
-      const texts = p.kind === "chart" ? chartTexts(state.doc, p) : null;
-      if (texts !== null) out.push({ kind: base.length > 0 ? "member" : "piece", path, texts });
-      walk(p.children, path);
-    });
-  walk(slide.pieces, []);
-  return out;
 }
 
 /** A code that draws a number with no separator and no sign: General, 0, 0.0. */

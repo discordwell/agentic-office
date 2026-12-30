@@ -2,7 +2,6 @@
 // in a warm worker of kernel/tools' worker host, PDFium in the caller's own thread too (pdfium-here.ts). The worker modules serve themselves and are never imported here.
 export {
   pdfiumEngine,
-  pdfiumExports,
   pdfiumHost,
   PdfiumCallFailed,
   type DrawJob,

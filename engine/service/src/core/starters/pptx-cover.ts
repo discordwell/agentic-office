@@ -3,9 +3,7 @@
 import {
   artXml,
   box,
-  IN,
   inches,
-  phXml,
   plain,
   SLIDE_W,
   TEXT_PROMPT,

@@ -1,7 +1,7 @@
 // core/refs: mapForward, the reference-holder registry with the worksheet holders, the part holders of parts/ and
 // the anchored rule, and inserting and deleting rows and columns. The sheet operations of core/sheet-ops/tabs ask the
 // same registry for a rename or a delete.
-export { applyLineOps, type LineOp, type LineOpsOutcome } from "./apply.ts";
+export { type LineOp, type LineOpsOutcome } from "./apply.ts";
 export {
   HOLDERS,
   rewriteAll,

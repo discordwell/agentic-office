@@ -44,4 +44,3 @@ export { fileTracks, holdsRevisions, insertionsOf, protectedSaid, reviewCount, t
 export { shownEditing } from "../folder/docx/render/protection.ts";
 export { wordsOutside, wordsShown, type Held } from "./unseen.ts";
 export { linesSaid, rowsSaid, rowsTyped, type Form, type TypedRows } from "./typed-rows.ts";
-export { LEFT_OVER } from "./words.ts";

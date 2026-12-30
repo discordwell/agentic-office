@@ -1,23 +1,8 @@
 // The shapes the cell and sheet operations take and return, shared by apply.ts and settle.ts.
 import type { Calculator, OpenDocument } from "@agentic-office/contracts";
 import type { TrustAsk, Whose } from "../calc/index.ts";
-import type {
-  CellAt,
-  DraftRev,
-  FillFormula,
-  FormatCells,
-  OpId,
-  SetCells,
-  SheetKey,
-  ToolActor,
-} from "@agentic-office/types";
+import type { DraftRev, OpId, SheetKey, ToolActor } from "@agentic-office/types";
 import type { WorkbookModel } from "../sml/index.ts";
-import type { SheetTabOp } from "./sheets.ts";
-
-export type CellOp = SetCells | FillFormula | FormatCells;
-/** The operations applySheetOps applies: cells, and adding, hiding and unhiding sheets. */
-export type SheetCellOp = CellOp | SheetTabOp;
-
 export interface SheetDraft {
   readonly doc: OpenDocument;
   readonly model: WorkbookModel;

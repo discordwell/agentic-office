@@ -258,10 +258,6 @@ export interface PdfRenderOutput {
 const n = z.number().int().min(0);
 const page = z.number().int().min(1);
 const span = z.strictObject({ from: n, to: n });
-export const PdfViewSwitchesSchema: Schema<PdfViewSwitches> = z.strictObject({
-  view: z.enum(["fb", "plain"]),
-  images: z.enum(["on_request", "with_form"]),
-});
 export const FieldLineSchema: Schema<FieldLine> = z.strictObject({
   anchor: AnchorIdSchema,
   fullName: z.string(),

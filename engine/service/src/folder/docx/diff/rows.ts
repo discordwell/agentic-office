@@ -12,7 +12,7 @@ import type { BaseEntry, BaseView } from "./base.ts";
 import type { BlockContext } from "./block.ts";
 import type { CellPart, Collect } from "./collect.ts";
 import { lineText, rowText, type PartHead, type RowLine } from "./line.ts";
-import { problem, tableShape, type Refusal } from "./problems.ts";
+import { problem, type Refusal } from "./problems.ts";
 import type { Entry, Seq } from "./seq.ts";
 import { diffCell } from "./cells.ts";
 import type { PartRef } from "./cell-form.ts";

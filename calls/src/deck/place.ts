@@ -29,7 +29,6 @@ import { DEFAULT_LIMITS } from "@agentic-office/service/core";
 import { packMetrics } from "@agentic-office/service/core/fit";
 import { openDeckSession } from "@agentic-office/service/engine";
 import { callRenderer } from "@agentic-office/tools";
-import { regexRunner } from "@agentic-office/tools/regex";
 import type { CallId, TurnId } from "@agentic-office/types";
 import { MemoryDoor } from "../door.ts";
 import type { OpenFile } from "../open.ts";
@@ -103,7 +102,6 @@ export function placeOf(
     clock,
     policy: { ...POLICY, ...only },
     limits: DEFAULT_LIMITS,
-    regex: regexRunner,
     calculator: NO_CALCULATOR,
     fonts: packMetrics(),
     renderer: NO_RENDERER,

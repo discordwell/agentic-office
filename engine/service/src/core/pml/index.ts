@@ -11,7 +11,6 @@ export {
   declaredRun,
   drawnRun,
   effectiveBody,
-  effectiveBox,
   effectivePara,
   effectiveRun,
   faceOf,
@@ -37,7 +36,6 @@ export {
   masterType,
   matchPlaceholder,
   placeholderName,
-  unmatchedPlaceholders,
   type Matched,
   type PhRef,
 } from "./match.ts";

@@ -3,8 +3,6 @@
 import { z } from "zod";
 import type { Schema } from "@agentic-office/tools";
 import type { AnchorId, RevisionKey, StoryScope } from "@agentic-office/types";
-import { AnchorIdSchema, RevisionKeySchema, StoryScopeSchema } from "./schemas.ts";
-
 /**
  * A revision shape the core will not edit around or decide. duplicate_id: one w:id on two live revisions.
  * move_unpaired: a move half without its other half or its range. misplaced_revision: a revision element where
@@ -96,15 +94,3 @@ export interface RevisionEntry {
 }
 export const RevisionShapeSchema: Schema<RevisionShape> = z.enum(REVISION_SHAPES);
 export const RevisionKindSchema: Schema<RevisionKind> = z.enum(REVISION_KINDS);
-export const RevisionEntrySchema: Schema<RevisionEntry> = z.strictObject({
-  key: RevisionKeySchema,
-  kind: RevisionKindSchema,
-  author: z.string(),
-  date: z.string(),
-  story: StoryScopeSchema,
-  anchor: z.nullable(AnchorIdSchema),
-  within: z.nullable(RevisionKeySchema),
-  text: z.string(),
-  also: z.array(RevisionKeySchema),
-  shape: z.nullable(RevisionShapeSchema),
-});

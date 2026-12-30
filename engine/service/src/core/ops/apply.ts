@@ -1,10 +1,9 @@
-// applyOps: a batch on a draft, all or none. Tracked mode writes every change as a revision under the turn's
+// A batch on a draft, all or none. Tracked mode writes every change as a revision under the turn's
 // stamp; direct mode writes the same revisions and accepts them, so one code path writes both modes.
 import type {
   ApplyContext,
   ApplyOutcome,
   DocState,
-  OpBatch,
   OpEffect,
   FoldKind,
   OpenDocument,
@@ -304,7 +303,7 @@ function withPart(out: NumberedOutcome, r: { readonly doc: OpenDocument; readonl
 }
 
 /**
- * applyOps with each operation's id given, as a replay of a proposal gives them. One refused for a pending move of the
+ * A batch on a draft, each operation's id given, as a replay of a proposal gives them. One refused for a pending move of the
  * author's own goes on from that move's two changes (own-moves.ts).
  */
 export const applyNumbered = (base: DocState, ops: readonly Numbered[], ctx: ApplyContext): NumberedOutcome => atOnce(applySteps(base, ops, ctx));
@@ -489,8 +488,3 @@ function* written(base: DocState, ops: readonly Numbered[], ctx: ApplyContext): 
   };
 }
 
-/** Applies a batch to a draft. Operation k of the batch has id ctx.firstOp + k. */
-export function applyOps(base: DocState, batch: OpBatch, ctx: ApplyContext): ApplyOutcome {
-  const ops = batch.ops.map((op, k): Numbered => ({ op, id: (ctx.firstOp + k) as OpId }));
-  return applyNumbered(base, ops, ctx).outcome;
-}

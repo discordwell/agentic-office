@@ -8,7 +8,7 @@
 // whole list is made anew (core/own-record.ts).
 import type { OpenDocument } from "@agentic-office/contracts";
 import type { PartName, SlideKey } from "@agentic-office/types";
-import { relationshipsOf, type PartEdit } from "../opc/index.ts";
+import { relationshipsOf } from "../opc/index.ts";
 import { hasText } from "../pieces/members.ts";
 import { plainText } from "../pieces/text.ts";
 import type { DeckModel, ParagraphModel, SlideModel } from "../pml/index.ts";
@@ -16,7 +16,7 @@ import { EXT_PROPS, kid, kids } from "../pml/xml.ts";
 import { relOfType } from "../sml/book-parts.ts";
 import { attributesOf, childElements, elementRange, textContent } from "../xml/access.ts";
 import { escapeText } from "../xml/escape.ts";
-import { spliceXml, type XmlSplice } from "../xml/patch.ts";
+import { type XmlSplice } from "../xml/patch.ts";
 import type { XmlTokens } from "../xml/tokenize.ts";
 import { partTokens } from "./slide-holders.ts";
 import { insertLast, prefixed, setText } from "./xml-edits.ts";

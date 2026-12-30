@@ -184,11 +184,6 @@ export const PdfFindInputSchema: Schema<PdfFindInput> = z.strictObject({
   ...findFields,
   query: PdfFindQuerySchema,
 });
-/** pdf-plain: the plain arm reaches no label through any tool. */
-export const PdfFindInputNoLabelSchema: Schema<PdfFindInput> = z.strictObject({
-  ...findFields,
-  query: z.strictObject(queryFields).refine(oneKind, ONE_KIND),
-});
 export const PdfRenderInputSchema: Schema<PdfRenderInput> = z.strictObject({
   doc,
   pages,

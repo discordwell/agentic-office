@@ -8,7 +8,7 @@
 // still faint, as in a sheet of many columns, it prints several pages across with its first columns on each. Where the
 // pages down it is fitted to set its size, those come first: the page turned, else as many pages down as it takes.
 import { FAINT, type PrintPages } from "@agentic-office/contracts";
-import { columnLetters, formatA1, type CellAt, type XfIndex } from "@agentic-office/types";
+import { columnLetters, formatA1, type CellAt } from "@agentic-office/types";
 import { columnPoints, filledPages, pageSaid, printEstimate, splitOf, textPoints, type PrintEstimate } from "../../core/printing/index.ts";
 import { isFilled } from "../../core/regions/index.ts";
 import { shownText } from "../../core/regions/shown.ts";

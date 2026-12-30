@@ -4,7 +4,7 @@ import { partXml, relationshipsOf } from "@agentic-office/service/core";
 import { freeCells } from "@agentic-office/service/core/sheet-ops";
 import type { SheetModel } from "@agentic-office/service/core/sml";
 import { attributesOf, childElements, localName, tagName, type XmlTokens } from "@agentic-office/service/core/xml";
-import type { Area, PartName } from "@agentic-office/types";
+import type { PartName } from "@agentic-office/types";
 import { holdsMacros, isSigned } from "../kept.ts";
 import { addressOf, cellSaid, cellsSaid } from "./address.ts";
 import type { Book } from "./open.ts";

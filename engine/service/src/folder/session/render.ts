@@ -11,7 +11,7 @@ import type {
 } from "@agentic-office/contracts";
 import type { FolderBase, FolderFile, FolderSwitches } from "@agentic-office/contracts/folder";
 import { giveWay, inTurns, type Steps } from "@agentic-office/contracts/turns";
-import type { AnchorId, CallId, FileId } from "@agentic-office/types";
+import type { CallId, FileId } from "@agentic-office/types";
 import { DEFAULT_LIMITS, openSteps } from "../../core/index.ts";
 import { isBody } from "../docx/diff/index.ts";
 import { keptSteps } from "../../core/kept.ts";

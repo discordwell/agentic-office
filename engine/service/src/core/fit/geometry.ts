@@ -155,39 +155,3 @@ export function frameOf(slide: SlideModel, path: readonly number[], piece: Piece
   const toSlide = compose(full, scale(w === 0 ? 1 : x.cx / w, h === 0 ? 1 : x.cy / h));
   return { w: wholeEmu(w), h: wholeEmu(h), toSlide, turned: oddTurn(x.rot) || groups.some((g) => oddTurn(g.rot)) };
 }
-
-/** A member's new child-space offset for a move of (dx, dy) on the slide: the delta through the inverse map. */
-export function memberMove(groups: readonly Xfrm[], own: Xfrm, dx: number, dy: number): Point {
-  const m = groupsAffine(groups);
-  const inv = invert({ ...m, e: 0, f: 0 });
-  const [ux, uy] = apply(inv, [dx, dy]);
-  return [Math.round(own.x + ux), Math.round(own.y + uy)];
-}
-
-/**
- * A member's child-space frame that puts its slide box at target; null when a group on the way is turned by other
- * than a multiple of 90 degrees, where a box is not a box after the map (`rotated_resize`).
- */
-export function memberPlace(
-  groups: readonly Xfrm[],
-  own: Turn,
-  target: Box,
-): { readonly x: Emu; readonly y: Emu; readonly cx: Emu; readonly cy: Emu } | null {
-  if (groups.some((g) => oddTurn(g.rot)) || oddTurn(own.rot)) return null;
-  const b = mapBox(invert(groupsAffine(groups)), target);
-  const quarter = Math.round(own.rot / 90) % 2 !== 0;
-  const [cx, cy] = quarter ? [b.h, b.w] : [b.w, b.h];
-  const [mx, my] = [b.x + b.w / 2, b.y + b.h / 2];
-  return {
-    x: wholeEmu(mx - cx / 2),
-    y: wholeEmu(my - cy / 2),
-    cx,
-    cy,
-  };
-}
-
-/** The slide box of a member whose own frame is (x, y, cx, cy) with its turn, inside groups listed innermost first. */
-export function memberBox(groups: readonly Xfrm[], own: Xfrm): Box {
-  const local = placeAbout(own.x, own.y, own.cx, own.cy, own);
-  return mapBox(compose(groupsAffine(groups), local), { x: own.x, y: own.y, w: own.cx, h: own.cy });
-}

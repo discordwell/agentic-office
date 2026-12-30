@@ -23,12 +23,6 @@ export interface Print {
   readonly at: number;
   readonly text: string;
 }
-interface StoryPrint {
-  readonly scope: StoryScope;
-  readonly part: PartName;
-  readonly prints: readonly Print[];
-}
-
 /** An element a story's prints are made of, and the block that was read of it alone. */
 interface Piece {
   readonly at: number;
@@ -456,10 +450,6 @@ export function storyPieces(
   });
   return out;
 }
-
-/** Each story's prints, in the view's story order. */
-export const storyPrints = (state: DocState): StoryPrint[] =>
-  storyPieces(state).map((s) => ({ scope: s.scope, part: s.part, prints: s.pieces.flatMap(s.printsOf) }));
 
 /**
  * The prints of two drafts of a story, the first of the one with the first of the other and so on, but those of a block

@@ -8,7 +8,7 @@
 // `slide number` or `footer` adds the slide's own, a title slide's too: the number a field, the footer the line's words
 // or the deck's.
 import { dropOf, markedText, parseInline } from "@agentic-office/contracts/marks";
-import { allPieces, plainOf, type PieceNode, type SlideDoc } from "@agentic-office/service/ao/deck";
+import { allPieces, type PieceNode, type SlideDoc } from "@agentic-office/service/ao/deck";
 import { presetNamed } from "@agentic-office/service/core/pieces";
 import { blockLines } from "./blocks.ts";
 import { change, q, type At, type Change, type Problem } from "./change.ts";

@@ -23,24 +23,16 @@ import {
   opt,
   PartNameSchema,
 } from "../schemas.ts";
-import { DraftCoordinatesSchema, type DraftCoordinates } from "./coordinates.ts";
+import { type DraftCoordinates } from "./coordinates.ts";
 import {
-  CellAtSchema,
-  CellInputSchema,
   ErrorValueSchema,
-  RangeAtSchema,
   SheetKeySchema,
   StyleClassIdSchema,
-  XfIndexSchema,
   type CellInput,
   type ErrorValue,
 } from "./model-values.ts";
 import { ShownCellSchema, type ShownCell } from "./projection.ts";
 import {
-  ChartKindSchema,
-  ChartSeriesLineSchema,
-  LayoutEffectSchema,
-  NoteEffectSchema,
   SheetChartFactSchema,
   SheetLayoutFactSchema,
   SheetNoteFactSchema,
@@ -416,37 +408,4 @@ export const SheetAppliedSchema: Schema<SheetApplied> = z.strictObject({
   charts: z.array(SheetChartFactSchema),
   cellNotes: opt(z.array(SheetNoteFactSchema)),
   surfaces: z.array(SheetSurfaceFactSchema),
-});
-export const SheetEffectSchema: Schema<SheetEffect> = z.strictObject({
-  format: z.literal("xlsx"),
-  cells: z.array(
-    z.strictObject({ op: OpIdSchema, at: CellAtSchema, input: CellInputSchema, xf: XfIndexSchema }),
-  ),
-  coordinates: DraftCoordinatesSchema,
-  recalculated: z.array(CellAtSchema),
-  parts: z.array(PartNameSchema),
-  layout: opt(z.array(LayoutEffectSchema)),
-  tables: opt(
-    z.array(
-      z.strictObject({
-        sheet: SheetKeySchema,
-        part: PartNameSchema,
-        name: text,
-        range: RangeAtSchema,
-      }),
-    ),
-  ),
-  charts: opt(
-    z.array(
-      z.strictObject({
-        sheet: SheetKeySchema,
-        part: PartNameSchema,
-        deleted: z.boolean(),
-        kind: z.nullable(ChartKindSchema),
-        title: z.nullable(text),
-        series: z.array(ChartSeriesLineSchema),
-      }),
-    ),
-  ),
-  notes: opt(z.array(NoteEffectSchema)),
 });

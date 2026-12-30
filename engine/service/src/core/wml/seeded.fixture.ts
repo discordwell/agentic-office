@@ -18,15 +18,3 @@ export function entropy(seed: number): Entropy {
   return { bytes: (n) => Uint8Array.from({ length: n }, () => Math.floor(r() * 256)) };
 }
 
-/** One of `items`, by weight when weights are given. */
-export function pick<T>(r: () => number, items: readonly T[], weights?: readonly number[]): T {
-  const w = weights ?? items.map(() => 1);
-  let x = r() * w.reduce((a, b) => a + b, 0);
-  for (const [i, item] of items.entries()) {
-    x -= w[i] ?? 0;
-    if (x < 0) return item;
-  }
-  const last = items.at(-1);
-  if (last === undefined) throw new RangeError("pick from no items");
-  return last;
-}

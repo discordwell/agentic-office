@@ -124,8 +124,6 @@ export interface DiskFace {
 }
 /** The machine's fonts, each with the file that holds it. */
 export interface DiskFonts extends MachineFonts {
-  /** The file of the face `face` gives for the same ask. */
-  path(ask: FaceAsk): string | null;
   /** The face for a drawing that somebody looks at, which holds no part of the font: one of any licence. */
   toDraw(ask: FaceAsk): DiskFace | null;
   /** Whether any font here has the letter, as an outline or as a picture. */
@@ -175,7 +173,6 @@ export function machineFonts(beside: string | null, env: NodeJS.ProcessEnv, more
       const k = found(ask, toEmbed);
       return k === null ? null : faceOf(k);
     },
-    path: (ask) => found(ask, toEmbed)?.path ?? null,
     toDraw(ask) {
       const k = found(ask, () => true);
       return k === null ? null : { path: k.path, start: k.start, family: k.family };

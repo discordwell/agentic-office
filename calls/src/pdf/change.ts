@@ -18,7 +18,7 @@ import { opened, type Opened, type PagesOf, type Read } from "./open.ts";
 import { countsOf, pageNotes, pagesOp, readAfter, type PageList } from "./pages.ts";
 import { openFile } from "../open.ts";
 import { asTheyWere, facesOf, pairPages, withBlack } from "./same-pages.ts";
-import { pagesTouched, type Beside } from "./touched.ts";
+import { pagesTouched } from "./touched.ts";
 import { namesOf, placesOf, refusalOf, refuse } from "./said.ts";
 import { openTurn, type By } from "./session.ts";
 import { wordsWritten } from "./words.ts";

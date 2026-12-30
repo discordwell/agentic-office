@@ -69,7 +69,6 @@ export type Held =
   /** A digital signature, which holds for these very bytes. */
   | (HeldBase & { readonly kind: "signature" });
 
-export type HeldKind = Held["kind"];
 /** What a place to fill in is: a content control or older form field, a merge field, or a mark typed as words. */
 export type PlaceKind = "field" | "merge" | "typed";
 

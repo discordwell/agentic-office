@@ -1,11 +1,11 @@
-// The construct ops in the proposal's history: an op on a block the person changed is displaced, and an entry when the
-// person changed its part.
+// The construct ops in the proposal's history: an op on a block the person changed is displaced, and one on another block
+// is not.
 import { describe, expect, it } from "vitest";
 import type { ProposalEntry } from "@agentic-office/contracts";
 import type { CallId, DocOp, OpId, ToolActor } from "@agentic-office/types";
 import { anchorIn, applyIn, ctxOf, OPEN_POLICY } from "../comments/stories.fixture.ts";
 import { rebase } from "../rebase/index.ts";
-import { CITE_NS, openTemplate, p, r } from "./template.fixture.ts";
+import { openTemplate, p, r } from "./template.fixture.ts";
 
 const BODY =
   p(r("First rule applies.")) +
@@ -15,7 +15,7 @@ const BODY =
     '<w:sdt><w:sdtPr><w:tag w:val="name"/></w:sdtPr><w:sdtContent><w:r><w:t>Name</w:t></w:r></w:sdtContent></w:sdt>',
   ) +
   p(r("Last line."));
-const base = openTemplate({ body: BODY, notes: true, styles: true, custom: CITE_NS });
+const base = openTemplate({ body: BODY, notes: true, styles: true });
 const first = anchorIn(base, "body", "First rule");
 const NOTE: DocOp = {
   op: "insert_note",
@@ -30,15 +30,8 @@ const LINK: DocOp = {
   expect: "applies",
   target: { url: "https://example.gov/a" },
 };
-const CONTROL: DocOp = {
-  op: "set_control",
-  anchor: anchorIn(base, "body", "Last line"),
-  expect: "Last line",
-  control: { tag: "t" },
-};
-const ENTRY: DocOp = { op: "set_custom_xml", namespace: CITE_NS, key: "b-2", value: "v" };
 const FILL: DocOp = { op: "fill_slot", by: "control", name: "name", text: "Edda" };
-const OPS = [NOTE, LINK, CONTROL, ENTRY, FILL];
+const OPS = [NOTE, LINK, FILL];
 
 const entry = (
   op: number,
@@ -54,13 +47,10 @@ const entry = (
 
 describe("rebase", () => {
   const PERSON: ToolActor = { principal: "user-jane", kind: "person", author: "Jane Doe" };
-  it("displaces an op on a block the person changed, and an entry whose part the person changed", () => {
+  it("displaces an op on a block the person changed, and no other", () => {
     const theirs = applyIn(
       base,
-      [
-        { op: "replace_text", anchor: first, expect: "applies", replace: "holds" },
-        { op: "set_custom_xml", namespace: CITE_NS, key: "b-1", value: "theirs" },
-      ],
+      [{ op: "replace_text", anchor: first, expect: "applies", replace: "holds" }],
       "direct",
     );
     if (!theirs.ok) throw new Error(JSON.stringify(theirs.reason));
@@ -74,8 +64,6 @@ describe("rebase", () => {
     expect(out.entries.map((e) => [e.source.op, e.state])).toEqual([
       ["insert_note", "displaced"],
       ["set_link", "displaced"],
-      ["set_control", "live"],
-      ["set_custom_xml", "displaced"],
       ["fill_slot", "live"],
     ]);
   });

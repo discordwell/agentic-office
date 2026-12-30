@@ -10,7 +10,6 @@ import type {
   ChartKind,
   ChartLegendAt,
   ChartLookIn,
-  ChartSeriesPlace,
   ChartStack,
   ChartTickLabels,
   PartName,

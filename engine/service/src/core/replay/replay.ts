@@ -1,13 +1,7 @@
 // replay: a proposal's draft is its base plus its live operations, applied call by call as they were sent, so the
 // same base and entries give the same bytes, and reverting an operation is replaying without it. A live operation
 // that no longer applies once another is reverted blocks the revert.
-import type {
-  ApplyContext,
-  DocState,
-  ProposalEntry,
-  ReplayOutcome,
-  ReviewDecision,
-} from "@agentic-office/contracts";
+import type { ApplyContext, DocState, ProposalEntry, ReviewDecision } from "@agentic-office/contracts";
 import type { OpId, RevisionKey } from "@agentic-office/types";
 import { applyNumbered } from "../ops/apply.ts";
 import { idFloor } from "../revisions/write/index.ts";
@@ -70,18 +64,3 @@ export function applyGroups(
   return { ok: failed.length === 0, state, revisions, decisions, failed };
 }
 
-export function replay(
-  base: DocState,
-  entries: readonly ProposalEntry[],
-  ctx: ApplyContext,
-): ReplayOutcome {
-  const r = applyGroups(base, liveGroups(entries), ctx);
-  if (r.ok) return { ok: true, state: r.state };
-  const first = Math.min(...r.failed);
-  const reverted = entries.filter((e) => e.state === "reverted");
-  const blocker = reverted.filter((e) => e.op < first).at(-1) ?? reverted.at(-1);
-  return {
-    ok: false,
-    reason: { code: "revert_blocked", op: blocker?.op ?? (first as OpId), dependents: r.failed },
-  };
-}

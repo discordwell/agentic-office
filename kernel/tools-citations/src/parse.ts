@@ -1,7 +1,7 @@
 import { scanBlocks, type ProseBlock } from "./blocks.ts";
 import { codeSpans, inside, scanMarkers, type RawMarker } from "./inline.ts";
 import { blockSentences } from "./sentences.ts";
-import type { Marker, ResolvedMarker, TextRange } from "./types.ts";
+import type { Marker, TextRange } from "./types.ts";
 
 interface ReadBlock {
   readonly block: ProseBlock;
@@ -16,10 +16,6 @@ function read(text: string): readonly ReadBlock[] {
     const markers = scanMarkers(text, block, code);
     return { block, code, markers, sentences: blockSentences(text, block, code, markers) };
   });
-}
-
-export function splitSentences(text: string): readonly TextRange[] {
-  return read(text).flatMap((b) => b.sentences);
 }
 
 export function parseMarkers(text: string): readonly Marker[] {
@@ -47,16 +43,6 @@ export function parseMarkers(text: string): readonly Marker[] {
     }
   }
   return out;
-}
-
-export function resolveMarkers(
-  markers: readonly Marker[],
-  sessionHandles: ReadonlySet<string>,
-): readonly ResolvedMarker[] {
-  return markers.map((marker) => ({
-    marker,
-    pointers: marker.handles.map((handle) => ({ handle, resolved: sessionHandles.has(handle) })),
-  }));
 }
 
 function trimSpan(text: string, from: number, to: number): TextRange {

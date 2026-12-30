@@ -13,7 +13,6 @@ import {
   newCellAt,
   newRowAt,
   newRowsNote,
-  noteKey,
   rowKey,
   type NewLines,
   type Parsed,

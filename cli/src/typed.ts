@@ -23,7 +23,6 @@ import { cachedConverter } from "@agentic-office/service/engine";
 import type { VersionId } from "@agentic-office/files";
 import type { CallId, Clock, Entropy, SessionId, ToolActor, TurnId } from "@agentic-office/ids";
 import { callRenderer, type CallRenderer, type ToolManifest } from "@agentic-office/tools";
-import { regexRunner } from "@agentic-office/tools/regex";
 import type { AoSideStore } from "@agentic-office/runtime/ao";
 import { DiskVersionDoor } from "@agentic-office/host/door";
 import { signerOf } from "@agentic-office/service/core/comments";
@@ -62,7 +61,7 @@ const TABLES: Readonly<Record<TypedFormat, readonly ToolManifest[]>> = {
 
 /** What a format's session is opened on: the file's door and side store, and the engines of `ports`. */
 function depsOf(format: TypedFormat, door: DiskVersionDoor, sidecar: AoSideStore, ports: Ports, policy: DocPolicy): DocSessionDeps {
-  const deps = { door, sidecar, entropy: ENTROPY, clock: CLOCK, policy, limits: DEFAULT_LIMITS, regex: regexRunner, ...ports.of(format) };
+  const deps = { door, sidecar, entropy: ENTROPY, clock: CLOCK, policy, limits: DEFAULT_LIMITS, ...ports.of(format) };
   // One cache a turn, so a second look at an unchanged draft converts nothing.
   return deps.converter === undefined ? deps : { ...deps, converter: cachedConverter(deps.converter) };
 }

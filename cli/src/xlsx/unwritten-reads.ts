@@ -6,7 +6,7 @@ import { graphOf } from "@agentic-office/service/core/calc";
 import { shownText } from "@agentic-office/service/core/regions";
 import type { SheetModel, WorkbookModel } from "@agentic-office/service/core/sml";
 import { mapped, type SheetEdit } from "@agentic-office/service/ao/xlsx";
-import { formatA1, parseA1, type Area, type CellAt } from "@agentic-office/types";
+import { parseA1, type Area, type CellAt } from "@agentic-office/types";
 import { rangesSaid, spans } from "./refused-once.ts";
 import type { Sent } from "@agentic-office/service/folder/xlsx";
 

@@ -4,7 +4,7 @@
 // file of them is opened in its place and cut as any, and lists are counted by what the paragraphs before say of theirs.
 // Where the text holds what this does not read so, there is no thin file, and the whole one is to be opened.
 import type { OpenDocument, OpenLimits } from "@agentic-office/contracts";
-import { atOnce, type Steps } from "@agentic-office/contracts/turns";
+import { type Steps } from "@agentic-office/contracts/turns";
 import type { PartName } from "@agentic-office/types";
 import { contentTypeOf, parseContentTypes } from "../opc/content-types.ts";
 import { CONTENT_TYPES_PART, openPackage } from "../opc/index.ts";
@@ -433,10 +433,7 @@ function openedThin(bytes: Uint8Array, limits: OpenLimits, parts: ReadonlyMap<st
   return { ...m, slots } as unknown as OpenDocument;
 }
 
-/** A cut of these lines of a file's bytes, the same as of the file opened; null where the file is to be opened for it. */
-export const cutThin = (bytes: Uint8Array, limits: OpenLimits, asked: readonly AskedBy[], along?: Along): CutOutcome | null => atOnce(thinSteps(bytes, limits, asked, along));
-
-/** As cutThin, in steps. */
+/** The cut of a file made from its bytes, with only the parts read that it needs, in steps; null where they do not do. */
 export function* thinSteps(bytes: Uint8Array, limits: OpenLimits, asked: readonly AskedBy[], along: Along = {}): Steps<CutOutcome | null> {
   const meter = workMeter();
   const zip = readZip(bytes, limits, meter);

@@ -6,6 +6,7 @@
 // SHA-256 of the words ao wrote. That entry, not the comment's words, makes a comment a set-aside (CommentInfo.aside): a
 // person may write any words; one who edits the set-aside's words or resolves it makes it hers (projection/blocks.ts).
 import type { OpenDocument } from "@agentic-office/contracts";
+import { HexIds } from "../comments/ids.ts";
 import {
   appendToRoot,
   CONTENT_TYPES_PART,
@@ -17,7 +18,6 @@ import {
   XML_DECLARATION,
   type PartText,
 } from "../opc/index.ts";
-import { guid } from "../constructs/write-entries.ts";
 import {
   ASIDE_NS,
   CUSTOM_XML_PROPS_REL,
@@ -120,6 +120,14 @@ const entryXml = (prefix: string, a: AsideDate): string => {
   const digest = wordsDigest(a.words);
   return `<${el} key="${key}" para="${para}" sha256="${digest}" reviewer="${by}">${escapeText(a.date)}</${el}>`;
 };
+
+/** A GUID hashed from `seed`, so the same seed names the same data store item. */
+function guid(seed: string): string {
+  const h = new HexIds(new Set(), 0xffffffff);
+  const [a, b, c, d] = [0, 1, 2, 3].map((k) => h.next(`${seed}:${k}`));
+  const x = `${a}${b}${c}${d}`;
+  return `{${x.slice(0, 8)}-${x.slice(8, 12)}-${x.slice(12, 16)}-${x.slice(16, 20)}-${x.slice(20, 32)}}`;
+}
 
 /** The part edits that keep `put`: the part edited, or made. */
 function asideEdits(doc: OpenDocument, put: readonly AsideDate[]): PartText[] {

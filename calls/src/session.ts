@@ -21,7 +21,6 @@ import { SideStore } from "@agentic-office/runtime/ao";
 import { anchorSteps, attributeValues, DEFAULT_LIMITS, packageParts, revisionsIn, showingOnly, viewOf, viewSteps, type MadeLike, type ViewBlock } from "@agentic-office/service/core";
 import { folderFile, openFolderSession, renderAmong, renderDraft, type OpenedFolderSession, type Rendered } from "@agentic-office/service/folder";
 import { openDocSession } from "@agentic-office/service/session";
-import { regexRunner } from "@agentic-office/tools/regex";
 import type { AnchorId, AnchorMap, CallId, TurnId } from "@agentic-office/types";
 import { MemoryDoor } from "./door.ts";
 import { ENTROPY, type WordFile } from "./file.ts";
@@ -134,7 +133,6 @@ function openTurn(file: WordFile, writing: Omit<Writing, "onlyAsked"> & Partial<
       clock,
       policy: policyFor(writing),
       limits: DEFAULT_LIMITS,
-      regex: regexRunner,
       calculator: NO_CALCULATOR,
       fonts: NO_FONTS,
       renderer: NO_RENDERER,

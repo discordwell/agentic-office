@@ -1,7 +1,5 @@
 // The failed edits the driver reports: a file tool call on a folder file that failed or was cancelled. They cross
 // a process, so they have a schema.
-import { z } from "zod";
-import { CallIdSchema, type Schema } from "@agentic-office/tools";
 import type { CallId } from "@agentic-office/types";
 
 /** The file tools whose edits the driver reports. */
@@ -24,12 +22,3 @@ export interface FailedEdit {
   readonly fresh: string | null;
   readonly error: (typeof EDIT_ERRORS)[number];
 }
-
-export const FailedEditSchema: Schema<FailedEdit> = z.strictObject({
-  call: CallIdSchema,
-  tool: z.enum(EDIT_TOOLS),
-  file: z.string(),
-  old: z.nullable(z.string()),
-  fresh: z.nullable(z.string()),
-  error: z.enum(EDIT_ERRORS),
-});

@@ -1,14 +1,5 @@
 // The sidecar store seam. ao's host implements it on disk (host/src/sidecar.ts).
-import { z } from "zod";
-import {
-  ToolActorSchema,
-  CallIdSchema,
-  ToolNameSchema,
-  UnknownCauseSchema,
-  type Schema,
-  type ToolName,
-  type Unknown,
-} from "@agentic-office/tools";
+import { type ToolName, type Unknown } from "@agentic-office/tools";
 import type {
   ToolActor,
   AnchorEntry,
@@ -26,13 +17,11 @@ import type {
   VersionId,
 } from "@agentic-office/types";
 import type { TurnStatement, TurnTerminal } from "./checks.ts";
-import { TurnClaimSchema, type TurnClaim } from "./claim.ts";
-import { RefusalCodeSchema, type RefusalCode } from "./codes.ts";
-import { DisplacedOpSchema, type DisplacedOp } from "./ledger.ts";
-import { OpBatchSchema, ProposalEntrySchema, type OpBatch, type ProposalEntry } from "./ops.ts";
-import { AppliedSchema, type Applied } from "./receipt.ts";
-import { AnchorIdSchema, VersionIdSchema } from "./schemas.ts";
-
+import { type TurnClaim } from "./claim.ts";
+import { type RefusalCode } from "./codes.ts";
+import { type DisplacedOp } from "./ledger.ts";
+import { type OpBatch, type ProposalEntry } from "./ops.ts";
+import { type Applied } from "./receipt.ts";
 /**
  * Where a session's last closed turn left one document: the next turn's draft numbers go on from `draft`, so the base
  * a result named still works. `version` holds draft `draft`'s content.
@@ -119,36 +108,3 @@ export type JournalEntry =
       readonly result: "accepted" | "mismatch" | "failed_checks" | "invalid";
     };
 
-export const JournalEntrySchema: Schema<JournalEntry> = z.union([
-  z.strictObject({
-    kind: z.literal("applied"),
-    batch: OpBatchSchema,
-    receipt: AppliedSchema,
-    entries: z.array(ProposalEntrySchema),
-  }),
-  z.strictObject({
-    kind: z.literal("refused"),
-    call: CallIdSchema,
-    tool: ToolNameSchema,
-    reason: RefusalCodeSchema,
-    anchor: z.nullable(AnchorIdSchema),
-    asked: z.string(),
-  }),
-  z.strictObject({
-    kind: z.literal("rebased"),
-    onto: VersionIdSchema,
-    by: ToolActorSchema,
-    displaced: z.array(DisplacedOpSchema),
-  }),
-  z.strictObject({
-    kind: z.literal("client_unknown"),
-    call: CallIdSchema,
-    cause: UnknownCauseSchema,
-  }),
-  z.strictObject({
-    kind: z.literal("claim"),
-    call: CallIdSchema,
-    claim: z.nullable(TurnClaimSchema),
-    result: z.enum(["accepted", "mismatch", "failed_checks", "invalid"]),
-  }),
-]);

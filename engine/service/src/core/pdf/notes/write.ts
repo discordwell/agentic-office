@@ -25,7 +25,6 @@ import {
   pdfRef,
   pdfStr,
   pdfStream,
-  refOf,
   withKey,
   type ObjectChange,
   type ObjectDoc,

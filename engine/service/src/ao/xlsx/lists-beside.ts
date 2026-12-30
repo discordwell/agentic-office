@@ -4,7 +4,7 @@
 // number is read from are cells of the columns it names, each read as a line of that cell, and a `+ |` line under the
 // last of them is the list's next row. A list that says something else of a cell another line of the file writes is not
 // written at all, so no line of it is read in the other's place.
-import { columnLetters, formatA1 } from "@agentic-office/types";
+import { formatA1 } from "@agentic-office/types";
 import { same, within } from "./diff-ctx.ts";
 import { laidOut, newLinesOf } from "./new-lines.ts";
 import { rowLines } from "./own-values.ts";

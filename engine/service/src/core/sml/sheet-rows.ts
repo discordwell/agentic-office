@@ -6,7 +6,7 @@ import type { Steps } from "@agentic-office/contracts/turns";
 import type { LazyXml } from "../opc/xml-part.ts";
 import { tagName, tokenAt } from "../xml/access.ts";
 import type { WorkMeter } from "../xml/meter.ts";
-import { boundRound, joined, pieceOf, pieceTokens, type TextPiece, type Pieced } from "../xml/pieces.ts";
+import { boundRound, pieceOf, pieceTokens, type TextPiece } from "../xml/pieces.ts";
 import type { XmlTokens } from "../xml/tokenize.ts";
 import { readRows } from "./cells.ts";
 import type { Columns } from "./columns.ts";
@@ -99,5 +99,3 @@ function byTokens(xml: LazyXml, date1904: boolean, meter: WorkMeter): SheetTextR
   return { ok: true, text: { round, rows: { head: pieced.head, pieces: pieced.pieces, columns } } };
 }
 
-/** The part's text with other pieces in place of its own. */
-export const withPieces = (was: Pieced, pieces: readonly TextPiece[]): string => joined({ ...was, pieces });

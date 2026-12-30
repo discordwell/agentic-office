@@ -19,7 +19,6 @@ import type {
 import { decisionLine, refitText } from "@agentic-office/contracts/results";
 import type {
   AnchorId,
-  CommentOp,
   DocOp,
   FormatOp,
   FormatRuns,

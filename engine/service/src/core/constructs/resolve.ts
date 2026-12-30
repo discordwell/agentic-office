@@ -11,12 +11,10 @@ import type {
   MakeStyle,
   SetChart,
   SetCheck,
-  SetControl,
   SetBox,
   SetEquation,
   SetField,
   SetRef,
-  SetCustomXml,
   SetLink,
   SetProperties,
 } from "@agentic-office/types";
@@ -25,7 +23,6 @@ import { resolveAlt, type AltPlan } from "./alt.ts";
 import { resolveBookmark, type BookmarkPlan } from "./bookmarks.ts";
 import { resolveChart, type ChartPlan } from "./chart.ts";
 import { resolveCheck, type CheckPlan } from "./check.ts";
-import { resolveEntry, type EntryPlan } from "./entry.ts";
 import { resolveBox, type BoxPlan } from "./box.ts";
 import { resolveEquation, type EquationPlan } from "./equation.ts";
 import { resolveFill, type FillPlan } from "./fill.ts";
@@ -45,9 +42,7 @@ export type ConstructOp =
   | SetField
   | InsertNote
   | SetLink
-  | SetControl
   | AddBookmark
-  | SetCustomXml
   | SetCheck
   | SetAlt
   | SetPicture
@@ -63,7 +58,6 @@ export type ConstructPlan =
   | NotePlan
   | WrapPlan
   | BookmarkPlan
-  | EntryPlan
   | CheckPlan
   | AltPlan
   | PicturePlan
@@ -92,12 +86,9 @@ export function resolveConstruct(
     case "insert_note":
       return resolveNote(c, op, index, id);
     case "set_link":
-    case "set_control":
       return resolveWrap(c, op, index, id);
     case "add_bookmark":
       return resolveBookmark(c, op, index, id);
-    case "set_custom_xml":
-      return resolveEntry(c, op, index, id);
     case "set_check":
       return resolveCheck(c, op, index, id);
     case "set_alt":

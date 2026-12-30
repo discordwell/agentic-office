@@ -12,8 +12,6 @@ import {
   type Spacing,
 } from "@agentic-office/service/core/pml";
 import { q } from "./change.ts";
-import type { SlideFit } from "./drawn.ts";
-
 /** A key of deck.style's `set` that says how paragraphs are set. */
 export type ParaLook = "align" | "lineSpacing" | "spaceBefore" | "spaceAfter";
 

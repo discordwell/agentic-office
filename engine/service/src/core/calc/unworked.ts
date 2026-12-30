@@ -3,7 +3,7 @@
 // formula that stands as it was, comes to an error now and reads nothing that changed is one it cannot do either. None
 // of these results is the formula's, nor is any of a formula that reads one: the workbook is read here as if it held none.
 import type { CellAt } from "@agentic-office/types";
-import { cellWith, cellsShown, type CellModel, type SheetModel, type WorkbookModel } from "../sml/index.ts";
+import { cellWith, type CellModel, type WorkbookModel } from "../sml/index.ts";
 import { graphOf } from "./affected.ts";
 import { allCells, keyOf, withOthers } from "./cells.ts";
 

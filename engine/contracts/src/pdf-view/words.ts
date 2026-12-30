@@ -53,9 +53,6 @@ export function pagesWords(pages: string): string {
 export const pt = (n: number): string => String(Math.round(n * 10) / 10);
 export const at = (r: Rect): string => `${pt(r.x0)}, ${pt(r.top)} to ${pt(r.x1)}, ${pt(r.bottom)}`;
 
-/** 1,100 */
-export const count = (n: number): string => n.toLocaleString("en-US");
-
 /** A choice's text; a blank one prints as "", so a blank option or value never reads as missing. */
 export const choiceWord = (s: string): string => (s.trim() === "" ? '""' : s);
 

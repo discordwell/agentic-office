@@ -16,7 +16,6 @@ import {
   type SheetApplied,
   type SheetBatch,
   type SheetCheckReport,
-  type SheetCreateOutput,
   type SheetProjection,
   type TurnStatement,
 } from "@agentic-office/contracts";
@@ -33,16 +32,12 @@ import { renderFind } from "@agentic-office/contracts/sheet-view";
 import { findCells, projectWorkbook, type ReadContext } from "../../core/regions/index.ts";
 import type { SheetModel, WorkbookModel } from "../../core/sml/index.ts";
 import { claimFix } from "./fix.ts";
-import { SHEET_LOOK } from "./render.ts";
-import { renderOf } from "../render.ts";
-import type { RenderAsk, RenderDrawn } from "@agentic-office/contracts/render";
 import { draftOf, resolveDoc } from "../kernel/docs.ts";
 import { parseInput, type WireSchema } from "../kernel/input.ts";
 import { openKernel, type Kernel } from "../kernel/kernel.ts";
 import { refuse } from "../kernel/refuse.ts";
 import { ledgerOf, type Draft, type KernelState } from "../kernel/state.ts";
 import { sheetCore } from "./core.ts";
-import { createSheetOf } from "./create.ts";
 import { sheetNamed } from "./names.ts";
 import { cardOf } from "./statement.ts";
 import { engineHeader } from "./turn.ts";
@@ -103,10 +98,6 @@ export interface SheetSession {
     readonly also?: readonly RefusalReason[];
   }>;
   check(input: unknown, call: CallId): Promise<SheetCheckReport | Refused>;
-  /** doc.render: the workbook's printed pages drawn by the host's converter, with their notes. */
-  docRender(input: unknown, call: CallId, o: RenderAsk): Promise<RenderDrawn | Refused>;
-  /** doc.create: a new workbook from the core's starter, its draft opened, with its sheets. */
-  create(input: unknown, call: CallId): Promise<SheetCreateOutput | Refused>;
   /** The kernel's finish, and for a claim not accepted, the claim the drafts support, as a call to send back. */
   finish(
     input: unknown,
@@ -264,8 +255,6 @@ function sheetDoors(
         call,
       ),
     check: (input, call) => k.serial((s) => checkOf(s, input, call)),
-    docRender: (input, call, o) => k.serial((s) => renderOf(s, input, call, o, SHEET_LOOK)),
-    create: (input, call) => k.serial((s) => createSheetOf(s, input, call)),
     async finish(input, call) {
       const result = await k.finish(input, call);
       const judged = !result.accepted && !("notJudged" in result) && !("invalid" in result);

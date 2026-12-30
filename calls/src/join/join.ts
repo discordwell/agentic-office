@@ -10,7 +10,17 @@ import { unknownIds } from "../change-id.ts";
 import { changesBetween, laidOut, paired, pairsOf, renamedIn, type Pairs } from "../compare/compare.ts";
 import { signatureNotes } from "../kept.ts";
 import type { Laid, Layout } from "../layout.ts";
-import type { Answer, Comment, JoinOptions, Note, Refusal, Refused, Versions, WordChange, WordClash, WordJoined } from "../types.ts";
+import type {
+  Comment,
+  JoinOptions,
+  Note,
+  Refusal,
+  Refused,
+  Versions,
+  WordChange,
+  WordClash,
+  WordJoined,
+} from "../types.ts";
 import { askedIn, type Chosen } from "./asked.ts";
 import { lostValue, lostWords, strayWords, type Joined } from "./counted.ts";
 import { inMargins, marginNote, remarksOf, type RemarkMet } from "./remarks.ts";

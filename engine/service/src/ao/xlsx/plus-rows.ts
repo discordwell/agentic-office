@@ -1,7 +1,7 @@
 // The `+ |` lines of a sheet's file: a run of them inserts its rows together below the row line above it, each cell with
 // what its line types. One line on its own is written whole or waits whole; of a run, a cell no save writes waits alone
 // and its row goes in without it, as the run's formulas count the run's rows.
-import { columnLetters, type ValueInput } from "@agentic-office/types";
+import { columnLetters } from "@agentic-office/types";
 import { blockOf, type Block } from "./blocks.ts";
 import { problem, type Ctx } from "./diff-ctx.ts";
 import type { PlusRun, SheetEdit, TypedCell } from "./edits.ts";

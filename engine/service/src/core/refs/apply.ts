@@ -3,18 +3,13 @@
 // seeds, and drops the calculation chain. All or none: a refusal anywhere returns the refusal and no draft. A whole
 // save runs these phases through session/sheet/phases.ts; the save, the reopen and verifySheetEffect are the kernel's.
 // ctx.trusted takes addresses of the draft the batch applies to.
-import type { CellInput, LineShift, SheetEffect } from "@agentic-office/contracts";
-import type { CellAt, PartName } from "@agentic-office/types";
-import type { CellFact, SheetDraft, SheetOpsContext } from "../sheet-ops/index.ts";
-import { askedAt } from "../calc/index.ts";
+import type { CellInput } from "@agentic-office/contracts";
+import type { CellAt } from "@agentic-office/types";
+import type { CellFact } from "../sheet-ops/index.ts";
 import { addressAt, shownAt, type CellWrite } from "../sheet-ops/context.ts";
-import { circularRefusal } from "../sheet-ops/circular.ts";
-import { departureChanges } from "../sheet-ops/departures.ts";
-import { settle } from "../sheet-ops/settle.ts";
 import type { NewCell } from "./fill.ts";
-import { oneFormula } from "./one-formula.ts";
-import { cellBefore, cellThrough, planLines, type LineOp } from "./plan.ts";
-import { blocksOf, phase4, phase5, refused, type Done, type LineOpsOutcome } from "./phases.ts";
+import { cellThrough, type LineOp } from "./plan.ts";
+import { type Done, type LineOpsOutcome } from "./phases.ts";
 import type { Change } from "./span.ts";
 import type { HolderBook } from "./types.ts";
 
@@ -110,78 +105,3 @@ export function factsOf(
   });
 }
 
-export async function applyLineOps(
-  draft: SheetDraft,
-  ops: readonly LineOp[],
-  ctx: SheetOpsContext,
-): Promise<LineOpsOutcome> {
-  const planned = planLines(ops, ctx.firstOp);
-  if (!Array.isArray(planned)) return refused(planned, null);
-  const p4 = phase4(draft, planned, ctx);
-  if (!("done" in p4)) return p4;
-  const p5 = phase5(p4.book, blocksOf(p4.book, p4.done), ctx, p4.notes, oneFormula(draft, p4.book, p4.done));
-  if (!("made" in p5)) return p5;
-  const formulas = [
-    ...p5.made.filter((m) => m.change.content?.kind === "formula").map((m) => m.at),
-    ...p5.payload.filter((w) => w.content?.kind === "formula").map((w) => w.at),
-  ];
-  const circular = circularRefusal(p5.book.model, formulas);
-  if (circular !== null) return refused(circular, null);
-  const changes: Change[] = p4.done.map((d) => d.change);
-  const trusted = askedAt(ctx.trusted, (at) => cellBefore(at, changes));
-  const re = rewrittenCells(p4.done);
-  const writes: CellWrite[] = [
-    ...p5.made.flatMap((m): CellWrite[] =>
-      m.change.content === undefined
-        ? []
-        : [
-            {
-              op: m.op,
-              at: m.at,
-              content: m.change.content,
-              input: m.input,
-              xf: m.xf,
-              how: "filled",
-            },
-          ],
-    ),
-    ...p5.payload,
-  ];
-  const moved = { placed: re.placed, was: (at: CellAt) => cellBefore(at, changes) };
-  const settled = await settle({ ...ctx, trusted }, draft, p5.book, writes, { rewritten: re.all, moved });
-  if ("code" in settled) return refused(settled, null);
-  if (settled.chainDropped) p4.notes.push({ note: "calc_chain_removed" });
-  const next = settled.next;
-  const shifts: LineShift[] = changes.map((c, k) => ({
-    sheet: c.sheet,
-    axis: c.axis,
-    at: c.at,
-    delta: c.delta,
-    op: p4.done[k]?.change.op ?? ctx.firstOp,
-  }));
-  const parts = new Set<PartName>([
-    ...p4.done.flatMap((d) => [...d.edits.map((e) => e.part), ...d.parts]),
-    ...p5.edits.map((e) => e.part),
-    ...settled.edits.map((e) => e.part),
-    ...settled.removed,
-  ]);
-  const effect: SheetEffect = {
-    format: "xlsx",
-    cells: declared(p5.book, p5.made, p5.payload, re.grown, p4.done),
-    coordinates: { draft: ctx.draft, shifts, renames: [], added: [], removed: [], by: ctx.actor },
-    recalculated: settled.recalculated,
-    parts: [...parts],
-  };
-  const touched = [...p5.made.map((m) => m.at), ...p5.payload.map((w) => w.at)];
-  return {
-    ok: true,
-    next,
-    effect,
-    engine: settled.engine,
-    notes: p4.notes,
-    cells: factsOf(p4.book, next, p5.made, p5.payload),
-    recalc: settled.facts,
-    departures: departureChanges(p4.book.model, next.model, touched),
-    structure: p4.done.map((d) => d.fact),
-  };
-}

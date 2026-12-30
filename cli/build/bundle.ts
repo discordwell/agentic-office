@@ -24,7 +24,6 @@ export const ENTRIES: Readonly<Record<string, string>> = {
   ao: "cli/src/main.ts",
   "ao-work": "cli/src/work.ts",
   "pdfium-worker": `${RUNTIME}/src/pdf/pdfium-worker.ts`,
-  "regex-probe": "kernel/tools/src/regex/probe.ts",
   "ironcalc-engine": `${RUNTIME}/src/calc/engine.ts`,
 };
 
@@ -59,11 +58,6 @@ const REWRITES: readonly Rewrite[] = [
     file: "engine/runtime/src/calc/ironcalc.ts",
     from: 'new URL("./engine.ts", import.meta.url)',
     to: 'aoAsset("ironcalc-engine.mjs")',
-  },
-  {
-    file: "kernel/tools/src/regex/index.ts",
-    from: 'new URL("./probe.ts", import.meta.url)',
-    to: 'aoAsset("regex-probe.mjs")',
   },
 ];
 const FILE_URL = /new URL\([^)]*import\.meta\.url\)|import\.meta\.resolve\(/u;
@@ -164,7 +158,7 @@ export async function bundleAo(out: string): Promise<Record<string, string>> {
   await pdfjsEntry(out);
   copyFileSync(packageFile("@embedpdf/pdfium", "pdfium.wasm"), join(out, "pdfium.wasm"));
   copyFileSync(packageFile("@ironcalc/wasm-xlsx", "wasm_bg.wasm"), join(out, "ironcalc.wasm"));
-  const workers = ["ao-work", "pdfium-worker", "regex-probe", "ironcalc-engine", "pdfjs-worker"];
+  const workers = ["ao-work", "pdfium-worker", "ironcalc-engine", "pdfjs-worker"];
   const assets = [...workers.map((w) => `${w}.mjs`), "pdfium.wasm", "ironcalc.wasm"];
   const hash = createHash("sha256");
   for (const name of ["ao.mjs", ...assets]) hash.update(readFileSync(join(out, name)));

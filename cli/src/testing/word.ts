@@ -106,19 +106,6 @@ function noteEdits(doc: OpenDocument, dir: string, notes: readonly string[]): Pa
   ];
 }
 
-/** A file with footnotes: its body holds `<w:footnoteReference w:id="k"/>` runs for note k, counted from 1. */
-export function wordFileWithNotes(name: string, blocks: string, notes: readonly string[]): string {
-  const opened = openPackage(docxStarter("a4"), DEFAULT_LIMITS);
-  if (!opened.ok) throw new Error(opened.refusal.detail);
-  const doc = opened.doc;
-  const part = mainDocumentPart(doc);
-  const dir = part.slice(0, part.lastIndexOf("/"));
-  const text = `${XML_DECLARATION}<w:document ${NS}><w:body>${blocks}${SECTION}</w:body></w:document>`;
-  const r = replaceParts(doc, [{ part, text }, ...noteEdits(doc, dir, notes)]);
-  if (!r.ok) throw new Error(r.refusal.detail);
-  return written(name, savePackage(r.doc));
-}
-
 /**
  * `name` in a folder of its own, its body these blocks (w, r, w14, v, m and wp bound, as Word binds them) and one A4
  * section; with `header`, the section's header holds those blocks (`lastRefers` false: the blocks' own section
@@ -309,9 +296,6 @@ export function editStyles(file: string, edit: (xml: string) => string, name = "
   if (!r.ok) throw new Error(r.refusal.detail);
   writeFileSync(file, savePackage(r.doc));
 }
-
-/** The same for its text. */
-export const editMain = (file: string, edit: (xml: string) => string): void => editStyles(file, edit, "/word/document.xml");
 
 /** The Word file on disk with these w:style elements added to its styles part. */
 export const withStyles = (file: string, styles: string): void =>

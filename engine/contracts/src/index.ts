@@ -39,4 +39,3 @@ export type * from "./draft-history.ts";
 export type * from "./core-compare.ts";
 export * from "./sheet/index.ts";
 export * from "./tools/index.ts";
-export * from "./workbook/index.ts";

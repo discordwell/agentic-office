@@ -68,21 +68,6 @@ export function textPdf(
   ]);
 }
 
-/**
- * A scanned page's image: `side` pixels square of grey paper, dark in the first `dark` pixels of each of its first
- * `dark` rows; drawn over the whole page by `scanDraw`.
- */
-export const scanImage = (side: number, dark: number): string =>
-  stream(
-    `/Type /XObject /Subtype /Image /Width ${side} /Height ${side} /ColorSpace /DeviceGray /BitsPerComponent 8`,
-    Array.from({ length: side * side }, (_, i) =>
-      String.fromCharCode(i % side < dark && Math.floor(i / side) < dark ? 20 : 236),
-    ).join(""),
-  );
-
-/** The content that draws the image named /Scan over a page of `w` by `h` points. */
-export const scanDraw = (w: number, h: number): string => `q ${w} 0 0 ${h} 0 0 cm /Scan Do Q`;
-
 /** A page's text file in the folder. */
 export const pageMd = (file: string, n: number): string =>
   readFileSync(join(`${file}.ao`, "pages", `${String(n).padStart(2, "0")}.md`), "utf8");

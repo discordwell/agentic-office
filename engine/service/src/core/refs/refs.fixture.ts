@@ -224,16 +224,6 @@ function cellAt(b: Book, sheet: SheetKey, ref: string): CellModel | undefined {
   return b.model.sheets.find((s) => s.key === sheet)?.cells.get(Number(m?.[2] ?? 0), col);
 }
 
-/** A cell's stored value as the reopened draft holds it, or null when it holds none. */
-export function cachedAt(b: Book, sheet: SheetKey, ref: string): string | number | boolean | null {
-  const v = cellAt(b, sheet, ref)?.cached ?? null;
-  if (v === null) return null;
-  if (v.kind === "number") return v.n;
-  if (v.kind === "text") return v.s;
-  if (v.kind === "bool") return v.b;
-  return v.e;
-}
-
 /** A cell's input as the reopened draft holds it: a formula's text, a constant's value, or null. */
 export function inputAt(b: Book, sheet: SheetKey, ref: string): string | number | boolean | null {
   const i = cellAt(b, sheet, ref)?.input;

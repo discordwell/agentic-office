@@ -21,5 +21,4 @@ export {
   underLines,
   type AuthorChanges,
 } from "./lines.ts";
-export { headingLine } from "./outline.ts";
-export { partChangedLine, placeWords } from "./places.ts";
+export { partChangedLine } from "./places.ts";

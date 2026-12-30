@@ -1,6 +1,6 @@
 // The operations' schemas.
 import { z } from "zod";
-import { CallIdSchema, type Schema } from "@agentic-office/tools";
+import { type Schema } from "@agentic-office/tools";
 import { bookmarkNameSaid } from "./bookmark-name.ts";
 import { LANGUAGE_TAG } from "./marks/look.ts";
 import type {
@@ -34,8 +34,6 @@ import type {
   ReviewRevisions,
   ReviewSelector,
   RevisionKey,
-  SetControl,
-  SetCustomXml,
   SetAlt,
   NewCaption,
   NewContents,
@@ -63,7 +61,6 @@ import { PageLayoutSchema, SetSectionSchema } from "./section-ops.ts";
 import {
   AnchorIdSchema,
   CommentKeySchema,
-  DraftRevSchema,
   FileIdSchema,
   opt,
   OpIdSchema,
@@ -353,21 +350,10 @@ export const SetLinkSchema: Schema<SetLink> = z.strictObject({
   target: z.union([LinkTargetSchema, z.null()]),
   split: opt(z.literal(true)),
 });
-export const SetControlSchema: Schema<SetControl> = z.strictObject({
-  op: z.literal("set_control"),
-  ...span,
-  control: z.union([z.strictObject({ tag: z.string().min(1), title: opt(z.string()) }), z.null()]),
-});
 export const AddBookmarkSchema: Schema<AddBookmark> = z.strictObject({
   op: z.literal("add_bookmark"),
   ...span,
   name: z.string().regex(BOOKMARK_NAME, { error: (i) => bookmarkNameSaid(String(i.input)) }),
-});
-export const SetCustomXmlSchema: Schema<SetCustomXml> = z.strictObject({
-  op: z.literal("set_custom_xml"),
-  namespace: z.string().min(1),
-  key: z.string().min(1),
-  value: z.union([z.string(), z.null()]),
 });
 export const SetCheckSchema: Schema<SetCheck> = z.strictObject({
   op: z.literal("set_check"),
@@ -643,9 +629,7 @@ export const DocOpSchema: Schema<DocOp> = z.union([
   RepeatItemSchema,
   InsertNoteSchema,
   SetLinkSchema,
-  SetControlSchema,
   AddBookmarkSchema,
-  SetCustomXmlSchema,
   SetCheckSchema,
   SetAltSchema,
   SetPictureSchema,
@@ -680,9 +664,7 @@ export const DOC_OP_KINDS: readonly [DocOp["op"], ...DocOp["op"][]] = [
   "repeat_item",
   "insert_note",
   "set_link",
-  "set_control",
   "add_bookmark",
-  "set_custom_xml",
   "set_check",
   "set_alt",
   "set_picture",
@@ -699,16 +681,3 @@ export const DOC_OP_KINDS: readonly [DocOp["op"], ...DocOp["op"][]] = [
  * document again after each, so a long table's look goes in few.
  */
 export const DOC_MAX_OPS = 2000;
-export const OpBatchSchema: Schema<OpBatch> = z.strictObject({
-  base: DraftRevSchema,
-  ops: z.array(DocOpSchema).min(1).max(DOC_MAX_OPS),
-  note: opt(z.string()),
-});
-export const ProposalEntrySchema: Schema<ProposalEntry> = z.strictObject({
-  op: OpIdSchema,
-  call: CallIdSchema,
-  source: DocOpSchema,
-  state: z.enum(["live", "reverted", "displaced"]),
-  revisions: z.array(RevisionKeySchema),
-  decisions: opt(z.array(ReviewDecisionSchema)),
-});

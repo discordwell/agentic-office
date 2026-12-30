@@ -4,7 +4,7 @@
 import type { AnchorId, DocOp } from "@agentic-office/types";
 import type { RunLook } from "@agentic-office/contracts";
 import type { LineFaces } from "@agentic-office/contracts/folder";
-import { faceKey, numberSize, SCRIPTS } from "@agentic-office/contracts/marks";
+import { numberSize, SCRIPTS } from "@agentic-office/contracts/marks";
 import { plainFace, setBy } from "../render/faces.ts";
 import { alikeIn, namesFont, parted } from "../render/line-fonts.ts";
 import { faceChange, type FaceFields } from "./face-change.ts";

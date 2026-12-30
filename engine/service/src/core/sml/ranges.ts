@@ -35,6 +35,3 @@ export function cells(a: Area): number {
   return (a.bottom - a.top + 1) * (a.right - a.left + 1);
 }
 
-export function inside(a: Area, row: number, col: number): boolean {
-  return row >= a.top && row <= a.bottom && col >= a.left && col <= a.right;
-}

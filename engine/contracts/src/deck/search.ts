@@ -1,4 +1,4 @@
-// doc.search on a deck: Word's SearchOutput with deck hits, each with its slide, its piece and the piece's every
+// doc.search on a deck: the hits, each with its slide, its piece and the piece's every
 // bullet, so a write needs no read.
 import { z } from "zod";
 import { SourceAnchorSchema, type Schema, type SourceAnchor } from "@agentic-office/tools";
@@ -16,7 +16,7 @@ import {
 
 const n = z.number().int().min(0);
 const slideNumber = z.number().int().min(1);
-/** doc.search on a deck: Word's SearchOutput with deck hits. */
+/** What doc.search answers on a deck. */
 export interface DeckSearchOutput {
   readonly header: DeckHeader;
   readonly query: SearchQuery;

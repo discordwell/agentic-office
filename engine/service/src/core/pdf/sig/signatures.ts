@@ -153,23 +153,6 @@ export function readSignatures(doc: ObjectDoc, fields: readonly TerminalField[])
   return sources(doc, fields).map((s) => signatureOf(doc, s));
 }
 
-/** Why each signature's digest got its verdict: the algorithm that judged it, or why it was not checked. */
-export function digestDetails(
-  doc: ObjectDoc,
-  fields: readonly TerminalField[],
-): Map<SigKey, string> {
-  return new Map(
-    sources(doc, fields).map((s) => {
-      const range = asRange(numbers(doc, at(doc, s.sig, "ByteRange")));
-      const sub = nameAt(doc, s.sig, "SubFilter") ?? "";
-      return [
-        s.key,
-        checkDigest(doc.bytes, range, sub, bytesOf(at(doc, s.sig, "Contents"))).detail,
-      ];
-    }),
-  );
-}
-
 function sources(doc: ObjectDoc, fields: readonly TerminalField[]): SigSource[] {
   const perms = dictAt(doc, catalogOf(doc), "Perms");
   const permsValue = perms === null ? null : ({ t: "dict", v: perms } as const);

@@ -165,15 +165,6 @@ export type NextStep =
   | "create_document"
   | "ask_user"
   | "stop";
-export const NextStepSchema: Schema<NextStep> = z.enum([
-  "send_corrected_call",
-  "fix_input_and_resend",
-  "resend_with_occurrence",
-  "choose_candidate",
-  "create_document",
-  "ask_user",
-  "stop",
-]);
 export const PlainNextStepSchema: Schema<Exclude<NextStep, "send_corrected_call">> = z.enum([
   "fix_input_and_resend",
   "resend_with_occurrence",

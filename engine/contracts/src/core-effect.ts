@@ -5,7 +5,6 @@ import type {
   BlockKind,
   CallId,
   ChangeMode,
-  DocOp,
   DraftRev,
   FileId,
   IdempotencyKey,
@@ -20,8 +19,7 @@ import type {
 } from "@agentic-office/types";
 import type { ChangeCard } from "./change-card.ts";
 import type { DeckFormatRow } from "./deck/format.ts";
-import type { DeckSource } from "./deck/ops.ts";
-import type { PdfFormatRow, PdfSource } from "./pdf/format.ts";
+import type { PdfFormatRow } from "./pdf/format.ts";
 import type { CheckResult, ClaimMismatch } from "./checks.ts";
 import type { NetChange } from "./built.ts";
 import type { TurnClaim } from "./claim.ts";
@@ -46,7 +44,7 @@ import type { RefusalReason } from "./refusal.ts";
 import type { SheetCard } from "./sheet/card.ts";
 import type { DraftCoordinates } from "./sheet/coordinates.ts";
 import type { CellInput } from "./sheet/model-values.ts";
-import type { SheetProposalEntry, SheetSource } from "./sheet/ops.ts";
+import type { SheetProposalEntry } from "./sheet/ops.ts";
 import type { SheetApplied, SheetEffect } from "./sheet/receipt.ts";
 import type { SheetReceiptNote } from "./sheet/receipt-notes.ts";
 import type { ClaimedChangeByText } from "./tools/arm-inputs.ts";
@@ -216,10 +214,7 @@ type Row<F extends DocFormat, K extends keyof FormatTypes["docx"]> = FormatTypes
 export type CoreEffect<F extends DocFormat = DocFormat> = Row<F, "effect">;
 export type FormatApplied<F extends DocFormat = DocFormat> = Row<F, "applied">;
 export type FormatNote<F extends DocFormat = DocFormat> = Row<F, "note">;
-export type FormatCard<F extends DocFormat = DocFormat> = Row<F, "card">;
 export type FormatEntry<F extends DocFormat = DocFormat> = Row<F, "entry">;
-/** ProposalEntry.source in every format: a DocOp, or a workbook's, a deck's or a PDF's op with its own base. */
-export type ProposalSource = DocOp | SheetSource | DeckSource | PdfSource;
 /** What a workbook's effect guard finds. Any refuses the batch with core_fault. */
 export interface SheetEffectDiff {
   readonly at: string | null;

@@ -14,7 +14,7 @@ import {
 } from "@agentic-office/service/ao/deck";
 import { hundredths, isPercent, keptIn, numbersOf } from "./chart-points.ts";
 import { ledOn, looksSaid, namesAlike, seriesMoved, seriesPairs } from "./chart-series.ts";
-import { beforeAfter, change, q, type At, type Change, type Problem } from "./change.ts";
+import { beforeAfter, change, type At, type Change, type Problem } from "./change.ts";
 import { titleWordsOf } from "./diff-chart-dress.ts";
 import { pointsSaid } from "./chart-said.ts";
 import { typedFormat } from "./typed-format.ts";

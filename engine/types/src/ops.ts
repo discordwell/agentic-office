@@ -29,9 +29,7 @@ export type DocOp =
   | RepeatItem
   | InsertNote
   | SetLink
-  | SetControl
   | AddBookmark
-  | SetCustomXml
   | SetCheck
   | SetAlt
   | SetPicture
@@ -632,11 +630,6 @@ export interface SetLink extends SpanRef {
    */
   readonly split?: true;
 }
-/** Wraps the words in a rich-text inline content control, or with null unwraps the control whose text they are. */
-export interface SetControl extends SpanRef {
-  readonly op: "set_control";
-  readonly control: { readonly tag: string; readonly title?: string } | null;
-}
 /**
  * Puts a bookmark around the words: a start before them and an end after them, with an id no other bookmark of the
  * file has. Not a revision, as Word tracks none. `name` is Word's kind of name (BOOKMARK_NAME), unique in the file.
@@ -794,13 +787,6 @@ export interface UpdateToc {
   readonly numbers?: readonly { readonly anchor: AnchorId; readonly held?: number; readonly number: string }[];
   readonly held?: readonly ContentsHeld[];
 }
-/** Writes, or with null removes, one entry of the custom XML data part whose root is in `namespace`. */
-export interface SetCustomXml {
-  readonly op: "set_custom_xml";
-  readonly namespace: string;
-  readonly key: string;
-  readonly value: string | null;
-}
 
 /**
  * A name Word keeps for a bookmark: a letter, then letters, digits and underscores, 40 characters at most. Word drops
@@ -814,20 +800,3 @@ export const BOOKMARK_NAME_RULE =
 const TAG = "[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*";
 /** One to three language tags, comma-separated: set_properties' language. */
 export const LANGUAGE_TAGS: RegExp = new RegExp(`^${TAG}(?:, ?${TAG}){0,2}$`, "u");
-const CITE_BOOKMARK = /^bc([0-9a-f]{8})([0-9a-f]{4})([0-9a-f]{4})([0-9a-f]{4})([0-9a-f]{12})$/iu;
-/**
- * Carrier 1 of a citation: the bookmark around the cited words, named "bc" and the binding id's 32 hex digits, 34
- * characters.
- */
-export function citeBookmarkName(bindingId: string): string {
-  return `bc${bindingId.replaceAll("-", "").toLowerCase()}`;
-}
-/** The binding id a citation's bookmark name holds, with its dashes; null for any other name. */
-export function citeBookmarkId(name: string): string | null {
-  const m = CITE_BOOKMARK.exec(name);
-  return m === null ? null : m.slice(1).join("-").toLowerCase();
-}
-/** A citation's link: its target's path is this prefix and the binding id. */
-export const SOURCE_LINK_PATH = "/sources/";
-/** The root namespace of the custom XML data part that holds each binding's anchor copy. */
-export const CITATION_PART_NAMESPACE = "urn:ao:citations:1";

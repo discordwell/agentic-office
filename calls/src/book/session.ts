@@ -23,7 +23,6 @@ import { openSheetSession } from "@agentic-office/service/engine";
 import { bookAsOf, type AsOf, type AsOfWhat, type AsOfWhich } from "@agentic-office/service/core/calc";
 import { refreshCaches } from "@agentic-office/service/core/sheet-ops";
 import { layoutOf, type OpenTurn, type WorkbookLayout } from "@agentic-office/service/folder/xlsx";
-import { regexRunner } from "@agentic-office/tools/regex";
 import { readWorkbook } from "@agentic-office/service/core/sml";
 import type { CallId, CellAt, TurnId } from "@agentic-office/types";
 import { MemoryDoor } from "../door.ts";
@@ -166,7 +165,6 @@ export async function openTurn({ author, now, reader, onlyAsked, left }: Writing
       clock,
       policy,
       limits: DEFAULT_LIMITS,
-      regex: regexRunner,
       calculator: calculator(),
       fonts: NO_FONTS,
       renderer: NO_RENDERER,

@@ -1,5 +1,5 @@
 // The deck model's values that the contracts name, as the workbook's model-values.ts does. The model itself is the
-// service's (core/pml); outside the core a deck is the opaque OpenDeck of core.ts.
+// service's (core/pml).
 import { z } from "zod";
 import { brandedInt, brandedString, type Schema } from "@agentic-office/tools";
 import type {
@@ -15,7 +15,7 @@ import type {
   ThemeSlot,
 } from "@agentic-office/types";
 import type { Brand } from "@agentic-office/ids";
-import { AnchorIdSchema, PartNameSchema, SlideKeySchema } from "../schemas.ts";
+import { AnchorIdSchema, PartNameSchema } from "../schemas.ts";
 
 export type { ColorRef, MappedSlot, ThemeSlot } from "@agentic-office/types";
 
@@ -219,10 +219,6 @@ export const BoxSchema: Schema<Box> = z.strictObject({
 });
 export const ClassIdSchema: Schema<ClassId> = brandedString<ClassId>();
 export const PlaceholderNameSchema: Schema<PlaceholderName> = brandedString<PlaceholderName>();
-export const FontRefSchema: Schema<FontRef> = z.union([
-  z.strictObject({ theme: z.enum(["major", "minor"]), script: z.enum(["lt", "ea", "cs"]) }),
-  z.strictObject({ name: z.string() }),
-]);
 export const PieceKindSchema: Schema<PieceKind> = z.enum([
   "text",
   "picture",
@@ -237,18 +233,6 @@ export const PieceKindSchema: Schema<PieceKind> = z.enum([
   "ink",
   "other",
 ]);
-const refAndRgb = z.strictObject({ ref: z.nullable(ColorRefSchema), rgb: z.string() });
-export const ClassLookSchema: Schema<ClassLook> = z.strictObject({
-  face: z.exactOptional(z.strictObject({ ref: FontRefSchema, name: z.string() })),
-  sizePt: z.exactOptional(z.number()),
-  bold: z.exactOptional(z.boolean()),
-  italic: z.exactOptional(z.boolean()),
-  color: z.exactOptional(refAndRgb),
-  align: z.exactOptional(z.string()),
-  bullet: z.exactOptional(z.string()),
-  geometry: z.exactOptional(z.string()),
-  fill: z.exactOptional(refAndRgb),
-});
 const LOOK_PROPS = [
   "face",
   "sizePt",
@@ -300,48 +284,4 @@ export const DeckDepartureSchema: Schema<DeckDeparture> = z.discriminatedUnion("
     at: AnchorIdSchema,
     emptyTitle: AnchorIdSchema,
   }),
-]);
-export const KeptDeckKindSchema: Schema<KeptDeckKind> = z.enum([
-  "chart",
-  "chart_workbook",
-  "chart_style",
-  "smartart",
-  "media",
-  "image",
-  "ole",
-  "ink",
-  "comments",
-  "comment_authors",
-  "tags",
-  "vba",
-  "embedded_font",
-  "custom_xml",
-  "handout_master",
-  "notes_master",
-  "pres_props",
-  "view_props",
-  "table_styles",
-  "thumbnail",
-  "doc_props",
-  "other",
-]);
-export const KeptDeckPartSchema: Schema<KeptDeckPart> = z.strictObject({
-  part: PartNameSchema,
-  kind: KeptDeckKindSchema,
-  slides: z.array(SlideKeySchema),
-  description: z.string(),
-});
-const path = z.array(z.number().int().min(0));
-export const HiddenDeckFactSchema: Schema<HiddenDeckFact> = z.discriminatedUnion("kind", [
-  z.strictObject({ kind: z.literal("hidden_slide"), slide: SlideKeySchema }),
-  z.strictObject({ kind: z.literal("hidden_piece"), slide: SlideKeySchema, piece: path }),
-  z.strictObject({ kind: z.literal("off_slide_text"), slide: SlideKeySchema, piece: path }),
-  z.strictObject({
-    kind: z.literal("invisible_text"),
-    slide: SlideKeySchema,
-    piece: path,
-    why: z.enum(["same_as_fill", "under_4pt"]),
-  }),
-  z.strictObject({ kind: z.literal("macros"), part: PartNameSchema }),
-  z.strictObject({ kind: z.literal("external_link"), target: z.string() }),
 ]);

@@ -36,7 +36,18 @@ import { displaySize } from "../read/pages.ts";
 import type { PageModel, PdfModel } from "../read/index.ts";
 import { putBack } from "./back.ts";
 import { changed } from "./change.ts";
-import { BASE, EDGE, formOf, LEADING, MIDDLE, pictureLook, stampLook, tickLook, wordsLook, wrapped, type Look } from "./looks.ts";
+import {
+  BASE,
+  EDGE,
+  formOf,
+  MIDDLE,
+  pictureLook,
+  stampLook,
+  tickLook,
+  wordsLook,
+  wrapped,
+  type Look,
+} from "./looks.ts";
 import { boxRound, wordsNear } from "./near.ts";
 
 export type LaidOp = Extract<PdfOp, { readonly op: "lay" | "relay" | "put_back" }>;

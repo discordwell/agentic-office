@@ -41,8 +41,7 @@ import type {
   TurnStamp,
   VersionId,
 } from "@agentic-office/types";
-import { newId, type Clock, type Entropy, type ToolActor } from "@agentic-office/ids";
-import { regexRunner } from "@agentic-office/tools/regex";
+import { newId, type Clock, type Entropy } from "@agentic-office/ids";
 import { DiskVersionDoor } from "./door.ts";
 import { AO_AUTHOR, aoHost, NOBODY } from "./host.ts";
 import {
@@ -61,8 +60,6 @@ import {
 import { DiskFolderStore } from "./store.ts";
 
 export { AO_AUTHOR };
-/** The agent as the typed tools' sessions name it. */
-export const AO_ACTOR: ToolActor = { principal: "local", kind: "agent", author: AO_AUTHOR };
 const CLOCK: Clock = { now: () => new Date() };
 const ENTROPY: Entropy = { bytes: (n) => new Uint8Array(randomBytes(n)) };
 
@@ -210,7 +207,6 @@ export async function openTurn(
         actor.author,
       ),
       limits: DEFAULT_LIMITS,
-      regex: regexRunner,
       calculator: NO_CALCULATOR,
       fonts: NO_FONTS,
       renderer: NO_RENDERER,

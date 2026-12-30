@@ -35,7 +35,7 @@ import { baseView, blocksIn, isBody } from "../docx/diff/base.ts";
 import { censusOf, markerDefaults } from "../docx/render/census.ts";
 import { textOf, type DecidedText } from "./decided.ts";
 import { asTurned, keptMarks, linkDiffers, type StyleMarks } from "./kept-marks.ts";
-import { coreFault, problem } from "./problems.ts";
+import { coreFault } from "./problems.ts";
 import { KIND, readFault } from "./read-faults.ts";
 import {
   anchorsFor,

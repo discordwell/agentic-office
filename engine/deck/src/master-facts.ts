@@ -1,7 +1,7 @@
 // What each slide master draws under its slides, read from the file's own model for master.md: its own pieces, one
 // that every master holds alike named once, the slides that take them, the layouts and slides that hide them, and its
 // footer, date and slide number places.
-import type { AnchorId, Box } from "@agentic-office/types";
+import type { AnchorId } from "@agentic-office/types";
 import { loneColours, masterPieces, plainText, type LoneColour, type MasterPiece } from "@agentic-office/service/core/pieces";
 import type { DeckModel, MasterModel, PieceModel, SlideModel } from "@agentic-office/service/core/pml";
 import type { FolderDeck, InchBox } from "@agentic-office/service/ao/deck";

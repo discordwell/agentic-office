@@ -11,7 +11,6 @@ import {
   breaksOf,
   heightForm,
   heightOf,
-  isFaceWord,
   isLangWord,
   isParaLookWord,
   langForm,

@@ -84,7 +84,6 @@ import { pageCountPass } from "./page-count.ts";
 import { putBack } from "./put-back.ts";
 import { unsourcedInWord } from "./dates-given.ts";
 import { addedLines, unsourcedSection } from "./dates-said.ts";
-import { folderText } from "@agentic-office/host/page-marks";
 import { AO_AUTHOR, asking, newHost, openTurn, unsaved, type Turn } from "@agentic-office/host/session";
 import {
   forgetLayout,

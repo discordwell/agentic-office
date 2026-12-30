@@ -8,13 +8,11 @@ import { applyRegions } from "../ops/diff.ts";
 import { rewriteRun } from "../revisions/write/runs.ts";
 import { wAt } from "../revisions/write/xml.ts";
 import { elementRange } from "../xml/index.ts";
-import type { EntryPlan } from "./entry.ts";
 import type { ConstructState } from "./host.ts";
 import type { ConstructPlan } from "./resolve.ts";
 import { finishFields, writeField } from "../fields/write.ts";
 import { writeAlt } from "./write-alt.ts";
 import { writeBookmark } from "./write-bookmark.ts";
-import { writeEntries } from "./write-entries.ts";
 import { writeBox } from "./write-box.ts";
 import { writeChart } from "./write-chart.ts";
 import { writeCheck } from "./write-check.ts";
@@ -53,7 +51,7 @@ function finishRuns(s: ConstructState): void {
 }
 
 /**
- * Writes the plans. Returns the edits of parts that are not stories (new parts, entries, relationships, content
+ * Writes the plans. Returns the edits of parts that are not stories (new parts, relationships, content
  * types), and the revisions each plan wrote.
  */
 export function writeConstructs(
@@ -61,7 +59,6 @@ export function writeConstructs(
   plans: readonly ConstructPlan[],
 ): { readonly edits: PartEdit[]; readonly perOp: ReadonlyMap<OpId, readonly RevisionKey[]> } {
   const host = s.host;
-  const entries: EntryPlan[] = [];
   const perOp = new Map<OpId, RevisionKey[]>();
   for (const plan of plans) {
     const before = host.ids.keys.length;
@@ -78,7 +75,6 @@ export function writeConstructs(
     else if (plan.k === "ref") writeRef(s, plan);
     else if (plan.k === "box") writeBox(s, plan);
     else if (plan.k === "properties") writeProperties(s, plan);
-    else if (plan.k !== "style") entries.push(plan);
     perOp.set(plan.op, host.ids.keys.slice(before));
   }
   finishFields(s, plans);
@@ -86,7 +82,6 @@ export function writeConstructs(
   finishRuns(s);
   finishNotes(s);
   finishProperties(s);
-  writeEntries(s, entries);
   for (const [anchor, c] of s.changed) {
     const regions = [...c.regions].sort((a, b) => a.from - b.from || a.to - b.to);
     host.effect.changed.push({

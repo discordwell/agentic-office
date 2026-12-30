@@ -2,7 +2,7 @@
 // file's title, author and language, and its footer and slide numbers (the lines a save reads), and the slides in order
 // under their sections. theme.md: each theme's fonts and colours (its colours line a save reads), the looks the deck's
 // pieces share, and each layout with its placeholders.
-import type { DeckHeader, DeckProjection } from "@agentic-office/contracts";
+import type { DeckHeader } from "@agentic-office/contracts";
 import { EMPTY_POINT } from "./chart-number.ts";
 import type { ChartTable } from "./chart-rows.ts";
 import { footLines } from "./foot.ts";

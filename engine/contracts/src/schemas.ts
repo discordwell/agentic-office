@@ -16,19 +16,16 @@ import type {
   PageKey,
   PdfAnchorEntry,
   CommentKey,
-  ContentHash,
   DraftRev,
   FileId,
   IdempotencyKey,
   OpId,
   PartName,
-  ProposalId,
   RetiredAnchor,
   RevisionKey,
   SheetTarget,
   SlideKey,
   StoryScope,
-  TurnStamp,
   VersionId,
 } from "@agentic-office/types";
 
@@ -50,14 +47,11 @@ export const DraftRevSchema: Schema<DraftRev> = brandedInt<DraftRev>(0);
 export const OpIdSchema: Schema<OpId> = brandedInt<OpId>(1);
 export const RevisionKeySchema: Schema<RevisionKey> = brandedString<RevisionKey>(/^rev:-?\d+$/);
 export const CommentKeySchema: Schema<CommentKey> = brandedString<CommentKey>(/^cmt:-?\d+$/);
-export const ProposalIdSchema: Schema<ProposalId> = brandedString<ProposalId>();
 export const IdempotencyKeySchema: Schema<IdempotencyKey> =
   brandedString<IdempotencyKey>(/^[0-9a-f]{64}$/);
 export const PartNameSchema: Schema<PartName> = brandedString<PartName>(/^\//);
 export const FileIdSchema: Schema<FileId> = brandedString<FileId>();
 export const VersionIdSchema: Schema<VersionId> = brandedString<VersionId>();
-export const ContentHashSchema: Schema<ContentHash> = brandedString<ContentHash>(/^[0-9a-f]{64}$/);
-
 export const ChangeModeSchema: Schema<ChangeMode> = z.enum(["tracked", "direct"]);
 export const StoryScopeSchema: Schema<StoryScope> = z.union([
   z.literal("body"),
@@ -67,11 +61,6 @@ export const StoryScopeSchema: Schema<StoryScope> = z.union([
   z.literal("en"),
   z.literal("cmt"),
 ]);
-export const TurnStampSchema: Schema<TurnStamp> = z.strictObject({
-  author: z.string(),
-  date: z.string(),
-});
-
 export const BlockKindSchema: Schema<BlockKind> = z.enum([
   "heading",
   "paragraph",
