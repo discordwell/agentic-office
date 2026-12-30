@@ -6,7 +6,6 @@ packages:
   - "engine/deck"
   - "engine/runtime"
   - "engine/service"
-  - "engine/testing"
   - "engine/types"
   - "host"
   - "kernel/crypto"

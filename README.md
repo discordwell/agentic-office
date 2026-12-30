@@ -176,8 +176,8 @@ Each folder of the repository with a `package.json` is a subpath, named as its p
 `agentic-office/host/<file>`, `agentic-office/calls`, `agentic-office/cli/<file>`, and the kernel's `agentic-office/ids`,
 `agentic-office/tools` and the rest. A subfolder with an `index.ts` is a subpath too: `agentic-office/service/ao`.
 Any other file is reached by its path in the package's folder, a module by its `.js` name:
-`agentic-office/service/src/core/starters/docx.js`. The test helpers (`agentic-office/testing`) and the bench
-import vitest, fast-check, yauzl and saxes, which the package names as optional peers.
+`agentic-office/service/src/core/starters/docx.js`. The test helpers (each `testing` folder) and
+the bench import vitest, yauzl and saxes, which the package names as optional peers.
 
 #### Files from a program
 
