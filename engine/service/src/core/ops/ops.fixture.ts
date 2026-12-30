@@ -5,6 +5,8 @@ import type {
   ApplyOutcome,
   DocPolicy,
   DocState,
+  EffectDiff,
+  OpEffect,
   TextBlock,
   ViewContext,
 } from "@agentic-office/contracts";
@@ -29,7 +31,10 @@ import {
 import { project } from "../projection/index.ts";
 import { docx, type FixtureParts } from "../wml/docx.fixture.ts";
 import { entropy } from "../wml/seeded.fixture.ts";
-import { applyOps } from "./apply.ts";
+import { atOnce } from "@agentic-office/contracts/turns";
+import { storyPieces } from "../checks/structure.ts";
+import { verifySteps } from "../guard/index.ts";
+import { applyNumbered } from "./apply.ts";
 import {
   CONTROL_SHEET_ARM,
   CONTROL_SHEET_VIEW,
@@ -107,7 +112,8 @@ export function apply(
   ops: readonly DocOp[],
   mode: "tracked" | "direct" = "tracked",
 ): ApplyOutcome {
-  return applyOps(state, { base: 0 as DraftRev, ops }, context(mode));
+  const ctx = context(mode);
+  return applyNumbered(state, ops.map((op, k) => ({ op, id: (ctx.firstOp + k) as OpId })), ctx).outcome;
 }
 
 export function applied(
@@ -126,6 +132,13 @@ export function reopen(state: DocState): DocState {
   if (!opened.ok) throw new Error(opened.refusal.detail);
   return { doc: opened.doc, anchors: state.anchors };
 }
+
+/** What the effect guard finds in a write opened again. */
+export const undeclared = (before: DocState, next: DocState, effect: OpEffect): readonly EffectDiff[] => atOnce(verifySteps(before, next, effect));
+
+/** Each story's paragraphs, runs and properties as the honesty check reads them, without the token indexes a split run moves. */
+export const prints = (state: DocState): string[][] =>
+  storyPieces(state).map((s) => s.pieces.flatMap(s.printsOf).map((y) => `${y.what}:${y.text}`));
 
 export function mainXml(state: DocState): string {
   return packagePart(state.doc, mainDocumentPart(state.doc))?.xml?.text ?? "";

@@ -1,23 +1,23 @@
 import { describe, expect, test } from "vitest";
-import type { SheetKey } from "@agentic-office/types";
-import { applySheetOps, type SheetCellOp, type SheetOpsOutcome } from "./index.ts";
+import type { SheetKey, SheetOp } from "@agentic-office/types";
+import { composeBatch, type Composed } from "../../session/sheet/phases.ts";
 import { context, priced, range, reopen, row, type Book } from "./ops.fixture.ts";
 
-type Applied = Extract<SheetOpsOutcome, { ok: true }>;
+type Applied = Extract<Composed, { ok: true }>;
 
-async function apply(b: Book, ops: SheetCellOp[], ctx = context()): Promise<SheetOpsOutcome> {
-  return applySheetOps(b, ops, ctx);
+async function apply(b: Book, ops: SheetOp[], ctx = context()): Promise<Composed> {
+  return composeBatch(b, ops, ctx);
 }
 
-function applied(o: SheetOpsOutcome): Applied {
+function applied(o: Composed): Applied {
   if (!o.ok) throw new Error(`refused: ${JSON.stringify(o.reason)}`);
   return o;
 }
 
-const code = (o: SheetOpsOutcome): string | null => (o.ok ? null : o.reason.code);
+const code = (o: Composed): string | null => (o.ok ? null : o.reason.code);
 
-const set = (r: number, c: number, value: unknown, extra: object = {}): SheetCellOp =>
-  ({ op: "set_cells", items: [{ at: range(r, c), value, ...extra }] }) as SheetCellOp;
+const set = (r: number, c: number, value: unknown, extra: object = {}): SheetOp =>
+  ({ op: "set_cells", items: [{ at: range(r, c), value, ...extra }] }) as SheetOp;
 
 describe("set_cells", () => {
   test("a write into one inner cell of a merge goes to its top-left; a range across part of it is refused", async () => {
@@ -27,7 +27,7 @@ describe("set_cells", () => {
       '<mergeCells count="1"><mergeCell ref="A9:C9"/></mergeCells>',
     );
     const o = applied(await apply(b, [set(9, 2, 5, { expect: 1 })]));
-    expect(o.notes).toContainEqual({
+    expect(o.facts.notes).toContainEqual({
       note: "merged_anchor",
       from: "Items!B9",
       to: "Items!A9",

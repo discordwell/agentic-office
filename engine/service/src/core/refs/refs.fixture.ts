@@ -19,7 +19,8 @@ import {
   type Book,
 } from "../sheet-ops/ops.fixture.ts";
 import type { SheetOpsContext } from "../sheet-ops/index.ts";
-import { applyLineOps, type LineOp, type LineOpsOutcome } from "./index.ts";
+import { composeBatch, type Composed } from "../../session/sheet/phases.ts";
+import type { LineOp } from "./index.ts";
 
 export { book, num, reopen, row, scripted, sheetData, type Book };
 
@@ -174,7 +175,7 @@ export const deleteCols = (
 });
 
 export interface Ran {
-  readonly outcome: LineOpsOutcome;
+  readonly outcome: Composed;
   /** The reopened draft of an applied batch. */
   readonly back: Book | null;
   readonly diffs: readonly SheetEffectDiff[];
@@ -185,7 +186,7 @@ export async function run(
   ops: readonly LineOp[],
   over: Partial<SheetOpsContext> = {},
 ): Promise<Ran> {
-  const outcome = await applyLineOps(b, ops, context(over, scripted({})));
+  const outcome = await composeBatch(b, ops, context(over, scripted({})));
   if (!outcome.ok) return { outcome, back: null, diffs: [] };
   const back = reopen(outcome.next.doc);
   return { outcome, back, diffs: verifySheetEffect(b, back, outcome.effect, outcome.engine) };
@@ -196,7 +197,7 @@ export async function applied(
   b: Book,
   ops: readonly LineOp[],
   over: Partial<SheetOpsContext> = {},
-): Promise<Book & { outcome: Extract<LineOpsOutcome, { ok: true }> }> {
+): Promise<Book & { outcome: Extract<Composed, { ok: true }> }> {
   const r = await run(b, ops, over);
   if (!r.outcome.ok) throw new Error(`refused: ${JSON.stringify(r.outcome.reason)}`);
   if (r.diffs.length > 0) throw new Error(`effect guard: ${JSON.stringify(r.diffs)}`);

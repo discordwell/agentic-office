@@ -2,13 +2,12 @@
 import type { CheckContext, DocState } from "@agentic-office/contracts";
 import type { DocOp, PartName } from "@agentic-office/types";
 import { describe, expect, test } from "vitest";
-import { checkDraft, storyPrints } from "../checks/index.ts";
-import { verifyEffect } from "../guard/index.ts";
+import { checkDraft } from "../checks/index.ts";
 import { DEFAULT_LIMITS, mainDocumentPart } from "../opc/index.ts";
 import { revisionsOf } from "../revisions/registry/index.ts";
 import { rejectRevisions } from "../revisions/write/index.ts";
 import { p, r } from "../wml/docx.fixture.ts";
-import { anchorOf, applied, open, reopen, STAMP, texts } from "./ops.fixture.ts";
+import { anchorOf, applied, open, prints, reopen, STAMP, texts, undeclared } from "./ops.fixture.ts";
 
 const ctx = (state: DocState): CheckContext => ({
   mode: "tracked",
@@ -20,8 +19,6 @@ const ctx = (state: DocState): CheckContext => ({
   comments: [],
 });
 const keys = (s: DocState) => revisionsOf(s.doc).entries.map((e) => e.key);
-const prints = (s: DocState) =>
-  storyPrints(s).map((x) => x.prints.map((y) => `${y.what}:${y.text}`));
 const block = (s: DocState, words: string) => texts(s).find((b) => b.text.startsWith(words));
 
 /**
@@ -32,7 +29,7 @@ function tracked(b: DocState, ops: readonly DocOp[]): DocState {
   expect(revisionsOf(applied(b, ops, "direct").next.doc).entries).toEqual([]);
   const out = applied(b, ops);
   const next = reopen(out.next);
-  expect(verifyEffect(b, next, out.effect)).toEqual([]);
+  expect(undeclared(b, next, out.effect)).toEqual([]);
   const failing = checkDraft(b, next, [], { ...ctx(next), parts: out.effect.parts }).flatMap((x) =>
     x.state === "fail" ? x.statements.map((s) => s.kind) : [],
   );

@@ -4,13 +4,12 @@
 import type { CheckContext, DocState } from "@agentic-office/contracts";
 import type { AnchorId, DocOp } from "@agentic-office/types";
 import { describe, expect, test } from "vitest";
-import { checkDraft, storyPrints } from "../checks/index.ts";
+import { checkDraft } from "../checks/index.ts";
 import { DEFAULT_LIMITS, mainDocumentPart } from "../opc/index.ts";
 import { revisionsOf } from "../revisions/registry/index.ts";
 import { acceptRevisions, maxPackageId, rejectRevisions } from "../revisions/write/index.ts";
 import { p, r } from "../wml/docx.fixture.ts";
-import { anchorOf, applied, mainXml, open, reopen, STAMP, texts } from "./ops.fixture.ts";
-import { verifyEffect } from "../guard/index.ts";
+import { anchorOf, applied, mainXml, open, prints, reopen, STAMP, texts, undeclared } from "./ops.fixture.ts";
 
 const STYLES =
   '<w:latentStyles><w:lsdException w:name="TOC Heading"/></w:latentStyles>' +
@@ -55,10 +54,6 @@ const failing = (b: DocState, d: DocState): string[] =>
     .flatMap((x) => x.statements.map((s) => s.kind));
 const block = (s: DocState, a: AnchorId) => texts(s).find((b) => b.anchor === a);
 
-/** Each story's canonical prints, without the token indexes a split run moves. */
-const prints = (s: DocState) =>
-  storyPrints(s).map((x) => x.prints.map((y) => `${y.what}:${y.text}`));
-
 /**
  * Applies ops in tracked mode and proves the write's rules: the guard and the checks silent, and rejecting the turn's
  * revisions gives the base's paragraphs, runs and properties (honesty's canonical prints, which join runs a write
@@ -67,7 +62,7 @@ const prints = (s: DocState) =>
 function tracked(b: DocState, ops: readonly DocOp[]): DocState {
   const out = applied(b, ops);
   const next = reopen(out.next);
-  expect(verifyEffect(b, next, out.effect)).toEqual([]);
+  expect(undeclared(b, next, out.effect)).toEqual([]);
   expect(failing(b, next)).toEqual([]);
   const rejected = rejectRevisions(next, keys(next));
   expect(prints(rejected)).toEqual(prints(b));

@@ -5,10 +5,9 @@
 import type { DocState } from "@agentic-office/contracts";
 import type { AnchorId, DocOp } from "@agentic-office/types";
 import { describe, expect, test } from "vitest";
-import { verifyEffect } from "../guard/index.ts";
 import { revisionsOf } from "../revisions/registry/index.ts";
 import { rejectRevisions } from "../revisions/write/index.ts";
-import { open, texts } from "./ops.fixture.ts";
+import { open, texts, undeclared } from "./ops.fixture.ts";
 import { failures, write } from "./tables.fixture.ts";
 
 const onlyEmpty = (): DocState => open({ body: "<w:p/>" });
@@ -37,7 +36,7 @@ const words = (s: DocState): string[] => texts(s).map((b) => b.text);
 
 function written(base: DocState, ops: readonly DocOp[], mode: "tracked" | "direct"): DocState {
   const out = write(base, ops, mode);
-  expect(verifyEffect(base, out.next, out.effect)).toEqual([]);
+  expect(undeclared(base, out.next, out.effect)).toEqual([]);
   expect(failures(base, out, mode)).toEqual([]);
   const keys = revisionsOf(out.next.doc).entries.map((e) => e.key);
   expect(words(rejectRevisions(out.next, keys))).toEqual(

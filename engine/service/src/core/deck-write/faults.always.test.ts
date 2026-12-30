@@ -1,7 +1,7 @@
 // What once harmed somebody's deck when several new pieces were written in one call: the whole call was refused.
 import type { DraftRev, Emu, OpId, ProposalId } from "@agentic-office/types";
 import { expect, test } from "vitest";
-import { bindDeckAnchors, mintInitialDeckAnchors } from "../anchors/index.ts";
+import { bindDeckAnchors, deckAnchors } from "../anchors/index.ts";
 import { packMetrics } from "../fit/index.ts";
 import { DEFAULT_LIMITS, openPackage } from "../opc/index.ts";
 import type { DeckState } from "../pieces/state.ts";
@@ -17,8 +17,7 @@ function opened(bytes: Uint8Array): DeckState {
   const file = openPackage(bytes, DEFAULT_LIMITS, ["presentation"]);
   const read = file.ok ? readDeck(file.doc) : null;
   if (!file.ok || read?.ok !== true) throw new Error("the deck was not read");
-  let n = 0;
-  return { doc: file.doc, deck: read.model, anchors: mintInitialDeckAnchors(read.model, { bytes: (count) => Uint8Array.from({ length: count }, () => (n = (n * 73 + 41) % 256)) }) };
+  return { doc: file.doc, deck: read.model, anchors: deckAnchors(read.model) };
 }
 
 test("three charts of one call, each in a box of its own over the slide's empty place, are all written, and the place goes once", () => {
