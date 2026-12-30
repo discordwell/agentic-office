@@ -1,230 +1,177 @@
-// ao bring on three reviewers' copies of one document: each copy holds a deletion, an insertion, a rewrite and a
-// comment, in places no other copy touches. Each change comes into the file under its reviewer's name and date with
-// the extent the copy gives it (a whole-sentence rewrite one deletion and one insertion), each comment on the words
-// it quotes in its copy. The folder then lists them as any author's pending changes: rejecting them all gives the file
-// as it was, accepting them all every reviewer's words, and ao undo takes the bring back.
+// ao bring: what others did to copies of a Word file comes into it, each change and comment under its own author and
+// date, and where two of them meet both are there or told. What was set aside in a comment can be made the change it says.
 import { readFileSync } from "node:fs";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, expect, test } from "vitest";
+import { decided, texts } from "../../calls/src/testing/calls.ts";
+import { each } from "../../calls/src/testing/each.ts";
+import { commented, edited, noteMark, para, partOf, run, table, tracked, word, type Made } from "../../calls/src/testing/word.ts";
+import { bare } from "../../calls/src/testing/word-folder.ts";
 import { runAo } from "./cli.ts";
-import { bodyLines, editBody, removeCopies } from "./testing/files.ts";
-import { mainXml, withComments, wordFile } from "./testing/word.ts";
+import { bodyLines, editBody, removeCopies, written } from "./testing/files.ts";
 
 afterEach(removeCopies);
 
-const r = (t: string): string => `<w:r><w:t xml:space="preserve">${t}</w:t></w:r>`;
-const p = (...runs: string[]): string => `<w:p>${runs.join("")}</w:p>`;
-const del = (id: number, who: string, t: string): string =>
-  `<w:del w:id="${id}" ${who}><w:r><w:delText xml:space="preserve">${t}</w:delText></w:r></w:del>`;
-const ins = (id: number, who: string, t: string): string =>
-  `<w:ins w:id="${id}" ${who}><w:r><w:t xml:space="preserve">${t}</w:t></w:r></w:ins>`;
-const noted = (id: number, t: string): string =>
-  `<w:commentRangeStart w:id="${id}"/>${r(t)}<w:commentRangeEnd w:id="${id}"/><w:r><w:commentReference w:id="${id}"/></w:r>`;
-const note = (id: number, who: string, t: string, para: string): string =>
-  `<w:comment w:id="${id}" ${who}><w:p w14:paraId="${para}"><w:r><w:t>${t}</w:t></w:r></w:p></w:comment>`;
-
-const ISOLDE = 'w:author="Isolde Varnham" w:date="2026-12-01T09:00:00Z"';
-const TOBIN = 'w:author="Tobin Oakhurst" w:date="2026-12-02T10:30:00Z"';
-const COSIMA = 'w:author="Cosima Treloar" w:date="2026-12-03T14:15:00Z"';
-
-const LINES = [
-  "The Kittiwake Rowing Club meets on the first Monday of each month.",
-  "Members pay the fee of forty pounds a year.",
-  "The boathouse opens at seven and closes at dusk.",
-  "Guests may row once a season with a member beside them.",
-  "Every crew signs the river log before it launches.",
-  "Oars are kept in the rack by the north wall.",
-  "The committee answers to the members at the spring meeting.",
-  "Lost property goes to the office by the slipway door.",
-  "Juniors row only with a coach on the bank.",
-];
-const BASE = LINES.map((t) => p(r(t))).join("");
-const REWRITE = "Rowers may launch from seven until half an hour before dusk.";
-
-/** Isolde: a deletion (P1), an insertion (P2), a whole-sentence rewrite (P3), a comment (P7). */
-const isolde = (): string => {
-  const f = wordFile(
-    "Rules (Isolde).docx",
-    [
-      p(
-        r("The Kittiwake Rowing Club meets on the first Monday"),
-        del(11, ISOLDE, " of each month"),
-        r("."),
-      ),
-      p(r("Members pay the "), ins(12, ISOLDE, "annual "), r("fee of forty pounds a year.")),
-      p(del(13, ISOLDE, LINES[2] ?? ""), ins(14, ISOLDE, REWRITE)),
-      p(r(LINES[3] ?? "")),
-      p(r(LINES[4] ?? "")),
-      p(r(LINES[5] ?? "")),
-      p(r("The committee answers to the members at the "), noted(5, "spring meeting"), r(".")),
-      p(r(LINES[7] ?? "")),
-      p(r(LINES[8] ?? "")),
-    ].join(""),
-  );
-  withComments(f, note(5, ISOLDE, "Should this be the autumn meeting?", "1A2B3C01"));
-  return f;
-};
-
-/** Tobin: a deletion (P4), an insertion (P5), a rewrite of two words (P6), a comment (P8). */
-const tobin = (): string => {
-  const f = wordFile(
-    "Rules (Tobin).docx",
-    [
-      p(r(LINES[0] ?? "")),
-      p(r(LINES[1] ?? "")),
-      p(r(LINES[2] ?? "")),
-      p(r("Guests may row "), del(21, TOBIN, "once a season "), r("with a member beside them.")),
-      p(
-        r("Every crew signs the river log before it launches"),
-        ins(22, TOBIN, " and after it lands"),
-        r("."),
-      ),
-      p(
-        r("Oars are kept in the rack by the "),
-        del(23, TOBIN, "north wall"),
-        ins(24, TOBIN, "boathouse door"),
-        r("."),
-      ),
-      p(r(LINES[6] ?? "")),
-      p(r("Lost property goes to the office by the "), noted(7, "slipway door"), r(".")),
-      p(r(LINES[8] ?? "")),
-    ].join(""),
-  );
-  withComments(f, note(7, TOBIN, "Which door is this?", "1A2B3C02"));
-  return f;
-};
-
-/** Cosima: a deletion (P9), an insertion (P1, beside Isolde's deletion), a rewrite (P7, beside Isolde's comment), a comment (P9). */
-const cosima = (): string => {
-  const f = wordFile(
-    "Rules (Cosima).docx",
-    [
-      p(
-        r("The Kittiwake Rowing Club "),
-        ins(31, COSIMA, "always "),
-        r("meets on the first Monday of each month."),
-      ),
-      p(r(LINES[1] ?? "")),
-      p(r(LINES[2] ?? "")),
-      p(r(LINES[3] ?? "")),
-      p(r(LINES[4] ?? "")),
-      p(r(LINES[5] ?? "")),
-      p(
-        r("The committee answers to "),
-        del(32, COSIMA, "the members"),
-        ins(33, COSIMA, "every member"),
-        r(" at the spring meeting."),
-      ),
-      p(r(LINES[7] ?? "")),
-      p(r("Juniors row only with a "), noted(9, "coach"), del(34, COSIMA, " on the bank"), r(".")),
-    ].join(""),
-  );
-  withComments(f, note(9, COSIMA, "Name the coaches here.", "1A2B3C03"));
-  return f;
-};
-
-/** The w:ins and w:del elements of one author, each as kind and words. */
-function marked(xml: string, who: string): string[] {
-  const out: string[] = [];
-  for (const m of xml.matchAll(/<w:(ins|del) w:id="\d+" ([^>]*)>([\s\S]*?)<\/w:\1>/gu))
-    if (m[2] === who)
-      out.push(
-        `${m[1]} ${[...(m[3] ?? "").matchAll(/<w:(?:t|delText)[^>]*>([^<]*)</gu)].map((t) => t[1]).join("")}`,
-      );
-  return out;
+const LINES = {
+  fee: "Members pay a fee of forty pounds a year.",
+  oars: "Oars are kept in the rack by the north wall.",
+  guests: "Guests may row once a season.",
+  opens: "The boathouse opens at seven and closes at dusk.",
+} as const;
+type Line = keyof typeof LINES;
+/** The rules, or a copy of them in which somebody made some lines something else, or none. */
+function rules(at: Partial<Record<Line, string>> = {}, who = "Isolde Varnham", made: Made = {}): Uint8Array {
+  const as = (xml: string): string => xml.replaceAll("Tove Berg", who).replaceAll("2027-03-02", who.startsWith("Isolde") ? "2027-03-01" : "2027-03-02");
+  const file = edited(word((Object.keys(LINES) as Line[]).map((k) => at[k] ?? para(run(LINES[k]))).join(""), made), "/word/document.xml", as);
+  return made.comments === undefined ? file : edited(file, "/word/comments.xml", as);
 }
+/** A line with words struck, or put in, or both in their place, waiting. */
+function waiting(line: Line, was: string, now: string, id = 1): string {
+  const [before = "", after = ""] = LINES[line].split(was);
+  return para(run(before) + tracked("del", id, was) + (now === "" ? "" : tracked("ins", id + 1, now)) + run(after));
+}
+const putIn = (line: Line, behind: string, now: string, id = 1): string => {
+  const at = LINES[line].indexOf(behind) + behind.length;
+  return para(run(LINES[line].slice(0, at)) + tracked("ins", id, now) + run(LINES[line].slice(at)));
+};
 
-/** The body's own lines, without ↳ lines and without their anchors, which a new layout mints anew. */
-const words = (lines: readonly string[]): string[] =>
-  lines
-    .filter((l) => l.trim() !== "" && !/^\s*↳ /u.test(l))
-    .map((l) => l.replace(/^\{[^}]*\}\s*/u, ""));
+interface Brought {
+  readonly path: string;
+  readonly exit: number;
+  readonly said: string;
+}
+async function bring(mine: Uint8Array, copies: Readonly<Record<string, Uint8Array>>, ...more: string[]): Promise<Brought> {
+  const path = written("Rules.docx", mine);
+  const r = await runAo(["bring", path, ...Object.entries(copies).map(([name, bytes]) => written(`${name}.docx`, bytes)), ...more], {});
+  return { path, exit: r.exit, said: r.text };
+}
+const bytesOf = (path: string): Uint8Array => new Uint8Array(readFileSync(path));
+/** The changes that wait in a file, whose they are and since when. */
+const waits = (file: Uint8Array): string[] =>
+  [...partOf(file).matchAll(/<w:(ins|del|moveFrom|moveTo) [^>]*w:author="([^"]*)" w:date="([^T]*)[^>]*[^/]>(.*?)<\/w:\1>/gsu)].map(([, kind, who, day, xml = ""]) => `${kind} ${who} ${day}: ${xml.replace(/<[^>]*>/gu, "")}`);
+const said = (path: string): string[] => bodyLines(path).filter((l) => l.includes("↳ comment")).map((l) => bare(l.trim()));
+const [ISOLDE, TOBIN] = ["Isolde Varnham 2027-03-01", "Tobin Oakhurst 2027-03-02"];
+const SIXTY = rules({ fee: waiting("fee", "forty", "sixty") }, "Tobin Oakhurst");
 
-describe("ao bring, three reviewers' copies", () => {
-  it("brings each change under its reviewer's name and date, with the extent the copy gives it", async () => {
-    const file = wordFile("Rules.docx", BASE);
-    const brought = await runAo(["bring", file, isolde(), tobin(), cosima()], {});
-    expect(brought.exit, brought.text).toBe(0);
-    expect(brought.text).toContain("- Rules (Isolde).docx: Isolde Varnham 4 changes, 1 comment");
-    expect(brought.text).toContain("- Rules (Tobin).docx: Tobin Oakhurst 4 changes, 1 comment");
-    expect(brought.text).toContain("- Rules (Cosima).docx: Cosima Treloar 4 changes, 1 comment");
-    expect(brought.text).not.toContain("Not brought as it stood");
-    expect(brought.text).toContain("Rules.docx now holds 12 pending changes");
-    const xml = mainXml(file);
-    expect(marked(xml, ISOLDE)).toEqual([
-      "del  of each month",
-      "ins annual ",
-      `del ${LINES[2]}`,
-      `ins ${REWRITE}`,
-    ]);
-    expect(marked(xml, TOBIN)).toEqual([
-      "del once a season ",
-      "ins  and after it lands",
-      "del north wall",
-      "ins boathouse door",
-    ]);
-    expect(marked(xml, COSIMA)).toEqual([
-      "ins always ",
-      "del the members",
-      "ins every member",
-      "del  on the bank",
-    ]);
-    const notes = mainXml(file, "/word/comments.xml");
-    expect(notes).toContain(`${ISOLDE}`);
-    expect(notes).toContain("Which door is this?");
-    const lines = bodyLines(file);
-    expect(lines).toEqual(
-      expect.arrayContaining([
-        expect.stringMatching(
-          /↳ comment #\d by Isolde Varnham on "spring meeting": Should this be the autumn meeting\?$/u,
-        ),
-        expect.stringMatching(
-          /↳ comment #\d by Tobin Oakhurst on "slipway door": Which door is this\?$/u,
-        ),
-        expect.stringMatching(
-          /↳ comment #\d by Cosima Treloar on "coach": Name the coaches here\.$/u,
-        ),
-      ]),
-    );
-    for (const who of ["Isolde Varnham", "Tobin Oakhurst", "Cosima Treloar"])
-      expect(lines.filter((l) => l.includes(`↳ pending`) && l.includes(`by ${who},`))).toHaveLength(
-        4,
-      );
+test("each change and comment of a copy comes in under its author and day; refused it is the file as it was, accepted everybody's words", async () => {
+  const mine = rules();
+  const isolde = rules({ fee: waiting("fee", "forty", "fifty"), guests: "" , oars: para(commented(1, run(LINES.oars))) }, "Isolde Varnham", { comments: { 1: "Which rack?" } });
+  const row = para(tracked("ins", 5, "Dogs stay ashore.")).replace("<w:p>", '<w:p><w:pPr><w:rPr><w:ins w:id="6" w:author="Tove Berg" w:date="2027-03-02T09:00:00Z"/></w:rPr></w:pPr>');
+  const tobin = rules({ oars: para(run(LINES.oars)) + row, opens: waiting("opens", "at dusk", "at nine") }, "Tobin Oakhurst");
+  const b = await bring(mine, { Isolde: isolde, Tobin: tobin });
+  expect([b.exit, waits(bytesOf(b.path))]).toEqual([0, [`del ${ISOLDE}: forty`, `ins ${ISOLDE}: fifty`, `ins ${TOBIN}: Dogs stay ashore.`, `del ${TOBIN}: at dusk`, `ins ${TOBIN}: at nine`]]);
+  expect(said(b.path)).toEqual([`↳ comment #1 by Isolde Varnham on "${LINES.oars}": Which rack?`]);
+  // A line that a copy lacks, with no change that says so, stays and is named.
+  expect(b.said).toContain(LINES.guests);
+  expect(await texts(await decided(bytesOf(b.path), "reject"))).toEqual(Object.values(LINES));
+  expect(await texts(await decided(bytesOf(b.path), "accept"))).toEqual([LINES.fee.replace("forty", "fifty"), LINES.oars, "Dogs stay ashore.", LINES.guests, LINES.opens.replace("at dusk", "at nine")]);
+  expect(await runAo(["undo", b.path], {})).toMatchObject({ exit: 0 });
+  expect(bytesOf(b.path)).toEqual(mine);
+});
+
+test("where two copies meet both sides are there or told: the same change once, others beside each other, or one in a comment that says it", async () => {
+  const meet: readonly (readonly [says: string, line: Line, theirs: readonly [string, string], waits: readonly string[], told: readonly [comment: string | null, words: string]])[] = [
+    ["the same change", "oars", [waiting("oars", " by the north wall", ""), waiting("oars", " by the north wall", "")], [`del ${ISOLDE}:  by the north wall`], [null, "made the same change as Isolde Varnham"]],
+    ["other words for the same", "fee", [waiting("fee", "forty", "fifty"), waiting("fee", "forty", "sixty")], [`del ${ISOLDE}: forty`, `ins ${ISOLDE}: fifty`, `ins ${TOBIN}: sixty`], [null, "both insertions are pending side by side"]],
+    ["deletions that overlap", "oars", [waiting("oars", "in the rack ", ""), waiting("oars", "rack by the north ", "")], [`del ${ISOLDE}: in the rack `], ['Tobin Oakhurst suggested: delete "rack by the north "', "Clash in"]],
+    ["a deletion and another's words for them", "oars", [waiting("oars", "rack by the north ", ""), waiting("oars", "north", "south")], [`del ${ISOLDE}: rack by the north `], ['Tobin Oakhurst suggested: replace "north" with "south"', "Clash in"]],
+    ["two insertions at one place", "guests", [putIn("guests", "Guests", " of members"), putIn("guests", "Guests", " over ten")], [`ins ${ISOLDE}:  of members`, `ins ${TOBIN}:  over ten`], [null, ""]],
+  ];
+  await each(meet, async (_, line, [first, second], waitsNow, [comment, told]) => {
+    const b = await bring(rules(), { Isolde: rules({ [line]: first }), Tobin: rules({ [line]: second }, "Tobin Oakhurst") });
+    expect([b.exit, waits(bytesOf(b.path))]).toEqual([0, waitsNow]);
+    expect(said(b.path)).toEqual(comment === null ? [] : [expect.stringContaining(comment)]);
+    expect(b.said).toContain(told);
+    expect(await texts(await decided(bytesOf(b.path), "reject"))).toEqual(Object.values(LINES));
   });
+});
 
-  it("rejecting all it brought gives the file back, and accepting all gives every reviewer's words", async () => {
-    const file = wordFile("Rules.docx", BASE);
-    await runAo(["open", file], {});
-    const before = words(bodyLines(file));
-    const brought = await runAo(["bring", file, isolde(), tobin(), cosima()], {});
-    expect(brought.exit, brought.text).toBe(0);
-    editBody(file, (ls) => ls.map((l) => l.replace(/^(\s*)↳ pending /u, "$1↳ reject ")));
-    expect((await runAo(["save", file], {})).exit).toBe(0);
-    expect(words(bodyLines(file))).toEqual(before);
-    expect(mainXml(file)).not.toMatch(/<w:(ins|del) /u);
-    await runAo(["undo", file], {});
-    editBody(file, (ls) => ls.map((l) => l.replace(/^(\s*)↳ pending /u, "$1↳ accept ")));
-    expect((await runAo(["save", file], {})).exit).toBe(0);
-    const after = words(bodyLines(file)).join("\n");
-    for (const now of [
-      "The Kittiwake Rowing Club always meets on the first Monday.",
-      "Members pay the annual fee of forty pounds a year.",
-      REWRITE,
-      "Guests may row with a member beside them.",
-      "Every crew signs the river log before it launches and after it lands.",
-      "Oars are kept in the rack by the boathouse door.",
-      "The committee answers to every member at the spring meeting.",
-      "Juniors row only with a coach.",
-    ])
-      expect(after).toContain(now);
-  });
+test("what was done without tracking, to a change that waits in the file already or in a page's head is not brought and is named", async () => {
+  const mine = rules({ opens: putIn("opens", "seven", " sharp") }, "Perrin Ashgrove");
+  const copy = rules({ fee: para(run(LINES.fee.replace("forty", "eighty"))), opens: para(run("The boathouse opens at seven") + tracked("del", 4, " and closes at dusk") + run(".")), guests: para(run(LINES.guests) + noteMark(1)) }, "Isolde Varnham", { footnotes: { 1: "With a member." }, header: para(tracked("ins", 9, "Draft")) });
+  const b = await bring(mine, { Isolde: copy });
+  expect(b.exit).toBe(0);
+  expect(b.said).toContain(`changed "${LINES.fee}" without tracking, to "${LINES.fee.replace("forty", "eighty")}": left as the file has it`);
+  expect(partOf(bytesOf(b.path))).not.toContain("eighty");
+  expect(waits(bytesOf(b.path))).toContain("ins Perrin Ashgrove 2027-03-02:  sharp");
+  expect(b.said).toMatch(/header/u);
+});
 
-  it("ao undo takes the bring back", async () => {
-    const file = wordFile("Rules.docx", BASE);
-    const was = readFileSync(file);
-    const brought = await runAo(["bring", file, isolde(), tobin(), cosima()], {});
-    expect(brought.exit, brought.text).toBe(0);
-    const undone = await runAo(["undo", file], {});
-    expect(undone.exit).toBe(0);
-    expect(Buffer.compare(readFileSync(file), was)).toBe(0);
-  });
+test("a row that a copy put in or struck comes as a row, and a paragraph that it moved as one move", async () => {
+  const mark = (kind: string, id: number): string => `<w:${kind} w:id="${id}" w:author="Tove Berg" w:date="2027-03-02T09:00:00Z"/>`;
+  const rows = table([["Boat", "Berth"], ["Tern", "4"], ["Wren", "7"]]);
+  const [head = "", tern = "", wren = ""] = rows.match(/<w:tr>.*?<\/w:tr>/gsu) ?? [];
+  const changed = rows.replace(tern, tern.replace("<w:tr>", `<w:tr><w:trPr>${mark("del", 1)}</w:trPr>`).replaceAll(/<w:r>(<w:t.*?)<\/w:r>/gu, (_, t: string) => `<w:del w:id="2" w:author="Tove Berg" w:date="2027-03-02T09:00:00Z"><w:r>${t.replaceAll("w:t", "w:delText")}</w:r></w:del>`))
+    .replace(wren, wren + head.replace("<w:tr>", `<w:tr><w:trPr>${mark("ins", 3)}</w:trPr>`).replace(run("Boat"), tracked("ins", 4, "Gull")).replace(run("Berth"), tracked("ins", 5, "9")));
+  const b = await bring(rules({ guests: rows }), { Tobin: rules({ guests: changed }, "Tobin Oakhurst") });
+  expect([b.exit, b.said.includes("Not brought as it stood")]).toEqual([0, false]);
+  expect((await texts(await decided(bytesOf(b.path), "accept"))).filter((t) => t.startsWith("|"))).toEqual(["| Boat | Berth |", "| Wren | 7 |", "| Gull | 9 |"]);
+  const half = (side: "From" | "To", id: number): string => {
+    const at = `w:author="Tove Berg" w:date="2027-03-02T09:00:00Z"`;
+    return `<w:p><w:pPr><w:rPr><w:move${side} w:id="${id}" ${at}/></w:rPr></w:pPr><w:move${side}RangeStart w:id="${id + 1}" w:name="move1" ${at}/><w:move${side} w:id="${id + 2}" ${at}>${run(LINES.guests)}</w:move${side}><w:move${side}RangeEnd w:id="${id + 1}"/></w:p>`;
+  };
+  const moved = rules({ fee: half("To", 20) + para(run(LINES.fee)), guests: half("From", 10) }, "Tobin Oakhurst");
+  const m = await bring(rules(), { Tobin: moved });
+  expect(waits(bytesOf(m.path))).toEqual([`moveTo ${TOBIN}: ${LINES.guests}`, `moveFrom ${TOBIN}: ${LINES.guests}`]);
+  expect(await texts(await decided(bytesOf(m.path), "accept"))).toEqual([LINES.guests, LINES.fee, LINES.oars, LINES.opens]);
+  expect(await texts(await decided(bytesOf(m.path), "reject"))).toEqual(Object.values(LINES));
+});
+
+test("a comment comes once with its words, also on words that another copy strikes and in a file that is brought again", async () => {
+  const asked = rules({ oars: para(run("Oars are kept in the rack ") + commented(1, run("by the north wall")) + run(".")) }, "Tobin Oakhurst", { comments: { 1: "Is it dry there?" } });
+  const b = await bring(rules(), { Isolde: rules({ oars: waiting("oars", " by the north wall", "") }), Tobin: asked });
+  expect(said(b.path)).toEqual([expect.stringMatching(/by Tobin Oakhurst on "by the north wall".*: Is it dry there\?$/u)]);
+  const again = await runAo(["bring", b.path, written("Tobin.docx", asked)], {});
+  expect([again.exit, said(b.path).length]).toEqual([0, 1]);
+});
+
+test("words given bring the changes that have them and nothing else, and words of none are said", async () => {
+  const copy = rules({ fee: waiting("fee", "forty", "fifty"), opens: waiting("opens", "dusk", "nine", 3) });
+  const b = await bring(rules(), { Isolde: copy }, "--only", "nine");
+  expect(waits(bytesOf(b.path))).toEqual([`del ${ISOLDE}: dusk`, `ins ${ISOLDE}: nine`]);
+  const none = await bring(rules(), { Isolde: copy }, "--only", "canoe");
+  expect([none.said.includes('"canoe"'), bytesOf(none.path)]).toEqual([true, rules()]);
+});
+
+test("a change set aside in a comment becomes that person's change, or is made at once, and one that waits becomes a comment", async () => {
+  const clash = async (): Promise<string> => (await bring(rules(), { Isolde: rules({ oars: waiting("oars", "in the rack ", "") }), Tobin: rules({ oars: waiting("oars", "rack by the north ", "") }, "Tobin Oakhurst") })).path;
+  const turned = async (path: string, of: string, from: string, to: string): Promise<string> => {
+    editBody(path, (all) => all.map((l) => (l.includes("↳") && l.includes(of) ? l.replace(`↳ ${from}`, `↳ ${to}`) : l)));
+    const s = await runAo(["save", path], {});
+    expect(s.exit, s.text).toBe(0);
+    return s.text;
+  };
+  const theirs = await clash();
+  await turned(theirs, "Tobin Oakhurst suggested", "comment", "pending");
+  // The other side of the same words is refused with it.
+  expect([waits(bytesOf(theirs)), said(theirs)]).toEqual([[`del ${TOBIN}: rack by the north `], []]);
+  const made = await clash();
+  await turned(made, "Tobin Oakhurst suggested", "comment", "accept");
+  expect([waits(bytesOf(made)), (await texts(bytesOf(made)))[1]]).toEqual([[], "Oars are kept in the wall."]);
+  const neither = await clash();
+  await turned(neither, "deletion by Isolde Varnham", "pending", "comment");
+  expect([waits(bytesOf(neither)), said(neither).length, (await texts(bytesOf(neither)))[1]]).toEqual([[], 2, LINES.oars]);
+});
+
+test("a turned line is made in a save of its own, and what a person wrote that reads like a change is no such comment", async () => {
+  const b = await bring(rules(), { Tobin: SIXTY });
+  editBody(b.path, (all) => all.map((l) => (l.includes("↳ pending") ? l.replace("↳ pending", "↳ comment") : l.replace("once a season", "twice a season"))));
+  const first = await runAo(["save", b.path], {});
+  expect([first.exit, (await texts(bytesOf(b.path)))[2], waits(bytesOf(b.path)).length]).toEqual([1, "Guests may row twice a season.", 2]);
+  expect(await runAo(["save", b.path], {})).toMatchObject({ exit: 0 });
+  expect([waits(bytesOf(b.path)), said(b.path)]).toEqual([[], [expect.stringContaining('Tobin Oakhurst suggested: replace "forty" with "sixty"')]]);
+  const own = written("Own.docx", rules({ fee: para(commented(1, run(LINES.fee))) }, "Tobin Oakhurst", { comments: { 1: 'Isolde Varnham suggested: replace "forty" with "ten"' } }));
+  await runAo(["open", own], {});
+  editBody(own, (all) => all.map((l) => l.replace("↳ comment", "↳ pending")));
+  const no = await runAo(["save", own], {});
+  expect([no.exit, bytesOf(own)]).toEqual([1, rules({ fee: para(commented(1, run(LINES.fee))) }, "Tobin Oakhurst", { comments: { 1: 'Isolde Varnham suggested: replace "forty" with "ten"' } })]);
+});
+
+test("nothing is brought over edits that no save took, from a file of another kind, or onto itself", async () => {
+  const path = written("Rules.docx", rules());
+  const copy = written("Tobin.docx", SIXTY);
+  await runAo(["open", path], {});
+  editBody(path, (all) => all.map((l) => l.replace("forty", "ten")));
+  const r = await runAo(["bring", path, copy], {});
+  expect([r.exit, r.text.startsWith("Not brought"), bytesOf(path)]).toEqual([1, true, rules()]);
+  for (const other of [path, written("List.xlsx", SIXTY), "gone.docx"]) expect((await runAo(["bring", path, other], {})).exit).toBe(2);
 });

@@ -1,103 +1,126 @@
-// Where an agent's scripts and scratch files go, said so it cannot be read two ways: every open names the folder by
-// its full path, outside the person's folder, and asks for a request's edits and its save in one message; a save
-// that finds a work/ folder inside the document's folder names where it belongs, keeps it, and is not failed by it.
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+// The folder that an open names for scripts and scratch files: one for each file, outside the folder of the person's
+// files. A close takes it away with what it knows as scratch, and leaves, moves out or names all else, so that nothing
+// a person might want goes with it.
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import { runAo } from "./cli.ts";
-import { copied, editBody, removeCopies, written } from "./testing/files.ts";
-import { pdfBytes, stream } from "./testing/pdf-bytes.ts";
+import { removeCopies } from "./testing/files.ts";
+import { ao, folderOf, KINDS, LET, onEachKind, put, typed } from "./testing/kinds.ts";
 import { removeScratch, scratchNamed } from "./testing/scratch.ts";
-import { TASKS } from "./testing/tasks.ts";
-import { wordFile } from "./testing/word.ts";
+import { drawing } from "./testing/toc.ts";
 
 afterEach(() => {
+  vi.unstubAllEnvs();
   removeScratch();
   removeCopies();
 });
 
-const NO_RENDERER = { PATH: "" };
+/** The file opened: the folder its open names for scratch files. */
+const placeOf = async (path: string): Promise<string> => scratchNamed((await ao("open", path)).text);
+const lay = (dir: string, files: Readonly<Record<string, string>>): void => {
+  for (const [name, text] of Object.entries(files)) {
+    mkdirSync(dirname(join(dir, name)), { recursive: true });
+    writeFileSync(join(dir, name), text);
+  }
+};
+const closed = async (path: string, ...flags: string[]): Promise<string> => {
+  const { exit, text } = await ao("close", path, ...flags);
+  expect(exit, text).toBe(0);
+  return text;
+};
 
-/** A form of one text field, "Full name", as a form tool writes one. */
-const nameForm = (): Uint8Array =>
-  pdfBytes([
-    "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [6 0 R] /DA (/Helv 0 Tf 0 g) /DR << /Font << /Helv 5 0 R >> >> >> >>",
-    "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
-    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> /Annots [6 0 R] >>",
-    stream("", "BT /F1 10 Tf 40 704 Td (Full name) Tj ET"),
-    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
-    "<< /FT /Tx /T (name) /TU (Full name) /DA (/Helv 10 Tf 0 g) /Subtype /Widget /P 3 0 R /F 4 /Rect [200 700 400 718] >>",
-  ]);
+test("the folder is empty, this user's alone, outside the file's folder, the same at each open and another for each file", async () => {
+  const [path, other] = [put("a Word file"), put("a deck")];
+  const place = await placeOf(path);
+  expect([place.startsWith(dirname(path)), readdirSync(place), statSync(place).mode & 0o077]).toEqual([false, [], 0]);
+  expect(await placeOf(other)).not.toBe(place);
+  await closed(path);
+  expect(await placeOf(path)).toBe(place);
+  await closed(path);
+  // A link that stands there since leads to somebody's files.
+  symlinkSync(dirname(path), place);
+  const next = await placeOf(path);
+  expect([next === place, readdirSync(next)]).toEqual([false, []]);
+  // Where the folder for such folders takes none, it is work/ beside the file.
+  writeFileSync(join(dirname(path), "temp"), "");
+  vi.stubEnv("TMPDIR", join(dirname(path), "temp"));
+  await closed(path);
+  expect((await ao("open", path)).text).toContain(`${join(dirname(path), "work")}/`);
+});
 
-const at = (file: string, path: string): string => join(`${file}.ao`, path);
-function editFile(file: string, path: string, edit: (text: string) => string): void {
-  writeFileSync(at(file, path), edit(readFileSync(at(file, path), "utf8")));
-}
+test("a close takes away scripts, what they leave, drawings and copies of the file, and leaves and names once what it does not know", async () => {
+  const path = put("a Word file");
+  const place = await placeOf(path);
+  copyFileSync(path, join(place, "before.docx"));
+  lay(place, { "fix.py": "print(1)\n", "run/check": "#!/bin/sh\n", "run/__pycache__/fix.cpython-312.pyc": "x", "x/[Content_Types].xml": "<Types/>", "x/word/document.xml": "<w:document/>" });
+  expect((await runAo(["look", path, "--out", join(place, "pages")], drawing([["Slips"]]))).exit).toBe(0);
+  expect(await closed(path)).not.toContain(place);
+  expect(existsSync(place)).toBe(false);
+  await placeOf(path);
+  lay(place, { "fix.py": "print(1)\n", "rates.csv": "shade,3\n", "x/[Content_Types].xml": "<Types/>", "x/notes.txt": "Ask about the shade.\n" });
+  expect((await closed(path)).split("\n").filter((l) => l.includes(place))).toEqual([expect.stringMatching(/^Left: (?!.*fix\.py).*rates\.csv and x\//u)]);
+  expect([readFileSync(join(place, "rates.csv"), "utf8"), existsSync(join(place, "x/notes.txt")), existsSync(join(place, "fix.py"))]).toEqual(["shade,3\n", true, false]);
+  await placeOf(path);
+  expect(await closed(path)).not.toContain(place);
+});
 
-/** Each format's file, and one edit of its folder that a save writes. */
-const FORMATS: readonly {
-  readonly kind: string;
-  readonly make: () => string;
-  readonly edit: (file: string) => void;
-}[] = [
-  {
-    kind: "a Word file",
-    make: () => wordFile("Memo.docx", "<w:p><w:r><w:t>Alpha.</w:t></w:r></w:p>"),
-    edit: (file) => editBody(file, (ls) => ls.map((l) => l.replace(" Alpha.", " Alpha, again."))),
-  },
-  {
-    kind: "a workbook",
-    make: () => copied(join(TASKS, "q-budget-new-department/authored.xlsx"), "Budget.xlsx"),
-    edit: (file) => {
-      editFile(file, "book.md", (t) => `${t.trimEnd()}\nNotes\n`);
-      writeFileSync(at(file, "sheets/Notes.md"), "A1: Assumptions checked\n");
-    },
-  },
-  {
-    kind: "a deck",
-    make: () => copied(join(TASKS, "q-deck-add-from-data/authored.pptx"), "Deck.pptx"),
-    edit: () => undefined,
-  },
-  {
-    kind: "a PDF",
-    make: () => written("Form.pdf", nameForm()),
-    edit: (file) =>
-      editFile(file, "fields.md", (t) =>
-        t
-          .split("\n")
-          .map((l) =>
-            l.startsWith("{") && l.includes("Full name")
-              ? `${l.slice(0, l.lastIndexOf(":") + 1)} Ada Lovelace`
-              : l,
-          )
-          .join("\n"),
-      ),
-  },
-];
+test("the state of a folder written by another program names no folder to be taken away", async () => {
+  const path = put("a Word file");
+  await placeOf(path);
+  const mine = join(dirname(path), "mine");
+  lay(mine, { "plan.py": "print(3)\n" });
+  writeFileSync(join(folderOf(path), ".state/scratch.json"), JSON.stringify({ place: mine, there: [], beside: false }));
+  expect((await ao("close", path)).exit).not.toBe(0);
+  expect(existsSync(join(mine, "plan.py"))).toBe(true);
+});
 
-describe("where scripts and scratch files go", () => {
-  for (const f of FORMATS)
-    it(`the open of ${f.kind} names the scratch folder, outside the document's, by its full path, and one message for edits and save`, async () => {
-      const file = f.make();
-      const open = await runAo(["open", file], NO_RENDERER);
-      expect(open.exit).toBe(0);
-      const head = open.text.split("\n").slice(0, 3).join("\n");
-      expect(scratchNamed(head).startsWith(dirname(file))).toBe(false);
-      expect(head).toContain("in one message");
-    });
+test("of work/ inside its folder a save keeps all and says where it belongs, and a close moves out what is no script", () => onEachKind(async (kind) => {
+  const path = put(kind);
+  for (const how of [["close"], ["close", "--discard"], ["save", "--close"]] as const) {
+    const place = await placeOf(path);
+    lay(join(folderOf(path), "work"), { "check.py": "print()\n", "rates.csv": "shade,3\n" });
+    if (how[1] === "--close") {
+      typed(path, LET, "Dunmarrow Sailing 12");
+      const save = await ao("save", path);
+      expect([save.exit, save.text.includes(`${place}/`), existsSync(join(folderOf(path), "work/check.py"))]).toEqual([0, true, true]);
+    }
+    expect(await ao(how[0], path, ...how.slice(1))).toMatchObject({ exit: 0, text: expect.stringContaining(`rates.csv in ${place}/`) });
+    expect([existsSync(folderOf(path)), readdirSync(place), readFileSync(join(place, "rates.csv"), "utf8"), readdirSync(dirname(path))]).toEqual([false, ["rates.csv"], "shade,3\n", [KINDS[kind].name]]);
+    removeScratch();
+  }
+}));
 
-  for (const f of FORMATS)
-    it(`a save of ${f.kind} with work/ inside its folder keeps it and names where it goes`, async () => {
-      const file = f.make();
-      const open = await runAo(["open", file], NO_RENDERER);
-      expect(open.exit).toBe(0);
-      mkdirSync(at(file, "work"), { recursive: true });
-      writeFileSync(at(file, "work/check.py"), "print('scratch')\n");
-      f.edit(file);
-      const saved = await runAo(["save", file], NO_RENDERER);
-      expect({ exit: saved.exit, text: saved.text }).toMatchObject({ exit: 0 });
-      expect(saved.text).toContain(`${scratchNamed(open.text)}/`);
-      expect(saved.text).not.toContain("a save reads");
-      expect(existsSync(at(file, "work/check.py"))).toBe(true);
-    });
+test("a close that would put such a file over another stops and removes nothing", async () => {
+  const path = put("a Word file");
+  const place = await placeOf(path);
+  lay(place, { "rates.csv": "older\n" });
+  lay(join(folderOf(path), "work"), { "check.py": "print()\n", "rates.csv": "shade,3\n" });
+  expect(await ao("close", path)).toEqual({ exit: 1, text: expect.stringContaining(join(place, "rates.csv")) });
+  expect([readFileSync(join(place, "rates.csv"), "utf8"), ...["check.py", "rates.csv"].map((f) => existsSync(join(folderOf(path), "work", f)))]).toEqual(["older\n", true, true]);
+});
+
+test("work/ beside the file goes with the last close where it is empty or holds only pages that a look drew, and else is left and named", async () => {
+  const path = put("a Word file");
+  const [work, other] = [join(dirname(path), "work"), join(dirname(path), "Rates.docx")];
+  await ao("open", path);
+  await ao("new", other);
+  mkdirSync(join(work, "out"), { recursive: true });
+  await closed(path);
+  expect(existsSync(work)).toBe(true);
+  await closed(other);
+  expect(existsSync(work)).toBe(false);
+  await ao("open", path);
+  await runAo(["look", path, "--out", join(work, "after")], drawing([["Slips"], ["Rates"]]));
+  expect(await closed(path)).toContain(`Removed ${work}/ too: it held only 2 page images that ao look drew.`);
+  await ao("open", path);
+  await runAo(["look", path, "--out", work], drawing([["Slips"]]));
+  lay(work, { "page-01.png": "mine\n", "out/fix.py": "print()\n" });
+  const text = await closed(path);
+  expect(text).toContain(`Left: ${work}/ holds 2 files.`);
+  expect(text).toContain(`rm -r "${work}"`);
+  expect(readFileSync(join(work, "page-01.png"), "utf8")).toBe("mine\n");
+  // One that stood there before the open is nobody's to speak of.
+  await ao("open", path);
+  expect(await closed(path)).not.toContain(work);
 });

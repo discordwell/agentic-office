@@ -29,38 +29,21 @@ const BOAT = "The boat is tarred in April.";
 const eels = (): string => wordFile("Eels.docx", [EEL, NET, BOAT].map((t) => para(t)).join(""));
 const marked = (file: string): string[] => bodyLines(file).filter((l) => l.includes("⟨page"));
 
-it("a file closed as it was opened is opened again with the ends of its pages, and drawn no second time", () => {
+it("a file opened again as a close or a save left it has the ends of its pages with no second drawing, and one changed since is drawn anew", () => {
   const file = eels();
-  const { env, sent } = cannedSoffice([textPdf([[EEL, NET], [BOAT]])]);
+  const { env, sent } = cannedSoffice([textPdf([[EEL, NET], [BOAT]]), textPdf([[EEL], [`${NET} Twice.`, BOAT]]), textPdf([[EEL], [BOAT]])]);
   const first = ao(env, "open", file);
-  const was = marked(file);
-  expect(was).toEqual([expect.stringContaining(`${NET} ⟨page 1 ends here⟩`)]);
+  expect(marked(file)).toEqual([expect.stringContaining(`${NET} ⟨page 1 ends here⟩`)]);
   ao(env, "close", file);
-  const again = ao(env, "open", file);
-  expect(marked(file)).toEqual(was);
-  expect(again).toBe(first);
+  expect(ao(env, "open", file)).toBe(first);
   expect(sent()).toHaveLength(1);
-});
-
-it("a file a save wrote is opened again with the ends that save drew", () => {
-  const file = eels();
-  const { env, sent } = cannedSoffice([textPdf([[EEL, NET], [BOAT]]), textPdf([[EEL], [`${NET} Twice.`, BOAT]])]);
-  ao(env, "open", file);
   editBody(file, (ls) => ls.map((l) => l.replace("on the wall.", "on the wall. Twice.")));
   ao(env, "save", file, "--close");
   const drawn = sent().length;
   ao(env, "open", file);
-  expect(marked(file)).toEqual([expect.stringContaining(`${EEL} ⟨page 1 ends here⟩`)]);
-  expect(sent()).toHaveLength(drawn);
-});
-
-it("a file another program changed since is laid out anew", () => {
-  const file = eels();
-  const { env, sent } = cannedSoffice([textPdf([[EEL, NET], [BOAT]]), textPdf([[EEL], [BOAT]])]);
-  ao(env, "open", file);
+  expect([marked(file), sent().length]).toEqual([[expect.stringContaining(`${EEL} ⟨page 1 ends here⟩`)], drawn]);
   ao(env, "close", file);
   copyFileSync(wordFile("Eels.docx", [EEL, BOAT].map((t) => para(t)).join("")), file);
   ao(env, "open", file);
-  expect(marked(file)).toEqual([expect.stringContaining(`${EEL} ⟨page 1 ends here⟩`)]);
-  expect(sent()).toHaveLength(2);
+  expect(sent()).toHaveLength(drawn + 1);
 });

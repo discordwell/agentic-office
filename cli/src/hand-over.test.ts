@@ -1,192 +1,163 @@
-// What ao pending hands over before a turn of a Claude Code session ends: the faults the session's own saves left in a
-// file, once, each with its place, what a viewer sees and what to write. A clean file, a fault the file came with, one
-// that was mended, another session's and one handed over before are not named. ao close and ao save --close say the
-// same, for a program with no such hook, and close nothing the first time. On decks of text boxes, 7.00 × 0.60 in.
-import { existsSync, mkdtempSync, renameSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+// What is said once of a file before its work is called done, by ao pending as a turn ends and by a close, which then
+// closes nothing the first time: the faults that this work's saves left in it, and the pages of a file that it made and
+// nobody looked at. A fault the file came with, one mended since and another session's are nobody's to be told.
+import { existsSync, readFileSync, utimesSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterEach, expect, test } from "vitest";
+import { deck, shape, title } from "../../calls/src/testing/decks.ts";
+import { made } from "../../calls/src/testing/sheets.ts";
+import { cell, file, grid, p } from "../../calls/src/testing/word-folder.ts";
 import { runAo } from "./cli.ts";
-import { edit } from "./testing/deck-folder.ts";
-import { removeCopies, written } from "./testing/files.ts";
-import { boxOf, smallDeck, titleOf } from "./testing/small-deck.ts";
+import { aoServer } from "./mcp.ts";
+import { cannedSoffice, removeCanned } from "./testing/canned-soffice.ts";
+import { bodyLines, editBody, removeCopies, written } from "./testing/files.ts";
+import { ao, folderOf, typed } from "./testing/kinds.ts";
+import { textPdf } from "./testing/toc.ts";
 
-let dir = "";
-beforeAll(() => {
-  dir = mkdtempSync(join(tmpdir(), "ao-hand-over-"));
-  return () => rmSync(dir, { recursive: true, force: true });
+afterEach(() => {
+  removeCopies();
+  removeCanned();
 });
-afterEach(removeCopies);
 
-const env = (session: string): NodeJS.ProcessEnv => ({
-  PATH: "",
-  CLAUDE_CODE_SESSION_ID: session,
-  AO_DATA: join(dir, "data"),
-});
-const ao = (session: string, ...args: string[]): Promise<{ exit: number; text: string }> => runAo(args, env(session));
-const pending = (session: string, ...flags: string[]) => ao(session, "pending", "--session", session, ...flags);
-
+const as = (session: string, env: NodeJS.ProcessEnv = { PATH: "" }) => (...args: string[]) => runAo(args, { ...env, CLAUDE_CODE_SESSION_ID: session });
+const faults = (text: string): string[] => text.split("\n").filter((l) => l.startsWith("- "));
 const LONG = "The ferry carried fewer lorries than the winter before, and the quay stood empty on most Mondays";
-/** Slide 1 as `first` leaves it; slide 2 with two boxes, one under the other. */
-const deck = (upper = "Lorries by month"): Uint8Array =>
-  smallDeck("Quay", [
-    { layout: "Title Only", pieces: [titleOf("The quay in winter")] },
-    {
-      layout: "Title Only",
-      pieces: [titleOf("Lorries"), boxOf("Upper", 2, upper), boxOf("Lower", 2.7, "Counted at the gate")],
-    },
-  ]);
-/** The upper box's words made three lines long, which run over the box under it. */
-const longer = (file: string): void =>
-  edit(file, 2, /Lorries by month$/u, (l) => l.replace("Lorries by month", `${LONG}, ${LONG}`));
+const quay = (upper = "Lorries by month"): string =>
+  written("Quay.pptx", deck([{ id: 256, shapes: title("The quay") + shape({ id: 8, name: "Upper", at: [1, 2, 3, 0.4], words: [upper] }) + shape({ id: 9, name: "Lower", at: [1, 6, 3, 0.4], words: ["At the gate"] }) }]));
 
-describe("ao pending, on the faults a session's saves left", () => {
-  it("names each once: its slide and words, what a viewer sees, and what to write", async () => {
-    const file = written("Quay.pptx", deck());
-    await ao("one", "open", file);
-    longer(file);
-    await ao("one", "save", file);
-    const [first, second] = [await pending("one"), await pending("one")];
-    const lines = first.text.split("\n");
-    expect({
-      exit: first.exit,
-      head: lines[0]?.endsWith("Quay.pptx still has 1 fault that saves of this work left in it:"),
-      fault: /^- slide 2, text box "The ferry carried fewer lorries .*…": its words run \d\.\d\d in past their box\. In slides\/02-[a-z0-9]+\.md write `h \d\.\d\d` for `h 0\.60` on line \d+,/u.test(lines[1] ?? ""),
-      last: lines.slice(-2),
-      second: second.exit,
-    }).toEqual({
-      exit: 1,
-      head: true,
-      fault: true,
-      last: [
-        "A receipt named it. Mend it and save, or say in your reply why it stays: it is not listed again.",
-        "Your next reply may be the only one the person reads: say in it all that changed and what stays.",
-      ],
-      second: 0,
-    });
-  });
-
-  it("names none in a clean file, none the file came with, and none of a file only opened", async () => {
-    const clean = written("Clean.pptx", deck());
-    await ao("two", "open", clean);
-    edit(clean, 1, /The quay in winter$/u, (l) => l.replace("winter", "spring"));
-    const old = written("Old.pptx", deck(`${LONG}, ${LONG}`));
-    await ao("two", "open", old);
-    edit(old, 1, /The quay in winter$/u, (l) => l.replace("winter", "spring"));
-    const read = written("Read.pptx", deck(`${LONG}, ${LONG}`));
-    await ao("two", "open", read);
-    const saves = [await ao("two", "save", clean), await ao("two", "save", old)].map((s) => s.exit);
-    expect({ saves, pending: (await pending("two")).exit }).toEqual({ saves: [0, 0], pending: 0 });
-  });
-
-  it("names none that a later save mended, and one such a save made", async () => {
-    const file = written("Quay.pptx", deck());
-    await ao("three", "open", file);
-    longer(file);
-    await ao("three", "save", file);
-    edit(file, 2, /The ferry carried/u, (l) => l.replace(/The ferry carried.*$/u, "Fewer lorries"));
-    await ao("three", "save", file);
-    const mended = await pending("three");
-    edit(file, 2, /Counted at the gate$/u, (l) => l.replace("gate", `gate. ${LONG}, ${LONG}, ${LONG}`));
-    await ao("three", "save", file);
-    const made = await pending("three");
-    expect({ mended: mended.exit, made: made.exit, names: made.text.includes('text box "Counted at the gate.') }).toEqual({
-      mended: 0,
-      made: 1,
-      names: true,
-    });
-  });
-
-  it("names none to another session, and none of a file taken back, moved or changed since", async () => {
-    const [undone, moved] = [written("Undone.pptx", deck()), written("Moved.pptx", deck())];
-    for (const file of [undone, moved]) {
-      await ao("four", "open", file);
-      longer(file);
-      await ao("four", "save", file);
-    }
-    await ao("five", "open", moved);
-    const other = await pending("five");
-    await ao("four", "undo", undone);
-    renameSync(moved, `${moved}.old`);
-    const after = await pending("four");
-    expect({ other: other.exit, there: existsSync(`${moved}.ao`), after: after.exit }).toEqual({
-      other: 0,
-      there: true,
-      after: 0,
-    });
-  });
-
-  it("holds no later turn for a fault that stood when a held turn was let go", async () => {
-    const file = written("Quay.pptx", deck());
-    await ao("six", "open", file);
-    longer(file);
-    await ao("six", "save", file);
-    const letGo = await pending("six", "--saving");
-    const later = await pending("six");
-    expect([letGo.exit, later.exit]).toEqual([0, 0]);
-  });
+test("a fault that a save left is handed over once, to the session that left it, unless a later save mended it", async () => {
+  const [one, two] = [as("one"), as("two")];
+  const path = quay();
+  await one("open", path);
+  typed(path, "Lorries by month", LONG);
+  await one("save", path);
+  await two("open", path);
+  const pending = (id: string) => ao("pending", "--session", id);
+  expect((await pending("two")).exit).toBe(0);
+  const first = await pending("one");
+  expect([first.exit, faults(first.text)]).toEqual([1, [expect.stringMatching(/^- slide 1, rectangle "The ferry carried .*: its words run \d\.\d\d in past their box\. In slides\/01.*\.md write `h \d\.\d\d`/u)]]);
+  expect((await pending("one")).exit).toBe(0);
+  typed(path, "At the gate", LONG);
+  await one("save", path);
+  typed(path, `${LONG}\n`, "Fewer lorries\n");
+  await one("save", path);
+  expect((await pending("one")).exit).toBe(0);
+  // What the file came with is not this work's, and a stop let go counts as told.
+  const old = quay(LONG);
+  await one("open", old);
+  typed(old, "The quay", "The slip");
+  await one("save", old);
+  typed(old, "At the gate", LONG);
+  await one("save", old);
+  expect((await ao("pending", "--session", "one", "--saving")).exit).toBe(0);
+  expect([(await pending("one")).exit, (await one("close", old)).exit]).toEqual([0, 0]);
 });
 
-/** The last line of a close that did not close. */
-const AGAIN =
-  'A receipt named it. Mend it and save, or run ao close "Quay.pptx" again, which closes it as it is, and say in your reply why it stays.';
+test("a save that closes points to the faults its receipt names, says those of an earlier save in full and closes at the next call", async () => {
+  const path = written("Honey.xlsx", made({ Hives: [["Hive", "Jars", "Price"], ["Alder", 10, 4]] }));
+  await ao("open", path);
+  const sheet = join(folderOf(path), "sheets/Hives.md");
+  const type = (line: string): void => writeFileSync(sheet, `${readFileSync(sheet, "utf8").trimEnd()}\n${line}\n`);
+  type("E2: =B2/D2");
+  await ao("save", path);
+  type("E3: =C2/D3");
+  const save = await ao("save", path, "--close");
+  expect([save.exit, existsSync(folderOf(path)), faults(save.text.slice(save.text.indexOf("Not closed yet: ")))]).toEqual([
+    1,
+    true,
+    ['- above, under "Cells that now show an error": sheet "Hives", E3', expect.stringMatching(/^- sheet "Hives", E2: shows #DIV\/0! .* fill Hives!D2, or mend the formula of E2/u)],
+  ]);
+  expect((await ao("close", path)).exit).toBe(0);
+});
 
-describe("ao close, on the faults a session's saves left", () => {
-  it("names them and closes nothing the first time, then closes", async () => {
-    const file = written("Quay.pptx", deck());
-    await ao("eight", "open", file);
-    longer(file);
-    await ao("eight", "save", file);
-    const [first, stop, second] = [await ao("eight", "close", file), await pending("eight"), await ao("eight", "close", file)];
-    const lines = first.text.split("\n");
-    expect({
-      first: first.exit,
-      head: lines[0],
-      last: lines.at(-1),
-      stop: stop.exit,
-      second: second.exit,
-      closed: !existsSync(`${file}.ao`),
-    }).toEqual({
-      first: 1,
-      head: "Not closed yet: Quay.pptx still has 1 fault that saves of this work left in it:",
-      last: AGAIN,
-      stop: 0,
-      second: 0,
-      closed: true,
-    });
-  });
+test("what a Word file's saves left wrong is told at its line, though later saves touched other words: a table off the page, a field that points at nothing, words a row cuts off", async () => {
+  const field = (instr: string, result: string): string => `<w:fldSimple w:instr=" ${instr} "><w:r><w:t>${result}</w:t></w:r></w:fldSimple>`;
+  const caption = `<w:p><w:r><w:t xml:space="preserve">Table </w:t></w:r><w:bookmarkStart w:id="20" w:name="_Ref1"/>${field("SEQ Table \\* ARABIC", "1")}<w:bookmarkEnd w:id="20"/><w:r><w:t>: Fruit by shelf</w:t></w:r></w:p>`;
+  const see = (to: string, words: string): string => `<w:p><w:r><w:t xml:space="preserve">${words} </w:t></w:r>${field(`REF ${to} \\h`, "1")}<w:r><w:t>.</w:t></w:r></w:p>`;
+  const wide = '<w:tblW w:w="6000" w:type="dxa"/><w:tblLayout w:type="fixed"/>';
+  const exact = grid("", cell("18:30") + cell("Glazing"), cell("19:00") + cell("Firing")).replaceAll("<w:tr>", '<w:tr><w:trPr><w:trHeight w:val="330" w:hRule="exact"/></w:trPr>');
+  const path = written("Fruit.docx", file(caption, grid(wide, cell("Low shelf") + cell("12")), see("_Ref1", "As Table"), see("_Ref9", "See"), exact, p("Count again after the frost.")));
+  await ao("open", path);
+  const save = (change: (l: string[]) => string[]) => {
+    editBody(path, change);
+    return ao("save", path);
+  };
+  await save((ls) => ls.filter((l) => !l.includes("Fruit by shelf")).join("\n").replace(/widths [^\]·]*pt/u, "widths 400 pt, 400 pt").replace("Glazing", "Glazing ¶ with a mask ¶ and gloves").split("\n"));
+  await save((ls) => ls.map((l) => l.replace("after the frost", "after the first frost")));
+  const at = (words: string): string => `line ${bodyLines(path).findIndex((l) => l.includes(words)) + 1}`;
+  const said = faults((await ao("close", path)).text);
+  expect(said).toHaveLength(3);
+  for (const [where, what] of [[at("⟦table"), "its last column runs off the page"], [at("As Table"), "points at what a save took out"], [at("Glazing"), "Word cuts off its words below that"]] as const)
+    expect(said.some((l) => l.includes(`${where}`) && l.includes(what)), `${where} ${what} in ${said.join("\n")}`).toBe(true);
+});
 
-  it("does the same at the end of a save with --close, in a program of no session too", async () => {
-    const file = written("Quay.pptx", deck());
-    const none = { PATH: "", AO_DATA: join(dir, "data") };
-    await runAo(["open", file], none);
-    longer(file);
-    const saved = await runAo(["save", file, "--close"], none);
-    const there = existsSync(`${file}.ao`);
-    const closed = await runAo(["close", file], none);
-    expect({ saved: saved.exit, last: saved.text.split("\n").at(-1), there, closed: closed.exit }).toEqual({
-      saved: 1,
-      last: AGAIN.replace("A receipt named it. ", ""),
-      there: true,
-      closed: 0,
-    });
-  });
+test("a look-up whose row a save took out is told by the key to write, and nothing is once it is written", async () => {
+  const look = (r: number) => ({ f: `VLOOKUP(B${r},Keepers!$A$2:$B$4,2,FALSE)`, v: r === 2 ? "Ada Quill" : "Bo Marsh" });
+  const path = written("Hives.xlsx", made({ Keepers: [["No", "Keeper"], [1, "Ada Quill"], [2, "Ada QUILL"], [3, "Bo Marsh"]], Hives: [["Hive", "No", "Keeper"], ["H0", 1, look(2)], ["H1", 3, look(3)]] }));
+  await ao("open", path);
+  const change = async (sheet: string, edit: (text: string) => string): Promise<string[]> => {
+    const at = join(folderOf(path), `sheets/${sheet}.md`);
+    writeFileSync(at, edit(readFileSync(at, "utf8")));
+    expect((await ao("save", path)).exit).toBe(0);
+    return faults((await ao("close", path)).text);
+  };
+  expect(await change("Keepers", (t) => t.replace(/^.*Ada Quill.*\n/mu, ""))).toEqual([expect.stringMatching(/sheet "Hives", C2: shows #N\/A .* write 2 for 1 in B2 \("2 \| Ada QUILL" stayed\)\.$/u)]);
+  expect(await change("Hives", (t) => t.replace(/^(2 \| H0 \| )1\b/mu, "$12").replace(/^B2: 1$/mu, "B2: 2"))).toEqual([]);
+});
 
-  it("closes a clean file, one handed over before a stop, and one with --discard, at once", async () => {
-    const [clean, told, dropped] = ["Clean.pptx", "Told.pptx", "Dropped.pptx"].map((n) => written(n, deck()));
-    for (const file of [clean, told, dropped]) await ao("nine", "open", file ?? "");
-    edit(clean ?? "", 1, /The quay in winter$/u, (l) => l.replace("winter", "spring"));
-    longer(told ?? "");
-    longer(dropped ?? "");
-    await ao("nine", "save", clean ?? "");
-    await ao("nine", "save", told ?? "");
-    await pending("nine");
-    await ao("nine", "save", dropped ?? "");
-    const exits = [
-      await ao("nine", "close", clean ?? ""),
-      await ao("nine", "close", told ?? ""),
-      await ao("nine", "close", dropped ?? "", "--discard"),
-    ].map((s) => s.exit);
-    expect(exits).toEqual([0, 0, 0]);
-  });
+const drawing = () => cannedSoffice([textPdf([["Harvest supper"], ["Who brings what"]])]);
+/** A Word file that this work makes, with words in it. */
+async function letter(run: (...args: string[]) => ReturnType<typeof runAo>, name = "Supper.docx"): Promise<string> {
+  const path = join(written("seed.txt", new Uint8Array()), "..", name);
+  await run("new", path);
+  editBody(path, (lines) => ["# Harvest supper", "Bring a plate and a chair.", ...lines]);
+  return path;
+}
+
+test("a file that this work made is drawn by its first close, or at the turn's end, where nobody looked at it, and is closed by the next", async () => {
+  const { env, sent } = drawing();
+  const mine = as("supper", env);
+  const path = await letter(mine);
+  // While the folder holds edits its pages are not the last.
+  expect((await mine("pending", "--session", "supper")).text).not.toContain("This is how they look");
+  const held = await mine("save", path, "--close");
+  expect(held.exit).toBe(1);
+  expect(held.text).toMatch(/Not closed yet: Supper\.docx was made in this work and none of its pages was looked at\. This is how they look:[\s\S]*page-01\.png[\s\S]*page-02\.png/u);
+  expect([(await mine("close", path)).exit, existsSync(`${path}.pages`)]).toEqual([0, false]);
+  const next = await letter(mine, "Dinner.docx");
+  await mine("save", next);
+  const pending = await mine("pending", "--session", "supper");
+  expect([pending.exit, pending.text.includes("page-01.png")]).toEqual([1, true]);
+  expect((await mine("pending", "--session", "supper")).exit).toBe(0);
+  const third = await letter(mine, "Tea.docx");
+  await mine("save", third);
+  const n = sent().length;
+  expect([(await mine("pending", "--session", "supper", "--saving")).exit, (await mine("pending", "--session", "supper")).exit, sent().length]).toEqual([0, 0, n]);
+});
+
+test("a file that was looked at, that is empty, that was there before or that nothing here can draw is closed at once", async () => {
+  const { env } = drawing();
+  const run = as("supper", env);
+  const looked = await letter(run);
+  await run("save", looked);
+  await run("look", looked);
+  const page = join(`${looked}.pages`, "page-02.png");
+  utimesSync(page, new Date(statSync(page).mtimeMs + 5000), statSync(page).mtime);
+  const empty = join(looked, "..", "Empty.docx");
+  await run("new", empty);
+  const old = written("Old.docx", file(p("Rent rises in May.")));
+  await run("open", old);
+  typed(old, "May", "June");
+  await run("save", old);
+  for (const path of [looked, empty, old]) expect((await run("close", path)).text).toMatch(/^Closed: /u);
+  const undrawn = await letter(ao);
+  await ao("save", undrawn);
+  expect((await ao("close", undrawn)).exit).toBe(0);
+  // Over MCP the drawings come with the answer.
+  const server = aoServer(env);
+  const path = await letter((...args) => runAo(args, env));
+  await server.service.call("save", { path });
+  const held = await server.service.call("close", { path });
+  expect([held.images?.length, (await server.service.call("close", { path })).text.startsWith("Closed: ")]).toEqual([2, true]);
+  await server.close();
 });

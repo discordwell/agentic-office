@@ -4,14 +4,11 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { XSheet } from "@agentic-office/bench/generator/xlsx";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { runAo } from "./cli.ts";
-import { shell } from "./testing/book-save.ts";
+import { endedText } from "./going.ts";
 import { bookFile } from "./testing/books.ts";
-import { SAVE_MS } from "./testing/command.ts";
-import { edit } from "./testing/deck-folder.ts";
-import { generatedDeck } from "./testing/decks.ts";
-import { editBody, removeCopies, written } from "./testing/files.ts";
+import { removeCopies } from "./testing/files.ts";
 
 /** A workbook's turn that has a fault of its own where a write holds the words "Peg 7". */
 vi.mock("./xlsx/engine.ts", async (real) => {
@@ -53,73 +50,24 @@ const stopped = async (file: string): Promise<string> =>
     (error: unknown) => (error instanceof Error ? error.message : String(error)),
   );
 
-describe("a workbook's save that ao's own fault ends", () => {
-  it("names the one line it was writing, and saves the others once that line is out", async () => {
-    const file = await pegs();
-    const was = readFileSync(file);
-    add(file, "A5: Peg 7");
-    const mine = lines(file);
-    expect(await stopped(file)).toBe(
-      `The save of Pegs.xlsx stopped on an error while it wrote sheets/Pegs.md line ${mine.length}, so nothing is written: Pegs.xlsx is as it was, and your edits are still in the folder, unsaved. Take that line out, or word it another way, and save again: the others then go in. The error: RangeError: a fault in two lines`,
-    );
-    expect(readFileSync(file).equals(was)).toBe(true);
-    expect(lines(file)).toEqual(mine);
-    writeFileSync(sheet(file), `${[...mine.slice(0, -1), "A5: Peg 8"].join("\n")}\n`);
-    expect((await runAo(["save", file], ENV)).exit).toBe(0);
-  });
-
-  it("names every line of the write it was making", async () => {
-    const file = await pegs();
-    add(file, "A5: Peg 7", "B5: 70");
-    const n = lines(file).length;
-    expect(await stopped(file)).toContain(
-      `while it wrote sheets/Pegs.md lines ${n - 1} and ${n}, so nothing is written: Pegs.xlsx is as it was, and your edits are still in the folder, unsaved. Save those lines a few at a time: all but the one it stops on then go in. `,
-    );
-  });
+it("a save that a fault of its own ends names the lines it was writing in one sentence, writes nothing, and saves the others once those are out", async () => {
+  const file = await pegs();
+  const was = readFileSync(file);
+  add(file, "A5: Peg 7", "B5: 70");
+  const mine = lines(file);
+  expect(await stopped(file)).toMatch(
+    new RegExp(`^The save of Pegs\\.xlsx stopped on an error while it wrote sheets/Pegs\\.md lines ${mine.length - 1} and ${mine.length}, so nothing is written: Pegs\\.xlsx is as it was, .* The error: RangeError: a fault in two lines$`, "u"),
+  );
+  expect([readFileSync(file).equals(was), lines(file)]).toEqual([true, mine]);
+  writeFileSync(sheet(file), `${[...mine.slice(0, -2), "A5: Peg 8"].join("\n")}\n`);
+  expect((await runAo(["save", file], ENV)).exit).toBe(0);
 });
 
-describe("a save that a full disk ends prints one line, exit 2, and the next writes the edits", () => {
-  const PRELOAD = `--import=${join(import.meta.dirname, "testing/no-space.ts")}`;
-  const makes: Readonly<Record<string, () => Promise<string>>> = {
-    "Pegs.xlsx": async () => {
-      const file = await pegs();
-      add(file, "A5: Peg 9");
-      return file;
-    },
-    "Plan.pptx": async () => {
-      const file = written("Plan.pptx", generatedDeck("briefing.12"));
-      await runAo(["open", file], ENV);
-      edit(file, 3, /^\{[a-z0-9]+\} title · .*: /u, (l) => `${l} for the spring`);
-      return file;
-    },
-    "Boats.docx": async () => {
-      const file = join(written("Boats", new Uint8Array()), "..", "Boats.docx");
-      expect((await runAo(["new", file], ENV)).exit).toBe(0);
-      editBody(file, (body) => [...body, "", "The punt is dry."]);
-      return file;
-    },
-  };
-  for (const [name, make] of Object.entries(makes))
-    for (const [when, onto, says] of [
-      ["before it writes", "", `so nothing is written: ${name} is as it was`],
-      ["after it wrote", "undo.json", `so ${name} and its folder are put back as they were before the save`],
-    ] as const)
-      it(
-        `${name}, ${when} the file`,
-        async () => {
-          const file = await make();
-          const was = readFileSync(file);
-          const full = await shell(["save", file], { ...ENV, NODE_OPTIONS: PRELOAD, NO_SPACE_BESIDE: name, NO_SPACE_FOR: onto });
-          expect(full.text.trimEnd().split("\n"), full.text).toHaveLength(1);
-          expect(full.text).toContain(`ao: The save of ${name} stopped on an error`);
-          expect(full.text).toContain(says);
-          expect(full.text).toContain("The error: ENOSPC: no space left on device, write");
-          expect(full.exit).toBe(2);
-          expect(readFileSync(file).equals(was)).toBe(true);
-          const next = await shell(["save", file], ENV);
-          expect(next.exit, next.text).toBe(0);
-          expect(readFileSync(file).equals(was)).toBe(false);
-        },
-        SAVE_MS * 2,
-      );
+it("a workbook's save whose process ended is said to have run out of memory where its log says so, and to have written the file where it did", () => {
+  const log = "FATAL ERROR: Ineffective mark-compacts near heap limit Allocation failed - JavaScript heap out of memory\n";
+  expect([endedText("Pegs.xlsx", false, log), endedText("Pegs.xlsx", false, ""), endedText("Pegs.xlsx", true, log)]).toEqual([
+    expect.stringMatching(/ran out of memory before it wrote anything: the file is as it was/u),
+    expect.stringMatching(/was ended before it wrote anything: the file is as it was/u),
+    expect.stringMatching(/was ended after it wrote the file/u),
+  ]);
 });

@@ -3,7 +3,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { decodePng } from "@agentic-office/service/core/pdf/projection";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, expect, test } from "vitest";
 import { runAo } from "./cli.ts";
 import { cannedSoffice, removeCanned } from "./testing/canned-soffice.ts";
 import { drawnPdf, words } from "./testing/drawn-pdf.ts";
@@ -56,75 +56,43 @@ function dark(file: string): number {
   return n;
 }
 
-describe("a look at a PDF whose font is not in the file", () => {
-  it("says how many lines of which page lack letters where no typeface here has them", async () => {
-    const file = lease();
-    const look = await runAo(["look", file], machine(file, [{ family: "Quay Sans", letters: "abc" }]));
-    expect(look.exit, look.text).toBe(0);
-    expect(look.text).toContain('2 lines of page 1 lack letters in the drawing: "HeiseiMin-W3" is not in the file, and no typeface here has its letters.');
-  });
+const HERE = 'its letters are drawn here with "Quay Mincho"';
 
-  it("draws them with a typeface that is here, and says which", async () => {
-    const file = lease();
-    await runAo(["look", file], machine(file, []));
-    const without = dark(file);
-    const look = await runAo(["look", file], machine(file, [{ family: "Quay Mincho", letters: TENANT + WITNESS }]));
-    expect(look.text).toContain('"HeiseiMin-W3" is not in the file: its letters are drawn here with "Quay Mincho".');
-    expect(look.text).not.toContain("lack");
-    expect(dark(file)).toBeGreaterThan(without * 2);
-  });
-
-  it("says what is still missing where that typeface has some of the letters", async () => {
-    const file = lease();
-    const look = await runAo(["look", file], machine(file, [{ family: "Quay Mincho", letters: TENANT }]));
-    expect(look.text).toContain('its letters are drawn here with "Quay Mincho"');
-    expect(look.text).toContain('1 line of page 1 lacks letters in the drawing: "HeiseiMin-W3" is not in the file, and the typeface here for it lacks some of its letters.');
-  });
-
-  it("reads a font's name in the encoding it is written in", async () => {
-    // "ＭＳ 明朝" in Shift JIS, as programs of that country write it.
-    const file = lease("#82l#82r#20#96#BE#92#A9");
-    const look = await runAo(["look", file], machine(file, []));
-    expect(look.text).toContain('"ＭＳ 明朝" is not in the file');
-  });
-
-  it("calls a font that the file holds and nobody can read what it is", async () => {
-    const file = lease("QUAYAB+HeiseiMin-W3");
-    const look = await runAo(["look", file], machine(file, []));
-    expect(look.text).toContain('2 lines of page 1 lack letters in the drawing: "HeiseiMin-W3" cannot be read in the file.');
-  });
-
-  it("has them in the drawing that opening the file makes too", async () => {
-    const file = lease();
-    await runAo(["look", file], machine(file, []));
-    const without = dark(file);
-    const open = await runAo(["open", file], machine(file, [{ family: "Quay Mincho", letters: TENANT + WITNESS }]));
-    expect(open.text).toContain('"HeiseiMin-W3" is not in the file: its letters are drawn here with "Quay Mincho".');
-    expect(dark(file)).toBeGreaterThan(without * 2);
-  });
-
-  it("says nothing of a page whose letters are all drawn", async () => {
-    const file = written("Sign.pdf", drawnPdf([[words(72, 60, "Tandem yard", "B 20")]]));
-    const look = await runAo(["look", file], machine(file, []));
-    expect(look.text).not.toMatch(/not in the file|lacks? letters/u);
-  });
+test("letters of a font that is not in the PDF are drawn with a typeface that is here, which is named, in a look and as the file is opened", async () => {
+  const file = lease();
+  const bare = await runAo(["look", file], machine(file, [{ family: "Quay Sans", letters: "abc" }]));
+  expect(bare.text).toContain('2 lines of page 1 lack letters in the drawing: "HeiseiMin-W3" is not in the file, and no typeface here has its letters.');
+  const without = dark(file);
+  for (const verb of ["look", "open"]) {
+    const drawn = lease();
+    const said = await runAo([verb, drawn], machine(drawn, [{ family: "Quay Mincho", letters: TENANT + WITNESS }]));
+    expect(said.text).toContain(`"HeiseiMin-W3" is not in the file: ${HERE}.`);
+    expect(said.text).not.toMatch(/lacks? letters/u);
+    expect(dark(drawn)).toBeGreaterThan(without * 2);
+  }
+  const some = lease();
+  const half = await runAo(["look", some], machine(some, [{ family: "Quay Mincho", letters: TENANT }]));
+  expect(half.text).toContain(HERE);
+  expect(half.text).toContain('1 line of page 1 lacks letters in the drawing: "HeiseiMin-W3" is not in the file, and the typeface here for it lacks some of its letters.');
 });
 
-describe("a look at a file that LibreOffice draws", () => {
+test("a font is named in the encoding its name is written in, one that the file holds and nobody can read as such, and none where all is drawn", async () => {
+  // "ＭＳ 明朝" in Shift JIS, as programs of that country write it.
+  for (const [file, says] of [
+    [lease("#82l#82r#20#96#BE#92#A9"), '"ＭＳ 明朝" is not in the file'],
+    [lease("QUAYAB+HeiseiMin-W3"), '2 lines of page 1 lack letters in the drawing: "HeiseiMin-W3" cannot be read in the file.'],
+  ] as const) expect((await runAo(["look", file], machine(file, []))).text).toContain(says);
+  const sign = written("Sign.pdf", drawnPdf([[words(72, 60, "Tandem yard", "B 20")]]));
+  expect((await runAo(["look", sign], machine(sign, []))).text).not.toMatch(/not in the file|lacks? letters/u);
+});
+
+test("the letters of a slide or a Word file that no typeface here has are named beside LibreOffice's drawing, and none that one has", async () => {
   const SAID = "Not in the drawing, where boxes or gaps stand for them, as no typeface here has these letters:";
-  const soffice = (): NodeJS.ProcessEnv => cannedSoffice([textPdf([["Berths for hire."]])]).env;
-
-  it("names the letters of a slide that no typeface here has", async () => {
-    const file = written("Berths.pptx", smallDeck("Berths", [{ layout: "Title Only", pieces: [titleOf("Berths ཡིག for hire")] }]));
-    const without = await runAo(["look", file], { ...machine(file, [{ family: "Quay Sans", letters: "abc" }]), ...soffice() });
-    expect(without.text).toContain(`${SAID} "ཡིག" on slide 1. The file has them.`);
-    const having = await runAo(["look", file], { ...machine(file, [{ family: "Quay Uchen", letters: "ཡིག" }]), ...soffice() });
-    expect(having.text).not.toContain(SAID);
-  });
-
-  it("names those of a Word file, and none that every text face has", async () => {
-    const file = wordFile("Berths.docx", `<w:p>${run("Berths for hire. 😀 Zoë’s – 5 €")}</w:p>`);
-    const look = await runAo(["look", file], { ...machine(file, [{ family: "Quay Sans", letters: "abc€" }]), ...soffice() });
-    expect(look.text).toContain(`${SAID} "😀". The file has them.`);
-  });
+  const look = async (file: string, family: string, letters: string): Promise<string> =>
+    (await runAo(["look", file], { ...machine(file, [{ family, letters }]), ...cannedSoffice([textPdf([["Berths for hire."]])]).env })).text;
+  const deck = written("Berths.pptx", smallDeck("Berths", [{ layout: "Title Only", pieces: [titleOf("Berths ཡིག for hire")] }]));
+  expect(await look(deck, "Quay Sans", "abc")).toContain(`${SAID} "ཡིག" on slide 1. The file has them.`);
+  expect(await look(deck, "Quay Uchen", "ཡིག")).not.toContain(SAID);
+  const file = wordFile("Berths.docx", `<w:p>${run("Berths for hire. 😀 Zoë’s – 5 €")}</w:p>`);
+  expect(await look(file, "Quay Sans", "abc€")).toContain(`${SAID} "😀". The file has them.`);
 });

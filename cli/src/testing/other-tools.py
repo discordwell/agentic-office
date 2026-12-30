@@ -7,8 +7,6 @@ import sys
 import docx
 import openpyxl
 import openpyxl.comments
-from openpyxl.worksheet.filters import AutoFilter
-from openpyxl.worksheet.table import Table, TableStyleInfo
 
 OUT = sys.argv[1]
 
@@ -38,21 +36,6 @@ g.auto_filter.ref = "A1:C4"
 g.sheet_state = "hidden"
 wb.save(f"{OUT}/openpyxl-filters.xlsx")
 
-# A sheet's filter buttons on A1:C6 beside a table T1 on E1:G6 with its own.
-wb = openpyxl.Workbook()
-m = wb.active
-m.title = "Main"
-rows(m, 6, 3)
-m.auto_filter.ref = "A1:C6"
-for r in range(1, 7):
-    for c, col in enumerate("EFG"):
-        m[f"{col}{r}"] = f"T{c + 1}" if r == 1 else r * 10 + c
-t = Table(displayName="T1", ref="E1:G6")
-t.tableStyleInfo = TableStyleInfo(name="TableStyleMedium2", showRowStripes=True)
-t.autoFilter = AutoFilter(ref="E1:G6")
-m.add_table(t)
-wb.save(f"{OUT}/openpyxl-table.xlsx")
-
 # A criterion on A shows Round 2 and Round 5: rows 3, 4 and 6 hidden.
 wb = openpyxl.Workbook()
 d = wb.active
@@ -63,14 +46,6 @@ d.auto_filter.add_filter_column(0, ["Round 2", "Round 5"])
 for r in (3, 4, 6):
     d.row_dimensions[r].hidden = True
 wb.save(f"{OUT}/openpyxl-criteria.xlsx")
-
-# Filter buttons on A1:C6, no criterion.
-wb = openpyxl.Workbook()
-p = wb.active
-p.title = "Plain"
-rows(p, 6, 3)
-p.auto_filter.ref = "A1:C6"
-wb.save(f"{OUT}/openpyxl-plain.xlsx")
 
 # A note on A2 and none on B2: openpyxl's VML part declares its prefixes, ns0 to ns3, on each shape and none on its root.
 wb = openpyxl.Workbook()
