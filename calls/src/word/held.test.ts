@@ -59,6 +59,15 @@ it("the new notes of a line that is not written wait with it, words and marks, a
   expect([again.outcome, again.lines[1], again.left("notes.md")]).toEqual(["applied", COAT.replace("coat", "coat[^2]"), ["[^1]: Tide book.", "[^2]: Packing list."]]);
 });
 
+it("lines whose names are typed so that nothing reads them wait where they stand, among the new ones, while another file is saved", async () => {
+  const s = await saved(log, {
+    "body.md": (all) => [...all.slice(0, 3).map((l) => l.replace(/^(\{\w+\}) /u, "$1")), "[Letter portrait · margins 72 pt] ⟦section break · next page⟧", "Rope practice moves to the crypt.", ...all.slice(3)],
+    "header-footer.md": (all) => [...all, "[section 1 · footer] Pier notes"],
+  });
+  expect([s.outcome, s.lines]).toEqual(["partial", [FERRY, COAT, "Fares are paid on board.", "End."]]);
+  expect(s.left().slice(0, 6)).toEqual([FERRY, COAT, "Fares are paid on board.", "[Letter portrait · margins 72 pt] ⟦section break · next page⟧", "Rope practice moves to the crypt.", "End."]);
+});
+
 it("a line that another line's name stands in holds both, and neither is written or deleted", async () => {
   const s = await saved(log, ([ferry = "", coat = "", ...rest]) => [`${ferry} ${coat}`, ...written(["on board", "at the pier"])(rest)]);
   expect([s.outcome, s.problems.map((x) => x.code), s.lines]).toEqual(["partial", ["line_unparsed"], [FERRY, COAT, PIER, "End."]]);

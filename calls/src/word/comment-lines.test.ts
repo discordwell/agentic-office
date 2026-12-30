@@ -89,6 +89,8 @@ describe("a comment on words that a tracked save strikes", () => {
       const s = await done(made, both(strike, comment(owner, on)), { tracked: true });
       expect(range(s.xml())).toMatch(new RegExp(`\\[[^\\]]*${word1}`, "u"));
       expect(range(s.xml())).toMatch(/(?:^|\])[^[\]]+/u);
+      // Inside the deletion, Word's Accept would take the comment along.
+      expect(s.xml()).not.toMatch(/<w:del [^>]*[^>/]>(?:(?!<\/w:del>).)*<w:comment(?:RangeEnd|Reference)/su);
       const back = await saved(s.file, turned("reject", "your "));
       expect(await words(back.file)).toEqual(await words(made));
       expect(JSON.stringify(await said(back.file))).toContain(word1);
