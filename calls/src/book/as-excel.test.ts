@@ -14,14 +14,9 @@ const serial = (day: string): number => (Date.parse(day) - EPOCH) / DAY;
 async function otherwise(texts: readonly string[][], formulas: (row: number) => string[], from: number): Promise<string[]> {
   const width = formulas(1).length;
   const { values } = await worked(texts.map(([t = ""], k) => `A${k + 1}: '${t}`), texts.flatMap((_, k) => formulas(k + 1)));
-  // Excel takes the year it is for a date typed without one, and the tables are of 2026.
-  const year = (text: string, excel: string): string => {
-    if (!/^(?:14 Dec(?:ember)?|1\/2|Dec-26|Dec 14)$/u.test(text) || !(Number(excel) > 0)) return excel;
-    const d = new Date(EPOCH + Number(excel) * DAY);
-    return String((Date.UTC(new Date().getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()) - EPOCH) / DAY);
-  };
-  return texts.flatMap(([text = "", ...excel], k) => excel.slice(from, from + width).flatMap((e, j) => {
-    const want = year(text, e), v = values[k * width + j];
+  // A date typed without a year takes the year it is: the tables are of 2026, and so is the day on which folderSaved saves.
+  return texts.flatMap(([text = "", ...excel], k) => excel.slice(from, from + width).flatMap((want, j) => {
+    const v = values[k * width + j];
     const got = typeof v === "boolean" ? String(v).toUpperCase() : typeof v === "number" && !Number.isNaN(Number(want)) ? v.toFixed(want.split(".")[1]?.length ?? 0) : String(v);
     return got === want ? [] : [`${text} (${j}): Excel ${want}, here ${got}`];
   }));
