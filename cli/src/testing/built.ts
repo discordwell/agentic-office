@@ -3,13 +3,15 @@
 // the first test that asks, and kept in node_modules/.cache for the next run on the same source.
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 const REPO = resolve(import.meta.dirname, "../../..");
 const KEPT = join(REPO, "node_modules/.cache/ao-tests");
-/** The folders whose files the bundle is made of. */
-const SOURCES = ["cli/src", "cli/build", "host/src", "engine", "kernel", "node_modules/.modules.yaml"];
+/** What the bundle is made of: the packages of the workspace, the version in package.json, and what is installed. */
+const PACKAGES = /^packages:\n((?: +- ".+"\n)+)/mu.exec(readFileSync(join(REPO, "pnpm-workspace.yaml"), "utf8"))?.[1];
+if (PACKAGES === undefined) throw new Error("pnpm-workspace.yaml holds no list of packages that built.ts can read");
+const SOURCES = [...Array.from(PACKAGES.matchAll(/"(.+)"/gu), ([, name = ""]) => name), "package.json", "node_modules/.modules.yaml"];
 /** Longer than a build takes on a busy machine: a build older than this has died. */
 const BUILD_MS = 300_000;
 
